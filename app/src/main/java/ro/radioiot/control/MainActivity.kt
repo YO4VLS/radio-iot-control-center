@@ -30,9 +30,15 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("radio_iot", MODE_PRIVATE) }
     private lateinit var body: LinearLayout
     private var screen = "Acasă"
-    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","Plan dezvoltare")
+    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","MQTT","USB Serial","AI / IoT","Plan dezvoltare")
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
+    private var mqttPanel:MqttPanel?=null
+    private var serialPanel:UsbSerialPanel?=null
+    private var toolsPanel:LocalToolsPanel?=null
+    private var decodeAprs=false
+    private var decodeAdsb=false
+    private var decoderLog:TextView?=null
     private var records = JSONArray()
     private var haSlot = 0
     private val tokens = arrayOf("","")
@@ -67,7 +73,7 @@ class MainActivity : Activity() {
     private var usbPending = false
     private var sdrView: SdrSpectrumView? = null
     private var sdrStatus: TextView? = null
-    private val rates = intArrayOf(250000,1024000,2048000)
+    private val rates = intArrayOf(250000,1024000,2048000,2400000)
     private val sdrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private fun dp(n:Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -78,7 +84,7 @@ class MainActivity : Activity() {
         sdrHost = prefs.getString("sdrHost","") ?: ""
         sdrPort = prefs.getString("sdrPort","1234") ?: "1234"
         sdrFrequency = prefs.getString("sdrFrequency","439.075") ?: "439.075"
-        sdrRate = prefs.getInt("sdrRate",1).coerceIn(0,2)
+        sdrRate = prefs.getInt("sdrRate",1).coerceIn(0,3)
         rxMode = runCatching { RxMode.valueOf(prefs.getString("rxMode","NFM") ?: "NFM") }.getOrDefault(RxMode.NFM)
         sdrGain = prefs.getString("sdrGain","") ?: ""
         sdrPpm = prefs.getString("sdrPpm","0") ?: "0"
@@ -86,7 +92,7 @@ class MainActivity : Activity() {
     }
     override fun onConfigurationChanged(newConfig:Configuration) { super.onConfigurationChanged(newConfig); draw() }
     override fun onStop() { rfPanel?.pause(); networkPanel?.close(); stopSdr(); super.onStop() }
-    override fun onDestroy() { rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { mqttPanel?.close();serialPanel?.close();toolsPanel?.close();rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
     private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=12) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
@@ -111,14 +117,14 @@ class MainActivity : Activity() {
     private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);rfPanel?.permissionResult(requestCode)}
     private fun draw() {
-        rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null
+        rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null;mqttPanel?.close();mqttPanel=null;serialPanel?.close();serialPanel=null;toolsPanel?.close();toolsPanel=null;decoderLog=null
         stopSdr(); sdrView=null; sdrStatus=null;
         console=null; tcpCaption=null; consoleScroll=null
         val root=col().apply { setBackgroundColor(bg); setPadding(dp(12),dp(10),dp(12),dp(6)) }
         if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener { v,i -> val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left+dp(12),b.top+dp(10),b.right+dp(12),b.bottom+dp(6)); i }
         val header=row().apply { gravity=android.view.Gravity.CENTER_VERTICAL }
         val brand=col()
-        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.4",11f,muted,true),0)
+        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.5",11f,muted,true),0)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         header.addView(text("LOCAL",12f,accent,true)); put(root,header,14)
         val wide=resources.configuration.screenWidthDp>=760
@@ -147,6 +153,9 @@ class MainActivity : Activity() {
             "SDR" -> sdr()
             "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
             "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
+            "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
+            "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
+            "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
             else -> roadmap()
         }
     }
@@ -159,7 +168,10 @@ class MainActivity : Activity() {
             Triple("USB diagnostic","Identificare dispozitive OTG după VID/PID","USB diagnostic"),
             Triple("SDR","Spectru, waterfall, audio și RTL-SDR USB","SDR"),
             Triple("RF Analyzer","Wi-Fi, BLE și celule mobile","RF Analyzer"),
-            Triple("Rețea","IP-uri, hotspot și descoperire servicii LAN","Rețea")
+            Triple("Rețea","IP-uri, camere, identificare și servicii LAN","Rețea"),
+            Triple("MQTT","Broker, senzori rtl_433 și topicuri MeshCore","MQTT"),
+            Triple("USB Serial","Consolă CDC ACM / CP210x","USB Serial"),
+            Triple("AI / IoT","Server AI, ADS-B și ESPHome","AI / IoT")
         ).forEach{(n,d,dest)-> val c=card(body,n,d);put(c,button("Deschide"){navigate(dest)},0)}
         put(body,text("DATE LOCALE • Nu există cont obligatoriu sau telemetrie în această versiune.",12f,muted),4)
     }
@@ -328,12 +340,16 @@ class MainActivity : Activity() {
         put(c,CheckBox(this).apply{text="Direct sampling Q (RTL-SDR V3 HF, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
         put(c,text("Rată de eșantionare (MS/s)",13f,muted))
         val rate=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048"));setSelection(sdrRate)
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048","2.400"));setSelection(sdrRate)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
                 override fun onNothingSelected(parent:AdapterView<*>?){}
                 override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){sdrRate=position}
             }
         };put(c,rate)
+        put(c,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}})
+        put(c,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}})
+        put(c,button("Preset APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;draw()})
+        put(c,button("Preset ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;draw()})
         val r=row()
         r.addView(button("RTL-TCP"){startSdr(false)},LinearLayout.LayoutParams(0,-2,1.4f))
         r.addView(button("DEMO"){startSdr(true)},LinearLayout.LayoutParams(0,-2,1f))
@@ -341,7 +357,8 @@ class MainActivity : Activity() {
         put(c,r,0)
         put(c,button("USB OTG • conectează receptor"){launchSdrUsb()})
         put(c,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
-        put(body,text("Schimbarea frecvenței, modului sau ratei se aplică prin reconectare. dBFS relativ, nu dBm calibrat. WFM mono; fără RDS, DMR, C4FM, DAB ori ADS-B. Telefonul nu expune I/Q brut din modemul intern.",13f,muted))
+        val journal=card(body,"Decodare digitală • experimental");decoderLog=text("",13f,accent).apply{setTextIsSelectable(true)};put(journal,decoderLog!!)
+        put(body,text("Schimbarea frecvenței, modului sau ratei se aplică prin reconectare. dBFS relativ, nu dBm calibrat. WFM mono; fără RDS, DMR, C4FM sau DAB. Telefonul nu expune I/Q brut din modemul intern.",13f,muted))
     }
     private fun launchSdrUsb(){
         stopSdr()
@@ -367,8 +384,8 @@ class MainActivity : Activity() {
         val gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()
         val ppm=sdrPpm.toIntOrNull()
         if(!demo&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrStatus?.text="Gain sau PPM invalid";return}
-        val mode=rxMode;val direct=if(sdrDirectQ)2 else null
-        stopSdr();val current=sdrGeneration
+        val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;val direct=if(sdrDirectQ)2 else null
+        stopSdr();decoderLog?.text="";val current=sdrGeneration
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(hz,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
         if(demo){
@@ -394,10 +411,14 @@ class MainActivity : Activity() {
                 val demod=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(sampleRate,mode)
                 if(demod!=null)audio=SdrAudio()
                 runOnUiThread{if(sdrGeneration==current)sdrStatus?.text="RTL0 conectat • frecvență solicitată $mhz MHz"}
+                val emit:(String)->Unit={message->runOnUiThread{if(sdrGeneration==current)decoderLog?.let{it.text=(it.text.toString()+"\n"+message).takeLast(16000)}}}
+                val aprsDecoder=if(aprs)AfskAprs(emit)else null
+                val adsbDecoder=if(adsb)AdsbDecoder(emit)else null
                 val fft=SdrFft();val bytes=ByteArray(16384);var last=0L
                 while(!sock.isClosed){
                     input.readFully(bytes)
-                    if(demod!=null)audio?.write(demod.process(bytes,rxVolume,rxSquelch))
+                    if(demod!=null){val pcm=demod.process(bytes,if(aprsDecoder!=null)1f else rxVolume,rxSquelch);aprsDecoder?.feed(pcm);audio?.write(if(aprsDecoder!=null)ShortArray(pcm.size){(pcm[it]*rxVolume).toInt().toShort()}else pcm)}
+                    adsbDecoder?.feed(bytes)
                     val now=System.nanoTime()
                     if(now-last>=100_000_000L){
                         last=now;val powers=DoubleArray(1024)
@@ -412,7 +433,7 @@ class MainActivity : Activity() {
         }
     }
     private fun roadmap(){
-        title("Plan dezvoltare","Module planificate — nu sunt active în această versiune.")
-        listOf("USB Serial" to "FTDI, CH340, CP210x și CDC ACM; permisiuni și teste reale.","MeshCore" to "Protocol Companion BLE/USB, noduri, mesaje și repetor.","Radio Manager" to "Import/export canale CSV; drivere individuale pentru Yaesu, Radtel și Baofeng.","MQTT" to "Abonare la topicuri și publicare explicită, TLS.","Firmware" to "Arhivă, verificare model și checksum; flash numai după validare.","APRS / SDR" to "APRS, DMR/C4FM, RDS, stereo WFM, driver USB integrat fără aplicație externă.","AI local" to "Integrare cu un server local de inferență, fără comenzi automate implicite.").forEach{card(body,it.first,it.second)}
+        title("Plan dezvoltare","Funcții rămase pentru versiunile viitoare.")
+        listOf("USB Serial" to "FTDI și CH340; validare fizică CDC ACM / CP210x.","MeshCore" to "Protocol Companion BLE/USB, noduri, mesaje și repetor.","Radio Manager" to "Import/export canale CSV; drivere individuale pentru Yaesu, Radtel și Baofeng.","Firmware" to "Arhivă, verificare model și checksum; flash numai după validare.","APRS / SDR" to "APRS și ADS-B: validare fizică; DMR/C4FM, RDS, stereo WFM și driver USB integrat.","AI local" to "Motor de inferență inclus în APK; clientul HTTP există deja.").forEach{card(body,it.first,it.second)}
     }
 }

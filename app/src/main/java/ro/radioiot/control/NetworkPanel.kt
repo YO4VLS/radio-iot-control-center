@@ -1,22 +1,26 @@
 package ro.radioiot.control
+
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
+import android.content.*
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.widget.*
-import android.graphics.Color
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 
 class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
     private val ui=PanelUi(activity)
     private var pool:ExecutorService?=null
+    private var mdns:MdnsDiscovery?=null
     private var generation=0
     private var status:TextView?=null
     private var output:LinearLayout?=null
-    private var found=0
-    private val ports=intArrayOf(22,80,443,445,554,1234,1883,8000,8080,8123)
-    fun close(){generation++;pool?.shutdownNow();pool=null}
+    private val hosts=linkedMapOf<String,FoundHost>()
+    private val evidence=linkedMapOf<String,MutableList<ServiceEvidence>>()
+    private val cards=hashMapOf<String,LinearLayout>()
+    private var detailPool=Executors.newFixedThreadPool(3)
+    fun close(){generation++;pool?.shutdownNow();pool=null;mdns?.close();mdns=null;detailPool.shutdownNow()}
     fun render(){
         ui.put(root,ui.text("Network Scanner",26f,true))
         ui.put(root,ui.button("Actualizează interfețele"){close();root.removeAllViews();render()})
@@ -35,34 +39,119 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
         if(addresses.isEmpty())ui.put(local,ui.text("Nicio interfață vizibilă. Pornește Wi-Fi sau hotspotul."))
         val preferred=addresses.firstOrNull{it.name==props?.interfaceName&&LanDiscovery.suggested(it)!=null}?:addresses.firstOrNull{LanDiscovery.suggested(it)!=null}
         preferred?.let{subnet.setText(LanDiscovery.suggested(it))}
-        val scan=ui.card(root,"Descoperă dispozitive")
-        ui.put(scan,ui.text("Pentru hotspot selectează interfața locală (ap / wlan / swlan, dacă este vizibilă). Dacă nu apare, verifică IP-ul gateway de pe un client conectat și introdu subrețeaua. Doar rețele proprii sau autorizate.",13f))
+        val scan=ui.card(root,"Descoperă și identifică")
+        ui.put(scan,ui.text("Selectează interfața hotspot dacă este vizibilă sau introdu subrețeaua. Scanarea trimite solicitări de descoperire și citire doar către rețeaua locală autorizată.",13f))
         ui.put(scan,subnet)
-        val services=CheckBox(activity).apply{text="Verifică porturi uzuale (10), fără autentificare";isChecked=true};ui.put(scan,services)
+        val services=CheckBox(activity).apply{text="Porturi TCP uzuale + HTTP / RTSP";isChecked=true};ui.put(scan,services)
+        val discover=CheckBox(activity).apply{text="Descoperire mDNS, SSDP, ONVIF";isChecked=true};ui.put(scan,discover)
         status=ui.text("Pregătit",14f);ui.put(scan,status!!)
         ui.put(scan,ui.button("Scanează"){val cidr=subnet.text.toString();val targets=try{LanDiscovery.targets(cidr)}catch(e:Exception){status?.text=e.message;return@button}
-            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)ports else intArrayOf())}.show()
+            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked)}.show()
         })
-        ui.put(scan,ui.button("Oprește"){close();status?.text="Oprit • $found dispozitive găsite"})
+        ui.put(scan,ui.button("Oprește"){close();status?.text="Oprit • ${hosts.size} dispozitive găsite"})
         output=ui.card(root,"Rezultate")
-        ui.put(root,ui.text("Un dispozitiv fără răspuns poate fi conectat, dar izolat sau blocat de firewall. Android poate ascunde interfața hotspot și lista clienților DHCP.",13f))
+        ui.put(root,ui.text("Identitatea provine din anunțuri și răspunsuri, nu este garantată. Portul deschis nu confirmă tipul; fluxurile autentificate nu sunt accesate fără permisiune. Android poate ascunde hotspotul.",13f))
     }
-    private fun start(targets:List<String>,ports:IntArray){
-        close();val gen=generation;found=0;output?.removeAllViews();status?.text="Scanare 0/${targets.size}"
-        val own=runCatching{LanDiscovery.addresses().map{it.address}.toSet()}.getOrDefault(emptySet())
-        var completed=0;val exe=Executors.newFixedThreadPool(16);pool=exe
+    private fun start(targets:List<String>,ports:IntArray,discover:Boolean){
+        close();detailPool=Executors.newFixedThreadPool(3);val gen=generation
+        hosts.clear();evidence.clear();cards.clear();output?.removeAllViews();status?.text="Scanare 0/${targets.size}"
+        val own=runCatching{LanDiscovery.addresses().map{it.address}.toSet()}.getOrDefault(emptySet());val allowed=targets.toSet()
+        var completed=0;val exe=Executors.newFixedThreadPool(20);pool=exe
+        if(discover){
+            val descriptions=hashSetOf<String>()
+            val emit:(ServiceEvidence)->Unit={ev->activity.runOnUiThread{if(gen==generation){
+                addEvidence(ev);showHost(ev.ip)
+                if(ev.source=="SSDP"&&ev.url.isNotBlank()&&descriptions.size<24&&descriptions.add(ev.url)&&!detailPool.isShutdown)detailPool.execute{
+                    val info=DeviceDiscovery.description(ev)
+                    if(info!=null)activity.runOnUiThread{if(gen==generation){addEvidence(info);showHost(info.ip)}}
+                }
+            }}}
+            mdns=MdnsDiscovery(activity,allowed,emit).also{runCatching{it.start()}}
+            exe.execute{runCatching{DeviceDiscovery.multicast(allowed,own.firstOrNull{it in allowed},emit)}}
+        }
         for(target in targets)exe.execute{
-            val result=if(target in own)FoundHost(target,"Telefonul meu",emptyList()) else LanDiscovery.probe(target,ports)
+            val result=if(target in own)FoundHost(target,"Telefonul meu",emptyList()) else LanDiscovery.probe(target,ports,200)
             activity.runOnUiThread{
                 if(gen!=generation)return@runOnUiThread
                 val done=++completed
-                if(result!=null){found++
-                    val c=ui.card(output?:return@runOnUiThread,result.address);ui.put(c,ui.text(result.reachability,13f))
-                    if(result.ports.isNotEmpty())ui.put(c,ui.text("TCP deschise: "+result.ports.joinToString(", "),13f))
-                }
-                status?.text="${if(done==targets.size)"Gata" else "Scanare"} $done/${targets.size} • $found găsite"
+                if(result!=null){hosts[target]=result;showHost(target)}
+                status?.text="${if(done==targets.size)"Gata TCP" else "Scanare"} $done/${targets.size} • ${hosts.size} găsite"
+            }
+            if(result!=null&&target !in own&&!Thread.currentThread().isInterrupted){
+                val evs=result.ports.mapNotNull{port->when(port){in DeviceDiscovery.webPorts->DeviceDiscovery.httpInfo(target,port);554,8554->DeviceDiscovery.rtsp(target,port);else->null}}
+                if(evs.isNotEmpty())activity.runOnUiThread{if(gen==generation){evs.forEach{addEvidence(it)};showHost(target)}}
             }
         }
         exe.shutdown()
+    }
+    private fun addEvidence(ev:ServiceEvidence){
+        if(ev.ip !in hosts)hosts[ev.ip]=FoundHost(ev.ip,"Descoperit prin ${ev.source}",emptyList())
+        val list=evidence.getOrPut(ev.ip){mutableListOf()};if(ev !in list&&list.size<50)list.add(ev)
+    }
+    private fun showHost(ip:String){
+        val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty();val profile=DeviceDiscovery.profile(host,ev)
+        val c=cards.getOrPut(ip){ui.card(output?:return,ip)};c.removeAllViews()
+        ui.put(c,ui.text(ip,18f,true));ui.put(c,ui.text(ev.firstOrNull{it.source in listOf("mDNS","UPnP XML","ONVIF")}?.name?:host.reachability,15f,true))
+        ui.put(c,ui.text(profile.kind,13f))
+        ui.put(c,ui.text("TCP: "+host.ports.joinToString().ifBlank{"neconfirmate"},13f))
+        ui.put(c,ui.button("Detalii, video și control"){details(ip)})
+    }
+    private fun launch(uri:String){runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))}.onFailure{Toast.makeText(activity,"Nu există aplicație pentru acest URL",Toast.LENGTH_LONG).show()}}
+    private fun copy(s:String){(activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RadioIoT",s));Toast.makeText(activity,"Copiat",Toast.LENGTH_SHORT).show()}
+    private fun details(ip:String){
+        val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty().toList();val p=DeviceDiscovery.profile(host,ev)
+        val content=ui.col().apply{setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8))}
+        ui.put(content,ui.text(p.kind,16f,true))
+        p.evidence.forEach{ui.put(content,ui.text(it,13f))}
+        p.actions.forEach{ui.put(content,ui.text("• $it",14f))}
+        val log=ui.text("",13f);ui.put(content,log)
+        val gen=generation
+        fun work(action:()->String){if(detailPool.isShutdown)detailPool=Executors.newFixedThreadPool(3);log.text="Verific…";detailPool.execute{val r=runCatching{action()}.getOrElse{it.message?:"Eroare"};activity.runOnUiThread{if(gen==generation)log.text=r}}}
+        ui.put(content,ui.button("Copiază IP"){copy(ip)})
+        ui.put(content,ui.button("Ping / latență (3 încercări)"){work{
+            (1..3).joinToString("\n"){val t=System.nanoTime();val r=java.net.InetAddress.getByName(ip).isReachable(1000);"#$it ${if(r)"${(System.nanoTime()-t)/1000000} ms (reachability)" else "fără răspuns"}"}
+        }})
+        val web=(host.ports.filter{it in DeviceDiscovery.webPorts}.map{"${if(it==443||it==8443)"https" else "http"}://$ip:$it/"}+ev.filter{it.source=="HTTP"}.map{it.url}).distinct()
+        web.forEach{u->ui.put(content,ui.button("Deschide $u"){launch(u)})}
+        val ssdp=ev.filter{it.source=="SSDP"&&it.url.isNotBlank()}
+        if(ssdp.isNotEmpty())ui.put(content,ui.button("Citește descrierea UPnP (model / producător)"){work{
+            val items=ssdp.distinctBy{it.url}.take(4).mapNotNull{DeviceDiscovery.description(it)}
+            activity.runOnUiThread{if(gen==generation){items.forEach{addEvidence(it)};showHost(ip)}}
+            items.joinToString("\n"){it.name+" • "+it.detail}.ifBlank{"Descriere indisponibilă"}
+        }})
+        val onvif=ev.firstOrNull{it.source=="ONVIF"&&it.url.isNotBlank()}
+        if(onvif!=null){
+            val credentials=ui.col()
+            val user=EditText(activity).apply{hint="Utilizator ONVIF (opțional)";setSingleLine(true)}
+            val pass=EditText(activity).apply{hint="Parolă ONVIF";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setSingleLine(true)}
+            ui.put(credentials,user);ui.put(credentials,pass)
+            ui.put(content,ui.button("ONVIF • model, firmware, profiluri și URL video"){
+                (credentials.parent as? android.view.ViewGroup)?.removeView(credentials)
+                AlertDialog.Builder(activity).setTitle("Citire ONVIF • fără schimbări").setMessage("Folosește contul propriu, opțional. WS-Security UsernameToken; rețeaua HTTP nu este criptată.").setView(credentials).setNegativeButton("Renunță",null).setPositiveButton("Citește"){_,_->
+                    val u=user.text.toString();val pw=pass.text.toString();pass.text.clear();work{
+                        val found=DeviceDiscovery.onvifDetails(onvif,u,pw)
+                        activity.runOnUiThread{if(gen==generation){found.forEach{addEvidence(it)};showHost(ip)}}
+                        found.joinToString("\n"){it.name+" • "+it.detail+" "+if(it.source=="ONVIF Stream")it.url else ""}.ifBlank{"Niciun rezultat (autentificare/protocol incompatibil)"}
+                    }
+                }.show()
+            })
+        }
+        ev.filter{it.source=="ONVIF Stream"}.distinctBy{it.url}.forEach{e->ui.put(content,ui.button("Deschide profil ${e.name}"){launch(e.url)});ui.put(content,ui.button("Copiază URL ${e.name}"){copy(e.url)})}
+        val rtspPort=(host.ports.firstOrNull{it==554||it==8554}?:ev.firstOrNull{it.source.startsWith("RTSP")}?.port?:554)
+        val path=EditText(activity).apply{hint="Cale RTSP exactă, ex. /stream1";setText("/");setSingleLine(true)}
+        val port=EditText(activity).apply{setText(rtspPort.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER}
+        ui.put(content,ui.text("Video • introdu calea documentată a fluxului (fără parole)",14f,true));ui.put(content,port);ui.put(content,path)
+        ui.put(content,ui.button("Verifică fluxul prin RTSP DESCRIBE"){
+            val po=port.text.toString().toIntOrNull();val pa=path.text.toString()
+            if(po !in 1..65535||!pa.startsWith("/")||pa.any{it.isWhitespace()}){log.text="Port/cale invalidă";return@button}
+            work{val r=DeviceDiscovery.rtsp(ip,po!!,pa,true)
+                if(r!=null)activity.runOnUiThread{if(gen==generation){addEvidence(r);showHost(ip)}}
+                r?.let{it.name+"\n"+it.detail}?: "Niciun răspuns RTSP valid"
+            }
+        })
+        ui.put(content,ui.button("Deschide în player video"){val po=port.text.toString().toIntOrNull();val pa=path.text.toString();if(po in 1..65535&&pa.startsWith("/")&&!pa.any{it.isWhitespace()})launch("rtsp://$ip:$po$pa")})
+        ui.put(content,ui.button("Copiază raport"){copy("$ip\n${p.kind}\n"+p.evidence.joinToString("\n")+"\n"+p.actions.joinToString("\n"))})
+        val scroll=ScrollView(activity).apply{addView(content)}
+        AlertDialog.Builder(activity).setTitle("Dispozitiv $ip").setView(scroll).setPositiveButton("Închide",null).show()
     }
 }
