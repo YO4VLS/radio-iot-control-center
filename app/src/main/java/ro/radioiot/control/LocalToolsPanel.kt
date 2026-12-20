@@ -42,6 +42,8 @@ class LocalToolsPanel(private val a:Activity,private val root:LinearLayout){
             }.show()
         })
         ui.put(c,ui.text("Necesită un server local instalat separat (de exemplu llama.cpp) pe telefon sau LAN. Aplicația nu conține un model AI.",13f))
+        ui.put(c,ui.button("Instalare llama.cpp pe Android (documentație)"){runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md")))}})
+        ui.put(c,ui.button("Copiază comandă server local"){(a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("llama.cpp","llama-server -m /cale/model.gguf --host 127.0.0.1 --port 8080 -c 4096"))})
         val ads=ui.card(root,"ADS-B • server readsb / dump1090")
         val url=EditText(a).apply{hint="http://IP/data/aircraft.json";setSingleLine(true)};ui.put(ads,url)
         val aircraft=ui.text("",13f);ui.put(ads,aircraft)

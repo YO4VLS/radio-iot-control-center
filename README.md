@@ -1,6 +1,6 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.5.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.6.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 ## Features carried forward
 
@@ -29,6 +29,17 @@ Open-source Android toolkit for amateur radio, SDR and connected devices, design
 - OpenAI-compatible local inference HTTP client: user supplies running server and model. No model included, no automatic command execution; localhost default. Can copy device report into the prompt; no automatic sending of network scan data.
 - New protocol tests: SSDP same-IP filtering, ONVIF XML/XXE guard, RTSP SDP loopback mock, MQTT framing, Mode-S CRC and synthetic IQ, synthetic AFSK APRS.
 - All newly added hardware/protocol features require real device testing; not verified on Samsung, cameras, broker, USB or live radio. Raw internal phone RF remains unavailable. A failed discovery is not proof of device absence.
+
+## New in 0.6 — APRS / KISS and device programming
+- APRS client with AX.25 UI frame encoding and KISS stream framing/escaping, including fragmented input. Native Android BLE GATT FFE0/FFE1 (RT-950 Pro profile) and Nordic UART profile, Bluetooth Classic SPP, USB Host CDC/CP210x/FT232R and KISS TCP including local nicsure bridge.
+- Radtel stock firmware may be RX-only; RF transmit is disabled by default and requires explicit user confirmation. Sending a frame to a TNC is not confirmation of on-air transmission. Ferrite guide documents KISS RX/TX: MENU 058 port Bluetooth, MENU 053 mode KISS, MENU 0921 Bluetooth ON, MENU 054 frequency. Close the other connected programming apps. Alternative bridge at [nicsure](https://github.com/nicsure/RT950Pro-BTLE-TCP-Bridge/releases), TCP localhost 14580 if configured accordingly.
+- Manual beacon and periodic 2–60 minute beacon while the module is open, fixed coordinates or fresh Android GPS. APRS-IS bidirectional TCP with user-supplied passcode (or -1 RX-only), configurable filter and login verification; no generation of passcodes. Messages addressed to callsign-SSID, message ID, received ACK/REJ, manual retries, optional automatic ACK and up to 3 attempts. KISS and IS separate selectable transmit routes. Station list, schematic offline coordinate plot, map-app link, distance, uncompressed/compressed and basic Mic-E positions, raw packet journal. APRS weather/telemetry packets shown as raw text; not full interpretation of all APRS extensions.
+- Explicit opt-in receive-only iGate RF→IS (qAO), filters TCPIP/TCPXX/NOGATE/RFONLY and generic queries, conservatively skips third-party packets; duplicate suppression. No automatic Internet→RF, digipeater, background service or APRS RF AFSK transmitter. App closes links/beacons on leaving module or activity stop.
+- Experimental ESP32-S3 single app image writer using ROM serial over OTG, manual bootloader mode, CRC/checksum and optional appended SHA-256 validation, GET_SECURITY_INFO chip and protection checks, caller-verified existing application partition offset and size, flash region programming, MD5 verification. No merged image, bootloader region, protected device, revision-constrained image, or radio firmware write; no automatic recovery/backup. Mock test only: **do not use on an irreplaceable board until physically validated**. User must keep backup and verify revision, flash geometry and partition layout.
+- Firmware file SHA-256 inspection and official Ferrite Console links (web BLE for channels/settings, desktop cable backup/firmware). Radtel/DM-32 firmware not writable by this app.
+- Experimental native generic 24-bit OOK PWM pulse analyzer (433.92 MHz preset; repeat confirmation, no CRC), not full rtl_433; MQTT rtl_433 data remains supported.
+- Local AI client now includes upstream Android llama.cpp setup link and a localhost server command. No embedded model or runtime.
+- New synthetic tests: AX.25/KISS escaping and fragmentation, position formatting, messaging, gate filtering, OOK PWM, image validation and simulated ESP ROM/MD5 command sequence. No live RF, Bluetooth, USB, GPS, real flash or APRS-IS service testing.
 
 ## Quick start
 
@@ -71,6 +82,13 @@ GitHub Actions builds a development APK on push. The optional local script `buil
 - [Android Wi-Fi scanning](https://developer.android.com/develop/connectivity/wifi/wifi-scan)
 - [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)
 - [Android cell information](https://developer.android.com/reference/android/telephony/TelephonyManager#getAllCellInfo())
+- [Ferrite user guide, APRS KISS](https://ferritefw.dev/manual/)
+- [Radtel BLE FFE0/FFE1 community implementation](https://github.com/SP3ARK/radtel-950-pro-tnc)
+- [APRS protocol](https://www.aprs.org/doc/APRS101.PDF)
+- [APRS-IS login](https://www.aprs-is.net/connecting.aspx)
+- [APRS-IS iGate rules](https://aprs-is.net/IGateDetails.aspx)
+- [ESP32-S3 ROM protocol](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html)
+- [llama.cpp Android](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md)
 - [Android NSD](https://developer.android.com/reference/android/net/nsd/NsdManager)
 - [ONVIF specifications](https://www.onvif.org/profiles/specifications/)
 - [MQTT 3.1.1 standard](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html)

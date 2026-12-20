@@ -30,14 +30,17 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("radio_iot", MODE_PRIVATE) }
     private lateinit var body: LinearLayout
     private var screen = "Acasă"
-    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","MQTT","USB Serial","AI / IoT","Plan dezvoltare")
+    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","APRS","MQTT","USB Serial","AI / IoT","Firmware","Plan dezvoltare")
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
     private var mqttPanel:MqttPanel?=null
     private var serialPanel:UsbSerialPanel?=null
     private var toolsPanel:LocalToolsPanel?=null
+    private var aprsPanel:AprsPanel?=null
+    private var firmwarePanel:FirmwarePanel?=null
     private var decodeAprs=false
     private var decodeAdsb=false
+    private var decodeOok=false
     private var decoderLog:TextView?=null
     private var records = JSONArray()
     private var haSlot = 0
@@ -91,8 +94,8 @@ class MainActivity : Activity() {
         draw()
     }
     override fun onConfigurationChanged(newConfig:Configuration) { super.onConfigurationChanged(newConfig); draw() }
-    override fun onStop() { rfPanel?.pause(); networkPanel?.close(); stopSdr(); super.onStop() }
-    override fun onDestroy() { mqttPanel?.close();serialPanel?.close();toolsPanel?.close();rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
+    override fun onStop() { aprsPanel?.pause();rfPanel?.pause(); networkPanel?.close(); stopSdr(); super.onStop() }
+    override fun onDestroy() { aprsPanel?.close();firmwarePanel?.close();mqttPanel?.close();serialPanel?.close();toolsPanel?.close();rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
     private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=12) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
@@ -115,16 +118,16 @@ class MainActivity : Activity() {
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
     private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);rfPanel?.permissionResult(requestCode)}
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);rfPanel?.permissionResult(requestCode);aprsPanel?.permissionResult(requestCode,grantResults)}
     private fun draw() {
-        rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null;mqttPanel?.close();mqttPanel=null;serialPanel?.close();serialPanel=null;toolsPanel?.close();toolsPanel=null;decoderLog=null
+        aprsPanel?.close();aprsPanel=null;firmwarePanel?.close();firmwarePanel=null;rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null;mqttPanel?.close();mqttPanel=null;serialPanel?.close();serialPanel=null;toolsPanel?.close();toolsPanel=null;decoderLog=null
         stopSdr(); sdrView=null; sdrStatus=null;
         console=null; tcpCaption=null; consoleScroll=null
         val root=col().apply { setBackgroundColor(bg); setPadding(dp(12),dp(10),dp(12),dp(6)) }
         if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener { v,i -> val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left+dp(12),b.top+dp(10),b.right+dp(12),b.bottom+dp(6)); i }
         val header=row().apply { gravity=android.view.Gravity.CENTER_VERTICAL }
         val brand=col()
-        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.5",11f,muted,true),0)
+        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.6",11f,muted,true),0)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         header.addView(text("LOCAL",12f,accent,true)); put(root,header,14)
         val wide=resources.configuration.screenWidthDp>=760
@@ -153,6 +156,8 @@ class MainActivity : Activity() {
             "SDR" -> sdr()
             "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
             "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
+            "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
+            "Firmware" -> {firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render()}
             "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
             "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
             "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
@@ -169,6 +174,8 @@ class MainActivity : Activity() {
             Triple("SDR","Spectru, waterfall, audio și RTL-SDR USB","SDR"),
             Triple("RF Analyzer","Wi-Fi, BLE și celule mobile","RF Analyzer"),
             Triple("Rețea","IP-uri, camere, identificare și servicii LAN","Rețea"),
+            Triple("APRS","Radtel BLE KISS, APRS-IS, mesaje și stații","APRS"),
+            Triple("Firmware","Verificare fișiere și ESP32","Firmware"),
             Triple("MQTT","Broker, senzori rtl_433 și topicuri MeshCore","MQTT"),
             Triple("USB Serial","Consolă CDC ACM / CP210x","USB Serial"),
             Triple("AI / IoT","Server AI, ADS-B și ESPHome","AI / IoT")
@@ -348,8 +355,10 @@ class MainActivity : Activity() {
         };put(c,rate)
         put(c,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}})
         put(c,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}})
-        put(c,button("Preset APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;draw()})
-        put(c,button("Preset ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;draw()})
+        put(c,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
+        put(c,button("Preset OOK 433.92"){freq.setText("433.92");rxMode=RxMode.SPECTRUM;sdrRate=0;decodeAprs=false;decodeAdsb=false;decodeOok=true;draw()})
+        put(c,button("Preset APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;decodeOok=false;draw()})
+        put(c,button("Preset ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;decodeOok=false;draw()})
         val r=row()
         r.addView(button("RTL-TCP"){startSdr(false)},LinearLayout.LayoutParams(0,-2,1.4f))
         r.addView(button("DEMO"){startSdr(true)},LinearLayout.LayoutParams(0,-2,1f))
@@ -370,6 +379,7 @@ class MainActivity : Activity() {
     @Deprecated("Driver uses activity result contract")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==FirmwarePanel.FILE_REQUEST){firmwarePanel?.fileResult(resultCode,data);return}
         if(requestCode!=usbRequest)return
         val pending=usbPending;usbPending=false
         if(!pending||screen!="SDR")return
@@ -384,7 +394,7 @@ class MainActivity : Activity() {
         val gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()
         val ppm=sdrPpm.toIntOrNull()
         if(!demo&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrStatus?.text="Gain sau PPM invalid";return}
-        val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;val direct=if(sdrDirectQ)2 else null
+        val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;val direct=if(sdrDirectQ)2 else null
         stopSdr();decoderLog?.text="";val current=sdrGeneration
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(hz,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
@@ -414,11 +424,12 @@ class MainActivity : Activity() {
                 val emit:(String)->Unit={message->runOnUiThread{if(sdrGeneration==current)decoderLog?.let{it.text=(it.text.toString()+"\n"+message).takeLast(16000)}}}
                 val aprsDecoder=if(aprs)AfskAprs(emit)else null
                 val adsbDecoder=if(adsb)AdsbDecoder(emit)else null
+                val ookDecoder=if(ook)OokDecoder(sampleRate,.01,emit)else null
                 val fft=SdrFft();val bytes=ByteArray(16384);var last=0L
                 while(!sock.isClosed){
                     input.readFully(bytes)
                     if(demod!=null){val pcm=demod.process(bytes,if(aprsDecoder!=null)1f else rxVolume,rxSquelch);aprsDecoder?.feed(pcm);audio?.write(if(aprsDecoder!=null)ShortArray(pcm.size){(pcm[it]*rxVolume).toInt().toShort()}else pcm)}
-                    adsbDecoder?.feed(bytes)
+                    adsbDecoder?.feed(bytes);ookDecoder?.feed(bytes)
                     val now=System.nanoTime()
                     if(now-last>=100_000_000L){
                         last=now;val powers=DoubleArray(1024)
