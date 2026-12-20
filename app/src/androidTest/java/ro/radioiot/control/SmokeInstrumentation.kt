@@ -97,6 +97,70 @@ class SmokeInstrumentation : Instrumentation() {
         check(HomeOrder.move(listOf("A","B","C"),"A","C")==listOf("B","C","A"))
         check(HomeOrder.move(listOf("A","B","C"),"C","A")==listOf("C","A","B"))
     }
+    private fun testAprsMapAndTracker(a:Activity){
+        val config=TrackerConfig("N0CALL","127.0.0.1",14580,"-1","r/44.45/28.55/100",5,"/>","Test",false)
+        config.validate()
+        check(runCatching{config.copy(publish=true).validate()}.isFailure){"RX-only tracker must not publish"}
+        check(AprsIsLink.loginVerified("# logresp N0CALL verified, server test","N0CALL"))
+        check(!AprsIsLink.loginVerified("# logresp N0CALL unverified, server test","N0CALL"))
+        check(!AprsIsLink.loginVerified("# logresp N1CALL verified, server test","N0CALL"))
+        check(kotlin.math.abs(AprsMercator.lat(AprsMercator.y(44.45))-44.45)<1e-8)
+        check(kotlin.math.abs(AprsMercator.lon(AprsMercator.x(28.55))-28.55)<1e-8)
+        check(kotlin.math.abs(AprsMercator.diff(.99,.01)+.02)<1e-8)
+        runOnMainSync{
+            val map=AprsMapView(a,online=false)
+            val p=AprsMapPoint("own","Test",AprsPosition(44.45,28.55,'/','>'),"GPS",1,true)
+            map.layout(0,0,800,500);map.setPoints(listOf(p));check(map.centerOwn());map.fit();map.zoomBy(1)
+            val bitmap=android.graphics.Bitmap.createBitmap(800,500,android.graphics.Bitmap.Config.ARGB_8888)
+            map.draw(android.graphics.Canvas(bitmap));map.close();bitmap.recycle()
+        }
+        // Real Android foreground-service lifecycle using a local mock APRS-IS feed.
+        // No real server, passcode, GPS publication, or map tile request is used.
+        val pkg=targetContext.packageName
+        uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.POST_NOTIFICATIONS)
+        val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
+        server.soTimeout=15000
+        val accepted=java.util.concurrent.atomic.AtomicBoolean(false)
+        val unexpected=java.util.concurrent.atomic.AtomicBoolean(false)
+        val thread=Thread{
+            runCatching{server.accept().use{sock->
+                sock.soTimeout=5000
+                val out=sock.getOutputStream().bufferedWriter()
+                val input=sock.getInputStream().bufferedReader()
+                out.write("# mock APRS-IS\r\n");out.flush()
+                accepted.set(input.readLine()?.startsWith("user N0CALL pass -1 ")==true)
+                out.write("# logresp N0CALL unverified, server test\r\nN1CALL>APRS:!4427.00N/02833.00E>Local test\r\n");out.flush()
+                val extra=runCatching{input.readLine()}.getOrNull()
+                if(extra!=null&&!extra.startsWith("#"))unexpected.set(true)
+            }}
+        }.apply{isDaemon=true;start()}
+        try{
+            runOnMainSync{
+                AprsTrackerState.start(a,config.copy(port=server.localPort))
+            }
+            var ready=false
+            for(i in 0..59){
+                Thread.sleep(250)
+                runOnMainSync{ready=AprsTrackerState.active&&AprsTrackerState.status=="APRS-IS RX-only"&&AprsTrackerState.eventsAfter(0).any{it.packet.source=="N1CALL"}}
+                if(ready)break
+            }
+            check(ready&&accepted.get()){"Tracker did not receive local mock packet: "+AprsTrackerState.status}
+            runOnMainSync{
+                val home=find(a.window.decorView){it.tag=="nav:Acasă"};home?.performClick()
+                check(AprsTrackerState.active&&!AprsTrackerState.verified){"Tracker not active / RX-only"}
+                AprsTrackerState.stop(a)
+            }
+            thread.join(6000)
+            check(!unexpected.get()){"RX-only tracker transmitted an unexpected packet"}
+            var stopped=false
+            for(i in 0..19){Thread.sleep(100);runOnMainSync{stopped=!AprsTrackerState.active};if(stopped)break}
+            check(stopped){"Tracker did not stop"}
+        }finally{
+            runOnMainSync{AprsTrackerState.stop(a);AprsTrackerState.clearHistory()};server.close()
+        }
+    }
     override fun onStart() {
         var activity:Activity?=null
         val report=Bundle()
@@ -155,8 +219,14 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
+            click("status:aprs")
+            runOnMainSync {
+                check(find(viewRoot()){it.tag=="aprs:map"}?.isClickable==true){"APRS map action missing"}
+                check(find(viewRoot()){it is TextView&&it.text.toString()=="Pornește trackerul APRS în fundal"}!=null){"Tracker action missing"}
+            }
+            testAprsMapAndTracker(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard status shortcuts\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

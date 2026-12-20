@@ -1,6 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.10.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.11.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+
+## New in 0.11 — APRS-IS tracker and map
+- Internet-first APRS panel. Use a valid callsign/SSID, e.g. YO4VLS-5 if authorized, a regional APRS-IS server, port 14580 and a geographic filter. -1 is RX-only. A verified passcode is necessary for transmitting over APRS-IS. TCP APRS-IS credentials are not transport-encrypted.
+- Explicit foreground location service with ongoing notification and Stop action; starts only while the user is in the app, no boot restart or implicit startup, credentials stay in memory. Periodic GPS beacon is opt-in, interval 2–60 min, fresh accurate fixes only. Reconnect backoff 15–120 s. GPS accuracy, connectivity, Android battery restrictions and OS scheduling affect interval reliability; real off-screen tracking needs device testing.
+- Receive APRS packets while navigating elsewhere; keep bounded station/packet/message history in the process. Manual messages may use the running Internet session; no automatic RF, iGate or background ACK/retry. Pending outgoing message ACK state still belongs to the APRS panel. Local TNC sessions stop on leaving.
+- Integrated native interactive APRS map uses Web Mercator and OpenStreetMap HTTPS tiles for the viewed viewport only; bounded local cache with conditional requests, identifiable User-Agent and visible attribution. Pan/zoom, fit stations, center own position, tap for source, coordinates, timestamp, symbol and distance. RF, APRS-IS, and own positions are color-coded; if tiles cannot load, points remain on a schematic background. No offline tile downloads. Map requests disclose the viewed geographic region to the tile provider. The APRS map reflects only packets received by this client and the filter, not a complete APRS.fi database.
+- Version 0.11 Test uses a separate preview package, so prior APK data is not automatically migrated.
 
 ## New in 0.10 — session dashboard
 - Tap any status tile to open the corresponding module. BLE opens the BLE tab; HA L1/L2 open the individual profile. MeshCore offers the TCP text terminal and MQTT module.

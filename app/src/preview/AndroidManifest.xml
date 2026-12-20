@@ -1,4 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="Radio &amp; IoT 0.10 Test" tools:replace="android:label" />
+    <application android:label="Radio &amp; IoT 0.11 Test" tools:replace="android:label" />
 </manifest>
 

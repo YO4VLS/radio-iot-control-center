@@ -165,12 +165,17 @@ class MainActivity : Activity() {
             rxMode = runCatching { RxMode.valueOf(prefString("rxMode","NFM")) }.getOrDefault(RxMode.NFM)
             sdrGain = prefString("sdrGain","")
             sdrPpm = prefString("sdrPpm","0")
-            // Always start on a hardware-independent dashboard, not the last active radio.
+            // Start on the dashboard unless the user opened the APRS tracker notification.
+            if(intent?.getBooleanExtra("open_aprs",false)==true)screen="APRS"
             draw()
         } catch(e:Exception) {
             CrashJournal.record(this,"Pornire",e)
             showRecovery()
         }
+    }
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent);setIntent(intent)
+        if(intent.getBooleanExtra("open_aprs",false))navigate("APRS")
     }
     override fun onConfigurationChanged(newConfig:Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -194,7 +199,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true
-        startDashboardTicker()
+        startDashboardTicker();aprsPanel?.resume()
     }
     override fun onStop() {
         dashboardResumed=false
@@ -359,11 +364,11 @@ class MainActivity : Activity() {
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.10.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.11.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.10.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune 0.11.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
@@ -544,7 +549,11 @@ class MainActivity : Activity() {
         }
         // Existing lifecycle stops these sessions on leaving their module. Never show a
         // simulated or historical connection as active, especially for RF transmission.
-        metric("aprs","Oprit","Sesiune în modulul APRS")
+        val tracker=AprsTrackerState
+        if(tracker.active||tracker.starting){
+            metric("aprs",if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
+                tracker.gpsStatus+" · "+(if(tracker.publish&&tracker.verified)"Beacon permis" else if(tracker.publish)"Beacon: aștept verificare" else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
+        }else metric("aprs","Oprit","Tracker / TNC")
         metric("sdr","Oprit","Recepție în modulul SDR")
         val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
         metric("tcp",if(tcpConnected)"Conectat" else if(tcpStatus.startsWith("Conectare"))"Conectare…" else "Neconectat",
@@ -598,7 +607,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
         },10)
         put(body,grid,10);homeTiles(grid)
-        put(body,text("v0.10.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("v0.11.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
