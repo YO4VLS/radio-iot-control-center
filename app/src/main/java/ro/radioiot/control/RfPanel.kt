@@ -1,0 +1,199 @@
+package ro.radioiot.control
+
+import android.Manifest
+import android.app.Activity
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanSettings
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.*
+import android.net.wifi.*
+import android.os.*
+import android.telephony.*
+import android.view.View
+import android.widget.*
+import java.util.UUID
+import java.nio.ByteBuffer
+import kotlin.math.*
+
+class RfPanel(private val activity:Activity,private val root:LinearLayout){
+    private val ui=PanelUi(activity)
+    private val handler=Handler(Looper.getMainLooper())
+    private var tab=0
+    private var pending=false
+    private var generation=0
+    private var receiver:BroadcastReceiver?=null
+    private var scanner:BluetoothLeScanner?=null
+    private var callback:ScanCallback?=null
+    private var content:LinearLayout?=null
+    private var status:TextView?=null
+    private var results:LinearLayout?=null
+    private var wifiRows:List<ScanResult> = emptyList()
+    private var band=2
+    private val bleResults=linkedMapOf<String,android.bluetooth.le.ScanResult>()
+    private val wifi get()=activity.applicationContext.getSystemService(WifiManager::class.java)
+    fun close(){generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
+    fun pause(){generation++;stopOperations();handler.removeCallbacksAndMessages(null);status?.text="Scanare oprită"}
+    private fun stopOperations(){
+        receiver?.let{runCatching{activity.unregisterReceiver(it)}};receiver=null
+        callback?.let{cb->runCatching{scanner?.stopScan(cb)}};callback=null;scanner=null
+    }
+    fun render(){
+        ui.put(root,ui.text("RF Analyzer",26f,true))
+        ui.put(root,ui.text("Date raportate de radiourile interne Android. Nu sunt eșantioane RF/IQ.",13f))
+        val row=LinearLayout(activity)
+        listOf("Wi-Fi","BLE","4G / 5G").forEachIndexed{i,name->row.addView(ui.button(name){switch(i)},LinearLayout.LayoutParams(0,-2,1f))}
+        ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(0)
+    }
+    private fun switch(i:Int){
+        close();tab=i;val c=content?:return;c.removeAllViews()
+        ui.put(c,ui.text(when(i){0->"Rețele Wi-Fi • canale și RSSI";1->"Bluetooth LE • advertising";else->"Celule mobile • semnal și benzi"},18f,true))
+        status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
+        ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (15 s)";else->"Actualizează celule"}){authorize()})
+        if(i==1)ui.put(c,ui.button("Oprește"){pause()})
+        if(i==0){val bands=LinearLayout(activity);listOf(2,5,6).forEach{b->bands.addView(ui.button("$b GHz"){band=b;showWifi()},LinearLayout.LayoutParams(0,-2,1f))};ui.put(c,bands)}
+        results=ui.col();ui.put(c,results!!)
+        ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Afișează numai pachetele BLE advertising recepționate. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
+        if(i==0)showWifi()
+    }
+    private fun permissions():Array<String> = if(tab==1&&Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)
+    private fun authorize(){
+        val missing=permissions().filter{activity.checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
+        if(missing.isNotEmpty()){pending=true;activity.requestPermissions(permissions(),7401)}else start()
+    }
+    fun permissionResult(code:Int){if(code!=7401||!pending)return;pending=false
+        if(permissions().all{activity.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})start()else status?.text="Permisiune refuzată. Activează permisiunile din setările aplicației."
+    }
+    private fun start(){generation++;stopOperations();handler.removeCallbacksAndMessages(null);try{when(tab){0->scanWifi();1->scanBle();else->scanCell()}}catch(e:Exception){status?.text="Indisponibil: "+(e.message?:e.javaClass.simpleName)}}
+    @Suppress("DEPRECATION")
+    private fun scanWifi(){
+        val gen=generation
+        wifiRows=wifi.scanResults;showWifi()
+        receiver=object:BroadcastReceiver(){override fun onReceive(c:Context?,intent:Intent?){if(gen!=generation)return
+            try{wifiRows=wifi.scanResults;showWifi();status?.text=if(intent?.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED,false)==true)"Rezultate actualizate" else "Rezultate din cache (scanare limitată)"}catch(e:Exception){status?.text=e.message}
+            stopOperations()
+        }}
+        val filter=IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+        if(Build.VERSION.SDK_INT>=33)activity.registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED)else activity.registerReceiver(receiver,filter)
+        val accepted=wifi.startScan();status?.text=if(accepted)"Scanare solicitată; afișez cache-ul până la răspuns" else "Scanare refuzată/limitată; afișez cache-ul"
+        handler.postDelayed({if(gen==generation){stopOperations();status?.text="Ultimele rezultate disponibile (cache)" }},12000)
+    }
+    private fun bandOf(f:Int)=when(f){in 2400..2500->2;in 4900..5924->5;in 5925..7125->6;else->0}
+    private fun showWifi(){
+        if(tab!=0)return;val out=results?:return;out.removeAllViews()
+        val rows=wifiRows.filter{bandOf(it.frequency)==band}.sortedByDescending{it.level}
+        ui.put(out,ui.text("$band GHz • ${rows.size} puncte de acces",16f,true))
+        val graph=WifiGraph(activity,rows.take(20),band);out.addView(graph,LinearLayout.LayoutParams(-1,ui.dp(225)))
+        for(r in rows.take(100)){
+            val c=ui.card(out,r.SSID.ifBlank{"SSID ascuns"})
+            ui.put(c,ui.text("${r.level} dBm • canal ${channel(r.frequency)} • ${r.frequency} MHz • ${width(r)} MHz"))
+            val seconds=((SystemClock.elapsedRealtimeNanos()/1000-r.timestamp)/1000000).coerceAtLeast(0)
+            ui.put(c,ui.text("${r.BSSID} • acum ${seconds}s\n${r.capabilities}",12f))
+        }
+    }
+    private fun scanBle(){
+        val gen=generation;bleResults.clear();showBle();val adapter=activity.getSystemService(BluetoothManager::class.java)?.adapter
+        if(adapter==null||!adapter.isEnabled){status?.text="Bluetooth este oprit sau indisponibil";return}
+        scanner=adapter.bluetoothLeScanner?:throw IllegalStateException("Scanner BLE indisponibil")
+        var dirty=false
+        val refresh=Runnable{dirty=false;if(gen==generation)showBle()}
+        callback=object:ScanCallback(){
+            override fun onScanResult(type:Int,r:android.bluetooth.le.ScanResult){if(gen!=generation)return
+                val addr=r.device.address;if(bleResults.size<100||addr in bleResults)bleResults[addr]=r
+                if(!dirty){dirty=true;handler.postDelayed(refresh,500)}
+            }
+            override fun onScanFailed(errorCode:Int){if(gen==generation){status?.text="Scanare BLE eșuată: $errorCode";stopOperations()}}
+        }
+        scanner!!.startScan(null,ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),callback!!)
+        status?.text="Scanez BLE timp de 15 secunde…"
+        handler.postDelayed({if(gen==generation){stopOperations();showBle();status?.text="Gata • ${bleResults.size} dispozitive (maximum 100)"}},15000)
+    }
+    private fun hex(b:ByteArray)=b.take(128).joinToString(" "){ "%02X".format(it.toInt() and 255) }
+    private fun showBle(){
+        val out=results?:return;out.removeAllViews()
+        for((addr,r) in bleResults.toList().sortedByDescending{it.second.rssi}){
+            val rec=r.scanRecord;val c=ui.card(out,rec?.deviceName?:"BLE fără nume")
+            ui.put(c,ui.text("$addr • ${r.rssi} dBm"))
+            if(rec==null)continue
+            val md=rec.manufacturerSpecificData
+            for(i in 0 until md.size()){
+                val id=md.keyAt(i);val data=md.valueAt(i);ui.put(c,ui.text("Manufacturer 0x%04X: %s".format(id,hex(data)),12f))
+                if(id==0x004c&&data.size>=23&&data[0]==2.toByte()&&data[1]==0x15.toByte()){
+                    val b=ByteBuffer.wrap(data,2,21);val uuid=UUID(b.long,b.long);val major=b.short.toInt() and 65535;val minor=b.short.toInt() and 65535
+                    ui.put(c,ui.text("iBeacon: $uuid • major $major • minor $minor • Tx ${b.get()} dBm",13f))
+                }
+            }
+            rec.serviceData.forEach{(uuid,data)->
+                ui.put(c,ui.text("Service $uuid: ${hex(data)}",12f))
+                if(uuid.toString().startsWith("0000feaa")&&data.isNotEmpty()){
+                    when(data[0].toInt() and 255){
+                        0->if(data.size>=18)ui.put(c,ui.text("Eddystone UID • namespace ${hex(data.copyOfRange(2,12))} • ID ${hex(data.copyOfRange(12,18))}",12f))
+                        0x20->if(data.size>=14&&data[1]==0.toByte()){
+                            val b=ByteBuffer.wrap(data);b.position(2);val mv=b.short.toInt() and 65535;val raw=b.short.toInt();ui.put(c,ui.text("Eddystone TLM • ${mv} mV • temperatură ${if(raw==-32768)"—" else "%.2f °C".format(raw/256.0)}",13f))
+                        }
+                    }
+                }
+            }
+            rec.serviceUuids?.let{ui.put(c,ui.text("UUID: "+it.joinToString(),12f))}
+            ui.put(c,ui.text("HEX: "+hex(rec.bytes),12f))
+        }
+    }
+    @Suppress("DEPRECATION")
+    private fun scanCell(){
+        val tm=activity.getSystemService(TelephonyManager::class.java)?:throw IllegalStateException("Modem indisponibil")
+        showCells(tm.allCellInfo.orEmpty());status?.text="Ultimele celule disponibile (cache)"
+        if(Build.VERSION.SDK_INT>=29){val gen=generation
+            tm.requestCellInfoUpdate(activity.mainExecutor,object:TelephonyManager.CellInfoCallback(){
+                override fun onCellInfo(list:MutableList<CellInfo>){if(gen==generation){showCells(list);status?.text="Răspuns modem • poate conține date cache"}}
+                override fun onError(errorCode:Int,detail:Throwable?){if(gen==generation)status?.text="Actualizare modem indisponibilă ($errorCode); cache păstrat"}
+            })
+        }
+    }
+    private fun metric(v:Int)=if(v==Int.MAX_VALUE)"—" else v.toString()
+    private fun showCells(cells:List<CellInfo>){
+        val out=results?:return;out.removeAllViews()
+        if(cells.isEmpty())ui.put(out,ui.text("Nicio celulă disponibilă. Verifică locația, SIM-ul și permisiunile."))
+        for(cell in cells.sortedByDescending{it.isRegistered}){
+            val c=ui.card(out,"${if(cell.isRegistered)"Activă" else "Vecină"} • ${cell.javaClass.simpleName.removePrefix("CellInfo")}")
+            val info=when{
+                cell is CellInfoLte->{val id=cell.cellIdentity;val s=cell.cellSignalStrength
+                    "CID ${metric(id.ci)} • PCI ${metric(id.pci)} • TAC ${metric(id.tac)}\nEARFCN ${metric(id.earfcn)} • benzi ${if(Build.VERSION.SDK_INT>=30)id.bands.joinToString().ifBlank{"—"} else "—"}\nRSRP ${metric(s.rsrp)} dBm • RSRQ ${metric(s.rsrq)} dB • RSSNR ${metric(s.rssnr)} dB\nSemnal ${metric(s.dbm)} dBm"}
+                Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->{val id=cell.cellIdentity as CellIdentityNr;val s=cell.cellSignalStrength as CellSignalStrengthNr
+                    "NCI ${if(id.nci==Long.MAX_VALUE)"—" else id.nci} • PCI ${metric(id.pci)} • TAC ${metric(id.tac)}\nNRARFCN ${metric(id.nrarfcn)} • benzi ${if(Build.VERSION.SDK_INT>=30)id.bands.joinToString().ifBlank{"—"} else "—"}\nSS-RSRP ${metric(s.ssRsrp)} dBm • SS-RSRQ ${metric(s.ssRsrq)} dB • SS-SINR ${metric(s.ssSinr)} dB"}
+                cell is CellInfoGsm->"CID ${metric(cell.cellIdentity.cid)} • ARFCN ${metric(cell.cellIdentity.arfcn)} • ${metric(cell.cellSignalStrength.dbm)} dBm"
+                cell is CellInfoWcdma->"CID ${metric(cell.cellIdentity.cid)} • UARFCN ${metric(cell.cellIdentity.uarfcn)} • ${metric(cell.cellSignalStrength.dbm)} dBm"
+                else->"Tip raportat de modem; detalii indisponibile"
+            }
+            ui.put(c,ui.text(info,13f))
+        }
+    }
+    companion object{
+        fun channel(f:Int)=when(f){2484->14;5935->2;in 2412..2472->(f-2407)/5;in 4900..4999->(f-4000)/5;in 5000..5924->(f-5000)/5;in 5955..7115->(f-5950)/5;else->0}
+        fun width(r:android.net.wifi.ScanResult)=when(r.channelWidth){1->40;2->80;3->160;4->160;5->320;else->20}
+    }
+}
+private class WifiGraph(context:Context,private val rows:List<android.net.wifi.ScanResult>,private val band:Int):View(context){
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c:Canvas){
+        val left=42f;val right=width-12f;val top=16f;val bottom=height-30f
+        val lo=when(band){2->2400f;5->4900f;else->5925f};val hi=when(band){2->2500f;5->5925f;else->7125f}
+        fun x(f:Float)=left+(f-lo)/(hi-lo)*(right-left)
+        fun y(db:Float)=bottom-((db+100f)/80f).coerceIn(0f,1f)*(bottom-top)
+        p.color=0xff25394a.toInt();c.drawRect(left,top,right,bottom,p)
+        p.textSize=21f
+        for(db in -100..-20 step 20){p.color=0xff536879.toInt();c.drawLine(left,y(db.toFloat()),right,y(db.toFloat()),p);p.color=Color.LTGRAY;c.drawText("$db",0f,y(db.toFloat()),p)}
+        val colors=intArrayOf(0xff65dfc4.toInt(),0xffe7b65b.toInt(),0xff72a9eb.toInt(),0xffdc83c0.toInt())
+        c.save();c.clipRect(left,top,right,bottom)
+        rows.forEachIndexed{i,r->
+            val mid=if(r.centerFreq0>0)r.centerFreq0 else r.frequency
+            val half=if(r.channelWidth==4)40f else RfPanel.width(r)/2f
+            val mids=if(r.channelWidth==4&&r.centerFreq1>0)listOf(mid,r.centerFreq1)else listOf(mid)
+            mids.forEach{m->val a=x(m-half);val b=x(m+half);val peak=y(r.level.toFloat())
+                val path=Path().apply{moveTo(a,bottom);quadTo(x(m.toFloat()),2*peak-bottom,b,bottom)}
+                p.color=colors[i%colors.size];p.style=Paint.Style.STROKE;p.strokeWidth=2.5f;c.drawPath(path,p);p.style=Paint.Style.FILL
+            }
+        };c.restore();p.color=Color.LTGRAY;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
+    }
+}
