@@ -107,5 +107,5 @@ License: Apache 2.0.
 - Phone bottom navigation and scrolling desktop sidebar; insets account for system bars, cutouts and the keyboard.
 - Starts offline. Modules are initialized only when opened; rendering and common button-action exceptions are isolated and recorded instead of crashing other modules. An unexpected fatal exception still terminates the process normally, after a best-effort local diagnostic record.
 - **Diagnostice** contains a locally stored bounded journal with stack locations, error types and SDK level (no exception messages, user inputs or network payloads), with copy and clear actions. No automatic uploads.
-- Android CI uses the preinstalled SDK rather than the obsolete `tools` package. Debug APKs signed with different keys cannot update one another. Keep the existing app and its local data until the signing/update path is clear.
+- Android CI explicitly requests platform-tools rather than the obsolete `tools` package. Debug APKs signed with different keys cannot update one another. Keep the existing app and its local data until the signing/update path is clear.
 - Navigation intentionally stops radio/APRS/scan modules on leaving the screen; no new background transmitting or recording.
