@@ -16,8 +16,8 @@ jar cf "$B/app.jar" -C "$B/classes" .
 "$T/d8" --min-api 26 --lib "$S" --output "$B/dex" "$B/app.jar" "$L/kotlin-stdlib-1.9.23.jar"
 sed 's/<manifest /<manifest package="ro.radioiot.control" /' app/src/main/AndroidManifest.xml > "$B/AndroidManifest.xml"
 "$T/aapt2" compile --dir app/src/main/res -o "$B/res.zip"
-"$T/aapt2" link -I "$S" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 6 --version-name 0.6.0 -o "$B/unsigned.apk" "$B/res.zip"
+"$T/aapt2" link -I "$S" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 8 --version-name 0.7.1 -o "$B/unsigned.apk" "$B/res.zip"
 (cd "$B/dex"; zip -q "$B/unsigned.apk" classes*.dex)
 "$T/zipalign" -f -p 4 "$B/unsigned.apk" "$B/aligned.apk"
-"$T/apksigner" sign --ks dev-signing/debug.jks --ks-pass pass:android --key-pass pass:android --out "$PWD/Radio-IoT-Control-Center-v0.6.apk" "$B/aligned.apk"
-"$T/apksigner" verify --verbose Radio-IoT-Control-Center-v0.6.apk
+"$T/apksigner" sign --ks dev-signing/debug.jks --ks-pass pass:android --key-pass pass:android --out "$PWD/Radio-IoT-Control-Center-v0.7.1.apk" "$B/aligned.apk"
+"$T/apksigner" verify --verbose Radio-IoT-Control-Center-v0.7.1.apk
