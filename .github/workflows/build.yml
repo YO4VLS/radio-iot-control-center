@@ -28,6 +28,15 @@ jobs:
         with:
           name: Radio-IoT-Control-Center-v0.7
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Build side-by-side preview
+        run: |
+          gradle :app:assemblePreview
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/preview/app-preview.apk
+          cp app/build/outputs/apk/preview/app-preview.apk Radio-IoT-Control-Center-v0.7-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Radio-IoT-Control-Center-v0.7-test
+          path: Radio-IoT-Control-Center-v0.7-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: smoke-test-apk
