@@ -26,29 +26,33 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.7
+          name: Radio-IoT-Control-Center-v0.7.1
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Build side-by-side preview
         run: |
           gradle :app:assemblePreview
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/preview/app-preview.apk
-          cp app/build/outputs/apk/preview/app-preview.apk Radio-IoT-Control-Center-v0.7-test.apk
+          cp app/build/outputs/apk/preview/app-preview.apk Radio-IoT-Control-Center-v0.7.1-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.7-test
-          path: Radio-IoT-Control-Center-v0.7-test.apk
+          name: Radio-IoT-Control-Center-v0.7.1-test
+          path: Radio-IoT-Control-Center-v0.7.1-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: smoke-test-apk
           path: app/build/outputs/apk/androidTest/debug/*.apk
   smoke:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 37]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.7
+          name: Radio-IoT-Control-Center-v0.7.1
           path: apk
       - uses: actions/download-artifact@v4
         with:
@@ -61,7 +65,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -69,10 +73,12 @@ jobs:
             adb install -r apk/app-debug.apk
             adb install -r test-apk/*.apk
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee phone-test.log
+            grep -q 'PASS: mDNS TXT iteration' phone-test.log
             grep -q 'PASS: dashboard and all 14 offline modules' phone-test.log
             adb shell wm size 1280x800
             adb shell wm density 160
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
+            grep -q 'PASS: mDNS TXT iteration' wide-test.log
             grep -q 'PASS: dashboard and all 14 offline modules' wide-test.log
             adb shell wm size reset
             adb shell wm density reset

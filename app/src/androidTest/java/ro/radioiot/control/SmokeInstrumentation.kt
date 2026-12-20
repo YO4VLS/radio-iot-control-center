@@ -2,6 +2,9 @@ package ro.radioiot.control
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.net.nsd.NsdServiceInfo
+import android.util.ArrayMap
+import java.util.Collections
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -21,10 +24,28 @@ class SmokeInstrumentation : Instrumentation() {
         }
         return null
     }
+    private fun testMdnsTxt() {
+        // Mirrors the unmodifiable ArrayMap returned by NsdServiceInfo on Android.
+        val entries = ArrayMap<String, ByteArray?>()
+        repeat(15) { entries["a$it"] = ("v$it").toByteArray(Charsets.UTF_8) }
+        val bounded = formatMdnsTxt(Collections.unmodifiableMap(entries))
+        check(bounded.split(" • ").size == 12) { "Expected 12 bounded TXT items: $bounded" }
+        check(bounded.split(" • ").all { it.matches(Regex("a[0-9]+=v[0-9]+")) })
+        check(formatMdnsTxt(emptyMap()).isEmpty())
+        check(formatMdnsTxt(linkedMapOf("flag" to null, "model" to "test".toByteArray())) == "flag • model=test")
+        check(formatMdnsTxt(mapOf("long" to ByteArray(150) { 65 })).substringAfter('=').length == 100)
+        // Exercise Android's actual NSD TXT map, not only the mock representation.
+        val service = NsdServiceInfo()
+        service.setAttribute("model", "Test")
+        service.setAttribute("vendor", "RadioIoT")
+        val actual = formatMdnsTxt(service.attributes)
+        check(actual.contains("model=Test") && actual.contains("vendor=RadioIoT")) { "Actual NSD TXT map failed" }
+    }
     override fun onStart() {
         var activity:Activity?=null
         val report=Bundle()
         try {
+            testMdnsTxt()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","AI / IoT",
@@ -56,7 +77,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
-            report.putString("stream","\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

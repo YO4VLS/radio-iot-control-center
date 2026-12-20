@@ -5,6 +5,28 @@ import android.os.Handler
 import android.os.Looper
 import android.net.wifi.WifiManager
 
+/**
+ * Android NSD may expose an unmodifiable ArrayMap whose EntrySet.toArray()
+ * throws UnsupportedOperationException. Iterate entries directly; Kotlin take()
+ * on a Collection can otherwise copy it through ArrayList(Collection).
+ * Keep TXT output bounded and allow valueless TXT keys.
+ */
+fun formatMdnsTxt(attributes: Map<String, ByteArray?>): String {
+    val result = StringBuilder()
+    var count = 0
+    for (entry in attributes.entries) {
+        if (count >= 12) break
+        if (count > 0) result.append(" • ")
+        result.append(entry.key.take(100))
+        val value = entry.value
+        if (value != null) {
+            result.append('=').append(value.toString(Charsets.UTF_8).take(100))
+        }
+        count++
+    }
+    return result.toString()
+}
+
 @Suppress("DEPRECATION")
 class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,private val emit:(ServiceEvidence)->Unit){
     private val manager=context.getSystemService(NsdManager::class.java)
@@ -38,11 +60,20 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
             override fun onResolveFailed(info:NsdServiceInfo,error:Int){handler.post{busy=false;resolveNext()}}
             override fun onServiceResolved(info:NsdServiceInfo){handler.post{
                 busy=false;if(!active)return@post
-                val ip=info.host?.hostAddress
-                if(ip!=null&&ip in allowed){
-                    val txt=info.attributes.entries.take(12).joinToString(" • "){it.key+"="+it.value.toString(Charsets.UTF_8).take(100)}
-                    emit(ServiceEvidence(ip,"mDNS",info.serviceName,"${info.serviceType} • $txt",info.port))
-                };resolveNext()
+                try {
+                    val ip=info.host?.hostAddress
+                    if(ip!=null&&ip in allowed){
+                        // Faulty TXT metadata must not hide a discovered service.
+                        val txt=try { formatMdnsTxt(info.attributes) }
+                        catch(e:Exception) { CrashJournal.record(context,"mDNS TXT",e); "" }
+                        val detail=if(txt.isBlank()) info.serviceType else "${info.serviceType} • $txt"
+                        emit(ServiceEvidence(ip,"mDNS",info.serviceName,detail,info.port))
+                    }
+                } catch(e:Exception) {
+                    CrashJournal.record(context,"mDNS — rezolvare serviciu",e)
+                } finally {
+                    resolveNext()
+                }
             }}
         }
         if(runCatching{manager.resolveService(s,r)}.isFailure){busy=false;handler.post{resolveNext()}}

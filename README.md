@@ -1,6 +1,6 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.7.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.7.1**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 ## Features carried forward
 
@@ -63,7 +63,7 @@ Tap DEMO to display **synthetic** I/Q (not live RF). Demo visualizes the spectru
 ## Limitations
 - Kotlin/JVM tests verify FFT peaks/amplitude, RTL0 header/commands/IQ transport against a loopback mock, and synthetic demodulation of all five modes at three input sample rates (plus opposite-sideband rejection and zero-volume output).
 - LAN JVM tests verify address parsing, private CIDR boundaries, target generation and loopback TCP discovery.
-- The 0.7 workflow compiles and verifies the APK signature and includes a hardware-independent Android 15 emulator smoke test for every module, both compact and wide. **Physical Android 17, DeX and real radio/USB tests are still required.** DSP is experimental and CPU use, audio latency, tuner behaviour and USB-driver compatibility need device testing.
+- The 0.7.1 workflow compiles and verifies the APK signature and includes hardware-independent Android 15 and Android 17 emulator smoke tests for every module, both compact and wide. **Physical Android 17, DeX and real radio/USB tests are still required.** DSP is experimental and CPU use, audio latency, tuner behaviour and USB-driver compatibility need device testing.
 - dBFS is relative, not calibrated dBm. Frequency is requested, not acknowledged by conventional RTL-TCP. No transmission, stereo WFM/RDS, DMR, C4FM, DAB or built-in USB tuner driver yet. The internal phone modem does not expose a documented public generic I/Q receiver API; no promise of internal RF reception.
 - Home Assistant sends only GET requests to `/api/states`; use HTTPS or a trusted private encrypted tunnel. Tokens are held only in memory. Device inventory and profile addresses are kept locally.
 
@@ -107,5 +107,12 @@ License: Apache 2.0.
 - Phone bottom navigation and scrolling desktop sidebar; insets account for system bars, cutouts and the keyboard.
 - Starts offline. Modules are initialized only when opened; rendering and common button-action exceptions are isolated and recorded instead of crashing other modules. An unexpected fatal exception still terminates the process normally, after a best-effort local diagnostic record.
 - **Diagnostice** contains a locally stored bounded journal with stack locations, error types and SDK level (no exception messages, user inputs or network payloads), with copy and clear actions. No automatic uploads.
-- Android CI explicitly requests platform-tools rather than the obsolete `tools` package. Debug APKs signed with different keys cannot update one another. A dedicated `preview` APK uses application ID `ro.radioiot.control.preview` and label “Radio & IoT 0.7 Test”, so testers can install it next to the previous version without deleting it. Settings and permissions are separate. Keep the existing app and its local data until the signing/update path is clear.
+- Android CI explicitly requests platform-tools rather than the obsolete `tools` package. Debug APKs signed with different keys cannot update one another. A dedicated `preview` APK uses application ID `ro.radioiot.control.preview071` and label “Radio & IoT 0.7.1 Test”, so testers can install it next to the previous version without deleting it. Settings and permissions are separate. Keep the existing app and its local data until the signing/update path is clear.
 - Navigation intentionally stops radio/APRS/scan modules on leaving the screen; no new background transmitting or recording.
+
+### Version 0.7.1: Android TXT-record crash fix
+
+- Android SDK 37 crash report identified `NsdServiceInfo.attributes.entries.take(12)` as the failure point: the Android unmodifiable ArrayMap entry set does not support `toArray()`. TXT attributes now use direct iteration, with bounded output and support for valueless keys.
+- A per-resolution exception boundary logs errors locally, retains service identification when TXT parsing fails, and continues the queue.
+- The instrumentation tests exercise unmodifiable Android ArrayMap and real NsdServiceInfo attributes on the emulator, in addition to offline module navigation. Actual DNS-SD discovery and radio behavior still require device testing.
+- The 0.7.1 preview uses a distinct package ID to avoid conflicts with debug signing certificates from earlier CI runs. The previous installation remains intact; its settings are separate.

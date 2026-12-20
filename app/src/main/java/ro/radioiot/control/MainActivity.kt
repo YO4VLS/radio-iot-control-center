@@ -305,11 +305,11 @@ class MainActivity : Activity() {
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.7.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.7.1 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.7.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune 0.7.1 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
             put(body,text(g.name,19f,fg,true).apply{setPadding(0,dp(9),0,0)},8)
             tiles(g.modules)
         }
-        put(body,text("v0.7.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("v0.7.1 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
