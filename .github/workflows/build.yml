@@ -1,21 +1,66 @@
 name: Build Android APK
 on: [workflow_dispatch, push]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - run: test -n "$ANDROID_HOME" && command -v sdkmanager
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug
+      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify debug APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: RadioIoT-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: Radio-IoT-Control-Center-v0.7
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Radio-IoT-Control-Center-v0.7
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: smoke-test-apk
+          path: test-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r apk/app-debug.apk
+            adb install -r test-apk/*.apk
+            adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee phone-test.log
+            grep -q 'PASS: dashboard and all 14 offline modules' phone-test.log
+            adb shell wm size 1280x800
+            adb shell wm density 160
+            adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
+            grep -q 'PASS: dashboard and all 14 offline modules' wide-test.log
+            adb shell wm size reset
+            adb shell wm density reset

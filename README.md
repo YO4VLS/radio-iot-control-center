@@ -1,6 +1,6 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.6.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.7.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 ## Features carried forward
 
@@ -63,7 +63,7 @@ Tap DEMO to display **synthetic** I/Q (not live RF). Demo visualizes the spectru
 ## Limitations
 - Kotlin/JVM tests verify FFT peaks/amplitude, RTL0 header/commands/IQ transport against a loopback mock, and synthetic demodulation of all five modes at three input sample rates (plus opposite-sideband rejection and zero-volume output).
 - LAN JVM tests verify address parsing, private CIDR boundaries, target generation and loopback TCP discovery.
-- APK compiled and its signature verified. **No physical Android, receiver, DeX or real RF tests have yet been performed.** DSP is experimental and CPU use, audio latency, tuner behaviour and USB-driver compatibility need device testing.
+- The 0.7 workflow compiles and verifies the APK signature and includes a hardware-independent Android 15 emulator smoke test for every module, both compact and wide. **Physical Android 17, DeX and real radio/USB tests are still required.** DSP is experimental and CPU use, audio latency, tuner behaviour and USB-driver compatibility need device testing.
 - dBFS is relative, not calibrated dBm. Frequency is requested, not acknowledged by conventional RTL-TCP. No transmission, stereo WFM/RDS, DMR, C4FM, DAB or built-in USB tuner driver yet. The internal phone modem does not expose a documented public generic I/Q receiver API; no promise of internal RF reception.
 - Home Assistant sends only GET requests to `/api/states`; use HTTPS or a trusted private encrypted tunnel. Tokens are held only in memory. Device inventory and profile addresses are kept locally.
 
@@ -100,3 +100,12 @@ SDR Driver is a separate GPL-licensed application. This project implements its n
 FTDI/CH340, model-specific firmware flashing after hardware validation, MeshCore protocol, channel import/export, direct rtl_433 decoding, advanced SDR decoders and embedded AI model engine. Contributions and reproducible device testing welcome.
 
 License: Apache 2.0.
+
+### Version 0.7: adaptive UI and reliability
+
+- Home dashboard with module tiles, session state, and grouped Radio / Network / IoT / Tools navigation.
+- Phone bottom navigation and scrolling desktop sidebar; insets account for system bars, cutouts and the keyboard.
+- Starts offline. Modules are initialized only when opened; rendering and common button-action exceptions are isolated and recorded instead of crashing other modules. An unexpected fatal exception still terminates the process normally, after a best-effort local diagnostic record.
+- **Diagnostice** contains a locally stored bounded journal with stack locations, error types and SDK level (no exception messages, user inputs or network payloads), with copy and clear actions. No automatic uploads.
+- Android CI uses the preinstalled SDK rather than the obsolete `tools` package. Debug APKs signed with different keys cannot update one another. Keep the existing app and its local data until the signing/update path is clear.
+- Navigation intentionally stops radio/APRS/scan modules on leaving the screen; no new background transmitting or recording.

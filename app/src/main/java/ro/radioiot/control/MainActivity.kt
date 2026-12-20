@@ -6,10 +6,12 @@ import android.os.Bundle
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbManager
 import android.text.InputType
 import android.view.View
+import android.view.Gravity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.WindowInsets
 import android.widget.*
 import org.json.JSONArray
@@ -21,16 +23,45 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(16,21,29)
-    private val panel = Color.rgb(27,37,48)
-    private val accent = Color.rgb(101,223,196)
-    private val fg = Color.rgb(233,241,247)
-    private val muted = Color.rgb(158,175,190)
+    private val ui by lazy { PanelUi(this) }
+    private val bg get() = ui.bg
+    private val panel get() = ui.surface
+    private val accent get() = ui.accent
+    private val fg get() = ui.fg
+    private val muted get() = ui.muted
     private val worker = Executors.newCachedThreadPool()
     private val prefs by lazy { getSharedPreferences("radio_iot", MODE_PRIVATE) }
     private lateinit var body: LinearLayout
     private var screen = "Acasă"
-    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","APRS","MQTT","USB Serial","AI / IoT","Firmware","Plan dezvoltare")
+    private data class Module(val name:String, val description:String, val icon:String)
+    private data class Group(val name:String, val icon:String, val modules:List<Module>)
+    private val groups = listOf(
+        Group("Radio", "radio", listOf(
+            Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
+            Module("SDR","Spectru, waterfall și audio","wave"),
+            Module("RF Analyzer","Wi-Fi, Bluetooth LE și celule mobile","radio"),
+            Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal")
+        )),
+        Group("Rețea", "network", listOf(
+            Module("Rețea","Descoperă IP-uri, servicii și camere LAN","network")
+        )),
+        Group("IoT", "iot", listOf(
+            Module("Home Assistant","Două locații · entități și stări","home"),
+            Module("MQTT","Broker, rtl_433 și topicuri MeshCore","iot"),
+            Module("AI / IoT","Server AI, ADS-B și ESPHome","iot")
+        )),
+        Group("Instrumente", "more", listOf(
+            Module("Echipamente","Inventar local și notițe","inventory"),
+            Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
+            Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
+            Module("Firmware","Verifică fișiere și ESP32-S3","iot"),
+            Module("Diagnostice","Jurnal local de erori și versiune","diagnostic"),
+            Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
+        ))
+    )
+    private val wide get() = resources.configuration.screenWidthDp >= 760
+    private fun groupPage(group:Group) = "group:" + group.name
+    private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
     private var mqttPanel:MqttPanel?=null
@@ -79,108 +110,262 @@ class MainActivity : Activity() {
     private val rates = intArrayOf(250000,1024000,2048000,2400000)
     private val sdrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private fun dp(n:Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+    private fun prefString(key:String, fallback:String):String =
+        runCatching { prefs.getString(key,fallback) ?: fallback }.getOrDefault(fallback)
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        records = try { JSONArray(prefs.getString("devices","[]") ?: "[]") } catch (_:Exception) { JSONArray() }
-        tcpHost = prefs.getString("tcpHost","") ?: ""
-        tcpPort = prefs.getString("tcpPort","5001") ?: "5001"
-        sdrHost = prefs.getString("sdrHost","") ?: ""
-        sdrPort = prefs.getString("sdrPort","1234") ?: "1234"
-        sdrFrequency = prefs.getString("sdrFrequency","439.075") ?: "439.075"
-        sdrRate = prefs.getInt("sdrRate",1).coerceIn(0,3)
-        rxMode = runCatching { RxMode.valueOf(prefs.getString("rxMode","NFM") ?: "NFM") }.getOrDefault(RxMode.NFM)
-        sdrGain = prefs.getString("sdrGain","") ?: ""
-        sdrPpm = prefs.getString("sdrPpm","0") ?: "0"
+        try {
+            records = runCatching { JSONArray(prefString("devices","[]")) }.getOrDefault(JSONArray())
+            tcpHost = prefString("tcpHost","")
+            tcpPort = prefString("tcpPort","5001")
+            sdrHost = prefString("sdrHost","")
+            sdrPort = prefString("sdrPort","1234")
+            sdrFrequency = prefString("sdrFrequency","439.075")
+            sdrRate = runCatching { prefs.getInt("sdrRate",1) }.getOrDefault(1).coerceIn(0,3)
+            rxMode = runCatching { RxMode.valueOf(prefString("rxMode","NFM")) }.getOrDefault(RxMode.NFM)
+            sdrGain = prefString("sdrGain","")
+            sdrPpm = prefString("sdrPpm","0")
+            // Always start on a hardware-independent dashboard, not the last active radio.
+            draw()
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Pornire",e)
+            showRecovery()
+        }
+    }
+    override fun onConfigurationChanged(newConfig:Configuration) {
+        super.onConfigurationChanged(newConfig)
         draw()
     }
-    override fun onConfigurationChanged(newConfig:Configuration) { super.onConfigurationChanged(newConfig); draw() }
-    override fun onStop() { aprsPanel?.pause();rfPanel?.pause(); networkPanel?.close(); stopSdr(); super.onStop() }
-    override fun onDestroy() { aprsPanel?.close();firmwarePanel?.close();mqttPanel?.close();serialPanel?.close();toolsPanel?.close();rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
+    private fun safeClose(area:String, close:()->Unit) {
+        try { close() } catch(e:Exception) { CrashJournal.record(this,area,e) }
+    }
+    private fun closePanels() {
+        safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
+        safeClose("Firmware — închidere"){firmwarePanel?.close()};firmwarePanel=null
+        safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
+        safeClose("Rețea — închidere"){networkPanel?.close()};networkPanel=null
+        safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
+        safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
+        safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
+        safeClose("SDR — închidere"){stopSdr()};sdrView=null;sdrStatus=null;decoderLog=null
+        console=null;tcpCaption=null;consoleScroll=null
+    }
+    override fun onStop() {
+        safeClose("APRS — pauză"){aprsPanel?.pause()}
+        safeClose("RF — pauză"){rfPanel?.pause()}
+        safeClose("Rețea — pauză"){networkPanel?.close()}
+        safeClose("SDR — pauză"){stopSdr()}
+        super.onStop()
+    }
+    override fun onDestroy() {
+        closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
+        super.onDestroy()
+    }
+    @Deprecated("Back navigation")
+    override fun onBackPressed() {
+        if(screen=="Acasă") super.onBackPressed()
+        else if(screen.startsWith("group:")) navigate("Acasă")
+        else navigate(currentGroup()?.let{groupPage(it)} ?: "Acasă")
+    }
     private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    private fun shape(color:Int, radius:Int=12) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
+    private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
     private fun text(value:String, size:Float=15f, color:Int=fg, bold:Boolean=false) = TextView(this).apply {
-        this.text=value; textSize=size; setTextColor(color); if(bold) setTypeface(null,Typeface.BOLD)
+        this.text=value; textSize=size; setTextColor(color); if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setLineSpacing(dp(2).toFloat(),1f)
     }
     private fun put(parent:LinearLayout, view:View, gap:Int=10) {
         parent.addView(view, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(gap) })
     }
-    private fun button(value:String, onTap:()->Unit) = Button(this).apply { text=value; isAllCaps=false; setTextColor(accent); setOnClickListener { onTap() } }
+    private fun button(value:String, onTap:()->Unit) = ui.button(value,onTap)
     private fun edit(hintValue:String, value:String="", secret:Boolean=false) = EditText(this).apply {
         hint=hintValue; setText(value); setTextColor(fg); setHintTextColor(muted); textSize=15f; setSingleLine(true)
         inputType=if(secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
     private fun card(parent:LinearLayout, title:String, detail:String?=null):LinearLayout {
-        val c=col().apply { background=shape(panel); setPadding(dp(16),dp(15),dp(16),dp(12)) }
+        val c=col().apply { background=ui.shape(panel,18,ui.stroke); setPadding(dp(16),dp(16),dp(16),dp(12)) }
         put(c,text(title,18f,fg,true),6)
         if(detail!=null) put(c,text(detail,14f,muted),8)
         put(parent,c,12); return c
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
     private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);rfPanel?.permissionResult(requestCode);aprsPanel?.permissionResult(requestCode,grantResults)}
-    private fun draw() {
-        aprsPanel?.close();aprsPanel=null;firmwarePanel?.close();firmwarePanel=null;rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null;mqttPanel?.close();mqttPanel=null;serialPanel?.close();serialPanel=null;toolsPanel?.close();toolsPanel=null;decoderLog=null
-        stopSdr(); sdrView=null; sdrStatus=null;
-        console=null; tcpCaption=null; consoleScroll=null
-        val root=col().apply { setBackgroundColor(bg); setPadding(dp(12),dp(10),dp(12),dp(6)) }
-        if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener { v,i -> val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left+dp(12),b.top+dp(10),b.right+dp(12),b.bottom+dp(6)); i }
-        val header=row().apply { gravity=android.view.Gravity.CENTER_VERTICAL }
-        val brand=col()
-        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.6",11f,muted,true),0)
-        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(text("LOCAL",12f,accent,true)); put(root,header,14)
-        val wide=resources.configuration.screenWidthDp>=760
-        val frame=if(wide) row() else col()
-        val nav=if(wide) col() else row()
-        modules.forEach { label ->
-            val t=text(label,14f,if(label==screen) accent else muted,label==screen).apply {
-                setPadding(dp(12),dp(12),dp(12),dp(12)); if(label==screen) background=shape(panel,8); setOnClickListener{navigate(label)}
-                isFocusable=true
-            }
-            nav.addView(t,LinearLayout.LayoutParams(if(wide) -1 else -2,-2))
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
+    }
+    private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = if(horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            background = ui.ripple(if(active) Color.rgb(32,64,70) else Color.TRANSPARENT,14)
+            setPadding(dp(if(horizontal)12 else 3),dp(9),dp(if(horizontal)12 else 3),dp(9))
+            minimumHeight=dp(54);isClickable=true;isFocusable=true
+            contentDescription=label;tag="nav:$destination";isSelected=active
+            setOnClickListener{navigate(destination)}
         }
-        if(wide) frame.addView(nav,LinearLayout.LayoutParams(dp(190),-1).apply{rightMargin=dp(12)})
-        else frame.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(nav) },LinearLayout.LayoutParams(-1,-2))
-        body=col().apply{setPadding(dp(4),dp(12),dp(4),dp(20))}
-        val scroll=ScrollView(this).apply { isFillViewport=true; addView(body) }
-        frame.addView(scroll,if(wide) LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root)
-        when(screen) {
-            "Acasă" -> home()
-            "Echipamente" -> devices()
-            "Consolă TCP" -> tcp()
-            "Home Assistant" -> ha()
-            "USB diagnostic" -> usb()
-            "SDR" -> sdr()
-            "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
-            "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
-            "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
-            "Firmware" -> {firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render()}
-            "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
-            "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
-            "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
-            else -> roadmap()
+        val iconView=ModuleIcon(this,icon,if(active)accent else muted)
+        c.addView(iconView,LinearLayout.LayoutParams(dp(23),dp(23)).apply {
+            if(horizontal)rightMargin=dp(11) else bottomMargin=dp(3)
+        })
+        c.addView(text(label,if(horizontal)14f else 11f,if(active)accent else muted,active).apply {
+            gravity=if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            maxLines=2
+        },LinearLayout.LayoutParams(if(horizontal)0 else -1,-2,if(horizontal)1f else 0f))
+        return c
+    }
+    private fun draw() {
+        closePanels()
+        try {
+            drawShell()
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Interfață",e)
+            showRecovery()
         }
     }
+    private fun drawShell() {
+        val root=col().apply { setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener { v,i ->
+                val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(b.left+dp(14),b.top+dp(10),b.right+dp(14),b.bottom+dp(8));i
+            }
+        }
+        val header=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        val logo=ModuleIcon(this,"radio",accent).apply {
+            background=shape(Color.rgb(26,60,65),13);setPadding(dp(9),dp(9),dp(9),dp(9))
+        }
+        header.addView(logo,LinearLayout.LayoutParams(dp(46),dp(46)).apply{rightMargin=dp(12)})
+        val brand=col()
+        put(brand,text("Radio & IoT",22f,fg,true),0)
+        put(brand,text("CONTROL CENTER",10f,muted,true).apply{letterSpacing=.12f},0)
+        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        val diag=navItem("Jurnal","diagnostic",screen=="Diagnostice",false,"Diagnostice")
+        header.addView(diag,LinearLayout.LayoutParams(dp(60),-2))
+        put(root,header,12)
+        val frame=if(wide)row() else col()
+        if(wide) {
+            val nav=col().apply{background=ui.shape(panel,18,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
+            put(nav,navItem("Acasă","home",screen=="Acasă",true,"Acasă"),4)
+            groups.forEach { group ->
+                put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f},2)
+                group.modules.forEach { m -> put(nav,navItem(m.name,m.icon,screen==m.name,true,m.name),2) }
+            }
+            val sidebar=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false;addView(nav)}
+            frame.addView(sidebar,LinearLayout.LayoutParams(dp(218),-1).apply{rightMargin=dp(18)})
+        }
+        body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
+        frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
+        if(!wide) {
+            val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
+            nav.addView(navItem("Acasă","home",screen=="Acasă",false,"Acasă"),LinearLayout.LayoutParams(0,-2,1f))
+            groups.forEach{g->nav.addView(navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g)),LinearLayout.LayoutParams(0,-2,1f))}
+            frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
+        }
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);root.requestApplyInsets()
+        try {
+            when(screen) {
+                "Acasă" -> home()
+                "Echipamente" -> devices()
+                "Consolă TCP" -> tcp()
+                "Home Assistant" -> ha()
+                "USB diagnostic" -> usb()
+                "SDR" -> sdr()
+                "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
+                "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
+                "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
+                "Firmware" -> {firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render()}
+                "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
+                "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
+                "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
+                "Diagnostice" -> diagnostics()
+                "Plan dezvoltare" -> roadmap()
+                else -> currentGroup()?.let{groupOverview(it)} ?: home()
+            }
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Modul: $screen",e)
+            closePanels();body.removeAllViews()
+            title("Modul indisponibil","Celelalte module pot fi folosite. Detaliile sunt în jurnalul local.")
+            put(body,button("Încearcă din nou"){draw()})
+            put(body,button("Deschide diagnostice"){navigate("Diagnostice")})
+            put(body,button("Înapoi la Acasă"){navigate("Acasă")})
+        }
+    }
+    private fun showRecovery() {
+        closePanels()
+        val r=col().apply{setBackgroundColor(bg);setPadding(dp(24),dp(60),dp(24),dp(24))}
+        put(r,text("Radio & IoT • recuperare",24f,fg,true))
+        put(r,text("Interfața nu a putut fi inițializată. Jurnalul se păstrează local.",15f,muted))
+        put(r,button("Copiază jurnal"){copyDiagnostics()})
+        put(r,button("Reîncearcă"){screen="Acasă";draw()})
+        setContentView(r)
+    }
+    private fun copyDiagnostics() {
+        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.7.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+        Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
+    }
+    private fun diagnostics() {
+        title("Diagnostice","Versiune 0.7.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        val c=card(body,"Jurnal de erori")
+        val value=CrashJournal.read(this)
+        put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
+            typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
+        })
+        put(c,button("Copiază jurnal"){copyDiagnostics()})
+        put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
+            .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
+    }
+    private fun moduleTile(m:Module,dest:String=m.name):LinearLayout {
+        val c=col().apply {
+            background=ui.ripple(panel,18,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
+            minimumHeight=dp(136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
+            setOnClickListener{navigate(dest)}
+        }
+        val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(Color.rgb(29,60,66),11)}
+        c.addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)).apply{bottomMargin=dp(10)})
+        put(c,text(m.name,17f,fg,true),4)
+        put(c,text(m.description,13f,muted),0)
+        return c
+    }
+    private fun tiles(modules:List<Module>) {
+        val columns=if(wide && resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        modules.chunked(columns).forEach { entries ->
+            val r=row().apply{gravity=Gravity.TOP}
+            entries.forEachIndexed{i,m->
+                r.addView(moduleTile(m),LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+            }
+            repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(body,r,10)
+        }
+    }
+    private fun groupOverview(g:Group) {
+        title(g.name,when(g.name){"Radio"->"Receptoare, TNC și diagnostic RF";"Rețea"->"Descoperire și identificare în rețeaua locală";"IoT"->"Senzori, automatizări și servicii";else->"Administrare și configurație"})
+        tiles(g.modules)
+    }
     private fun home(){
-        title("Panou de control","Echipamente, rețea și diagnostic într-un singur loc.")
-        listOf(
-            Triple("Echipamente","${records.length()} înregistrate • inventar local","Echipamente"),
-            Triple("MeshCore / Consolă TCP",tcpStatus+" • terminal text pentru servere TCP compatibile","Consolă TCP"),
-            Triple("Home Assistant","Locația 1: ${haStatus[0]}  |  Locația 2: ${haStatus[1]}","Home Assistant"),
-            Triple("USB diagnostic","Identificare dispozitive OTG după VID/PID","USB diagnostic"),
-            Triple("SDR","Spectru, waterfall, audio și RTL-SDR USB","SDR"),
-            Triple("RF Analyzer","Wi-Fi, BLE și celule mobile","RF Analyzer"),
-            Triple("Rețea","IP-uri, camere, identificare și servicii LAN","Rețea"),
-            Triple("APRS","Radtel BLE KISS, APRS-IS, mesaje și stații","APRS"),
-            Triple("Firmware","Verificare fișiere și ESP32","Firmware"),
-            Triple("MQTT","Broker, senzori rtl_433 și topicuri MeshCore","MQTT"),
-            Triple("USB Serial","Consolă CDC ACM / CP210x","USB Serial"),
-            Triple("AI / IoT","Server AI, ADS-B și ESPHome","AI / IoT")
-        ).forEach{(n,d,dest)-> val c=card(body,n,d);put(c,button("Deschide"){navigate(dest)},0)}
-        put(body,text("DATE LOCALE • Nu există cont obligatoriu sau telemetrie în această versiune.",12f,muted),4)
+        put(body,text("Panou de control",30f,fg,true),4)
+        put(body,text("Stații radio, rețea și dispozitive conectate",14f,muted),16)
+        val state=card(body,"Starea sesiunii")
+        val r=row()
+        fun metric(label:String,value:String) {
+            val c=col().apply{setPadding(dp(4),dp(5),dp(4),dp(4))}
+            put(c,text(label,12f,muted),5);put(c,text(value,17f,fg,true),0)
+            r.addView(c,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        metric("Inventar",records.length().toString()+" disp.")
+        metric("TCP",if(socket?.isConnected==true&&socket?.isClosed==false)"Conectat" else "Neconectat")
+        put(state,r,8)
+        put(state,text("Home Assistant · L1: ${haStatus[0]}  ·  L2: ${haStatus[1]}",12f,muted),0)
+        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
+        groups.forEach { g ->
+            put(body,text(g.name,19f,fg,true).apply{setPadding(0,dp(9),0,0)},8)
+            tiles(g.modules)
+        }
+        put(body,text("v0.7.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
@@ -188,7 +373,7 @@ class MainActivity : Activity() {
         put(body,button("+ Adaugă echipament"){deviceDialog(-1)},12)
         if(records.length()==0) put(body,text("Inventarul este gol. Adaugă primul echipament.",15f,muted))
         for(i in 0 until records.length()){
-            val d=records.getJSONObject(i)
+            val d=records.optJSONObject(i)?:continue
             val c=card(body,d.optString("name"),listOf(d.optString("type"),d.optString("address"),d.optString("notes")).filter{it.isNotBlank()}.joinToString(" • "))
             val r=row();r.addView(button("Editează"){deviceDialog(i)},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Șterge"){AlertDialog.Builder(this).setTitle("Ștergi echipamentul?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->records.remove(i);saveDevices();draw()}.show()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
         }
@@ -264,7 +449,7 @@ class MainActivity : Activity() {
         val r=row();(0..1).forEach{i->r.addView(button(if(haSlot==i)"● Locația ${i+1}" else "Locația ${i+1}"){haSlot=i;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(body,r)
         val slot=haSlot
         val c=card(body,"Locația ${slot+1}",haStatus[slot])
-        val url=edit("https://adresa-serverului",prefs.getString("haUrl$slot","") ?: "")
+        val url=edit("https://adresa-serverului",prefString("haUrl$slot",""))
         val token=edit("Token de acces (doar în memorie)",tokens[slot],true)
         watch(url){prefs.edit().putString("haUrl$slot",it).apply()};watch(token){tokens[slot]=it}
         put(c,url);put(c,token);put(c,text("HTTPS recomandat. HTTP doar într-o rețea de încredere / tunel Tailscale. Tokenul nu se salvează pe disc.",12f,muted))
@@ -379,7 +564,7 @@ class MainActivity : Activity() {
     @Deprecated("Driver uses activity result contract")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==FirmwarePanel.FILE_REQUEST){firmwarePanel?.fileResult(resultCode,data);return}
+        if(requestCode==FirmwarePanel.FILE_REQUEST){ui.action("Selectare firmware"){firmwarePanel?.fileResult(resultCode,data)};return}
         if(requestCode!=usbRequest)return
         val pending=usbPending;usbPending=false
         if(!pending||screen!="SDR")return
