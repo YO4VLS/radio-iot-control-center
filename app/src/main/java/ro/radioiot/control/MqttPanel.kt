@@ -4,7 +4,7 @@ import android.widget.*
 import android.text.InputType
 import java.util.concurrent.Executors
 
-class MqttPanel(private val a:Activity,private val root:LinearLayout){
+class MqttPanel(private val a:Activity,private val root:LinearLayout,private val onMeshcoreMessage:()->Unit={}){
     private val ui=PanelUi(a);private var client:MqttClient?=null;private var generation=0;private val pool=Executors.newCachedThreadPool()
     fun close(){generation++;client?.close();client=null;pool.shutdownNow()}
     fun render(){
@@ -20,7 +20,7 @@ class MqttPanel(private val a:Activity,private val root:LinearLayout){
             val h=host.text.toString().trim();val p=port.text.toString().toIntOrNull();val u=user.text.toString();val pw=pass.text.toString();val secure=tls.isChecked
             if(h.isBlank()||p==null||p !in 1..65535){state.text="Host/port invalid";return@button}
             fun connect(){generation++;val gen=generation;client?.close()
-                val m=MqttClient({s->a.runOnUiThread{if(gen==generation)state.text=s}},{topic,msg->a.runOnUiThread{if(gen==generation){log.text=(log.text.toString()+"\n$topic\n$msg\n").takeLast(30000)}}})
+                val m=MqttClient({s->a.runOnUiThread{if(gen==generation)state.text=s}},{topic,msg->a.runOnUiThread{if(gen==generation){if(topic.startsWith("meshcore/",ignoreCase=true))onMeshcoreMessage();log.text=(log.text.toString()+"\n$topic\n$msg\n").takeLast(30000)}}})
                 client=m;pool.execute{m.run(h,p,secure,u,pw)}
             }
             if(!secure)AlertDialog.Builder(a).setTitle("MQTT fără TLS").setMessage("Datele pot fi vizibile în rețea. Continuă doar într-o rețea de încredere.").setNegativeButton("Renunță",null).setPositiveButton("Conectează"){_,_->connect()}.show()else connect()

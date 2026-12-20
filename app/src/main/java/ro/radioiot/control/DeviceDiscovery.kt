@@ -261,3 +261,4 @@ object DeviceDiscovery {
         return DeviceProfile(primary?.kind?:"Tip necunoscut – informații insuficiente",ev.map{it.source+": "+it.name+" • "+it.detail},actions.toList(),manufacturer,model,confidence,reasons)
     }
 }
+

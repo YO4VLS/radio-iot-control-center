@@ -1,6 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.7.1**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.10.0**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+
+## New in 0.10 — session dashboard
+- Tap any status tile to open the corresponding module. BLE opens the BLE tab; HA L1/L2 open the individual profile. MeshCore offers the TCP text terminal and MQTT module.
+- Wi-Fi SSID/RSSI, local IP, USB count and TCP socket state refresh while on the dashboard every three seconds, using OS-reported information. SSID and signal availability depend on Android permissions and settings.
+- LAN and BLE counts are results observed in the current app session, not a live inventory; LAN includes any detected phone/gateway IPs and shows the subnet. They may reflect an interrupted scan. HA reports the outcome and time of its last read-only REST request, not a permanent connection.
+- APRS, SDR and MQTT retain the existing stop-on-leaving-module lifecycle; the dashboard never implies that they remain connected. MeshCore shows the last observed MQTT message on a meshcore/ topic if any, which does not establish a live MeshCore radio link. No new background scanning, RF transmission, or automatic remote commands.
+- The previous persistent draggable module order, BLE/IoT classification and synchronized Wi-Fi graph colors are unchanged. The 0.10 Test preview uses a separate package so it can coexist with the 0.9 Test.
 
 ## Features carried forward
 
@@ -116,3 +123,4 @@ License: Apache 2.0.
 - A per-resolution exception boundary logs errors locally, retains service identification when TXT parsing fails, and continues the queue.
 - The instrumentation tests exercise unmodifiable Android ArrayMap and real NsdServiceInfo attributes on the emulator, in addition to offline module navigation. Actual DNS-SD discovery and radio behavior still require device testing.
 - The 0.7.1 preview uses a distinct package ID to avoid conflicts with debug signing certificates from earlier CI runs. The previous installation remains intact; its settings are separate.
+

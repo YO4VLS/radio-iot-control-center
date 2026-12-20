@@ -98,3 +98,4 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
     }
     fun close(){active=false;handler.removeCallbacksAndMessages(null);stopListeners();queue.clear();lock?.let{runCatching{it.release()}};lock=null}
 }
+

@@ -9,11 +9,12 @@ import android.widget.*
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 
-class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
+class NetworkPanel(private val activity:Activity,private val root:LinearLayout,private val onCount:(Int,String)->Unit={_,_->}){
     private val ui=PanelUi(activity)
     private var pool:ExecutorService?=null
     private var mdns:MdnsDiscovery?=null
     private var generation=0
+    private var scanScope=""
     private var status:TextView?=null
     private var output:LinearLayout?=null
     private val hosts=linkedMapOf<String,FoundHost>()
@@ -46,15 +47,15 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
         val discover=CheckBox(activity).apply{text="Descoperire mDNS, SSDP, ONVIF, Tapo/Kasa";isChecked=true};ui.put(scan,discover)
         status=ui.text("Pregătit",14f);ui.put(scan,status!!)
         ui.put(scan,ui.button("Scanează"){val cidr=subnet.text.toString();val targets=try{LanDiscovery.targets(cidr)}catch(e:Exception){status?.text=e.message;return@button}
-            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked,gateway)}.show()
+            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked,gateway,cidr)}.show()
         })
         ui.put(scan,ui.button("Oprește"){close();status?.text="Oprit • ${hosts.size} dispozitive găsite"})
         output=ui.card(root,"Rezultate")
         ui.put(root,ui.text("Identitatea provine din anunțuri și răspunsuri, nu este garantată. Portul deschis nu confirmă tipul; fluxurile autentificate nu sunt accesate fără permisiune. Android poate ascunde hotspotul.",13f))
     }
-    private fun start(targets:List<String>,ports:IntArray,discover:Boolean,gateway:String?){
+    private fun start(targets:List<String>,ports:IntArray,discover:Boolean,gateway:String?,cidr:String){
         close();detailPool=Executors.newFixedThreadPool(3);val gen=generation
-        hosts.clear();evidence.clear();cards.clear();output?.removeAllViews();status?.text="Scanare 0/${targets.size}"
+        hosts.clear();evidence.clear();cards.clear();output?.removeAllViews();status?.text="Scanare 0/${targets.size}";scanScope=cidr;onCount(0,scanScope)
         val own=runCatching{LanDiscovery.addresses().map{it.address}.toSet()}.getOrDefault(emptySet());val allowed=targets.toSet()
         if(gateway!=null&&gateway in allowed){
             addEvidence(ServiceEvidence(gateway,"Gateway","Ruta implicită IPv4", "Gateway indicat de Android"));showHost(gateway)
@@ -94,7 +95,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
         val list=evidence.getOrPut(ev.ip){mutableListOf()};if(ev !in list&&list.size<50)list.add(ev)
     }
     private fun showHost(ip:String){
-        val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty();val profile=DeviceDiscovery.profile(host,ev)
+        val host=hosts[ip]?:return;onCount(hosts.size,scanScope);val ev=evidence[ip].orEmpty();val profile=DeviceDiscovery.profile(host,ev)
         val c=cards.getOrPut(ip){ui.card(output?:return,ip)};c.removeAllViews()
         ui.put(c,ui.text(profile.kind,18f,true));ui.put(c,ui.text(ip+" • "+host.reachability,13f))
         ui.put(c,ui.text(listOf(profile.manufacturer,profile.model).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{"Producător / model neidentificat"},15f,true))
@@ -168,3 +169,4 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
         AlertDialog.Builder(activity).setTitle("Dispozitiv $ip").setView(scroll).setPositiveButton("Închide",null).show()
     }
 }
+

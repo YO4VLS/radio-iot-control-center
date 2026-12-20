@@ -18,7 +18,7 @@ import java.util.UUID
 import java.nio.ByteBuffer
 import kotlin.math.*
 
-class RfPanel(private val activity:Activity,private val root:LinearLayout){
+class RfPanel(private val activity:Activity,private val root:LinearLayout,private val onBleCount:(Int)->Unit={}){
     private val ui=PanelUi(activity)
     private val handler=Handler(Looper.getMainLooper())
     private var tab=0
@@ -41,12 +41,12 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
         receiver?.let{runCatching{activity.unregisterReceiver(it)}};receiver=null
         callback?.let{cb->runCatching{scanner?.stopScan(cb)}};callback=null;scanner=null
     }
-    fun render(){
+    fun render(initialTab:Int=0){
         ui.put(root,ui.text("RF Analyzer",26f,true))
         ui.put(root,ui.text("Date raportate de radiourile interne Android. Nu sunt eșantioane RF/IQ.",13f))
         val row=LinearLayout(activity)
         listOf("Wi-Fi","BLE","4G / 5G").forEachIndexed{i,name->row.addView(ui.button(name){switch(i)},LinearLayout.LayoutParams(0,-2,1f))}
-        ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(0)
+        ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(initialTab.coerceIn(0,2))
     }
     private fun switch(i:Int){
         close();tab=i;val c=content?:return;c.removeAllViews()
@@ -116,13 +116,14 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
         callback=object:ScanCallback(){
             override fun onScanResult(type:Int,r:android.bluetooth.le.ScanResult){if(gen!=generation)return
                 val addr=r.device.address;if(bleResults.size<100||addr in bleResults)bleResults[addr]=r
+                onBleCount(bleResults.size)
                 if(!dirty){dirty=true;handler.postDelayed(refresh,500)}
             }
-            override fun onScanFailed(errorCode:Int){if(gen==generation){status?.text="Scanare BLE eșuată: $errorCode";stopOperations()}}
+            override fun onScanFailed(errorCode:Int){if(gen==generation){status?.text="Scanare BLE eșuată: $errorCode";generation++;stopOperations();handler.removeCallbacksAndMessages(null)}}
         }
         scanner!!.startScan(null,ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),callback!!)
         status?.text="Scanez BLE timp de 15 secunde…"
-        handler.postDelayed({if(gen==generation){stopOperations();showBle();status?.text="Gata • ${bleResults.size} dispozitive (maximum 100)"}},15000)
+        handler.postDelayed({if(gen==generation){stopOperations();showBle();onBleCount(bleResults.size);status?.text="Gata • ${bleResults.size} dispozitive (maximum 100)"}},15000)
     }
     private fun hex(b:ByteArray)=b.take(128).joinToString(" "){ "%02X".format(it.toInt() and 255) }
     private fun showBle(){
@@ -234,3 +235,4 @@ private class WifiGraph(context:Context,private val rows:List<android.net.wifi.S
         };c.restore();p.textSize=21f;p.color=Color.LTGRAY;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
     }
 }
+

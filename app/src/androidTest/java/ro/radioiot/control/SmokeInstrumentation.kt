@@ -128,6 +128,22 @@ class SmokeInstrumentation : Instrumentation() {
                 val first=find(viewRoot()){it.tag?.toString()?.startsWith("module:")==true}
                 check(first?.tag=="module:SDR"&&first?.isLongClickable==true){"Reordered dashboard did not load or long press is unavailable"}
             }
+            // The dashboard exposes actual shortcuts, not decorative indicators.
+            runOnMainSync{
+                listOf("wifi","ip","lan","ble","ha1","ha2","aprs","sdr","tcp","meshcore","usb","inventory").forEach{id->
+                    val tile=find(viewRoot()){it.tag=="status:$id"}
+                    check(tile?.isClickable==true){"Missing clickable dashboard metric: $id"}
+                }
+            }
+            click("status:ble")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Bluetooth LE • advertising")}!=null){"BLE shortcut did not select BLE"}}
+            click("nav:Acasă")
+            click("status:ha2")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="● Locația 2"}!=null){"HA shortcut selected wrong location"}}
+            click("nav:Acasă")
+            for(id in listOf("wifi","ip","lan","ha1","aprs","sdr","tcp","usb","inventory")){
+                click("status:$id");click("nav:Acasă")
+            }
             for(m in modules) {
                 click("module:$m")
                 click("nav:Acasă")
@@ -140,7 +156,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard status shortcuts\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
@@ -150,3 +166,4 @@ class SmokeInstrumentation : Instrumentation() {
         }
     }
 }
+

@@ -139,3 +139,4 @@ object BleIdentity {
         return TypeHint("Tip necunoscut – informații insuficiente",vendor?.let{"Producător anunțat: $it; tip nedeclarat"}?:"Fără tip sau serviciu specific în advertising","Necunoscută")
     }
 }
+

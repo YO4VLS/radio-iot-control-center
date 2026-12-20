@@ -7,6 +7,15 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.usb.UsbManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
+import java.net.Inet4Address
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.text.InputType
 import android.view.View
 import android.view.DragEvent
@@ -88,7 +97,27 @@ class MainActivity : Activity() {
     private var haSlot = 0
     private val tokens = arrayOf("","")
     private val haData = arrayOfNulls<JSONArray>(2)
-    private val haStatus = arrayOf("Neconectat","Neconectat")
+    private val haStatus = arrayOf("Neverificat","Neverificat")
+    private val haCheckedAt = LongArray(2)
+    private val haRequest = IntArray(2)
+    private data class ScanSummary(val count:Int,val scope:String,val at:Long)
+    private var lanSummary:ScanSummary?=null
+    private var bleSummary:ScanSummary?=null
+    private var meshcoreMessageAt=0L
+    private var rfInitialTab=0
+    private data class MetricViews(val container:LinearLayout,val label:String,val value:TextView,val detail:TextView)
+    private val dashboardMetrics=mutableMapOf<String,MetricViews>()
+    private val dashboardHandler=Handler(Looper.getMainLooper())
+    private var dashboardResumed=false
+    private val dashboardTicker=object:Runnable{
+        override fun run(){
+            if(!dashboardResumed||screen!="Acasă")return
+            refreshDashboard()
+            dashboardHandler.postDelayed(this,3000)
+        }
+    }
+    private val goodStatus=Color.rgb(103,218,163)
+    private val attentionStatus=Color.rgb(245,189,106)
     @Volatile private var socket: Socket? = null
     private var generation = 0
     private var tcpStatus = "Neconectat"
@@ -151,6 +180,7 @@ class MainActivity : Activity() {
         try { close() } catch(e:Exception) { CrashJournal.record(this,area,e) }
     }
     private fun closePanels() {
+        dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
         safeClose("Firmware — închidere"){firmwarePanel?.close()};firmwarePanel=null
         safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
@@ -161,7 +191,14 @@ class MainActivity : Activity() {
         safeClose("SDR — închidere"){stopSdr()};sdrView=null;sdrStatus=null;decoderLog=null
         console=null;tcpCaption=null;consoleScroll=null
     }
+    override fun onResume() {
+        super.onResume()
+        dashboardResumed=true
+        startDashboardTicker()
+    }
     override fun onStop() {
+        dashboardResumed=false
+        dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("RF — pauză"){rfPanel?.pause()}
         safeClose("Rețea — pauză"){networkPanel?.close()}
@@ -284,11 +321,17 @@ class MainActivity : Activity() {
                 "Home Assistant" -> ha()
                 "USB diagnostic" -> usb()
                 "SDR" -> sdr()
-                "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
-                "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
+                "RF Analyzer" -> {
+                    rfPanel=RfPanel(this,body){count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())}
+                    rfPanel?.render(rfInitialTab);rfInitialTab=0
+                }
+                "Rețea" -> {
+                    networkPanel=NetworkPanel(this,body){count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())}
+                    networkPanel?.render()
+                }
                 "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
                 "Firmware" -> {firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render()}
-                "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
+                "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
                 "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
                 "Diagnostice" -> diagnostics()
@@ -316,11 +359,11 @@ class MainActivity : Activity() {
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.9.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.10.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.9.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune 0.10.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
@@ -428,20 +471,120 @@ class MainActivity : Activity() {
             put(grid,row,10)
         }
     }
-    private fun home(){
-        put(body,text("Panou de control",30f,fg,true),4)
-        put(body,text("Stații radio, rețea și dispozitive conectate",14f,muted),16)
-        val state=card(body,"Starea sesiunii")
-        val r=row()
-        fun metric(label:String,value:String) {
-            val c=col().apply{setPadding(dp(4),dp(5),dp(4),dp(4))}
-            put(c,text(label,12f,muted),5);put(c,text(value,17f,fg,true),0)
-            r.addView(c,LinearLayout.LayoutParams(0,-2,1f))
+    private fun dashboardMetric(label:String,id:String,tap:()->Unit):LinearLayout {
+        val c=col().apply{
+            background=ui.ripple(panel,12,ui.stroke)
+            setPadding(dp(11),dp(10),dp(11),dp(10))
+            minimumHeight=dp(90);isClickable=true;isFocusable=true;tag="status:$id"
+            setOnClickListener{tap()}
         }
-        metric("Inventar",records.length().toString()+" disp.")
-        metric("TCP",if(socket?.isConnected==true&&socket?.isClosed==false)"Conectat" else "Neconectat")
-        put(state,r,8)
-        put(state,text("Home Assistant · L1: ${haStatus[0]}  ·  L2: ${haStatus[1]}",12f,muted),0)
+        put(c,text(label,12f,muted,true),4)
+        val value=text("—",16f,fg,true);val detail=text("",12f,muted)
+        put(c,value,3);put(c,detail,0)
+        dashboardMetrics[id]=MetricViews(c,label,value,detail)
+        return c
+    }
+    private fun metric(id:String,value:String,detail:String="",color:Int=fg){
+        dashboardMetrics[id]?.let{v->
+            if(v.value.text.toString()!=value)v.value.text=value
+            if(v.value.currentTextColor!=color)v.value.setTextColor(color)
+            if(v.detail.text.toString()!=detail)v.detail.text=detail
+            v.container.contentDescription=listOf(v.label,value,detail).filter{it.isNotBlank()}.joinToString(", ")
+            v.detail.visibility=if(detail.isBlank())View.GONE else View.VISIBLE
+        }
+    }
+    private fun checkedTime(at:Long)=SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(Date(at))
+    private fun startDashboardTicker(){
+        dashboardHandler.removeCallbacks(dashboardTicker)
+        if(screen=="Acasă"&&dashboardResumed)dashboardHandler.post(dashboardTicker)
+    }
+    @Suppress("DEPRECATION")
+    private fun refreshDashboard(){
+        if(screen!="Acasă"||dashboardMetrics.isEmpty())return
+        // Read OS-reported network and USB state only; no automatic LAN or BLE scans.
+        runCatching {
+            val cm=getSystemService(ConnectivityManager::class.java)
+            val wm=applicationContext.getSystemService(WifiManager::class.java)
+            val active=cm?.activeNetwork
+            val wifiNetwork=cm?.allNetworks?.firstOrNull{n->
+                cm?.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true
+            }
+            val connected=wifiNetwork!=null || active?.let{cm?.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)}==true
+            val info=if(connected)runCatching{wm?.connectionInfo}.getOrNull() else null
+            val ssid=info?.ssid?.trim('"')?.takeUnless{it.isBlank()||it.equals("<unknown ssid>",true)}
+            val rssi=info?.rssi?.takeIf{it in -126..-1}
+            val wifiDetail=if(connected){
+                listOfNotNull(rssi?.let{"$it dBm"},if(ssid==null)"Nume indisponibil (permisiuni)" else null).joinToString(" · ").ifBlank{"Semnal indisponibil"}
+            }else if(wm?.isWifiEnabled==true)"Nicio rețea asociată" else "Wi-Fi oprit / indisponibil"
+            metric("wifi",if(connected)ssid?:"Conectat" else "Neconectat",wifiDetail,if(connected)goodStatus else fg)
+            val preferred=wifiNetwork?:active
+            val props=preferred?.let{cm?.getLinkProperties(it)}
+            val addresses=props?.linkAddresses.orEmpty().map{it.address}
+            val ip=addresses.firstOrNull{it is Inet4Address}?:addresses.firstOrNull{!it.isLinkLocalAddress}
+            metric("ip",ip?.hostAddress?:"Indisponibil",if(wifiNetwork!=null)"Interfață Wi-Fi" else "Interfață activă")
+        }.onFailure{
+            metric("wifi","Indisponibil","Verifică permisiunile")
+            metric("ip","Indisponibil","Verifică rețeaua")
+        }
+        fun scan(id:String,data:ScanSummary?){
+            if(data==null)metric(id,"Nescanat","Apasă pentru scanare")
+            else metric(id,"${data.count} găsite","Ultima scanare · ${checkedTime(data.at)}\n${data.scope}")
+        }
+        scan("lan",lanSummary);scan("ble",bleSummary)
+        metric("inventory","${records.length()} disp.","Inventar salvat")
+        for(i in 0..1){
+            val result=haStatus[i]
+            val id="ha${i+1}"
+            when{
+                result.startsWith("Se citesc")->metric(id,"Se verifică…","Citire REST",attentionStatus)
+                haCheckedAt[i]>0L->metric(id,if(haData[i]!=null)"${haData[i]!!.length()} entități" else "Citire eșuată","Ultima verificare · ${checkedTime(haCheckedAt[i])}",if(haData[i]==null)attentionStatus else fg)
+                prefString("haUrl$i","").isBlank()->metric(id,"Neconfigurat","Apasă pentru configurare")
+                else->metric(id,"Neverificat","Apasă pentru citire REST")
+            }
+        }
+        // Existing lifecycle stops these sessions on leaving their module. Never show a
+        // simulated or historical connection as active, especially for RF transmission.
+        metric("aprs","Oprit","Sesiune în modulul APRS")
+        metric("sdr","Oprit","Recepție în modulul SDR")
+        val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
+        metric("tcp",if(tcpConnected)"Conectat" else if(tcpStatus.startsWith("Conectare"))"Conectare…" else "Neconectat",
+            if(tcpConnected)tcpStatus.removePrefix("Conectat la ") else "Terminal text",if(tcpConnected)goodStatus else fg)
+        if(meshcoreMessageAt>0)metric("meshcore","Mesaj MQTT primit","Ultimul topic meshcore/ · ${checkedTime(meshcoreMessageAt)}")
+        else metric("meshcore","Neverificat","Acces prin MQTT / terminal")
+        val usbCount=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.size?:0}.getOrNull()
+        metric("usb",usbCount?.let{"$it disp."}?:"Indisponibil","USB OTG")
+    }
+    private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
+    private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
+    private fun home(){
+        put(body,text("Panou de control",30f,fg,true),10)
+        val state=card(body,"Starea sesiunii")
+        val metrics=listOf(
+            dashboardMetric("Wi-Fi","wifi"){openRf(0)},
+            dashboardMetric("IP telefon","ip"){navigate("Rețea")},
+            dashboardMetric("Dispozitive IP","lan"){navigate("Rețea")},
+            dashboardMetric("Bluetooth LE","ble"){openRf(1)},
+            dashboardMetric("Home Assistant L1","ha1"){openHa(0)},
+            dashboardMetric("Home Assistant L2","ha2"){openHa(1)},
+            dashboardMetric("APRS / TNC","aprs"){navigate("APRS")},
+            dashboardMetric("SDR","sdr"){navigate("SDR")},
+            dashboardMetric("Consolă TCP","tcp"){navigate("Consolă TCP")},
+            dashboardMetric("MeshCore","meshcore"){
+                AlertDialog.Builder(this).setTitle("MeshCore").setItems(arrayOf("Consolă TCP — terminal text","MQTT — topicuri MeshCore")){_,i->
+                    navigate(if(i==0)"Consolă TCP" else "MQTT")
+                }.setNegativeButton("Renunță",null).show()
+            },
+            dashboardMetric("USB OTG","usb"){navigate("USB diagnostic")},
+            dashboardMetric("Inventar","inventory"){navigate("Echipamente")}
+        )
+        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        metrics.chunked(columns).forEach{items->
+            val row=row().apply{gravity=Gravity.TOP}
+            items.forEachIndexed{i,v->row.addView(v,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(7)})}
+            repeat(columns-items.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(state,row,7)
+        }
+        refreshDashboard();startDashboardTicker()
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
         put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
         val grid=col()
@@ -455,7 +598,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
         },10)
         put(body,grid,10);homeTiles(grid)
-        put(body,text("v0.9.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("v0.10.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
@@ -491,7 +634,7 @@ class MainActivity : Activity() {
         console?.text=logs.toString()
         consoleScroll?.post{consoleScroll?.fullScroll(View.FOCUS_DOWN)}
     }
-    private fun updateTcp(value:String){tcpStatus=value;tcpCaption?.text=value}
+    private fun updateTcp(value:String){tcpStatus=value;tcpCaption?.text=value;refreshDashboard()}
     private fun disconnect(){generation++;val old=socket;socket=null;runCatching{old?.close()};updateTcp("Neconectat");appendLog("\n[Deconectat]\n")}
     private fun tcp(){
         title("Consolă TCP","Pentru servicii TCP text; nu este client SSH, Telnet sau protocol binar.")
@@ -535,13 +678,15 @@ class MainActivity : Activity() {
         }
     }
     private fun ha(){
-        title("Home Assistant","Două locații, citire REST. Nicio comandă de control în v0.1.")
+        title("Home Assistant","Două locații, citire REST la cerere. Fără comenzi de control.")
         val r=row();(0..1).forEach{i->r.addView(button(if(haSlot==i)"● Locația ${i+1}" else "Locația ${i+1}"){haSlot=i;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(body,r)
         val slot=haSlot
         val c=card(body,"Locația ${slot+1}",haStatus[slot])
         val url=edit("https://adresa-serverului",prefString("haUrl$slot",""))
         val token=edit("Token de acces (doar în memorie)",tokens[slot],true)
-        watch(url){prefs.edit().putString("haUrl$slot",it).apply()};watch(token){tokens[slot]=it}
+        fun invalidateHa(){haRequest[slot]++;haStatus[slot]="Neverificat";haCheckedAt[slot]=0;haData[slot]=null}
+        watch(url){prefs.edit().putString("haUrl$slot",it).apply();invalidateHa()}
+        watch(token){tokens[slot]=it;invalidateHa()}
         put(c,url);put(c,token);put(c,text("HTTPS recomandat. HTTP doar într-o rețea de încredere / tunel Tailscale. Tokenul nu se salvează pe disc.",12f,muted))
         put(c,button("Citește entitățile"){val u=url.text.toString().trim();val t=token.text.toString().trim()
             if(t.isEmpty()){token.error="Token necesar";return@button}
@@ -560,14 +705,14 @@ class MainActivity : Activity() {
     private fun fetchHa(slot:Int,base:String,token:String){
         val u=try{URL(base.trimEnd('/')+"/api/states")}catch(e:Exception){Toast.makeText(this,"Adresă invalidă",Toast.LENGTH_SHORT).show();return}
         if(u.protocol !in listOf("http","https") || u.host.isBlank() || u.userInfo!=null || u.query!=null || u.ref!=null){Toast.makeText(this,"Folosește o adresă HTTP/HTTPS fără credențiale",Toast.LENGTH_LONG).show();return}
-        haStatus[slot]="Se citesc entitățile…";draw()
+        val request=++haRequest[slot];haStatus[slot]="Se citesc entitățile…";haData[slot]=null;draw()
         worker.execute{var conn:HttpURLConnection?=null
             try{
                 val c=u.openConnection() as HttpURLConnection;conn=c;c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=8000;c.readTimeout=12000;c.setRequestProperty("Authorization","Bearer $token");c.setRequestProperty("Accept","application/json")
                 val status=c.responseCode;if(status!=200)throw IllegalStateException("HTTP $status")
                 val data=JSONArray(c.inputStream.bufferedReader().use{it.readText()})
-                runOnUiThread{haData[slot]=data;haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()}
-            }catch(e:Exception){runOnUiThread{haData[slot]=null;haStatus[slot]="Eroare: ${e.message}";if(screen=="Home Assistant"&&haSlot==slot)draw()}}finally{conn?.disconnect()}
+                runOnUiThread{if(request==haRequest[slot]){haData[slot]=data;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}
+            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Eroare: ${e.message}";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}finally{conn?.disconnect()}
         }
     }
     private fun usb(){
@@ -723,3 +868,4 @@ class MainActivity : Activity() {
         listOf("USB Serial" to "FTDI și CH340; validare fizică CDC ACM / CP210x.","MeshCore" to "Protocol Companion BLE/USB, noduri, mesaje și repetor.","Radio Manager" to "Import/export canale CSV; drivere individuale pentru Yaesu, Radtel și Baofeng.","Firmware" to "Arhivă, verificare model și checksum; flash numai după validare.","APRS / SDR" to "APRS și ADS-B: validare fizică; DMR/C4FM, RDS, stereo WFM și driver USB integrat.","AI local" to "Motor de inferență inclus în APK; clientul HTTP există deja.").forEach{card(body,it.first,it.second)}
     }
 }
+
