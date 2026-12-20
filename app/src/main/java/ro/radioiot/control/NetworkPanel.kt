@@ -9,7 +9,7 @@ import android.widget.*
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 
-class NetworkPanel(private val activity:Activity,private val root:LinearLayout,private val onCount:(Int,String)->Unit={_,_->}){
+class NetworkPanel(private val activity:Activity,private val root:LinearLayout,private val onCount:(Int,String)->Unit={_,_->},private val onInventory:(String,String,String,String)->Unit={_,_,_,_->}){
     private val ui=PanelUi(activity)
     private var pool:ExecutorService?=null
     private var mdns:MdnsDiscovery?=null
@@ -102,6 +102,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         ui.put(c,ui.text("Încredere: "+profile.confidence+(profile.reasons.firstOrNull()?.let{" • "+it}?:""),13f))
         ui.put(c,ui.text("TCP: "+host.ports.joinToString().ifBlank{"neconfirmate"},13f))
         ui.put(c,ui.button("Detalii, video și control"){details(ip)})
+        ui.put(c,ui.button("Adaugă în inventar"){onInventory(listOf(profile.manufacturer,profile.model).filter{it.isNotBlank()}.joinToString(" ").ifBlank{profile.kind},profile.kind,ip,"TCP: "+host.ports.joinToString()+" • "+profile.confidence)})
     }
     private fun launch(uri:String){runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))}.onFailure{Toast.makeText(activity,"Nu există aplicație pentru acest URL",Toast.LENGTH_LONG).show()}}
     private fun copy(s:String){(activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RadioIoT",s));Toast.makeText(activity,"Copiat",Toast.LENGTH_SHORT).show()}

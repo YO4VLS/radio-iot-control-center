@@ -168,12 +168,21 @@ class SmokeInstrumentation : Instrumentation() {
             testMdnsTxt()
             testDeviceIdentity()
             testNewIdentity()
+            val trace=InstrumentTrace.parse("frequencies\n1000000\n2000000\n", "data 0\n0 0\n0.5 0\n",0)
+            check(trace.values==listOf(1.0,3.0))
+            check(runCatching{InstrumentTrace.parse("1000000\n2000000","0 0",0)}.isFailure)
+            val auth=HaOAuth.pending(0,"https://example.invalid:8123","ro.radioiot.control")
+            val redirect=android.net.Uri.parse(auth.redirect).buildUpon().appendQueryParameter("code","fake").appendQueryParameter("state",auth.state).build()
+            check(HaOAuth.callback(auth,redirect)=="fake")
+            check(runCatching{HaOAuth.callback(auth,redirect.buildUpon().appendQueryParameter("state","wrong").build())}.isFailure)
+            check(HaOAuth.authorize(auth).getQueryParameter("code_challenge_method")=="S256")
+            check(HackRfRx.le(0x12345678).contentEquals(byteArrayOf(0x78,0x56,0x34,0x12)))
             val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
             homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","AI / IoT",
-                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare")
+                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF")
             fun viewRoot()=a.window.decorView
             fun assertHealthy(){
                 check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
@@ -226,7 +235,7 @@ class SmokeInstrumentation : Instrumentation() {
             }
             testAprsMapAndTracker(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: dashboard and all 18 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
