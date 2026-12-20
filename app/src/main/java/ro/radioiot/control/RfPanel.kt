@@ -32,6 +32,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
     private var results:LinearLayout?=null
     private var wifiRows:List<ScanResult> = emptyList()
     private var band=2
+    private var wifiPage=0
     private val bleResults=linkedMapOf<String,android.bluetooth.le.ScanResult>()
     private val wifi get()=activity.applicationContext.getSystemService(WifiManager::class.java)
     fun close(){generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
@@ -53,7 +54,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
         status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
         ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (15 s)";else->"Actualizează celule"}){authorize()})
         if(i==1)ui.put(c,ui.button("Oprește"){pause()})
-        if(i==0){val bands=LinearLayout(activity);listOf(2,5,6).forEach{b->bands.addView(ui.button("$b GHz"){band=b;showWifi()},LinearLayout.LayoutParams(0,-2,1f))};ui.put(c,bands)}
+        if(i==0){val bands=LinearLayout(activity);listOf(2,5,6).forEach{b->bands.addView(ui.button("$b GHz"){band=b;wifiPage=0;showWifi()},LinearLayout.LayoutParams(0,-2,1f))};ui.put(c,bands)}
         results=ui.col();ui.put(c,results!!)
         ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Afișează numai pachetele BLE advertising recepționate. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
         if(i==0)showWifi()
@@ -70,7 +71,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
     @Suppress("DEPRECATION")
     private fun scanWifi(){
         val gen=generation
-        wifiRows=wifi.scanResults;showWifi()
+        wifiPage=0;wifiRows=wifi.scanResults;showWifi()
         receiver=object:BroadcastReceiver(){override fun onReceive(c:Context?,intent:Intent?){if(gen!=generation)return
             try{wifiRows=wifi.scanResults;showWifi();status?.text=if(intent?.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED,false)==true)"Rezultate actualizate" else "Rezultate din cache (scanare limitată)"}catch(e:Exception){status?.text=e.message}
             stopOperations()
@@ -83,11 +84,24 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
     private fun bandOf(f:Int)=when(f){in 2400..2500->2;in 4900..5924->5;in 5925..7125->6;else->0}
     private fun showWifi(){
         if(tab!=0)return;val out=results?:return;out.removeAllViews()
-        val rows=wifiRows.filter{bandOf(it.frequency)==band}.sortedByDescending{it.level}
-        ui.put(out,ui.text("$band GHz • ${rows.size} puncte de acces",16f,true))
-        val graph=WifiGraph(activity,rows.take(20),band);out.addView(graph,LinearLayout.LayoutParams(-1,ui.dp(225)))
-        for(r in rows.take(100)){
-            val c=ui.card(out,r.SSID.ifBlank{"SSID ascuns"})
+        val rows=wifiRows.filter{bandOf(it.frequency)==band}.distinctBy{it.BSSID}.sortedWith(compareByDescending<ScanResult>{it.level}.thenBy{it.BSSID})
+        val pages=maxOf(1,(rows.size+19)/20);wifiPage=wifiPage.coerceIn(0,pages-1)
+        val page=rows.drop(wifiPage*20).take(20)
+        ui.put(out,ui.text("$band GHz • "+rows.size+" puncte de acces",16f,true))
+        if(pages>1){
+            val nav=LinearLayout(activity)
+            nav.addView(ui.button("◀ Anterior"){wifiPage--;showWifi()}.apply{isEnabled=wifiPage>0},LinearLayout.LayoutParams(0,-2,1f))
+            nav.addView(ui.button("Următor ▶"){wifiPage++;showWifi()}.apply{isEnabled=wifiPage<pages-1},LinearLayout.LayoutParams(0,-2,1f))
+            ui.put(out,nav,4);ui.put(out,ui.text("Grafic "+(wifiPage+1)+" / "+pages+" • până la 20 rețele",13f))
+        }
+        val graph=WifiGraph(activity,page,band);out.addView(graph,LinearLayout.LayoutParams(-1,ui.dp(225)))
+        for((i,r) in page.withIndex()){
+            val c=ui.card(out,"#"+(i+1)+"  "+r.SSID.ifBlank{"SSID ascuns"})
+            val swatch=android.graphics.drawable.GradientDrawable().apply{setColor(WifiPalette.color(i));cornerRadius=ui.dp(3).toFloat();setBounds(0,0,ui.dp(18),ui.dp(18))}
+            (c.getChildAt(0) as? TextView)?.apply{
+                setCompoundDrawablesRelative(swatch,null,null,null);compoundDrawablePadding=ui.dp(10)
+                contentDescription=text.toString()+", culoare identică cu graficul"
+            }
             ui.put(c,ui.text("${r.level} dBm • canal ${channel(r.frequency)} • ${r.frequency} MHz • ${width(r)} MHz"))
             val seconds=((SystemClock.elapsedRealtimeNanos()/1000-r.timestamp)/1000000).coerceAtLeast(0)
             ui.put(c,ui.text("${r.BSSID} • acum ${seconds}s\n${r.capabilities}",12f))
@@ -114,30 +128,49 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
     private fun showBle(){
         val out=results?:return;out.removeAllViews()
         for((addr,r) in bleResults.toList().sortedByDescending{it.second.rssi}){
-            val rec=r.scanRecord;val c=ui.card(out,rec?.deviceName?:"BLE fără nume")
+            val rec=r.scanRecord;val name=rec?.deviceName?:runCatching{r.device.name}.getOrNull().orEmpty()
+            val c=ui.card(out,name.ifBlank{"BLE fără nume"})
+            val services=linkedSetOf<Int>();val companies=linkedSetOf<Int>();var bthome:ByteArray?=null;var ibeacon=false
+            if(rec!=null){
+                rec.serviceUuids?.forEach{BleIdentity.shortUuid(it.toString())?.let{u->services.add(u)}}
+                for(entry in rec.serviceData.entries){
+                    BleIdentity.shortUuid(entry.key.toString())?.let{u->services.add(u);if(u==0xfcd2)bthome=entry.value}
+                }
+                val md=rec.manufacturerSpecificData
+                for(i in 0 until md.size()){
+                    val id=md.keyAt(i);val data=md.valueAt(i);companies.add(id)
+                    if(id==0x004c&&data.size>=23&&data[0]==2.toByte()&&data[1]==0x15.toByte())ibeacon=true
+                }
+            }
+            val hint=BleIdentity.classify(name,rec?.bytes?:byteArrayOf(),services,companies,bthome,ibeacon)
+            ui.put(c,ui.text(hint.kind,17f,true))
+            ui.put(c,ui.text("Încredere: "+hint.confidence+" • "+hint.reason,13f))
             ui.put(c,ui.text("$addr • ${r.rssi} dBm"))
             if(rec==null)continue
+            val technical=ui.col().apply{visibility=View.GONE}
+            ui.put(c,ui.button("Detalii advertising"){technical.visibility=if(technical.visibility==View.VISIBLE)View.GONE else View.VISIBLE},5)
+            ui.put(c,technical)
             val md=rec.manufacturerSpecificData
             for(i in 0 until md.size()){
-                val id=md.keyAt(i);val data=md.valueAt(i);ui.put(c,ui.text("Manufacturer 0x%04X: %s".format(id,hex(data)),12f))
+                val id=md.keyAt(i);val data=md.valueAt(i);ui.put(technical,ui.text("Manufacturer 0x%04X: %s".format(id,hex(data)),12f))
                 if(id==0x004c&&data.size>=23&&data[0]==2.toByte()&&data[1]==0x15.toByte()){
                     val b=ByteBuffer.wrap(data,2,21);val uuid=UUID(b.long,b.long);val major=b.short.toInt() and 65535;val minor=b.short.toInt() and 65535
-                    ui.put(c,ui.text("iBeacon: $uuid • major $major • minor $minor • Tx ${b.get()} dBm",13f))
+                    ui.put(technical,ui.text("iBeacon: $uuid • major $major • minor $minor • Tx ${b.get()} dBm",13f))
                 }
             }
             rec.serviceData.forEach{(uuid,data)->
-                ui.put(c,ui.text("Service $uuid: ${hex(data)}",12f))
+                ui.put(technical,ui.text("Service $uuid: ${hex(data)}",12f))
                 if(uuid.toString().startsWith("0000feaa")&&data.isNotEmpty()){
                     when(data[0].toInt() and 255){
-                        0->if(data.size>=18)ui.put(c,ui.text("Eddystone UID • namespace ${hex(data.copyOfRange(2,12))} • ID ${hex(data.copyOfRange(12,18))}",12f))
+                        0->if(data.size>=18)ui.put(technical,ui.text("Eddystone UID • namespace ${hex(data.copyOfRange(2,12))} • ID ${hex(data.copyOfRange(12,18))}",12f))
                         0x20->if(data.size>=14&&data[1]==0.toByte()){
-                            val b=ByteBuffer.wrap(data);b.position(2);val mv=b.short.toInt() and 65535;val raw=b.short.toInt();ui.put(c,ui.text("Eddystone TLM • ${mv} mV • temperatură ${if(raw==-32768)"—" else "%.2f °C".format(raw/256.0)}",13f))
+                            val b=ByteBuffer.wrap(data);b.position(2);val mv=b.short.toInt() and 65535;val raw=b.short.toInt();ui.put(technical,ui.text("Eddystone TLM • ${mv} mV • temperatură ${if(raw==-32768)"—" else "%.2f °C".format(raw/256.0)}",13f))
                         }
                     }
                 }
             }
-            rec.serviceUuids?.let{ui.put(c,ui.text("UUID: "+it.joinToString(),12f))}
-            ui.put(c,ui.text("HEX: "+hex(rec.bytes),12f))
+            rec.serviceUuids?.let{ui.put(technical,ui.text("UUID: "+it.joinToString(),12f))}
+            ui.put(technical,ui.text("HEX: "+hex(rec.bytes),12f))
         }
     }
     @Suppress("DEPRECATION")
@@ -174,6 +207,10 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout){
         fun width(r:android.net.wifi.ScanResult)=when(r.channelWidth){1->40;2->80;3->160;4->160;5->320;else->20}
     }
 }
+object WifiPalette {
+    private val colors=longArrayOf(0xff65dfc4,0xffe7b65b,0xff72a9eb,0xffdc83c0,0xffaed66f,0xffff8c69,0xffb799ff,0xff58ccef,0xffffdd70,0xfff38ea3,0xff90df88,0xffc7c7ff,0xffefac75,0xff41b6a6,0xfff9bbeb,0xff9bc3ff,0xffd5ec83,0xffff776f,0xff9bdbff,0xffdfb8a0)
+    fun color(index:Int)=colors[index.coerceIn(0,colors.lastIndex)].toInt()
+}
 private class WifiGraph(context:Context,private val rows:List<android.net.wifi.ScanResult>,private val band:Int):View(context){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c:Canvas){
@@ -184,7 +221,6 @@ private class WifiGraph(context:Context,private val rows:List<android.net.wifi.S
         p.color=0xff25394a.toInt();c.drawRect(left,top,right,bottom,p)
         p.textSize=21f
         for(db in -100..-20 step 20){p.color=0xff536879.toInt();c.drawLine(left,y(db.toFloat()),right,y(db.toFloat()),p);p.color=Color.LTGRAY;c.drawText("$db",0f,y(db.toFloat()),p)}
-        val colors=intArrayOf(0xff65dfc4.toInt(),0xffe7b65b.toInt(),0xff72a9eb.toInt(),0xffdc83c0.toInt())
         c.save();c.clipRect(left,top,right,bottom)
         rows.forEachIndexed{i,r->
             val mid=if(r.centerFreq0>0)r.centerFreq0 else r.frequency
@@ -192,8 +228,9 @@ private class WifiGraph(context:Context,private val rows:List<android.net.wifi.S
             val mids=if(r.channelWidth==4&&r.centerFreq1>0)listOf(mid,r.centerFreq1)else listOf(mid)
             mids.forEach{m->val a=x(m-half);val b=x(m+half);val peak=y(r.level.toFloat())
                 val path=Path().apply{moveTo(a,bottom);quadTo(x(m.toFloat()),2*peak-bottom,b,bottom)}
-                p.color=colors[i%colors.size];p.style=Paint.Style.STROKE;p.strokeWidth=2.5f;c.drawPath(path,p);p.style=Paint.Style.FILL
+                p.color=WifiPalette.color(i);p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawPath(path,p);p.style=Paint.Style.FILL
+                if(m==mid){val label=(i+1).toString();p.textSize=18f;c.drawText(label,(x(m.toFloat())-p.measureText(label)/2+(i%3-1)*7).coerceIn(left,right-p.measureText(label)),(peak-4).coerceAtLeast(top+18),p)}
             }
-        };c.restore();p.color=Color.LTGRAY;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
+        };c.restore();p.textSize=21f;p.color=Color.LTGRAY;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
     }
 }

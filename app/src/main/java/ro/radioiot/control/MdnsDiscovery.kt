@@ -39,7 +39,14 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
     fun start(){
         active=true
         lock=runCatching{context.applicationContext.getSystemService(WifiManager::class.java).createMulticastLock("radioiot-discovery").apply{setReferenceCounted(false);acquire()}}.getOrNull()
-        for(type in listOf("_shelly._tcp.","_http._tcp.","_https._tcp.","_rtsp._tcp.","_home-assistant._tcp.","_esphomelib._tcp.","_mqtt._tcp.","_ipp._tcp.","_googlecast._tcp.","_ssh._tcp.","_smb._tcp.","_meshcop._udp.","_airplay._tcp.")){
+        // Keep the number of simultaneous NSD listeners below common Android limits.
+        startBatch(listOf("_shelly._tcp.","_hap._tcp.","_matterc._udp.","_matter._tcp.","_ewelink._tcp.","_esphomelib._tcp.","_home-assistant._tcp.","_http._tcp."))
+        handler.postDelayed({if(active){stopListeners();handler.postDelayed({if(active)startBatch(listOf("_https._tcp.","_rtsp._tcp.","_mqtt._tcp.","_ipp._tcp.","_googlecast._tcp.","_ssh._tcp.","_smb._tcp.","_meshcop._udp.","_airplay._tcp."))},1000)}},9000)
+        handler.postDelayed({close()},25000)
+    }
+    private fun stopListeners(){listeners.forEach{runCatching{manager.stopServiceDiscovery(it)}};listeners.clear()}
+    private fun startBatch(types:List<String>){
+        for(type in types){
             val listener=object:NsdManager.DiscoveryListener{
                 override fun onDiscoveryStarted(t:String){}
                 override fun onDiscoveryStopped(t:String){}
@@ -52,7 +59,6 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
             }
             if(runCatching{manager.discoverServices(type,NsdManager.PROTOCOL_DNS_SD,listener)}.isSuccess)listeners.add(listener)
         }
-        handler.postDelayed({close()},12000)
     }
     private fun resolveNext(){
         if(!active||busy||queue.isEmpty())return;busy=true;val s=queue.removeFirst()
@@ -67,7 +73,7 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
                         val txt=try { formatMdnsTxt(info.attributes) }
                         catch(e:Exception) { CrashJournal.record(context,"mDNS TXT",e); "" }
                         val detail=if(txt.isBlank()) info.serviceType else "${info.serviceType} • $txt"
-                        var manufacturer="";var model=""
+                        var manufacturer="";var model="";val categories=mutableListOf<String>()
                         // Iterate directly, including when Android returns an ArrayMap entry set.
                         try {
                             for(entry in info.attributes.entries){
@@ -75,10 +81,11 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
                                 when(entry.key.lowercase(java.util.Locale.ROOT)){
                                     "manufacturer","vendor"->if(manufacturer.isBlank())manufacturer=v
                                     "model","modelname","md"->if(model.isBlank())model=v
+                                    "ci","dt","type"->if(v.matches(Regex("[a-zA-Z0-9]{1,32}")))categories.add(entry.key.lowercase(java.util.Locale.ROOT)+"="+v)
                                 }
                             }
                         } catch(_:Exception) {}
-                        emit(ServiceEvidence(ip,"mDNS",info.serviceName,detail,info.port,manufacturer=manufacturer,model=model,deviceType=info.serviceType))
+                        emit(ServiceEvidence(ip,"mDNS",info.serviceName,detail,info.port,manufacturer=manufacturer,model=model,deviceType=info.serviceType+" "+categories.joinToString(" ")))
                     }
                 } catch(e:Exception) {
                     CrashJournal.record(context,"mDNS — rezolvare serviciu",e)
@@ -89,5 +96,5 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
         }
         if(runCatching{manager.resolveService(s,r)}.isFailure){busy=false;handler.post{resolveNext()}}
     }
-    fun close(){active=false;handler.removeCallbacksAndMessages(null);listeners.forEach{runCatching{manager.stopServiceDiscovery(it)}};listeners.clear();queue.clear();lock?.let{runCatching{it.release()}};lock=null}
+    fun close(){active=false;handler.removeCallbacksAndMessages(null);stopListeners();queue.clear();lock?.let{runCatching{it.release()}};lock=null}
 }

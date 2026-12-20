@@ -64,12 +64,48 @@ class SmokeInstrumentation : Instrumentation() {
         check(profile(ServiceEvidence(ip,"ONVIF","Camera","NetworkVideoTransmitter"),554).kind.contains("ONVIF"))
         check(profile(ServiceEvidence(ip,"mDNS","Laser","_ipp._tcp.")).kind.startsWith("Imprimantă"))
     }
+    private fun testNewIdentity(){
+        fun ble(raw:ByteArray=byteArrayOf(),name:String="",ids:Set<Int> = emptySet(),data:ByteArray?=null,companies:Set<Int> = emptySet())=
+            BleIdentity.classify(name,raw,ids,companies,data)
+        check(ble(byteArrayOf(3,0x19,0x81.toByte(),7)).kind=="Priză inteligentă")
+        check(ble(byteArrayOf(3,0x19,0x43,5)).kind=="Senzor de temperatură")
+        check(ble(byteArrayOf(3,0x19,0xc1.toByte(),3)).kind=="Tastatură")
+        check(ble(byteArrayOf(3,0x19,0x41,9)).kind=="Căști Bluetooth")
+        check(ble(byteArrayOf(30,0x19,1)).confidence=="Necunoscută")
+        check(ble(ids=setOf(0x181a)).kind=="Senzor de mediu")
+        check(ble(ids=setOf(0xfcd2),data=byteArrayOf(0x40,0x01,0x64,0x02,0xc4.toByte(),0x09,0x03,0xbf.toByte(),0x13)).kind.contains("temperatură / umiditate"))
+        check(ble(ids=setOf(0xfcd2),data=byteArrayOf(0x41,0x02,0,0)).kind=="Dispozitiv IoT BTHome")
+        check(ble(companies=setOf(0x004c)).confidence=="Necunoscută")
+        check(ble(name="Shelly BLU DoorWindow").kind.contains("contact"))
+        check(BleIdentity.shortUuid("0000181a-0000-1000-8000-00805f9b34fb")==0x181a)
+        check(BleIdentity.shortUuid("0000181a-0000-1000-8000-00805f9b34fa")==null)
+        val ip="192.168.1.3"
+        fun profile(name:String,detail:String="",model:String="",source:String="mDNS")=DeviceDiscovery.profile(FoundHost(ip,"TCP",emptyList()),listOf(ServiceEvidence(ip,source,name,detail,model=model)))
+        check(profile("Tapo T110").kind.contains("contact"))
+        check(profile("Tapo T315").kind.contains("umiditate"))
+        check(profile("Tapo T100").kind.contains("mișcare"))
+        check(profile("Tapo P300").kind=="Multipriză inteligentă")
+        check(profile("Shelly PlusHT",source="Shelly").kind.contains("umiditate"))
+        check(profile("Accessory","_hap._tcp. • ci=7").kind=="Priză inteligentă")
+        check(profile("Accessory","_hap._tcp. • ci=10").kind=="Senzor")
+        check(profile("Matter device","_matterc._udp. • DT=266").kind=="Priză inteligentă")
+        check(profile("Matter device","_matterc._udp. • DT=770").kind=="Senzor de temperatură")
+        check(profile("eWeLink_123","_ewelink._tcp. • type=switch").kind.contains("Releu"))
+        check(profile("Generic","_http._tcp. • ci=7").kind.startsWith("Tip necunoscut"))
+        check((0 until 20).map{WifiPalette.color(it)}.distinct().size==20)
+        check(HomeOrder.normalize(listOf("A","B","C"),listOf("C","Z","C","A"))==listOf("C","A","B"))
+        check(HomeOrder.move(listOf("A","B","C"),"A","C")==listOf("B","C","A"))
+        check(HomeOrder.move(listOf("A","B","C"),"C","A")==listOf("C","A","B"))
+    }
     override fun onStart() {
         var activity:Activity?=null
         val report=Bundle()
         try {
             testMdnsTxt()
             testDeviceIdentity()
+            testNewIdentity()
+            val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
+            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","AI / IoT",
@@ -89,6 +125,8 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync {
                 assertHealthy()
                 check(find(viewRoot()){it is TextView && it.text.toString()=="Panou de control"}!=null){"Launch dashboard missing"}
+                val first=find(viewRoot()){it.tag?.toString()?.startsWith("module:")==true}
+                check(first?.tag=="module:SDR"&&first?.isLongClickable==true){"Reordered dashboard did not load or long press is unavailable"}
             }
             for(m in modules) {
                 click("module:$m")
@@ -101,7 +139,8 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
-            report.putString("stream","\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            homePrefs.edit().remove("homeOrder").commit()
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

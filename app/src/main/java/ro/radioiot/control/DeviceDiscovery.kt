@@ -152,6 +152,53 @@ object DeviceDiscovery {
             val t=text(e)
             val dt=norm(e.deviceType)
             val m=norm(e.model)
+            if("tapo" in t||("tp-link" in t&&m.isNotBlank())){
+                IdentityHints.tapo(e.model.ifBlank{e.name+" "+e.detail})?.let{hint->
+                    if(model.isBlank())model=hint.model
+                    if(manufacturer.isBlank())manufacturer="TP-Link (Tapo)"
+                    match(hint.kind,if(e.model.isNotBlank())100 else 89,hint.reason)
+                }
+            }
+            if(e.source=="Shelly"||"_shelly._tcp" in t||"shelly" in t)
+                IdentityHints.shelly(e.name+" "+e.model+" "+e.deviceType)?.let{match(it.kind,if(e.source=="Shelly")99 else 94,it.reason)}
+            if(e.source=="mDNS"){
+                fun txt(key:String)=Regex("""(?:^|[\s•])"""+Regex.escape(key)+"""=([a-z0-9]+)(?=$|[\s•])""",RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)
+                if("_hap._tcp" in t){
+                    val ci=txt("ci")?.toIntOrNull()
+                    ci?.let{IdentityHints.homeKit(it)}?.let{match(it,96,"Categorie HomeKit ci="+ci)}
+                    match("Accesoriu HomeKit",75,"Serviciu HomeKit fără categorie cunoscută")
+                }
+                if("_matterc._udp" in t||"_matter._tcp" in t){
+                    val raw=txt("dt")
+                    val id=raw?.let{if(it.startsWith("0x"))it.drop(2).toIntOrNull(16)else it.toIntOrNull()}
+                    id?.let{IdentityHints.matter(it)}?.let{match(it,96,"Tip Matter DT="+id)}
+                    match("Dispozitiv Matter",75,"Serviciu Matter fără tip cunoscut")
+                }
+                if("_ewelink._tcp" in t){
+                    val type=txt("type")
+                    val kind=when(type){
+                        "plug","socket"->"Priză inteligentă"
+                        "switch","multiswitch","dimmer"->"Releu / întrerupător inteligent"
+                        "sensor","th"->"Senzor / controler de temperatură"
+                        "light","bulb"->"Iluminat inteligent"
+                        "fan"->"Ventilator inteligent"
+                        else->"Dispozitiv eWeLink / Sonoff"
+                    }
+                    match(kind,if(type in setOf("plug","socket","switch","multiswitch","dimmer","sensor","th","light","bulb","fan"))91 else 75,"Serviciu eWeLink; tip "+(type?:"nedeclarat"))
+                }
+                if("_esphomelib" in t){
+                    val name=norm(e.name)
+                    val hint=when{
+                        Regex("""(?:^|[-_ ])(?:temperature|temperatura|thermometer|temp)(?:$|[-_ ])""").containsMatchIn(name)->"Senzor de temperatură ESPHome"
+                        Regex("""(?:^|[-_ ])(?:humidity|umiditate)(?:$|[-_ ])""").containsMatchIn(name)->"Senzor de umiditate ESPHome"
+                        Regex("""(?:^|[-_ ])(?:motion|pir)(?:$|[-_ ])""").containsMatchIn(name)->"Senzor de mișcare ESPHome"
+                        Regex("""(?:^|[-_ ])(?:relay|releu)(?:$|[-_ ])""").containsMatchIn(name)->"Releu ESPHome"
+                        Regex("""(?:^|[-_ ])(?:plug|priza)(?:$|[-_ ])""").containsMatchIn(name)->"Priză ESPHome"
+                        else->null
+                    }
+                    if(hint!=null)match(hint,89,"Nume anunțat ESPHome; tip probabil")
+                }
+            }
             if(e.source=="TP-Link"){
                 when {
                     dt.endsWith(".plug")||dt.endsWith(".smartplug")||dt.endsWith(".tapoplug")||dt.endsWith(".kasaplug")||dt=="plug" -> match("Priză inteligentă",100,"TP-Link: tip de dispozitiv plug")
@@ -159,6 +206,7 @@ object DeviceDiscovery {
                     dt.endsWith(".ipcamera")||dt.endsWith(".camera")||dt.endsWith(".doorbell") -> match("Cameră IP / sonerie video",100,"TP-Link: familie video")
                     dt.endsWith(".hub")||dt.endsWith(".tapohub")||dt.endsWith(".kasahub") -> match("Hub smart home",100,"TP-Link: familie hub")
                     dt.endsWith(".switch")||dt.endsWith(".taposwitch")||dt.endsWith(".kasaswitch") -> match("Întrerupător inteligent",100,"TP-Link: familie switch")
+                    dt.endsWith(".sensor")||dt.endsWith(".taposensor") -> match("Senzor inteligent",95,"TP-Link: familie sensor")
                 }
                 if(Regex("""^(?:hs100|hs103|hs105|hs110|hs300|kp100|kp105|kp115|kp125|kp303|ep10|ep25)(?:\b|\()""").containsMatchIn(m))match("Priză inteligentă / multipriză",98,"Model Kasa identificat")
                 if(Regex("""^(?:hs200|hs210|hs220|ks200|ks205|ks220)(?:\b|\()""").containsMatchIn(m))match("Întrerupător inteligent",98,"Model Kasa identificat")
@@ -166,15 +214,6 @@ object DeviceDiscovery {
             if(("mercusys" in t||"tp-link" in t||"deco" in t)&&
                 Regex("""(?<![a-z0-9])(?:deco[ _-]+(?:x|m|be|xe|s|e)[0-9]+[a-z]*|mr[0-9]+(?:be|g|x)|archer[ _-]+[a-z0-9]+)(?![a-z0-9])""").containsMatchIn(t))
                 match("Router / punct de acces Mesh",90,"Model de echipament Wi-Fi anunțat")
-            if("tapo" in t||("tp-link" in t&&m.isNotBlank())){
-                val hit=Regex("""(?<![a-z0-9])(?:tapo[- _]*)?((?:p(?:100|105|110|115|125|135|210|300|304|400|410)|c(?:100|110|120|200|210|211|220|225|230|320|325|400|410|420|425|460|465|500|510|520|530|545|560)|l(?:510|520|530|535|610|630|900|920|930)|h(?:100|110|200|500))[a-z]{0,3})(?![a-z0-9])""").find(t)?.groupValues?.get(1)
-                if(hit!=null){
-                    if(model.isBlank())model=hit.uppercase(Locale.ROOT)
-                    if(manufacturer.isBlank())manufacturer="TP-Link (Tapo)"
-                    val kind=when(hit[0]){'p'->"Priză inteligentă / multipriză";'c'->"Cameră IP";'l'->"Iluminat inteligent";else->"Hub smart home"}
-                    match(kind, if(e.model.isNotBlank())98 else 88,"Model Tapo "+hit.uppercase(Locale.ROOT))
-                }
-            }
             if(e.source=="Shelly"||"_shelly._tcp" in t||"shelly" in t){
                 val compact=norm(e.name+" "+e.model+" "+e.deviceType).replace(Regex("[^a-z0-9 ]"),"")
                 when{
@@ -184,6 +223,11 @@ object DeviceDiscovery {
                     else->match("Dispozitiv Shelly IoT",80,"Serviciu sau identitate Shelly")
                 }
             }
+        }
+        for(e in ev.filter{it.source=="HTTP"}){
+            val n=norm(e.name)
+            if("tapo" in n)IdentityHints.tapo(n)?.let{hint->if(model.isBlank())model=hint.model;if(manufacturer.isBlank())manufacturer="TP-Link (Tapo)";match(hint.kind,80,"Titlu HTTP: "+hint.reason)}
+            if("shelly" in n)IdentityHints.shelly(n)?.let{if(manufacturer.isBlank())manufacturer="Shelly";match(it.kind,80,"Titlu HTTP: "+it.reason)}
         }
         if("home assistant" in all||"_home-assistant._tcp" in all){match("Home Assistant",90,"Identitate / serviciu Home Assistant");actions+="Deschide interfața HA sau clientul HA din aplicație."}
         if(ev.any{it.source=="ONVIF"&&(it.detail.contains("NetworkVideoTransmitter",true)||it.detail.contains("/type/video_encoder",true))}||ev.any{it.source=="ONVIF Stream"})match("Cameră / encoder ONVIF",96,"Anunț ONVIF video")
@@ -201,6 +245,9 @@ object DeviceDiscovery {
         else if(host.ports.any{it==1883||it==8883}){match("Posibil broker MQTT",35,"Port MQTT uzual");actions+="Conectează clientul MQTT cu credențialele proprii."}
         if("device:binarylight:" in protocolText||"device:dimmablelight:" in protocolText)match("Iluminat inteligent",90,"Tip UPnP de iluminat")
         if("device:smartplug:" in protocolText)match("Priză inteligentă",90,"Tip UPnP SmartPlug")
+        if("device:motionsensor:" in protocolText)match("Senzor de mișcare",90,"Tip UPnP MotionSensor")
+        if("device:temperaturesensor:" in protocolText)match("Senzor de temperatură",90,"Tip UPnP TemperatureSensor")
+        if("device:sensor:" in protocolText)match("Senzor inteligent",85,"Tip UPnP Sensor")
         if(6053 in host.ports)actions+="Port API ESPHome posibil; confirmă în HA înainte de control."
         if(1880 in host.ports)actions+="Posibil Node-RED; verifică interfața web."
         if(6668 in host.ports)actions+="Posibil protocol Tuya LAN; necesită ID/cheie proprie."

@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.hardware.usb.UsbManager
 import android.text.InputType
 import android.view.View
+import android.view.DragEvent
 import android.view.Gravity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -22,6 +23,16 @@ import java.net.Socket
 import java.net.URL
 import java.util.concurrent.Executors
 
+/** Stable module IDs and defensive handling of removed/added modules. */
+object HomeOrder {
+    fun normalize(defaults:List<String>,saved:List<String>):List<String> =
+        (saved.filter{it in defaults}.distinct()+defaults).distinct()
+    fun move(order:List<String>,from:String,to:String):List<String>{
+        val at=order.indexOf(to)
+        if(from==to||at<0||from !in order)return order
+        return order.toMutableList().apply{remove(from);add(at,from)}
+    }
+}
 class MainActivity : Activity() {
     private val ui by lazy { PanelUi(this) }
     private val bg get() = ui.bg
@@ -305,11 +316,11 @@ class MainActivity : Activity() {
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.7.1 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.9.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.7.1 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune 0.9.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
@@ -346,6 +357,77 @@ class MainActivity : Activity() {
         title(g.name,when(g.name){"Radio"->"Receptoare, TNC și diagnostic RF";"Rețea"->"Descoperire și identificare în rețeaua locală";"IoT"->"Senzori, automatizări și servicii";else->"Administrare și configurație"})
         tiles(g.modules)
     }
+    private fun homeIds():List<String> {
+        val defaults=groups.flatMap{it.modules}.map{it.name}
+        val saved=runCatching{val j=JSONArray(prefString("homeOrder","[]"));(0 until j.length()).map{j.optString(it)}}.getOrDefault(emptyList())
+        return HomeOrder.normalize(defaults,saved)
+    }
+    private fun saveHomeIds(ids:List<String>){prefs.edit().putString("homeOrder",JSONArray(ids).toString()).apply()}
+    private fun homeTiles(grid:LinearLayout){
+        grid.removeAllViews()
+        val byId=groups.flatMap{it.modules}.associateBy{it.name}
+        val ids=homeIds()
+        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        val scroll=body.parent as? ScrollView
+        var direction=0
+        val autoScroll=object:Runnable{
+            override fun run(){if(direction==0||screen!="Acasă"||!grid.isAttachedToWindow)return
+                scroll?.scrollBy(0,dp(9)*direction);grid.postDelayed(this,35)
+            }
+        }
+        fun stopScroll(){direction=0;grid.removeCallbacks(autoScroll)}
+        fun scrollAt(v:View,y:Float){
+            val sc=scroll?:return
+            val vPos=IntArray(2);val scPos=IntArray(2);v.getLocationOnScreen(vPos);sc.getLocationOnScreen(scPos)
+            val offset=vPos[1]+y-scPos[1];val margin=minOf(dp(80),sc.height/4)
+            val next=when{offset<margin->-1;offset>sc.height-margin->1;else->0}
+            if(next!=direction){stopScroll();direction=next;if(next!=0)grid.post(autoScroll)}
+        }
+        fun move(from:String,target:String){
+            val order=homeIds()
+            val updated=HomeOrder.move(order,from,target)
+            if(order!=updated){saveHomeIds(updated);grid.post{if(screen=="Acasă"&&grid.isAttachedToWindow)homeTiles(grid)}}
+        }
+        fun moveDialog(from:String){
+            val order=homeIds()
+            val options=order.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Mută "+from+" la poziția…").setItems(options){_,index->move(from,order[index])}.setNegativeButton("Renunță",null).show()
+        }
+        grid.setOnDragListener{v,event->
+            when(event.action){
+                DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
+                DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
+                DragEvent.ACTION_DRAG_EXITED,DragEvent.ACTION_DRAG_ENDED->{stopScroll();true}
+                else->true
+            }
+        }
+        ids.mapNotNull{byId[it]}.chunked(columns).forEach{entries->
+            val row=row().apply{gravity=Gravity.TOP}
+            entries.forEachIndexed{i,m->
+                val tile=moduleTile(m)
+                tile.contentDescription=m.name+"; ține apăsat pentru mutare"
+                tile.setOnLongClickListener{v->
+                    val started=runCatching{v.startDragAndDrop(ClipData.newPlainText("Card",m.name),View.DragShadowBuilder(v),m.name,0)}.getOrDefault(false)
+                    if(!started)moveDialog(m.name)
+                    true
+                }
+                tile.setOnDragListener{v,event->
+                    when(event.action){
+                        DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
+                        DragEvent.ACTION_DRAG_ENTERED->{if(event.localState!=m.name)v.alpha=.60f;true}
+                        DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
+                        DragEvent.ACTION_DRAG_EXITED->{v.alpha=1f;true}
+                        DragEvent.ACTION_DROP->{v.alpha=1f;stopScroll();(event.localState as? String)?.let{move(it,m.name)};true}
+                        DragEvent.ACTION_DRAG_ENDED->{v.alpha=1f;stopScroll();true}
+                        else->true
+                    }
+                }
+                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+            }
+            repeat(columns-entries.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(grid,row,10)
+        }
+    }
     private fun home(){
         put(body,text("Panou de control",30f,fg,true),4)
         put(body,text("Stații radio, rețea și dispozitive conectate",14f,muted),16)
@@ -361,11 +443,19 @@ class MainActivity : Activity() {
         put(state,r,8)
         put(state,text("Home Assistant · L1: ${haStatus[0]}  ·  L2: ${haStatus[1]}",12f,muted),0)
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
-        groups.forEach { g ->
-            put(body,text(g.name,19f,fg,true).apply{setPadding(0,dp(9),0,0)},8)
-            tiles(g.modules)
-        }
-        put(body,text("v0.7.1 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
+        val grid=col()
+        put(body,button("Aranjează cardurile"){
+            val ids=homeIds()
+            AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
+                val from=ids[which]
+                AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
+                    saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
+                }.setNegativeButton("Renunță",null).show()
+            }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
+        },10)
+        put(body,grid,10);homeTiles(grid)
+        put(body,text("v0.9.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
