@@ -8,8 +8,8 @@ import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
-data class ServiceEvidence(val ip:String,val source:String,val name:String,val detail:String="",val port:Int=0,val url:String="")
-data class DeviceProfile(val kind:String,val evidence:List<String>,val actions:List<String>)
+data class ServiceEvidence(val ip:String,val source:String,val name:String,val detail:String="",val port:Int=0,val url:String="",val manufacturer:String="",val model:String="",val deviceType:String="")
+data class DeviceProfile(val kind:String,val evidence:List<String>,val actions:List<String>,val manufacturer:String="",val model:String="",val confidence:String="Necunoscută",val reasons:List<String> = emptyList())
 object DeviceDiscovery {
     val ports=intArrayOf(21,22,23,53,80,81,443,445,554,631,1234,1880,1883,2049,5000,5001,5555,6053,6668,8000,8008,8009,8080,8123,8443,8554,8883,9000,9100,32400)
     val webPorts=setOf(80,81,443,1880,5000,8000,8008,8080,8123,8443,9000,32400)
@@ -76,7 +76,7 @@ object DeviceDiscovery {
         val c=url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
         try{c.connectTimeout=1000;c.readTimeout=1000;c.instanceFollowRedirects=false;require(c.responseCode==200)
             val e=xml(c.inputStream.use{bounded(it,65536)})?:return null
-            ServiceEvidence(ev.ip,"UPnP XML",tag(e,"friendlyName").ifBlank{"UPnP"},listOf("Producător: "+tag(e,"manufacturer"),"Model: "+tag(e,"modelName"),"Tip: "+tag(e,"deviceType"),"Servicii: "+(0 until e.getElementsByTagNameNS("*","serviceType").length).take(16).joinToString{e.getElementsByTagNameNS("*","serviceType").item(it).textContent.take(120)}).joinToString(" • "),ev.port,ev.url)
+            ServiceEvidence(ev.ip,"UPnP XML",tag(e,"friendlyName").ifBlank{"UPnP"},listOf("Producător: "+tag(e,"manufacturer"),"Model: "+tag(e,"modelName"),"Tip: "+tag(e,"deviceType"),"Servicii: "+(0 until e.getElementsByTagNameNS("*","serviceType").length).take(16).joinToString{e.getElementsByTagNameNS("*","serviceType").item(it).textContent.take(120)}).joinToString(" • "),ev.port,ev.url,tag(e,"manufacturer"),tag(e,"modelName"),tag(e,"deviceType"))
         }finally{c.disconnect()}
     }.getOrNull()
     fun rtsp(ip:String,port:Int,path:String="/",describe:Boolean=false):ServiceEvidence?=runCatching{
@@ -116,7 +116,7 @@ object DeviceDiscovery {
         val info=soap(url,"<tds:GetDeviceInformation/>",user,password)
         if(info!=null){
             val manufacturer=tag(info,"Manufacturer");val model=tag(info,"Model")
-            if(manufacturer.isNotBlank()||model.isNotBlank())out.add(ServiceEvidence(ev.ip,"ONVIF Info","$manufacturer $model","Firmware: "+tag(info,"FirmwareVersion"),url.port,url.toString()))
+            if(manufacturer.isNotBlank()||model.isNotBlank())out.add(ServiceEvidence(ev.ip,"ONVIF Info","$manufacturer $model","Firmware: "+tag(info,"FirmwareVersion"),url.port,url.toString(),manufacturer,model))
         }
         val caps=soap(url,"<tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities>",user,password)
         val media=caps?.getElementsByTagNameNS("*","Media")?.item(0) as? Element
@@ -130,19 +130,77 @@ object DeviceDiscovery {
             if(safe)out.add(ServiceEvidence(ev.ip,"ONVIF Stream",tag(profile,"Name").ifBlank{"Profil $i"},"URL RTSP anunțat (nu este confirmată redarea)",URI(uri).port.takeIf{it>0}?:554,uri))
         };return out
     }
+    /** Device announcements are evidence, not cryptographic proof; port numbers alone are hints. */
     fun profile(host:FoundHost,ev:List<ServiceEvidence>):DeviceProfile{
-        val all=ev.joinToString(" "){it.source+" "+it.name+" "+it.detail}.lowercase(Locale.ROOT)
-        val kinds=mutableListOf<String>();val actions=linkedSetOf<String>()
-        if("home assistant" in all||"_home-assistant" in all){kinds+="Home Assistant (anunț/identitate)";actions+="Deschide interfața HA sau clientul HA din aplicație."}
-        if(ev.any{it.source=="RTSP video"})kinds+="Flux video confirmat prin SDP"
-        else if(ev.any{it.source=="ONVIF"&&it.detail.contains("NetworkVideoTransmitter",true)})kinds+="Cameră / encoder ONVIF anunțat"
-        else if(ev.any{it.source=="RTSP"}||host.ports.any{it==554||it==8554})kinds+="Posibil server video / RTSP"
+        fun norm(s:String)=s.lowercase(Locale.ROOT)
+        fun text(e:ServiceEvidence)=norm(listOf(e.source,e.name,e.detail,e.deviceType,e.model).joinToString(" "))
+        val all=ev.joinToString(" "){text(it)}
+        data class Candidate(val kind:String,val score:Int,val reason:String)
+        val candidates=mutableListOf<Candidate>()
+        fun match(kind:String,score:Int,reason:String){candidates.add(Candidate(kind,score,reason))}
+        val actions=linkedSetOf<String>()
+        val protocols=ev.filter{it.source in setOf("SSDP","UPnP XML","mDNS","TP-Link","Shelly","ONVIF","ONVIF Info")}
+        val protocolText=protocols.joinToString(" "){text(it)}
+        val manufacturers=linkedMapOf("mercusys" to "MERCUSYS","tp-link" to "TP-Link","tapo" to "TP-Link (Tapo)","kasa" to "TP-Link (Kasa)","shelly" to "Shelly","synology" to "Synology","qnap" to "QNAP","hikvision" to "Hikvision","dahua" to "Dahua","reolink" to "Reolink","ubiquiti" to "Ubiquiti","mikrotik" to "MikroTik","asus" to "ASUS","d-link" to "D-Link","netgear" to "NETGEAR","brother" to "Brother","canon" to "Canon","epson" to "Epson","samsung" to "Samsung","sonos" to "Sonos","apple" to "Apple","google" to "Google")
+        var manufacturer=ev.firstOrNull{it.manufacturer.isNotBlank()}?.manufacturer?:manufacturers.entries.firstOrNull{(k,_)->Regex("""(?<![a-z0-9])"""+Regex.escape(k)+"""(?![a-z0-9])""").containsMatchIn(protocolText)}?.value.orEmpty()
+        var model=ev.firstOrNull{it.model.isNotBlank()}?.model.orEmpty()
+        if(host.reachability=="Telefonul meu")match("Telefonul meu (Android)",100,"Adresă a interfeței proprii")
+        if(ev.any{it.source=="Gateway"})match("Router / gateway",100,"Ruta implicită IPv4 a telefonului")
+        if(ev.any{it.source in setOf("SSDP","UPnP XML")&&listOf("internetgatewaydevice","wanconnectiondevice","wanipconnection","wanpppconnection","wancommoninterfaceconfig").any{k->k in text(it)}})
+            match("Router / gateway",100,"UPnP Internet Gateway / serviciu WAN")
+        for(e in protocols){
+            val t=text(e)
+            val dt=norm(e.deviceType)
+            val m=norm(e.model)
+            if(e.source=="TP-Link"){
+                when {
+                    dt.endsWith(".plug")||dt.endsWith(".smartplug")||dt.endsWith(".tapoplug")||dt.endsWith(".kasaplug")||dt=="plug" -> match("Priză inteligentă",100,"TP-Link: tip de dispozitiv plug")
+                    dt.endsWith(".bulb")||dt.endsWith(".tapobulb")||dt.endsWith(".kasabulb")||dt.endsWith(".lightstrip")||dt=="bulb" -> match("Iluminat inteligent",100,"TP-Link: tip de dispozitiv iluminat")
+                    dt.endsWith(".ipcamera")||dt.endsWith(".camera")||dt.endsWith(".doorbell") -> match("Cameră IP / sonerie video",100,"TP-Link: familie video")
+                    dt.endsWith(".hub")||dt.endsWith(".tapohub")||dt.endsWith(".kasahub") -> match("Hub smart home",100,"TP-Link: familie hub")
+                    dt.endsWith(".switch")||dt.endsWith(".taposwitch")||dt.endsWith(".kasaswitch") -> match("Întrerupător inteligent",100,"TP-Link: familie switch")
+                }
+                if(Regex("""^(?:hs100|hs103|hs105|hs110|hs300|kp100|kp105|kp115|kp125|kp303|ep10|ep25)(?:\b|\()""").containsMatchIn(m))match("Priză inteligentă / multipriză",98,"Model Kasa identificat")
+                if(Regex("""^(?:hs200|hs210|hs220|ks200|ks205|ks220)(?:\b|\()""").containsMatchIn(m))match("Întrerupător inteligent",98,"Model Kasa identificat")
+            }
+            if(("mercusys" in t||"tp-link" in t||"deco" in t)&&
+                Regex("""(?<![a-z0-9])(?:deco[ _-]+(?:x|m|be|xe|s|e)[0-9]+[a-z]*|mr[0-9]+(?:be|g|x)|archer[ _-]+[a-z0-9]+)(?![a-z0-9])""").containsMatchIn(t))
+                match("Router / punct de acces Mesh",90,"Model de echipament Wi-Fi anunțat")
+            if("tapo" in t||("tp-link" in t&&m.isNotBlank())){
+                val hit=Regex("""(?<![a-z0-9])(?:tapo[- _]*)?((?:p(?:100|105|110|115|125|135|210|300|304|400|410)|c(?:100|110|120|200|210|211|220|225|230|320|325|400|410|420|425|460|465|500|510|520|530|545|560)|l(?:510|520|530|535|610|630|900|920|930)|h(?:100|110|200|500))[a-z]{0,3})(?![a-z0-9])""").find(t)?.groupValues?.get(1)
+                if(hit!=null){
+                    if(model.isBlank())model=hit.uppercase(Locale.ROOT)
+                    if(manufacturer.isBlank())manufacturer="TP-Link (Tapo)"
+                    val kind=when(hit[0]){'p'->"Priză inteligentă / multipriză";'c'->"Cameră IP";'l'->"Iluminat inteligent";else->"Hub smart home"}
+                    match(kind, if(e.model.isNotBlank())98 else 88,"Model Tapo "+hit.uppercase(Locale.ROOT))
+                }
+            }
+            if(e.source=="Shelly"||"_shelly._tcp" in t||"shelly" in t){
+                val compact=norm(e.name+" "+e.model+" "+e.deviceType).replace(Regex("[^a-z0-9 ]"),"")
+                when{
+                    Regex("""(?:shelly|plus|pro)?plug|shplg|splug""").containsMatchIn(compact)->match("Priză inteligentă",98,"Identitate Shelly Plug")
+                    Regex("""(?:shelly|pro)?[34]?em(?:mini|50|3|g[234]|gen[234]|$| )|shem|she3m|energy meter""").containsMatchIn(compact)->match("Contor energie",98,"Identitate Shelly EM / 3EM")
+                    Regex("""shsw|shdm|shelly(?:plus|pro)?[124]|(?:plus|pro)[124](?:pm)?|[12]pmmini|relay|dimmer""").containsMatchIn(compact)->match("Releu / întrerupător inteligent",95,"Identitate Shelly releu / dimmer")
+                    else->match("Dispozitiv Shelly IoT",80,"Serviciu sau identitate Shelly")
+                }
+            }
+        }
+        if("home assistant" in all||"_home-assistant._tcp" in all){match("Home Assistant",90,"Identitate / serviciu Home Assistant");actions+="Deschide interfața HA sau clientul HA din aplicație."}
+        if(ev.any{it.source=="ONVIF"&&(it.detail.contains("NetworkVideoTransmitter",true)||it.detail.contains("/type/video_encoder",true))}||ev.any{it.source=="ONVIF Stream"})match("Cameră / encoder ONVIF",96,"Anunț ONVIF video")
+        if(ev.any{it.source=="RTSP video"})match("Server video / cameră IP",93,"Flux video confirmat prin SDP")
+        if(ev.any{it.source=="RTSP"}||host.ports.any{it==554||it==8554})match("Posibil server RTSP",35,"Port sau răspuns RTSP; nu confirmă o cameră")
+        if(ev.any{it.source=="ONVIF"})match("Dispozitiv ONVIF",70,"Anunț ONVIF fără rol video explicit")
         if(host.ports.any{it==554||it==8554}||ev.any{it.source=="ONVIF"||it.source.startsWith("RTSP")})actions+="Verifică URL-ul RTSP exact și autentificarea din manual; deschide în player."
-        if("mediarenderer" in all||"_googlecast" in all){kinds+="Dispozitiv multimedia anunțat";actions+="Folosește aplicația de casting sau control UPnP compatibil."}
-        if("printer" in all||"_ipp" in all||"_pdl-datastream" in all){kinds+="Imprimantă anunțată";actions+="Configurare IPP / serviciul de imprimare Android."}
-        if("_esphomelib" in all||"esphome" in all){kinds+="ESPHome anunțat";actions+="Adaugă integrarea ESPHome în HA; cheia API poate fi necesară."}
-        if("_meshcop" in all){kinds+="Thread Border Router anunțat";actions+="Folosește integrarea Thread / Matter autorizată."}
-        if(host.ports.any{it==1883||it==8883}||"_mqtt" in all){kinds+="Posibil broker MQTT";actions+="Conectează clientul MQTT cu credențialele proprii."}
+        if("mediarenderer" in protocolText||"_googlecast" in protocolText||"_airplay" in protocolText){match("Dispozitiv multimedia / TV",85,"Serviciu casting / UPnP MediaRenderer");actions+="Folosește aplicația de casting sau control UPnP compatibil."}
+        if("mediaserver" in protocolText)match("Server multimedia",85,"UPnP MediaServer")
+        if("_ipp" in protocolText||"_pdl-datastream" in protocolText||"device:printer:" in protocolText){match("Imprimantă / server de imprimare",92,"Serviciu IPP sau UPnP Printer");actions+="Configurare IPP / serviciul de imprimare Android."}
+        if(("synology" in protocolText||"qnap" in protocolText)&&("_smb" in protocolText||445 in host.ports||"nas" in protocolText))match("NAS / server de stocare",88,"Producător NAS și serviciu de fișiere")
+        if("_esphomelib" in all||"esphome" in protocolText){match("Dispozitiv ESPHome",88,"Serviciu ESPHome");actions+="Adaugă integrarea ESPHome în HA; cheia API poate fi necesară."}
+        if("_meshcop" in protocolText){match("Router de frontieră Thread",85,"Serviciu MeshCoP");actions+="Folosește integrarea Thread / Matter autorizată."}
+        if("_mqtt" in protocolText){match("Broker MQTT",85,"Serviciu MQTT anunțat");actions+="Conectează clientul MQTT cu credențialele proprii."}
+        else if(host.ports.any{it==1883||it==8883}){match("Posibil broker MQTT",35,"Port MQTT uzual");actions+="Conectează clientul MQTT cu credențialele proprii."}
+        if("device:binarylight:" in protocolText||"device:dimmablelight:" in protocolText)match("Iluminat inteligent",90,"Tip UPnP de iluminat")
+        if("device:smartplug:" in protocolText)match("Priză inteligentă",90,"Tip UPnP SmartPlug")
         if(6053 in host.ports)actions+="Port API ESPHome posibil; confirmă în HA înainte de control."
         if(1880 in host.ports)actions+="Posibil Node-RED; verifică interfața web."
         if(6668 in host.ports)actions+="Posibil protocol Tuya LAN; necesită ID/cheie proprie."
@@ -150,6 +208,9 @@ object DeviceDiscovery {
         if(445 in host.ports)actions+="Posibil SMB; folosește un client de fișiere autorizat."
         if(1234 in host.ports)actions+="Posibil RTL-TCP; protocolul trebuie confirmat."
         if(host.ports.any{it in webPorts}||ev.any{it.source=="HTTP"})actions+="Deschide interfața web; autentificare dacă este cerută."
-        return DeviceProfile(kinds.joinToString(" • ").ifBlank{"Tip necunoscut – informații insuficiente"},ev.map{"${it.source}: ${it.name} • ${it.detail}"},actions.toList())
+        val primary=candidates.maxByOrNull{it.score}
+        val confidence=when{primary==null->"Necunoscută";primary.score>=95->"Ridicată";primary.score>=70->"Medie";else->"Scăzută"}
+        val reasons=candidates.sortedByDescending{it.score}.map{it.reason}.distinct().take(5)
+        return DeviceProfile(primary?.kind?:"Tip necunoscut – informații insuficiente",ev.map{it.source+": "+it.name+" • "+it.detail},actions.toList(),manufacturer,model,confidence,reasons)
     }
 }

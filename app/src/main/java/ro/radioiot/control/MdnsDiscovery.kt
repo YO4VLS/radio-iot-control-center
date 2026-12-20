@@ -39,7 +39,7 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
     fun start(){
         active=true
         lock=runCatching{context.applicationContext.getSystemService(WifiManager::class.java).createMulticastLock("radioiot-discovery").apply{setReferenceCounted(false);acquire()}}.getOrNull()
-        for(type in listOf("_http._tcp.","_https._tcp.","_rtsp._tcp.","_home-assistant._tcp.","_esphomelib._tcp.","_mqtt._tcp.","_ipp._tcp.","_googlecast._tcp.","_ssh._tcp.","_smb._tcp.","_meshcop._udp.","_airplay._tcp.")){
+        for(type in listOf("_shelly._tcp.","_http._tcp.","_https._tcp.","_rtsp._tcp.","_home-assistant._tcp.","_esphomelib._tcp.","_mqtt._tcp.","_ipp._tcp.","_googlecast._tcp.","_ssh._tcp.","_smb._tcp.","_meshcop._udp.","_airplay._tcp.")){
             val listener=object:NsdManager.DiscoveryListener{
                 override fun onDiscoveryStarted(t:String){}
                 override fun onDiscoveryStopped(t:String){}
@@ -67,7 +67,18 @@ class MdnsDiscovery(private val context:Context,private val allowed:Set<String>,
                         val txt=try { formatMdnsTxt(info.attributes) }
                         catch(e:Exception) { CrashJournal.record(context,"mDNS TXT",e); "" }
                         val detail=if(txt.isBlank()) info.serviceType else "${info.serviceType} • $txt"
-                        emit(ServiceEvidence(ip,"mDNS",info.serviceName,detail,info.port))
+                        var manufacturer="";var model=""
+                        // Iterate directly, including when Android returns an ArrayMap entry set.
+                        try {
+                            for(entry in info.attributes.entries){
+                                val v=entry.value?.toString(Charsets.UTF_8)?.take(160)?.trim().orEmpty()
+                                when(entry.key.lowercase(java.util.Locale.ROOT)){
+                                    "manufacturer","vendor"->if(manufacturer.isBlank())manufacturer=v
+                                    "model","modelname","md"->if(model.isBlank())model=v
+                                }
+                            }
+                        } catch(_:Exception) {}
+                        emit(ServiceEvidence(ip,"mDNS",info.serviceName,detail,info.port,manufacturer=manufacturer,model=model,deviceType=info.serviceType))
                     }
                 } catch(e:Exception) {
                     CrashJournal.record(context,"mDNS — rezolvare serviciu",e)

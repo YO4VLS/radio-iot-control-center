@@ -2,11 +2,11 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "ro.radioiot.control"
     compileSdk = 35
-    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "0.7.1"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
+    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 9; versionName = "0.8.0"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".preview071"
+            applicationIdSuffix = ".preview08"
             matchingFallbacks += listOf("debug")
         }
     }

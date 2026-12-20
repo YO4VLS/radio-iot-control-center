@@ -42,20 +42,23 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
         val scan=ui.card(root,"Descoperă și identifică")
         ui.put(scan,ui.text("Selectează interfața hotspot dacă este vizibilă sau introdu subrețeaua. Scanarea trimite solicitări de descoperire și citire doar către rețeaua locală autorizată.",13f))
         ui.put(scan,subnet)
-        val services=CheckBox(activity).apply{text="Porturi TCP uzuale + HTTP / RTSP";isChecked=true};ui.put(scan,services)
-        val discover=CheckBox(activity).apply{text="Descoperire mDNS, SSDP, ONVIF";isChecked=true};ui.put(scan,discover)
+        val services=CheckBox(activity).apply{text="Porturi TCP uzuale + HTTP / RTSP / Shelly";isChecked=true};ui.put(scan,services)
+        val discover=CheckBox(activity).apply{text="Descoperire mDNS, SSDP, ONVIF, Tapo/Kasa";isChecked=true};ui.put(scan,discover)
         status=ui.text("Pregătit",14f);ui.put(scan,status!!)
         ui.put(scan,ui.button("Scanează"){val cidr=subnet.text.toString();val targets=try{LanDiscovery.targets(cidr)}catch(e:Exception){status?.text=e.message;return@button}
-            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked)}.show()
+            AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Verifică dacă rețeaua îți aparține sau ai permisiune.").setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked,gateway)}.show()
         })
         ui.put(scan,ui.button("Oprește"){close();status?.text="Oprit • ${hosts.size} dispozitive găsite"})
         output=ui.card(root,"Rezultate")
         ui.put(root,ui.text("Identitatea provine din anunțuri și răspunsuri, nu este garantată. Portul deschis nu confirmă tipul; fluxurile autentificate nu sunt accesate fără permisiune. Android poate ascunde hotspotul.",13f))
     }
-    private fun start(targets:List<String>,ports:IntArray,discover:Boolean){
+    private fun start(targets:List<String>,ports:IntArray,discover:Boolean,gateway:String?){
         close();detailPool=Executors.newFixedThreadPool(3);val gen=generation
         hosts.clear();evidence.clear();cards.clear();output?.removeAllViews();status?.text="Scanare 0/${targets.size}"
         val own=runCatching{LanDiscovery.addresses().map{it.address}.toSet()}.getOrDefault(emptySet());val allowed=targets.toSet()
+        if(gateway!=null&&gateway in allowed){
+            addEvidence(ServiceEvidence(gateway,"Gateway","Ruta implicită IPv4", "Gateway indicat de Android"));showHost(gateway)
+        }
         var completed=0;val exe=Executors.newFixedThreadPool(20);pool=exe
         if(discover){
             val descriptions=hashSetOf<String>()
@@ -68,6 +71,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
             }}}
             mdns=MdnsDiscovery(activity,allowed,emit).also{runCatching{it.start()}}
             exe.execute{runCatching{DeviceDiscovery.multicast(allowed,own.firstOrNull{it in allowed},emit)}}
+            exe.execute{runCatching{IoTIdentity.discover(allowed,own.firstOrNull{it in allowed},emit)}}
         }
         for(target in targets)exe.execute{
             val result=if(target in own)FoundHost(target,"Telefonul meu",emptyList()) else LanDiscovery.probe(target,ports,200)
@@ -78,7 +82,8 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
                 status?.text="${if(done==targets.size)"Gata TCP" else "Scanare"} $done/${targets.size} • ${hosts.size} găsite"
             }
             if(result!=null&&target !in own&&!Thread.currentThread().isInterrupted){
-                val evs=result.ports.mapNotNull{port->when(port){in DeviceDiscovery.webPorts->DeviceDiscovery.httpInfo(target,port);554,8554->DeviceDiscovery.rtsp(target,port);else->null}}
+                val evs=result.ports.mapNotNull{port->when(port){in DeviceDiscovery.webPorts->DeviceDiscovery.httpInfo(target,port);554,8554->DeviceDiscovery.rtsp(target,port);else->null}}.toMutableList()
+                if(80 in result.ports)IoTIdentity.shelly(target)?.let{evs.add(it)}
                 if(evs.isNotEmpty())activity.runOnUiThread{if(gen==generation){evs.forEach{addEvidence(it)};showHost(target)}}
             }
         }
@@ -91,8 +96,9 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
     private fun showHost(ip:String){
         val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty();val profile=DeviceDiscovery.profile(host,ev)
         val c=cards.getOrPut(ip){ui.card(output?:return,ip)};c.removeAllViews()
-        ui.put(c,ui.text(ip,18f,true));ui.put(c,ui.text(ev.firstOrNull{it.source in listOf("mDNS","UPnP XML","ONVIF")}?.name?:host.reachability,15f,true))
-        ui.put(c,ui.text(profile.kind,13f))
+        ui.put(c,ui.text(profile.kind,18f,true));ui.put(c,ui.text(ip+" • "+host.reachability,13f))
+        ui.put(c,ui.text(listOf(profile.manufacturer,profile.model).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{"Producător / model neidentificat"},15f,true))
+        ui.put(c,ui.text("Încredere: "+profile.confidence+(profile.reasons.firstOrNull()?.let{" • "+it}?:""),13f))
         ui.put(c,ui.text("TCP: "+host.ports.joinToString().ifBlank{"neconfirmate"},13f))
         ui.put(c,ui.button("Detalii, video și control"){details(ip)})
     }
@@ -101,8 +107,13 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
     private fun details(ip:String){
         val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty().toList();val p=DeviceDiscovery.profile(host,ev)
         val content=ui.col().apply{setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8))}
-        ui.put(content,ui.text(p.kind,16f,true))
-        p.evidence.forEach{ui.put(content,ui.text(it,13f))}
+        ui.put(content,ui.text(p.kind,20f,true))
+        ui.put(content,ui.text("Producător: "+p.manufacturer.ifBlank{"Necunoscut"}+"\nModel: "+p.model.ifBlank{"Neidentificat"}+"\nÎncredere: "+p.confidence,15f))
+        p.reasons.forEach{ui.put(content,ui.text("✓ "+it,13f))}
+        if(p.evidence.isNotEmpty())ui.put(content,ui.button("Răspunsuri tehnice ("+p.evidence.size+")"){
+            val raw=ui.text(p.evidence.joinToString("\n\n"),13f).apply{setTextIsSelectable(true);setPadding(ui.dp(16),ui.dp(10),ui.dp(16),ui.dp(10))}
+            AlertDialog.Builder(activity).setTitle("Dovezi • "+ip).setView(ScrollView(activity).apply{addView(raw)}).setPositiveButton("Închide",null).show()
+        })
         p.actions.forEach{ui.put(content,ui.text("• $it",14f))}
         val log=ui.text("",13f);ui.put(content,log)
         val gen=generation
@@ -137,6 +148,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
             })
         }
         ev.filter{it.source=="ONVIF Stream"}.distinctBy{it.url}.forEach{e->ui.put(content,ui.button("Deschide profil ${e.name}"){launch(e.url)});ui.put(content,ui.button("Copiază URL ${e.name}"){copy(e.url)})}
+        if(host.ports.any{it==554||it==8554}||ev.any{it.source.startsWith("ONVIF")||it.source.startsWith("RTSP")}||p.kind.contains("Cameră")){
         val rtspPort=(host.ports.firstOrNull{it==554||it==8554}?:ev.firstOrNull{it.source.startsWith("RTSP")}?.port?:554)
         val path=EditText(activity).apply{hint="Cale RTSP exactă, ex. /stream1";setText("/");setSingleLine(true)}
         val port=EditText(activity).apply{setText(rtspPort.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER}
@@ -150,7 +162,8 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout){
             }
         })
         ui.put(content,ui.button("Deschide în player video"){val po=port.text.toString().toIntOrNull();val pa=path.text.toString();if(po in 1..65535&&pa.startsWith("/")&&!pa.any{it.isWhitespace()})launch("rtsp://$ip:$po$pa")})
-        ui.put(content,ui.button("Copiază raport"){copy("$ip\n${p.kind}\n"+p.evidence.joinToString("\n")+"\n"+p.actions.joinToString("\n"))})
+        }
+        ui.put(content,ui.button("Copiază raport"){copy("$ip\n${p.kind}\nProducător: ${p.manufacturer}\nModel: ${p.model}\nÎncredere: ${p.confidence}\n"+p.reasons.joinToString("\n")+"\n"+p.evidence.joinToString("\n")+"\n"+p.actions.joinToString("\n"))})
         val scroll=ScrollView(activity).apply{addView(content)}
         AlertDialog.Builder(activity).setTitle("Dispozitiv $ip").setView(scroll).setPositiveButton("Închide",null).show()
     }

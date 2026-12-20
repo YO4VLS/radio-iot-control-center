@@ -41,11 +41,35 @@ class SmokeInstrumentation : Instrumentation() {
         val actual = formatMdnsTxt(service.attributes)
         check(actual.contains("model=Test") && actual.contains("vendor=RadioIoT")) { "Actual NSD TXT map failed" }
     }
+    private fun testDeviceIdentity(){
+        val ip="192.168.1.1"
+        val router=DeviceDiscovery.ssdp(ip,"HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\nSERVER: MERCUSYS/MERCUSYS UPnP/1.1 MiniUPnPd/1.8\r\n")!!
+        fun profile(e:ServiceEvidence,vararg ports:Int)=DeviceDiscovery.profile(FoundHost(e.ip,"TCP",ports.toList()),listOf(e))
+        val r=profile(router,80)
+        check(r.kind=="Router / gateway"&&r.manufacturer=="MERCUSYS"&&r.confidence=="Ridicată"&&r.model.isBlank()){r.toString()}
+        check(profile(ServiceEvidence(ip,"Gateway","Default route")).kind=="Router / gateway")
+        val unknown=profile(ServiceEvidence(ip,"SSDP","upnp:rootdevice","TP-Link"),80,6668)
+        check(unknown.kind.startsWith("Tip necunoscut"))
+        check(profile(ServiceEvidence(ip,"TCP","Open port"),554).confidence=="Scăzută")
+        val plug=IoTIdentity.parseTpLink(ip,20002,byteArrayOf(2)+ByteArray(15)+"""{"result":{"device_type":"SMART.TAPOPLUG","device_model":"P110","ip":"192.168.1.1"}}""".toByteArray())!!
+        check(profile(plug).kind.startsWith("Priză")&&profile(plug).model=="P110"){profile(plug).toString()}
+        val camera=ServiceEvidence(ip,"TP-Link","C220","SMART.TAPO.IPCAMERA",manufacturer="TP-Link (Tapo)",model="C220",deviceType="SMART.TAPO.IPCAMERA")
+        check(profile(camera).kind.startsWith("Cameră"))
+        check(profile(ServiceEvidence(ip,"mDNS","Tapo H500","_http._tcp.")).kind=="Hub smart home")
+        val meter=IoTIdentity.parseShelly(ip,"""{"gen":3,"app":"EM","model":"S3EM-002CXCEU","id":"shellyemg3-1234"}""")!!
+        check(profile(meter).kind=="Contor energie"){profile(meter).toString()}
+        val shellyPlug=IoTIdentity.parseShelly(ip,"""{"type":"SHPLG-S","fw":"2023","mac":"112233445566"}""")!!
+        check(profile(shellyPlug).kind=="Priză inteligentă"){profile(shellyPlug).toString()}
+        check(IoTIdentity.parseShelly(ip,"""{"model":"Other","gen":3}""")==null)
+        check(profile(ServiceEvidence(ip,"ONVIF","Camera","NetworkVideoTransmitter"),554).kind.contains("ONVIF"))
+        check(profile(ServiceEvidence(ip,"mDNS","Laser","_ipp._tcp.")).kind.startsWith("Imprimantă"))
+    }
     override fun onStart() {
         var activity:Activity?=null
         val report=Bundle()
         try {
             testMdnsTxt()
+            testDeviceIdentity()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","AI / IoT",
@@ -77,7 +101,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
-            report.putString("stream","\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: dashboard and all 14 offline modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
