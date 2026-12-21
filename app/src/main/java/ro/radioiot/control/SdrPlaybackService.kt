@@ -303,8 +303,10 @@ class SdrPlaybackService:Service(){
                         // Plot at 6 Hz, even when running offscreen; avoid an unbounded UI queue.
                         if(now-lastDraw>=160_000_000L){
                             lastDraw=now;val powers=DoubleArray(1024)
-                            for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
-                            frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                            if(bytes.size>=8192+2048){
+                                for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
+                                frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                            }else android.util.Log.w("RadioIoT-SDR","Bloc IQ scurt ignorat pentru spectru: ${bytes.size} octeți din ${size}, seq ${block.seq}")
                         }
                         if(now>=nextStats){
                             nextStats=now+160_000_000L
