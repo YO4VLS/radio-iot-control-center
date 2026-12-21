@@ -123,6 +123,7 @@ class SdrPlaybackService:Service(){
             @Suppress("DEPRECATION") val c=intent.getSerializableExtra("config") as? SdrConfig?:error("Configurație absentă")
             current?.cancel();SdrPlayback.capture?.stop()
             releaseFocus()
+            AppLog.event(this,"SDR","pornire ${c.title} · ${c.mode.name} · ${c.hz} Hz · rată ${c.rate} · centru ${c.center} Hz")
             val r=Receiver(SdrPlayback.id(),c);current=r
             SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.playing=false
             SdrPlayback.snapshot=SdrSnapshot(r.id,c,true,false,c.hz,"Pornesc receptorul…")
@@ -181,6 +182,7 @@ class SdrPlaybackService:Service(){
         val r=current;current=null;r?.cancel()
         SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
         SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
+        AppLog.event(this,"SDR","oprit: $message")
         main.removeCallbacks(tick)
         if(wake?.isHeld==true)wake?.release();wake=null
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false}
