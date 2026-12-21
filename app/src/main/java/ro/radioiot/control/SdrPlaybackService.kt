@@ -41,7 +41,7 @@ object SdrPlayback {
     private val ids=AtomicLong()
     internal fun id()=ids.incrementAndGet()
     fun start(context:Context,c:SdrConfig){
-        require(c.rate in 250000..20000000&&c.hz>0&&c.center>0)
+        require(c.rate in 250000..20000000&&c.hz>0&&c.center>0) { "Configurație SDR invalidă: rată ${c.rate}, frecvență ${c.hz}, centru ${c.center}" }
         context.startForegroundService(Intent(context,SdrPlaybackService::class.java).setAction(SdrPlaybackService.START).putExtra("config",c))
     }
     fun stop(context:Context){
@@ -59,6 +59,13 @@ object SdrPlayback {
         if(!s.active||(!iq&&c.mode==RxMode.SPECTRUM))return false
         capture?.stop();capture=SdrCapture(iq,c.center,c.rate);return true
     }
+}
+
+/** Text for the status line: exception type, message and the first frame of ro.radioiot code. */
+internal fun sdrErrorText(e:Throwable):String{
+    val frame=e.stackTrace.firstOrNull{it.className.startsWith("ro.radioiot.control")}
+    val where=frame?.let{" (${it.fileName}:${it.lineNumber})"}?:""
+    return "${e::class.java.simpleName}: ${e.message?:"sem detalii"}$where"
 }
 
 /** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
@@ -131,7 +138,7 @@ class SdrPlaybackService:Service(){
             if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA)setPlayer(true)
             executor.execute{r.run()}
             main.removeCallbacks(tick);main.post(tick)
-        }catch(e:Exception){stopReceiver("Serviciu SDR: ${e.message}")}
+        }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Pornire receptor eșuată",e);stopReceiver("Serviciu SDR: ${sdrErrorText(e)}")}
         return START_NOT_STICKY
     }
     private fun releaseFocus(){focus?.let{audioManager.abandonAudioFocusRequest(it)};focus=null}
@@ -311,7 +318,7 @@ class SdrPlaybackService:Service(){
                         }
                     }finally{pool.offer(block.data)}
                 }
-            }catch(e:Exception){if(!canceled)ended="SDR: ${e.message}"}
+            }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Bucla DSP a eșuat",e);if(!canceled)ended="SDR: ${sdrErrorText(e)}"}
             finally{live?.close();canceled=true;runCatching{socket?.close()};reader.interrupt();runCatching{reader.join(3500)};runCatching{audio?.close()}
                 val reason=ended?:"Recepție oprită"
                 main.post{if(current===this)stopReceiver(reason)}
