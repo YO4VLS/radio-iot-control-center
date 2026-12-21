@@ -61,11 +61,11 @@ object SdrPlayback {
     }
 }
 
-/** Text for the status line: exception type, message and the first frame of ro.radioiot code. */
+/** Status text: exception type, message and up to three ro.radioiot frames, innermost first. */
 internal fun sdrErrorText(e:Throwable):String{
-    val frame=e.stackTrace.firstOrNull{it.className.startsWith("ro.radioiot.control")}
-    val where=frame?.let{" (${it.fileName}:${it.lineNumber})"}?:""
-    return "${e::class.java.simpleName}: ${e.message?:"sem detalii"}$where"
+    val frames=e.stackTrace.filter{it.className.startsWith("ro.radioiot.control")}.take(3)
+    val where=frames.joinToString(" <- "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"}
+    return "${e::class.java.simpleName}: ${e.message?:"sem detalii"} [$where]"
 }
 
 /** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
