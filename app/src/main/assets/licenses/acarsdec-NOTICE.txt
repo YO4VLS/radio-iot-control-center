@@ -1,0 +1,9 @@
+MSK demodulator and declarations from TLeconte/acarsdec:
+https://github.com/TLeconte/acarsdec
+msk.c blob 083a3204d23e0623fa9048e87b227102361b70b2
+acarsdec.h blob e0b6428e15c8eb1d2bb5e1c389485c0bed4ed88c
+Copyright Thierry Leconte. Original GNU Library GPL v2 notice retained.
+For this distribution, we elect GPL version 3 pursuant to LGPL v2 section 3.
+Only MSK demodulator is reused; RadioIoT implements strict CRC/parity framing.
+No network forwarding and no error correction. The user must have authorization to decode.
+Change: clamp matched-filter phase index; avoid out-of-bounds if PLL drifts.

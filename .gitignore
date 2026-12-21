@@ -3,3 +3,6 @@ local.properties
 **/build/
 dev-signing/
 *.apk
+
+# Explicitly archived verified APKs only
+!versions/**/Radio-IoT-Control-Center-*.apk

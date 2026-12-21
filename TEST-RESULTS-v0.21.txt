@@ -1,0 +1,116 @@
+Radio & IoT Control Center v0.21.0 — build 22; 21 December 2026
+25/25 host JVM suites completed on final classes. No Android emulator or physical equipment used.
+=== AisDecoderTest
+PASS AIS NRZI HDLC CRC and position: AIS tip 1 • MMSI 264123456 • 44.17000, 28.65000 • 12.3 kn • 123.4°
+=== AprsAndEspTest
+APRS AX.25, fragmented KISS, messaging, beacon, gate filters, OOK and simulated ESP ROM/MD5 passed
+=== DeviceCardsV21Test
+PASS RoLink Spot identity, telemetry, safe URLs, false positive rejection, Shelly read-only status
+=== DiagnosticMathTest
+DiagnosticMathTest OK
+=== DiscoveryAndDecoderTest
+ADS-B synthetic detector: 1 frames
+Discovery, RTSP, MQTT framing, Mode-S CRC, APRS synthetic tests passed
+=== ExpandedFeaturesTest
+ExpandedFeaturesTest OK: mesh frames, weather, BLE hints, SSTV VIS + pixels, audio fan-out
+=== ForecastAndLocalJsonTest
+MET JSON (1 h/6 h, absent values, invalid units), Ecowitt and router JSON: OK
+=== LanDiscoveryTest
+LAN tests passed
+=== MeshCoreFramerTest
+MeshCore TCP/USB framing: OK
+=== MetForecastTest
+MET: approximate coords, Romanian timezone, missing data and nonoverlapping precipitation aggregation OK
+=== MqttV20Test
+MQTT real loopback: QoS1 PUBACK, QoS2 complete, duplicate delivery suppression: OK
+=== NetworkHistoryV20Test
+Network snapshot: history serialization, changed MAC, unique public MAC moves, random MAC exclusion: OK
+=== NetworkIdentityTest
+PASS: LAN identity, WPSD/RoLink, Windows/phones, 54860 OUI entries, NetBIOS/PTR parsing, safe inventory imports
+=== PiStarDiscoveryTest
+PASS Pi-Star dashboard, DMR fields, generic false positives
+=== Psk31Test
+BPSK31 raised-cosine PCM + 1.8 Hz offset: Result(text=CQ YO TEST 73, coherence=0.9998145697773468, offsetHz=1.8001741194275203)
+=== RadioAdvancedV20Test
+DMR Golay/BPTC/RS/LC/TG ID, polarity, UTC slot, WEFAX, Scottie/Robot72, APRS WX/SmartBeaconing: OK
+=== RadioProgrammingTest
+PASS CAT BCD, USB divisors, CHIRP CSV, UV-K5 framing, protected regions, RAW firmware boundaries
+=== RdsDecoderTest
+PASS RDS CRC-valid PI, PS and RadioText: RDS PI CAFE • TEST FM
+HELLO
+=== RdsWfmTest
+PASS RDS through WFM IQ at 1024000: RDS PI ABCD • RADIO IO
+PASS RDS through WFM IQ at 8000000: RDS PI ABCD • RADIO IO
+=== RfInstrumentTraceTest
+PASS: NanoVNA SWR/S11, tinySA trace, invalid data and HackRF byte order
+=== SdAndCaptureTest
+BOT framing, invalid CSW, raw image inspection, WAV and DTMF passed
+=== SdrDemodulatorTest
+PASS NFM 250000, tone amplitude=0.272, other=0.000
+PASS WFM 250000, tone amplitude=0.190, other=0.000
+PASS AM 250000, tone amplitude=0.296, other=0.000
+PASS USB 250000, tone amplitude=0.439, other=0.000
+PASS LSB 250000, tone amplitude=0.439, other=0.000
+PASS NFM 1024000, tone amplitude=0.272, other=0.000
+PASS WFM 1024000, tone amplitude=0.190, other=0.000
+PASS AM 1024000, tone amplitude=0.295, other=0.000
+PASS USB 1024000, tone amplitude=0.439, other=0.000
+PASS LSB 1024000, tone amplitude=0.439, other=0.000
+PASS NFM 2048000, tone amplitude=0.272, other=0.000
+PASS WFM 2048000, tone amplitude=0.190, other=0.000
+PASS AM 2048000, tone amplitude=0.295, other=0.000
+PASS USB 2048000, tone amplitude=0.439, other=0.000
+PASS LSB 2048000, tone amplitude=0.439, other=0.000
+PASS NFM 2400000, tone amplitude=0.272, other=0.000
+PASS WFM 2400000, tone amplitude=0.190, other=0.000
+PASS AM 2400000, tone amplitude=0.295, other=0.000
+PASS USB 2400000, tone amplitude=0.439, other=0.000
+PASS LSB 2400000, tone amplitude=0.439, other=0.000
+PASS NFM 8000000, tone amplitude=0.272, other=0.000
+PASS WFM 8000000, tone amplitude=0.190, other=0.000
+PASS AM 8000000, tone amplitude=0.295, other=0.000
+PASS USB 8000000, tone amplitude=0.439, other=0.000
+PASS LSB 8000000, tone amplitude=0.439, other=0.000
+PASS NFM 10000000, tone amplitude=0.272, other=0.000
+PASS WFM 10000000, tone amplitude=0.190, other=0.000
+PASS AM 10000000, tone amplitude=0.295, other=0.000
+PASS USB 10000000, tone amplitude=0.439, other=0.000
+PASS LSB 10000000, tone amplitude=0.439, other=0.000
+PASS NFM 20000000, tone amplitude=0.272, other=0.000
+PASS WFM 20000000, tone amplitude=0.190, other=0.000
+PASS AM 20000000, tone amplitude=0.295, other=0.000
+PASS USB 20000000, tone amplitude=0.439, other=0.000
+PASS LSB 20000000, tone amplitude=0.439, other=0.000
+=== SdrEngineTest
+PASS: FFT positive, negative and DC tones; amplitude normalization; RTL0 TCP header, commands and IQ byte transport.
+=== SdrWidebandTest
+PASS off-centre NFM 2048000, PCM=0.2717435374104553; 5.405016089911647 MS/s including signal generation
+PASS off-centre NFM 8000000, PCM=0.27173578593652603; 7.195471765711439 MS/s including signal generation
+PASS off-centre NFM 10000000, PCM=0.2717418179658856; 6.11143547073732 MS/s including signal generation
+PASS off-centre NFM 20000000, PCM=0.2717434496681646; 6.875844675967775 MS/s including signal generation
+PASS RF sweep overlap
+=== TextRadioDecodersTest
+CW SOS, RTTY HELLO, DMR sync/silence: OK
+
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Android Debug, O=Android, C=US
+Signer #1 certificate SHA-256 digest: 54e6955426c59d664da3b8559f5e7e78b778aa440601ee0da7b3cf76e54e8265
+Signer #1 certificate SHA-1 digest: 90ea19b17f071979af8204b818385575afb94bc3
+Signer #1 certificate MD5 digest: 8a23ae6a2d1ac8c84b3dd766a692a275
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 6e34a24bedc7261989d46e232f3e388ce9c9db74c4b25cf82cab58b8e40ae0ab
+Signer #1 public key SHA-1 digest: 4e42f5471dcf1c0f12a637e205bea86d8f2e1757
+Signer #1 public key MD5 digest: ce38820a6580e91da76555ea0762e7b5
+package: name='ro.radioiot.control.preview12' versionCode='22' versionName='0.21.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+sdkVersion:'26'
+targetSdkVersion:'35'
+uses-permission: name='android.permission.INTERNET'
+ZIP integrity and 16 KiB zipalign passed, certificate SHA-256 matches v0.20.

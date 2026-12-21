@@ -1,0 +1,3 @@
+Varicode source: https://github.com/w1hkj/fldigi/blob/master/src/psk/pskvaricode.cxx
+Blob 10c29bd73ad9f1257cb633425c24e07dfc4a7bfd
+Copyright Dave Freese W1HKJ (2006); GPL-3.0-or-later. ASCII mapping adapted to Kotlin; DSP implementation original RadioIoT.

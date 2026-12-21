@@ -1,0 +1,57 @@
+AisDecoderTest: PASS AIS NRZI HDLC CRC and position: AIS tip 1 • MMSI 264123456 • 44.17000, 28.65000 • 12.3 kn • 123.4°
+AprsAndEspTest: APRS AX.25, fragmented KISS, messaging, beacon, gate filters, OOK and simulated ESP ROM/MD5 passed
+DiagnosticMathTest: DiagnosticMathTest OK
+DiscoveryAndDecoderTest: ADS-B synthetic detector: 1 frames
+Discovery, RTSP, MQTT framing, Mode-S CRC, APRS synthetic tests passed
+ExpandedFeaturesTest: ExpandedFeaturesTest OK: mesh frames, weather, BLE hints, SSTV VIS + pixels, audio fan-out
+LanDiscoveryTest: LAN tests passed
+NetworkIdentityTest: PASS: LAN identity, WPSD/RoLink, Windows/phones, 54860 OUI entries, NetBIOS/PTR parsing, safe inventory imports
+PiStarDiscoveryTest: PASS Pi-Star dashboard, DMR fields, generic false positives
+RadioProgrammingTest: PASS CAT BCD, USB divisors, CHIRP CSV, UV-K5 framing, protected regions, RAW firmware boundaries
+RdsDecoderTest: PASS RDS CRC-valid PI, PS and RadioText: RDS PI CAFE • TEST FM
+HELLO
+RdsWfmTest: PASS RDS through WFM IQ at 1024000: RDS PI ABCD • RADIO IO
+PASS RDS through WFM IQ at 8000000: RDS PI ABCD • RADIO IO
+RfInstrumentTraceTest: PASS: NanoVNA SWR/S11, tinySA trace, invalid data and HackRF byte order
+SdAndCaptureTest: BOT framing, invalid CSW, raw image inspection, WAV and DTMF passed
+SdrDemodulatorTest: PASS NFM 250000, tone amplitude=0.272, other=0.000
+PASS WFM 250000, tone amplitude=0.190, other=0.000
+PASS AM 250000, tone amplitude=0.296, other=0.000
+PASS USB 250000, tone amplitude=0.439, other=0.000
+PASS LSB 250000, tone amplitude=0.439, other=0.000
+PASS NFM 1024000, tone amplitude=0.272, other=0.000
+PASS WFM 1024000, tone amplitude=0.190, other=0.000
+PASS AM 1024000, tone amplitude=0.295, other=0.000
+PASS USB 1024000, tone amplitude=0.439, other=0.000
+PASS LSB 1024000, tone amplitude=0.439, other=0.000
+PASS NFM 2048000, tone amplitude=0.272, other=0.000
+PASS WFM 2048000, tone amplitude=0.190, other=0.000
+PASS AM 2048000, tone amplitude=0.295, other=0.000
+PASS USB 2048000, tone amplitude=0.439, other=0.000
+PASS LSB 2048000, tone amplitude=0.439, other=0.000
+PASS NFM 2400000, tone amplitude=0.272, other=0.000
+PASS WFM 2400000, tone amplitude=0.190, other=0.000
+PASS AM 2400000, tone amplitude=0.295, other=0.000
+PASS USB 2400000, tone amplitude=0.439, other=0.000
+PASS LSB 2400000, tone amplitude=0.439, other=0.000
+PASS NFM 8000000, tone amplitude=0.272, other=0.000
+PASS WFM 8000000, tone amplitude=0.190, other=0.000
+PASS AM 8000000, tone amplitude=0.295, other=0.000
+PASS USB 8000000, tone amplitude=0.439, other=0.000
+PASS LSB 8000000, tone amplitude=0.439, other=0.000
+PASS NFM 10000000, tone amplitude=0.272, other=0.000
+PASS WFM 10000000, tone amplitude=0.190, other=0.000
+PASS AM 10000000, tone amplitude=0.295, other=0.000
+PASS USB 10000000, tone amplitude=0.439, other=0.000
+PASS LSB 10000000, tone amplitude=0.439, other=0.000
+PASS NFM 20000000, tone amplitude=0.272, other=0.000
+PASS WFM 20000000, tone amplitude=0.190, other=0.000
+PASS AM 20000000, tone amplitude=0.295, other=0.000
+PASS USB 20000000, tone amplitude=0.439, other=0.000
+PASS LSB 20000000, tone amplitude=0.439, other=0.000
+SdrEngineTest: PASS: FFT positive, negative and DC tones; amplitude normalization; RTL0 TCP header, commands and IQ byte transport.
+SdrWidebandTest: PASS off-centre NFM 2048000, PCM=0.2717435374104553; 3.9195718805508695 MS/s including signal generation
+PASS off-centre NFM 8000000, PCM=0.27173578593652603; 6.503114850195687 MS/s including signal generation
+PASS off-centre NFM 10000000, PCM=0.2717418179658856; 7.181619495847479 MS/s including signal generation
+PASS off-centre NFM 20000000, PCM=0.2717434496681646; 7.7444356206800276 MS/s including signal generation
+PASS RF sweep overlap

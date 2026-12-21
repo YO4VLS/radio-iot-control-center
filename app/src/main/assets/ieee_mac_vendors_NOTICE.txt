@@ -1,0 +1,8 @@
+IEEE Registration Authority public assignment data (organization names and hexadecimal prefixes only).
+Sources: https://standards-oui.ieee.org/oui/oui.csv (MA-L)
+https://standards-oui.ieee.org/oui28/mam.csv (MA-M)
+https://standards-oui.ieee.org/oui36/oui36.csv (MA-S)
+Public listings: https://standards.ieee.org/products-programs/regauth/
+Snapshot downloaded 2026-12-21; 54,860 unique entries. No organization addresses included.
+Data identifies the registered network-interface vendor, not necessarily the device manufacturer or model.
+Locally administered / randomized MAC addresses are not attributed to an OUI vendor.

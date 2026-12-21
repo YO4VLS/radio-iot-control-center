@@ -6,10 +6,22 @@ import android.os.Bundle
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
+import java.net.Inet4Address
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.text.InputType
 import android.view.View
+import android.view.DragEvent
+import android.view.Gravity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.view.WindowInsets
 import android.widget.*
 import org.json.JSONArray
@@ -20,17 +32,72 @@ import java.net.Socket
 import java.net.URL
 import java.util.concurrent.Executors
 
+/** Stable module IDs and defensive handling of removed/added modules. */
+object HomeOrder {
+    fun normalize(defaults:List<String>,saved:List<String>):List<String> =
+        (saved.filter{it in defaults}.distinct()+defaults).distinct()
+    fun move(order:List<String>,from:String,to:String):List<String>{
+        val at=order.indexOf(to)
+        if(from==to||at<0||from !in order)return order
+        return order.toMutableList().apply{remove(from);add(at,from)}
+    }
+}
 class MainActivity : Activity() {
-    private val bg = Color.rgb(16,21,29)
-    private val panel = Color.rgb(27,37,48)
-    private val accent = Color.rgb(101,223,196)
-    private val fg = Color.rgb(233,241,247)
-    private val muted = Color.rgb(158,175,190)
+    private val ui by lazy { PanelUi(this) }
+    private val bg get() = ui.bg
+    private val panel get() = ui.surface
+    private val accent get() = ui.accent
+    private val fg get() = ui.fg
+    private val muted get() = ui.muted
     private val worker = Executors.newCachedThreadPool()
     private val prefs by lazy { getSharedPreferences("radio_iot", MODE_PRIVATE) }
     private lateinit var body: LinearLayout
     private var screen = "Acasă"
-    private val modules = listOf("Acasă","Echipamente","Consolă TCP","Home Assistant","USB diagnostic","SDR","RF Analyzer","Rețea","APRS","MQTT","USB Serial","AI / IoT","Firmware","Plan dezvoltare")
+    private data class Module(val name:String, val description:String, val icon:String)
+    private data class Group(val name:String, val icon:String, val modules:List<Module>)
+    private val groups = listOf(
+        Group("Radio", "radio", listOf(
+            Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
+            Module("MeshCore Companion","BLE, USB și TCP • contacte / mesaje","radio"),
+            Module("SDR","Spectru, waterfall și audio","wave"),
+            Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","wave"),
+            Module("RF Analyzer","Wi-Fi, Bluetooth LE și celule mobile","radio"),
+            Module("SDR Online","Receptoare publice și favorite","wave"),
+            Module("RoLink Live","Ultimele transmisii • status oficial","radio"),
+            Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
+            Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","radio")
+        )),
+        Group("Rețea", "network", listOf(
+            Module("Rețea","Descoperă IP-uri, servicii și camere LAN","network"),
+            Module("Administrare dispozitive","Favorite, pagini web și autentificare","iot")
+        )),
+        Group("IoT", "iot", listOf(
+            Module("Home Assistant","Două locații · entități și stări","home"),
+            Module("MQTT","Broker, rtl_433 și topicuri MeshCore","iot"),
+            Module("Meteo","Prognoză MET Norway, stații și senzori","iot"),
+            Module("IoT utilitare","ADS-B și ESPHome","iot")
+        )),
+        Group("Instrumente", "more", listOf(
+            Module("Echipamente","Inventar local și notițe","inventory"),
+            Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
+            Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
+            Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal"),
+            Module("Firmware","Catalog, descărcări și ESP32-S3","iot"),
+            Module("Instrumente RF","NanoVNA / tinySA • trase USB","wave"),
+            Module("Baze de date","Import / verificare / rollback IEEE și BLE","inventory"),
+            Module("Diagnostic telefon","4G/5G, Wi-Fi, GPS, senzori, baterie și rețea","diagnostic"),
+            Module("Diagnostice","Jurnal local de erori și versiune","diagnostic"),
+            Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
+        ))
+    )
+    private val wide get() = resources.configuration.screenWidthDp >= 760
+    private fun groupPage(group:Group) = "group:" + group.name
+    private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
+    private var identityDbPanel:IdentityDatabasePanel?=null
+    private var remotePanel2:RemoteRadioPanel?=null
+    private var audioDecoder:AudioDecoderPanel?=null
+    private var meshPanel:MeshCorePanel?=null
+    private var diagnosticPhone:PhoneDiagnosticsPanel?=null
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
     private var mqttPanel:MqttPanel?=null
@@ -38,6 +105,12 @@ class MainActivity : Activity() {
     private var toolsPanel:LocalToolsPanel?=null
     private var aprsPanel:AprsPanel?=null
     private var firmwarePanel:FirmwarePanel?=null
+    private var sdImagePanel:SdImagePanel?=null
+    private var firmwareCatalog:FirmwareCatalog?=null
+    private var onlinePanel:OnlineRadioPanel?=null
+    private var remotePanel:RemoteRadioPanel?=null
+    private var instrumentsPanel:RfInstrumentsPanel?=null
+    private var radioManagerPanel:RadioManagerPanel?=null
     private var decodeAprs=false
     private var decodeAdsb=false
     private var decodeOok=false
@@ -45,8 +118,31 @@ class MainActivity : Activity() {
     private var records = JSONArray()
     private var haSlot = 0
     private val tokens = arrayOf("","")
+    private val oauth = arrayOfNulls<HaOAuth.Session>(2)
+    private var haPending:HaOAuth.Pending?=null
+    private var haDiscovery:HaDiscovery?=null
     private val haData = arrayOfNulls<JSONArray>(2)
-    private val haStatus = arrayOf("Neconectat","Neconectat")
+    private val haStatus = arrayOf("Neverificat","Neverificat")
+    private val haCheckedAt = LongArray(2)
+    private val haRequest = IntArray(2)
+    private data class ScanSummary(val count:Int,val scope:String,val at:Long)
+    private var lanSummary:ScanSummary?=null
+    private var bleSummary:ScanSummary?=null
+    private var meshcoreMessageAt=0L
+    private var rfInitialTab=0
+    private data class MetricViews(val container:LinearLayout,val label:String,val value:TextView,val detail:TextView)
+    private val dashboardMetrics=mutableMapOf<String,MetricViews>()
+    private val dashboardHandler=Handler(Looper.getMainLooper())
+    private var dashboardResumed=false
+    private val dashboardTicker=object:Runnable{
+        override fun run(){
+            if(!dashboardResumed||screen!="Acasă")return
+            refreshDashboard()
+            dashboardHandler.postDelayed(this,3000)
+        }
+    }
+    private val goodStatus=Color.rgb(103,218,163)
+    private val attentionStatus=Color.rgb(245,189,106)
     @Volatile private var socket: Socket? = null
     private var generation = 0
     private var tcpStatus = "Neconectat"
@@ -58,8 +154,76 @@ class MainActivity : Activity() {
     private var tcpPort = "5001"
     private var command = ""
     private var lineEnding = 0
-    private var sdrGeneration = 0
-    private var sdrSocket: Socket? = null
+    @Volatile private var sdrGeneration = 0
+    @Volatile private var hackRx:HackRfRx?=null
+    @Volatile private var sdrIsSweep=false
+    @Volatile private var sdrLastAudio:SdrAudio?=null
+    private var sdrFrequencyField:EditText?=null
+    private var exportCapture:SdrCapture?=null
+    private var decodeDtmf=false
+    private var decodeRds=false
+    private var decodeAis=false
+    private var liveMode=LiveMode.OFF
+    @Volatile private var txToken=0L
+    @Volatile private var txActive=false
+    private var snapWfm=true
+    private var player:Button?=null
+    private var rdsLabel:TextView?=null
+    private var lastSdrId=-1L
+    private var lastSdrActive=false
+    private var lastFrame:FloatArray?=null
+    private var lastSdrSource="auto"
+    private val sdrPollHandler=Handler(Looper.getMainLooper())
+    private val sdrPoll=object:Runnable{override fun run(){
+        if(!dashboardResumed||screen!="SDR")return
+        refreshSdr()
+        sdrPollHandler.postDelayed(this,180)
+    }}
+    private fun startSdrPoll(){sdrPollHandler.removeCallbacks(sdrPoll);if(dashboardResumed&&screen=="SDR")sdrPollHandler.post(sdrPoll)}
+    private fun refreshSdr(){
+        val state=SdrPlayback.snapshot;val c=state.config
+        if(state.active&&c!=null){
+            if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,"${c.title} · ${c.mode.name}");lastFrame=null;lastSdrId=state.id}
+            if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
+            sdrView?.tune(SdrPlayback.tuned)
+            sdrMessage(state.status);decoderLog?.text=state.journal
+            rdsLabel?.text=state.rds.ifBlank{if(c.rds&&c.mode==RxMode.WFM)"RDS: caut date…" else ""}
+            player?.text=if(state.playing)"⏸ Player" else "▶ Player"
+            player?.isEnabled=c.mode!=RxMode.SPECTRUM
+        }else{
+            if(lastSdrActive&&!sdrDemo&&!sdrIsSweep){sdrMessage(state.status);rdsLabel?.text=state.rds}
+            player?.text="▶ Player";player?.isEnabled=true
+        }
+        lastSdrActive=state.active
+    }
+    private fun playerAction(){
+        val state=SdrPlayback.snapshot
+        if(state.active){SdrPlayback.toggle();refreshSdr();return}
+        if(rxMode==RxMode.SPECTRUM){sdrMessage("Alege WFM, NFM, AM, USB sau LSB pentru audio.");return}
+        if(sdrIsSweep){stopLocalSdr()}
+        val manager=getSystemService(USB_SERVICE) as UsbManager
+        when(lastSdrSource){
+            "hack"->launchSdrUsb()
+            "rtl"->launchRtlDriver(false)
+            "rtl-native"->launchRtlNative()
+            "tcp"->startSdr(false)
+            else->when{
+                manager.deviceList.values.any{HackRfRx.matches(it)}->launchSdrUsb()
+                manager.deviceList.values.any{RtlNativeRx.matches(it)}&&RtlNativeRx.available->launchRtlNative()
+                manager.deviceList.values.any{it.vendorId==0x0bda}->launchRtlDriver(false)
+                sdrHost.isNotBlank()->startSdr(false)
+                else->sdrMessage("Conectează un receptor USB sau configurează serverul RTL-TCP.")
+            }
+        }
+    }
+    private var sweepPending:((android.hardware.usb.UsbDevice)->Unit)?=null
+    private val usbLock=Any()
+    private var hackLna=16
+    private var hackVga=20
+    private var sdrActionStatus:TextView?=null
+    private var sdrUsbReceiver:android.content.BroadcastReceiver?=null
+    private var sdrUsbPending:android.hardware.usb.UsbDevice?=null
+    private fun sdrMessage(message:String){sdrStatus?.text=message;sdrActionStatus?.text=message}
     private var sdrDemo = false
     private var sdrHost = ""
     private var sdrPort = "1234"
@@ -76,111 +240,522 @@ class MainActivity : Activity() {
     private var usbPending = false
     private var sdrView: SdrSpectrumView? = null
     private var sdrStatus: TextView? = null
-    private val rates = intArrayOf(250000,1024000,2048000,2400000)
+    private val rates = intArrayOf(250000,1024000,2048000,2400000,8000000,10000000,20000000)
     private val sdrHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private fun dp(n:Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+    private fun prefString(key:String, fallback:String):String =
+        runCatching { prefs.getString(key,fallback) ?: fallback }.getOrDefault(fallback)
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        records = try { JSONArray(prefs.getString("devices","[]") ?: "[]") } catch (_:Exception) { JSONArray() }
-        tcpHost = prefs.getString("tcpHost","") ?: ""
-        tcpPort = prefs.getString("tcpPort","5001") ?: "5001"
-        sdrHost = prefs.getString("sdrHost","") ?: ""
-        sdrPort = prefs.getString("sdrPort","1234") ?: "1234"
-        sdrFrequency = prefs.getString("sdrFrequency","439.075") ?: "439.075"
-        sdrRate = prefs.getInt("sdrRate",1).coerceIn(0,3)
-        rxMode = runCatching { RxMode.valueOf(prefs.getString("rxMode","NFM") ?: "NFM") }.getOrDefault(RxMode.NFM)
-        sdrGain = prefs.getString("sdrGain","") ?: ""
-        sdrPpm = prefs.getString("sdrPpm","0") ?: "0"
+        try {
+            WeatherData.initialize(this)
+            records = runCatching { JSONArray(prefString("devices","[]")) }.getOrDefault(JSONArray())
+            tcpHost = prefString("tcpHost","")
+            tcpPort = prefString("tcpPort","5001")
+            sdrHost = prefString("sdrHost","")
+            sdrPort = prefString("sdrPort","1234")
+            sdrFrequency = prefString("sdrFrequency","439.075")
+            sdrRate = runCatching { prefs.getInt("sdrRate",1) }.getOrDefault(1).coerceIn(0,rates.lastIndex)
+            rxMode = runCatching { RxMode.valueOf(prefString("rxMode","NFM")) }.getOrDefault(RxMode.NFM)
+            sdrGain = prefString("sdrGain","")
+            sdrPpm = prefString("sdrPpm","0")
+            lastSdrSource=prefString("sdrSource","auto");decodeRds=prefs.getBoolean("sdrRds",false);snapWfm=prefs.getBoolean("sdrSnapWfm",true)
+            rxVolume=prefs.getFloat("sdrVolume",.45f);rxSquelch=prefs.getFloat("sdrSquelch",-100f)
+            if(intent?.getBooleanExtra("open_sdr",false)==true)screen="SDR"
+            if(SdrPlayback.snapshot.active){sdrFrequency=String.format(Locale.US,"%.6f",SdrPlayback.tuned/1e6);rxVolume=SdrPlayback.volume;rxSquelch=SdrPlayback.squelch}
+            // Start on the dashboard unless the user opened the APRS tracker notification.
+            if(intent?.getBooleanExtra("open_aprs",false)==true)screen="APRS"
+            if(intent?.data?.host=="ha-auth"){screen="Home Assistant";haStatus[haSlot]="Sesiune OAuth absentă. Reia autentificarea.";intent.data=null}
+            draw()
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Pornire",e)
+            showRecovery()
+        }
+    }
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent);setIntent(intent)
+        if(intent.getBooleanExtra("open_aprs",false))navigate("APRS")
+        if(intent.getBooleanExtra("open_sdr",false))navigate("SDR")
+        if(intent.data?.host=="ha-auth")handleHaCallback(intent.data!!)
+    }
+    override fun onConfigurationChanged(newConfig:Configuration) {
+        super.onConfigurationChanged(newConfig)
         draw()
     }
-    override fun onConfigurationChanged(newConfig:Configuration) { super.onConfigurationChanged(newConfig); draw() }
-    override fun onStop() { aprsPanel?.pause();rfPanel?.pause(); networkPanel?.close(); stopSdr(); super.onStop() }
-    override fun onDestroy() { aprsPanel?.close();firmwarePanel?.close();mqttPanel?.close();serialPanel?.close();toolsPanel?.close();rfPanel?.close(); networkPanel?.close(); stopSdr(); generation++; runCatching { socket?.close() }; worker.shutdownNow(); super.onDestroy() }
+    private fun safeClose(area:String, close:()->Unit) {
+        try { close() } catch(e:Exception) { CrashJournal.record(this,area,e) }
+    }
+    private fun closePanels() {
+        safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null
+        safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
+        safeClose("MeshCore"){meshPanel?.close()};meshPanel=null
+        dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
+        safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
+        safeClose("HA discovery"){haDiscovery?.close()};haDiscovery=null
+        safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
+        safeClose("Firmware — închidere"){firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
+        safeClose("SDR online"){onlinePanel?.close()};onlinePanel=null
+        safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
+        safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
+        safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
+        safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
+        safeClose("Rețea — închidere"){networkPanel?.close()};networkPanel=null
+        safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
+        safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
+        safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
+        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrFrequencyField=null;lastSdrId=-1L;lastFrame=null
+        console=null;tcpCaption=null;consoleScroll=null
+    }
+    override fun onResume() {
+        super.onResume()
+        dashboardResumed=true
+        startDashboardTicker();aprsPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+    }
+    override fun onStop() {
+        WeatherData.flush()
+        dashboardResumed=false
+        safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
+        safeClose("MeshCore — pauză"){meshPanel?.pause()}
+        dashboardHandler.removeCallbacks(dashboardTicker)
+        safeClose("APRS — pauză"){aprsPanel?.pause()}
+        safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
+        safeClose("RF — pauză"){rfPanel?.pause()}
+        safeClose("Rețea — pauză"){networkPanel?.close()}
+        safeClose("SDR — pauză"){sdrPollHandler.removeCallbacks(sdrPoll);if(!usbPending && sdrUsbPending==null)stopLocalSdr()}
+        super.onStop()
+    }
+    override fun onDestroy() {
+        closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
+        super.onDestroy()
+    }
+    @Deprecated("Back navigation")
+    override fun onBackPressed() {
+        if(screen=="Acasă") super.onBackPressed()
+        else if(screen.startsWith("group:")) navigate("Acasă")
+        else navigate(currentGroup()?.let{groupPage(it)} ?: "Acasă")
+    }
     private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    private fun shape(color:Int, radius:Int=12) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
+    private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
     private fun text(value:String, size:Float=15f, color:Int=fg, bold:Boolean=false) = TextView(this).apply {
-        this.text=value; textSize=size; setTextColor(color); if(bold) setTypeface(null,Typeface.BOLD)
+        this.text=value; textSize=size; setTextColor(color); if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setLineSpacing(dp(2).toFloat(),1f)
     }
     private fun put(parent:LinearLayout, view:View, gap:Int=10) {
         parent.addView(view, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(gap) })
     }
-    private fun button(value:String, onTap:()->Unit) = Button(this).apply { text=value; isAllCaps=false; setTextColor(accent); setOnClickListener { onTap() } }
+    private fun button(value:String, onTap:()->Unit) = ui.button(value,onTap)
     private fun edit(hintValue:String, value:String="", secret:Boolean=false) = EditText(this).apply {
         hint=hintValue; setText(value); setTextColor(fg); setHintTextColor(muted); textSize=15f; setSingleLine(true)
         inputType=if(secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
     private fun card(parent:LinearLayout, title:String, detail:String?=null):LinearLayout {
-        val c=col().apply { background=shape(panel); setPadding(dp(16),dp(15),dp(16),dp(12)) }
+        val c=col().apply { background=ui.shape(panel,18,ui.stroke); setPadding(dp(16),dp(16),dp(16),dp(12)) }
         put(c,text(title,18f,fg,true),6)
         if(detail!=null) put(c,text(detail,14f,muted),8)
         put(parent,c,12); return c
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
     private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray){super.onRequestPermissionsResult(requestCode,permissions,grantResults);rfPanel?.permissionResult(requestCode);aprsPanel?.permissionResult(requestCode,grantResults)}
-    private fun draw() {
-        aprsPanel?.close();aprsPanel=null;firmwarePanel?.close();firmwarePanel=null;rfPanel?.close();rfPanel=null;networkPanel?.close();networkPanel=null;mqttPanel?.close();mqttPanel=null;serialPanel?.close();serialPanel=null;toolsPanel?.close();toolsPanel=null;decoderLog=null
-        stopSdr(); sdrView=null; sdrStatus=null;
-        console=null; tcpCaption=null; consoleScroll=null
-        val root=col().apply { setBackgroundColor(bg); setPadding(dp(12),dp(10),dp(12),dp(6)) }
-        if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener { v,i -> val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left+dp(12),b.top+dp(10),b.right+dp(12),b.bottom+dp(6)); i }
-        val header=row().apply { gravity=android.view.Gravity.CENTER_VERTICAL }
-        val brand=col()
-        put(brand,text("RADIO & IoT",22f,accent,true),0); put(brand,text("CONTROL CENTER   /   v0.6",11f,muted,true),0)
-        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(text("LOCAL",12f,accent,true)); put(root,header,14)
-        val wide=resources.configuration.screenWidthDp>=760
-        val frame=if(wide) row() else col()
-        val nav=if(wide) col() else row()
-        modules.forEach { label ->
-            val t=text(label,14f,if(label==screen) accent else muted,label==screen).apply {
-                setPadding(dp(12),dp(12),dp(12),dp(12)); if(label==screen) background=shape(panel,8); setOnClickListener{navigate(label)}
-                isFocusable=true
-            }
-            nav.addView(t,LinearLayout.LayoutParams(if(wide) -1 else -2,-2))
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
+        ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
+        ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
+    }
+    private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = if(horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            background = ui.ripple(if(active) Color.rgb(32,64,70) else Color.TRANSPARENT,14)
+            setPadding(dp(if(horizontal)12 else 3),dp(9),dp(if(horizontal)12 else 3),dp(9))
+            minimumHeight=dp(54);isClickable=true;isFocusable=true
+            contentDescription=label;tag="nav:$destination";isSelected=active
+            setOnClickListener{navigate(destination)}
         }
-        if(wide) frame.addView(nav,LinearLayout.LayoutParams(dp(190),-1).apply{rightMargin=dp(12)})
-        else frame.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(nav) },LinearLayout.LayoutParams(-1,-2))
-        body=col().apply{setPadding(dp(4),dp(12),dp(4),dp(20))}
-        val scroll=ScrollView(this).apply { isFillViewport=true; addView(body) }
-        frame.addView(scroll,if(wide) LinearLayout.LayoutParams(0,-1,1f) else LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root)
-        when(screen) {
-            "Acasă" -> home()
-            "Echipamente" -> devices()
-            "Consolă TCP" -> tcp()
-            "Home Assistant" -> ha()
-            "USB diagnostic" -> usb()
-            "SDR" -> sdr()
-            "RF Analyzer" -> {rfPanel=RfPanel(this,body);rfPanel?.render()}
-            "Rețea" -> {networkPanel=NetworkPanel(this,body);networkPanel?.render()}
-            "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
-            "Firmware" -> {firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render()}
-            "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
-            "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
-            "AI / IoT" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
-            else -> roadmap()
+        val iconView=ModuleIcon(this,icon,if(active)accent else muted)
+        c.addView(iconView,LinearLayout.LayoutParams(dp(23),dp(23)).apply {
+            if(horizontal)rightMargin=dp(11) else bottomMargin=dp(3)
+        })
+        c.addView(text(label,if(horizontal)14f else 11f,if(active)accent else muted,active).apply {
+            gravity=if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            maxLines=2
+        },LinearLayout.LayoutParams(if(horizontal)0 else -1,-2,if(horizontal)1f else 0f))
+        return c
+    }
+    private fun draw() {
+        closePanels()
+        try {
+            drawShell()
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Interfață",e)
+            showRecovery()
         }
     }
+    private fun drawShell() {
+        val root=col().apply { setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener { v,i ->
+                val b=i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(b.left+dp(14),b.top+dp(10),b.right+dp(14),b.bottom+dp(8));i
+            }
+        }
+        val header=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        val logo=ModuleIcon(this,"radio",accent).apply {
+            background=shape(Color.rgb(26,60,65),13);setPadding(dp(9),dp(9),dp(9),dp(9))
+        }
+        header.addView(logo,LinearLayout.LayoutParams(dp(46),dp(46)).apply{rightMargin=dp(12)})
+        val brand=col()
+        put(brand,text("Radio & IoT",22f,fg,true),0)
+        put(brand,text("CONTROL CENTER",10f,muted,true).apply{letterSpacing=.12f},0)
+        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        val diag=navItem("Jurnal","diagnostic",screen=="Diagnostice",false,"Diagnostice")
+        header.addView(diag,LinearLayout.LayoutParams(dp(60),-2))
+        put(root,header,12)
+        val frame=if(wide)row() else col()
+        if(wide) {
+            val nav=col().apply{background=ui.shape(panel,18,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
+            put(nav,navItem("Acasă","home",screen=="Acasă",true,"Acasă"),4)
+            groups.forEach { group ->
+                put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f},2)
+                group.modules.forEach { m -> put(nav,navItem(m.name,m.icon,screen==m.name,true,m.name),2) }
+            }
+            val sidebar=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false;addView(nav)}
+            frame.addView(sidebar,LinearLayout.LayoutParams(dp(218),-1).apply{rightMargin=dp(18)})
+        }
+        body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
+        frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
+        if(!wide) {
+            val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
+            nav.addView(navItem("Acasă","home",screen=="Acasă",false,"Acasă"),LinearLayout.LayoutParams(0,-2,1f))
+            groups.forEach{g->nav.addView(navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g)),LinearLayout.LayoutParams(0,-2,1f))}
+            frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
+        }
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);root.requestApplyInsets()
+        try {
+            when(screen) {
+                "Acasă" -> home()
+                "Administrare dispozitive" -> ManagedDevices(this).render(body)
+                "Echipamente" -> devices()
+                "Consolă TCP" -> tcp()
+                "Home Assistant" -> ha()
+                "USB diagnostic" -> usb()
+                "SDR" -> sdr()
+                "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body);audioDecoder?.render()}
+                "RF Analyzer" -> {
+                    rfPanel=RfPanel(this,body){count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())}
+                    rfPanel?.render(rfInitialTab);rfInitialTab=0
+                }
+                "Rețea" -> {
+                    networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
+                    networkPanel?.render()
+                }
+                "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body);meshPanel?.render()}
+                "APRS" -> {aprsPanel=AprsPanel(this,body);aprsPanel?.render()}
+                "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
+                "SDR Online" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render()}
+                "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
+                "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
+                "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
+                "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
+                "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
+                "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
+                "Meteo" -> WeatherPanel(this,body){
+                    var n=0
+                    for(i in 0..1){val base=runCatching{HaOAuth.origin(prefString("haUrl$i",""))}.getOrNull()?:continue
+                        val session=oauth[i]?.takeIf{it.base==base}
+                        if(tokens[i].isNotBlank()||session!=null){fetchHa(i,base,tokens[i],session);n++}}
+                    Toast.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Toast.LENGTH_LONG).show()
+                }.render()
+                "IoT utilitare" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
+                "Diagnostic telefon" -> {diagnosticPhone=PhoneDiagnosticsPanel(this,body,{openRf(0)},{openRf(1)});diagnosticPhone?.render()}
+                "Baze de date" -> {identityDbPanel=IdentityDatabasePanel(this,body);identityDbPanel?.render()}
+                "Diagnostice" -> diagnostics()
+                "Plan dezvoltare" -> roadmap()
+                else -> currentGroup()?.let{groupOverview(it)} ?: home()
+            }
+        } catch(e:Exception) {
+            CrashJournal.record(this,"Modul: $screen",e)
+            closePanels();body.removeAllViews()
+            title("Modul indisponibil","Celelalte module pot fi folosite. Detaliile sunt în jurnalul local.")
+            put(body,button("Încearcă din nou"){draw()})
+            put(body,button("Deschide diagnostice"){navigate("Diagnostice")})
+            put(body,button("Înapoi la Acasă"){navigate("Acasă")})
+        }
+    }
+    private fun showRecovery() {
+        closePanels()
+        val r=col().apply{setBackgroundColor(bg);setPadding(dp(24),dp(60),dp(24),dp(24))}
+        put(r,text("Radio & IoT • recuperare",24f,fg,true))
+        put(r,text("Interfața nu a putut fi inițializată. Jurnalul se păstrează local.",15f,muted))
+        put(r,button("Copiază jurnal"){copyDiagnostics()})
+        put(r,button("Reîncearcă"){screen="Acasă";draw()})
+        setContentView(r)
+    }
+    private fun copyDiagnostics() {
+        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.22.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+        Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
+    }
+    private fun diagnostics() {
+        title("Diagnostice","Versiune 0.22.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        val c=card(body,"Jurnal de erori")
+        val value=CrashJournal.read(this)
+        put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
+            typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
+        })
+        put(c,button("Copiază jurnal"){copyDiagnostics()})
+        put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
+            .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
+    }
+    private fun moduleTile(m:Module,dest:String=m.name):LinearLayout {
+        val c=col().apply {
+            background=ui.ripple(panel,18,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
+            minimumHeight=dp(136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
+            setOnClickListener{navigate(dest)}
+        }
+        val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(Color.rgb(29,60,66),11)}
+        c.addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)).apply{bottomMargin=dp(10)})
+        put(c,text(m.name,17f,fg,true),4)
+        put(c,text(m.description,13f,muted),0)
+        return c
+    }
+    private fun tiles(modules:List<Module>) {
+        val columns=if(wide && resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        modules.chunked(columns).forEach { entries ->
+            val r=row().apply{gravity=Gravity.TOP}
+            entries.forEachIndexed{i,m->
+                r.addView(moduleTile(m),LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+            }
+            repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(body,r,10)
+        }
+    }
+    private fun groupOverview(g:Group) {
+        title(g.name,when(g.name){"Radio"->"Receptoare, TNC și diagnostic RF";"Rețea"->"Descoperire și identificare în rețeaua locală";"IoT"->"Senzori, automatizări și servicii";else->"Administrare și configurație"})
+        tiles(g.modules)
+    }
+    private fun homeIds():List<String> {
+        val defaults=groups.flatMap{it.modules}.map{it.name}
+        val saved=runCatching{val j=JSONArray(prefString("homeOrder","[]"));(0 until j.length()).map{j.optString(it)}}.getOrDefault(emptyList())
+        return HomeOrder.normalize(defaults,saved)
+    }
+    private fun saveHomeIds(ids:List<String>){prefs.edit().putString("homeOrder",JSONArray(ids).toString()).apply()}
+    private fun homeTiles(grid:LinearLayout){
+        grid.removeAllViews()
+        val byId=groups.flatMap{it.modules}.associateBy{it.name}
+        val ids=homeIds()
+        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        val scroll=body.parent as? ScrollView
+        var direction=0
+        val autoScroll=object:Runnable{
+            override fun run(){if(direction==0||screen!="Acasă"||!grid.isAttachedToWindow)return
+                scroll?.scrollBy(0,dp(9)*direction);grid.postDelayed(this,35)
+            }
+        }
+        fun stopScroll(){direction=0;grid.removeCallbacks(autoScroll)}
+        fun scrollAt(v:View,y:Float){
+            val sc=scroll?:return
+            val vPos=IntArray(2);val scPos=IntArray(2);v.getLocationOnScreen(vPos);sc.getLocationOnScreen(scPos)
+            val offset=vPos[1]+y-scPos[1];val margin=minOf(dp(80),sc.height/4)
+            val next=when{offset<margin->-1;offset>sc.height-margin->1;else->0}
+            if(next!=direction){stopScroll();direction=next;if(next!=0)grid.post(autoScroll)}
+        }
+        fun move(from:String,target:String){
+            val order=homeIds()
+            val updated=HomeOrder.move(order,from,target)
+            if(order!=updated){saveHomeIds(updated);grid.post{if(screen=="Acasă"&&grid.isAttachedToWindow)homeTiles(grid)}}
+        }
+        fun moveDialog(from:String){
+            val order=homeIds()
+            val options=order.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Mută "+from+" la poziția…").setItems(options){_,index->move(from,order[index])}.setNegativeButton("Renunță",null).show()
+        }
+        grid.setOnDragListener{v,event->
+            when(event.action){
+                DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
+                DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
+                DragEvent.ACTION_DRAG_EXITED,DragEvent.ACTION_DRAG_ENDED->{stopScroll();true}
+                else->true
+            }
+        }
+        ids.mapNotNull{byId[it]}.chunked(columns).forEach{entries->
+            val row=row().apply{gravity=Gravity.TOP}
+            entries.forEachIndexed{i,m->
+                val tile=moduleTile(m)
+                tile.contentDescription=m.name+"; ține apăsat pentru mutare"
+                tile.setOnLongClickListener{v->
+                    val started=runCatching{v.startDragAndDrop(ClipData.newPlainText("Card",m.name),View.DragShadowBuilder(v),m.name,0)}.getOrDefault(false)
+                    if(!started)moveDialog(m.name)
+                    true
+                }
+                tile.setOnDragListener{v,event->
+                    when(event.action){
+                        DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
+                        DragEvent.ACTION_DRAG_ENTERED->{if(event.localState!=m.name)v.alpha=.60f;true}
+                        DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
+                        DragEvent.ACTION_DRAG_EXITED->{v.alpha=1f;true}
+                        DragEvent.ACTION_DROP->{v.alpha=1f;stopScroll();(event.localState as? String)?.let{move(it,m.name)};true}
+                        DragEvent.ACTION_DRAG_ENDED->{v.alpha=1f;stopScroll();true}
+                        else->true
+                    }
+                }
+                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+            }
+            repeat(columns-entries.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(grid,row,10)
+        }
+    }
+    private fun dashboardMetric(label:String,id:String,tap:()->Unit):LinearLayout {
+        val c=col().apply{
+            background=ui.ripple(panel,12,ui.stroke)
+            setPadding(dp(11),dp(10),dp(11),dp(10))
+            minimumHeight=dp(90);isClickable=true;isFocusable=true;tag="status:$id"
+            setOnClickListener{tap()}
+        }
+        put(c,text(label,12f,muted,true),4)
+        val value=text("—",16f,fg,true);val detail=text("",12f,muted)
+        put(c,value,3);put(c,detail,0)
+        dashboardMetrics[id]=MetricViews(c,label,value,detail)
+        return c
+    }
+    private fun metric(id:String,value:String,detail:String="",color:Int=fg){
+        dashboardMetrics[id]?.let{v->
+            if(v.value.text.toString()!=value)v.value.text=value
+            if(v.value.currentTextColor!=color)v.value.setTextColor(color)
+            if(v.detail.text.toString()!=detail)v.detail.text=detail
+            v.container.contentDescription=listOf(v.label,value,detail).filter{it.isNotBlank()}.joinToString(", ")
+            v.detail.visibility=if(detail.isBlank())View.GONE else View.VISIBLE
+        }
+    }
+    private fun checkedTime(at:Long)=SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(Date(at))
+    private fun startDashboardTicker(){
+        dashboardHandler.removeCallbacks(dashboardTicker)
+        if(screen=="Acasă"&&dashboardResumed)dashboardHandler.post(dashboardTicker)
+    }
+    @Suppress("DEPRECATION")
+    private fun refreshDashboard(){
+        if(screen!="Acasă"||dashboardMetrics.isEmpty())return
+        // Read OS-reported network and USB state only; no automatic LAN or BLE scans.
+        runCatching {
+            val cm=getSystemService(ConnectivityManager::class.java)
+            val wm=applicationContext.getSystemService(WifiManager::class.java)
+            val active=cm?.activeNetwork
+            val wifiNetwork=cm?.allNetworks?.firstOrNull{n->
+                cm?.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true
+            }
+            val connected=wifiNetwork!=null || active?.let{cm?.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)}==true
+            val info=if(connected)runCatching{wm?.connectionInfo}.getOrNull() else null
+            val ssid=info?.ssid?.trim('"')?.takeUnless{it.isBlank()||it.equals("<unknown ssid>",true)}
+            val rssi=info?.rssi?.takeIf{it in -126..-1}
+            val wifiDetail=if(connected){
+                listOfNotNull(rssi?.let{"$it dBm"},if(ssid==null)"Nume indisponibil (permisiuni)" else null).joinToString(" · ").ifBlank{"Semnal indisponibil"}
+            }else if(wm?.isWifiEnabled==true)"Nicio rețea asociată" else "Wi-Fi oprit / indisponibil"
+            metric("wifi",if(connected)ssid?:"Conectat" else "Neconectat",wifiDetail,if(connected)goodStatus else fg)
+            val preferred=wifiNetwork?:active
+            val props=preferred?.let{cm?.getLinkProperties(it)}
+            val addresses=props?.linkAddresses.orEmpty().map{it.address}
+            val ip=addresses.firstOrNull{it is Inet4Address}?:addresses.firstOrNull{!it.isLinkLocalAddress}
+            metric("ip",ip?.hostAddress?:"Indisponibil",if(wifiNetwork!=null)"Interfață Wi-Fi" else "Interfață activă")
+        }.onFailure{
+            metric("wifi","Indisponibil","Verifică permisiunile")
+            metric("ip","Indisponibil","Verifică rețeaua")
+        }
+        fun scan(id:String,data:ScanSummary?){
+            if(data==null)metric(id,"Nescanat","Apasă pentru scanare")
+            else metric(id,"${data.count} găsite","Ultima scanare · ${checkedTime(data.at)}\n${data.scope}")
+        }
+        scan("lan",lanSummary);scan("ble",bleSummary)
+        metric("inventory","${records.length()} disp.","Inventar salvat")
+        for(i in 0..1){
+            val result=haStatus[i]
+            val id="ha${i+1}"
+            when{
+                result.startsWith("Se citesc")->metric(id,"Se verifică…","Citire REST",attentionStatus)
+                haCheckedAt[i]>0L->metric(id,if(haData[i]!=null)"${haData[i]!!.length()} entități" else "Citire eșuată","Ultima verificare · ${checkedTime(haCheckedAt[i])}",if(haData[i]==null)attentionStatus else fg)
+                prefString("haUrl$i","").isBlank()->metric(id,"Neconfigurat","Apasă pentru configurare")
+                else->metric(id,"Neverificat","Apasă pentru citire REST")
+            }
+        }
+        // Existing lifecycle stops these sessions on leaving their module. Never show a
+        // simulated or historical connection as active, especially for RF transmission.
+        val tracker=AprsTrackerState
+        if(tracker.active||tracker.starting){
+            metric("aprs",if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
+                tracker.gpsStatus+" · "+(if(tracker.publish&&tracker.verified)"Beacon permis" else if(tracker.publish)"Beacon: aștept verificare" else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
+        }else metric("aprs","Oprit","Tracker / TNC")
+        val ss=SdrPlayback.snapshot;metric("sdr",if(ss.active)if(ss.playing)"Player activ" else "RX activ" else "Oprit",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(ss.tuned/1e6) else "Recepție SDR")
+        val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
+        metric("tcp",if(tcpConnected)"Conectat" else if(tcpStatus.startsWith("Conectare"))"Conectare…" else "Neconectat",
+            if(tcpConnected)tcpStatus.removePrefix("Conectat la ") else "Terminal text",if(tcpConnected)goodStatus else fg)
+        if(meshcoreMessageAt>0)metric("meshcore","Mesaj MQTT primit","Ultimul topic meshcore/ · ${checkedTime(meshcoreMessageAt)}")
+        else metric("meshcore","Neverificat","Acces prin MQTT / terminal")
+        val usbCount=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.size?:0}.getOrNull()
+        metric("usb",usbCount?.let{"$it disp."}?:"Indisponibil","USB OTG")
+    }
+    private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
+    private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     private fun home(){
-        title("Panou de control","Echipamente, rețea și diagnostic într-un singur loc.")
-        listOf(
-            Triple("Echipamente","${records.length()} înregistrate • inventar local","Echipamente"),
-            Triple("MeshCore / Consolă TCP",tcpStatus+" • terminal text pentru servere TCP compatibile","Consolă TCP"),
-            Triple("Home Assistant","Locația 1: ${haStatus[0]}  |  Locația 2: ${haStatus[1]}","Home Assistant"),
-            Triple("USB diagnostic","Identificare dispozitive OTG după VID/PID","USB diagnostic"),
-            Triple("SDR","Spectru, waterfall, audio și RTL-SDR USB","SDR"),
-            Triple("RF Analyzer","Wi-Fi, BLE și celule mobile","RF Analyzer"),
-            Triple("Rețea","IP-uri, camere, identificare și servicii LAN","Rețea"),
-            Triple("APRS","Radtel BLE KISS, APRS-IS, mesaje și stații","APRS"),
-            Triple("Firmware","Verificare fișiere și ESP32","Firmware"),
-            Triple("MQTT","Broker, senzori rtl_433 și topicuri MeshCore","MQTT"),
-            Triple("USB Serial","Consolă CDC ACM / CP210x","USB Serial"),
-            Triple("AI / IoT","Server AI, ADS-B și ESPHome","AI / IoT")
-        ).forEach{(n,d,dest)-> val c=card(body,n,d);put(c,button("Deschide"){navigate(dest)},0)}
-        put(body,text("DATE LOCALE • Nu există cont obligatoriu sau telemetrie în această versiune.",12f,muted),4)
+        put(body,text("Panou de control",30f,fg,true),10)
+        val state=card(body,"Starea sesiunii")
+        val metrics=listOf(
+            dashboardMetric("Wi-Fi","wifi"){openRf(0)},
+            dashboardMetric("IP telefon","ip"){navigate("Rețea")},
+            dashboardMetric("Dispozitive IP","lan"){navigate("Rețea")},
+            dashboardMetric("Bluetooth LE","ble"){openRf(1)},
+            dashboardMetric("Home Assistant L1","ha1"){openHa(0)},
+            dashboardMetric("Home Assistant L2","ha2"){openHa(1)},
+            dashboardMetric("APRS / TNC","aprs"){navigate("APRS")},
+            dashboardMetric("SDR","sdr"){navigate("SDR")},
+            dashboardMetric("Consolă TCP","tcp"){navigate("Consolă TCP")},
+            dashboardMetric("MeshCore","meshcore"){
+                AlertDialog.Builder(this).setTitle("MeshCore").setItems(arrayOf("MeshCore Companion","Consolă TCP — terminal text","MQTT — topicuri MeshCore")){_,i->
+                    navigate(when(i){0->"MeshCore Companion";1->"Consolă TCP";else->"MQTT"})
+                }.setNegativeButton("Renunță",null).show()
+            },
+            dashboardMetric("USB OTG","usb"){navigate("USB diagnostic")},
+            dashboardMetric("Inventar","inventory"){navigate("Echipamente")}
+        )
+        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        metrics.chunked(columns).forEach{items->
+            val row=row().apply{gravity=Gravity.TOP}
+            items.forEachIndexed{i,v->row.addView(v,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(7)})}
+            repeat(columns-items.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            put(state,row,7)
+        }
+        refreshDashboard();startDashboardTicker()
+        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
+        put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
+        val grid=col()
+        put(body,button("Aranjează cardurile"){
+            val ids=homeIds()
+            AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
+                val from=ids[which]
+                AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
+                    saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
+                }.setNegativeButton("Renunță",null).show()
+            }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
+        },10)
+        put(body,grid,10);homeTiles(grid)
+        val favorites=card(body,"Favorite IP");ManagedDevices(this).render(favorites,true)
+        val live=card(body,"RoLink • status live","Pagina oficială afișează ultimele transmisii.")
+        put(live,button("Încarcă informațiile live aici"){
+            live.removeAllViews()
+            onlinePanel?.close();onlinePanel=OnlineRadioPanel(this,live);onlinePanel?.render(true,true)
+        })
+        put(body,text("v0.22.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+    }
+    private fun offerInventory(name:String,type:String,address:String,notes:String){
+        AlertDialog.Builder(this).setTitle("Adaugă în inventar").setMessage("$name\n$type • $address")
+            .setNegativeButton("Renunță",null).setPositiveButton("Adaugă"){_,_->
+                if((0 until records.length()).any{records.optJSONObject(it)?.optString("address")==address}){
+                    Toast.makeText(this,"Dispozitiv deja în inventar",Toast.LENGTH_SHORT).show()
+                }else{records.put(JSONObject().put("name",name).put("type",type).put("address",address).put("notes",notes).put("location","Neatribuit"));saveDevices();Toast.makeText(this,"Adăugat în inventar",Toast.LENGTH_SHORT).show()}
+            }.show()
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
@@ -188,8 +763,8 @@ class MainActivity : Activity() {
         put(body,button("+ Adaugă echipament"){deviceDialog(-1)},12)
         if(records.length()==0) put(body,text("Inventarul este gol. Adaugă primul echipament.",15f,muted))
         for(i in 0 until records.length()){
-            val d=records.getJSONObject(i)
-            val c=card(body,d.optString("name"),listOf(d.optString("type"),d.optString("address"),d.optString("notes")).filter{it.isNotBlank()}.joinToString(" • "))
+            val d=records.optJSONObject(i)?:continue
+            val c=card(body,d.optString("name"),listOf(d.optString("type"),d.optString("address"),d.optString("location"),d.optString("serial"),d.optString("firmware"),d.optString("notes")).filter{it.isNotBlank()}.joinToString(" • "))
             val r=row();r.addView(button("Editează"){deviceDialog(i)},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Șterge"){AlertDialog.Builder(this).setTitle("Ștergi echipamentul?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->records.remove(i);saveDevices();draw()}.show()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
         }
     }
@@ -198,11 +773,12 @@ class MainActivity : Activity() {
         val form=col().apply{setPadding(dp(20),dp(6),dp(20),dp(6))}
         val name=edit("Nume",existing.optString("name"));val type=edit("Tip / model",existing.optString("type"))
         val address=edit("Adresă / frecvență / port",existing.optString("address"));val notes=edit("Firmware / notițe",existing.optString("notes"))
-        listOf(name,type,address,notes).forEach{put(form,it)}
+        val location=edit("Locație L1 / L2 / mobil",existing.optString("location"));val serial=edit("Serie",existing.optString("serial"));val firmware=edit("Versiune firmware",existing.optString("firmware"))
+        listOf(name,type,address,location,serial,firmware,notes).forEach{put(form,it)}
         val dialog=AlertDialog.Builder(this).setTitle(if(index<0) "Echipament nou" else "Editează").setView(form).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).create()
         dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(name.text.isBlank()){name.error="Introdu numele";return@setOnClickListener}
-            val d=JSONObject().put("name",name.text.toString()).put("type",type.text.toString()).put("address",address.text.toString()).put("notes",notes.text.toString())
+            val d=JSONObject().put("name",name.text.toString()).put("type",type.text.toString()).put("address",address.text.toString()).put("notes",notes.text.toString()).put("location",location.text.toString()).put("serial",serial.text.toString()).put("firmware",firmware.text.toString())
             if(index<0)records.put(d) else records.put(index,d);saveDevices();dialog.dismiss();draw()
         }};dialog.show()
     }
@@ -216,7 +792,7 @@ class MainActivity : Activity() {
         console?.text=logs.toString()
         consoleScroll?.post{consoleScroll?.fullScroll(View.FOCUS_DOWN)}
     }
-    private fun updateTcp(value:String){tcpStatus=value;tcpCaption?.text=value}
+    private fun updateTcp(value:String){tcpStatus=value;tcpCaption?.text=value;refreshDashboard()}
     private fun disconnect(){generation++;val old=socket;socket=null;runCatching{old?.close()};updateTcp("Neconectat");appendLog("\n[Deconectat]\n")}
     private fun tcp(){
         title("Consolă TCP","Pentru servicii TCP text; nu este client SSH, Telnet sau protocol binar.")
@@ -259,19 +835,85 @@ class MainActivity : Activity() {
             finally{runCatching{s.close()};runOnUiThread{if(current==generation){socket=null;updateTcp("Neconectat")}}}
         }
     }
+    private fun haInventory():List<ServiceEvidence>{
+        val out=mutableListOf<ServiceEvidence>()
+        for(slot in 0..1){
+            val data=haData[slot]?:continue
+            for(i in 0 until data.length()){
+                val j=data.optJSONObject(i)?:continue;val id=j.optString("entity_id")
+                val at=j.optJSONObject("attributes")?:continue
+                val ip=at.optString("ip").ifBlank{at.optString("ip_address")}
+                if(LanDiscovery.ipValue(ip)==null)continue
+                val domain=id.substringBefore('.')
+                val name=at.optString("host_name").ifBlank{at.optString("friendly_name",id)}
+                val mac=at.optString("mac").ifBlank{at.optString("mac_address")}
+                val unit=at.optString("unit_of_measurement")
+                val value=j.optString("state")
+                val metric=when(at.optString("device_class")){
+                    "power"->"Putere";"energy"->"Energie";"voltage"->"Tensiune";"current"->"Curent";"temperature"->"Temperatură";"humidity"->"Umiditate";"pressure"->"Presiune";else->""
+                }
+                val metrics=if(metric.isNotBlank()&&value.toDoubleOrNull()?.isFinite()==true&&unit.isNotBlank()) mapOf("HA L${slot+1} • $metric • $name" to "$value $unit") else emptyMap()
+                if(domain!="device_tracker"&&metrics.isEmpty())continue
+                out.add(ServiceEvidence(ip,"Router inventory",name,"Date HA L${slot+1} cache • ${j.optString("last_updated")} • $value",manufacturer=at.optString("manufacturer"),model=at.optString("model"),hostName=if(domain=="device_tracker")name else "",mac=mac,metrics=metrics))
+            }
+        }
+        // Identical subnets at two sites: conflicting names/MACs not merged blindly.
+        return out.groupBy{it.ip}.values.filter{rows->rows.map{it.detail.substringBefore(" cache")}.distinct().size==1&&rows.mapNotNull{NetworkIdentity.mac(it.mac)}.distinct().size<=1}.flatten()
+    }
+    private fun controlHa(slot:Int,base:String,id:String,on:Boolean){
+        val domain=id.substringBefore('.')
+        if(domain !in setOf("light","switch","fan","input_boolean")||!id.matches(Regex("[a-z_]+\\.[a-z0-9_]+")))return
+        val session=oauth[slot]?.takeIf{it.base==base};val manual=tokens[slot]
+        if(session==null&&manual.isBlank()){Toast.makeText(this,"Autentifică Home Assistant.",Toast.LENGTH_LONG).show();return}
+        AlertDialog.Builder(this).setTitle(if(on)"Pornești dispozitivul?" else "Oprești dispozitivul?").setMessage("Locația ${slot+1}: $id. Verifică dacă acțiunea este sigură.").setNegativeButton("Renunță",null).setPositiveButton("Confirmă"){_,_->
+            worker.execute{
+                val result=runCatching{
+                    val current=session?.let{if(it.expiresAt-System.currentTimeMillis()<30000)HaOAuth.refresh(it)else it}
+                    val token=current?.access?:manual
+                    val c=URL(base+"/api/services/"+domain+"/"+if(on)"turn_on" else "turn_off").openConnection() as HttpURLConnection
+                    try{c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=6000;c.readTimeout=8000;c.doOutput=true;c.setRequestProperty("Authorization","Bearer $token");c.setRequestProperty("Content-Type","application/json")
+                        c.outputStream.use{it.write(org.json.JSONObject().put("entity_id",id).toString().toByteArray())};require(c.responseCode in 200..299){"HTTP ${c.responseCode}"};current
+                    }finally{c.disconnect()}
+                }
+                runOnUiThread{
+                    if(result.isSuccess&&screen=="Home Assistant"&&haSlot==slot&&prefString("haUrl$slot","").trimEnd('/')==base){val current=result.getOrNull();if(current!=null)oauth[slot]=current;fetchHa(slot,base,manual,current)}
+                    else Toast.makeText(this,if(result.isSuccess)"Comandă acceptată de HA; verifică starea." else "Comanda HA a eșuat.",Toast.LENGTH_LONG).show()
+                }
+            }
+        }.show()
+    }
     private fun ha(){
-        title("Home Assistant","Două locații, citire REST. Nicio comandă de control în v0.1.")
+        title("Home Assistant","Două locații • OAuth sau token manual • citire REST la cerere.")
         val r=row();(0..1).forEach{i->r.addView(button(if(haSlot==i)"● Locația ${i+1}" else "Locația ${i+1}"){haSlot=i;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(body,r)
         val slot=haSlot
         val c=card(body,"Locația ${slot+1}",haStatus[slot])
-        val url=edit("https://adresa-serverului",prefs.getString("haUrl$slot","") ?: "")
-        val token=edit("Token de acces (doar în memorie)",tokens[slot],true)
-        watch(url){prefs.edit().putString("haUrl$slot",it).apply()};watch(token){tokens[slot]=it}
-        put(c,url);put(c,token);put(c,text("HTTPS recomandat. HTTP doar într-o rețea de încredere / tunel Tailscale. Tokenul nu se salvează pe disc.",12f,muted))
-        put(c,button("Citește entitățile"){val u=url.text.toString().trim();val t=token.text.toString().trim()
-            if(t.isEmpty()){token.error="Token necesar";return@button}
-            if(u.startsWith("http://")) AlertDialog.Builder(this).setTitle("Conexiune HTTP").setMessage("Tokenul nu este criptat la nivel HTTP. Continuă numai prin rețea privată de încredere (de exemplu Tailscale).").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->fetchHa(slot,u,t)}.show() else fetchHa(slot,u,t)
+        val url=edit("URL LAN sau Tailscale (HTTP/HTTPS)",prefString("haUrl$slot",""))
+        val token=edit("Token manual alternativ (doar în memorie)",tokens[slot],true)
+        fun invalidateHa(){haRequest[slot]++;haStatus[slot]="Neverificat";haCheckedAt[slot]=0;haData[slot]=null;oauth[slot]=null;if(haPending?.slot==slot)haPending=null}
+        watch(url){prefs.edit().putString("haUrl$slot",it).apply();tokens[slot]="";if(token.text.isNotEmpty())token.setText("");invalidateHa()}
+        watch(token){tokens[slot]=it;invalidateHa()}
+        put(c,url)
+        val discovered=col();put(c,discovered)
+        val discoveryStatus=text("Descoperire mDNS numai pe LAN; pentru Tailscale introdu adresa manual.",12f,muted);put(c,discoveryStatus)
+        put(c,button("Descoperă Home Assistant în LAN"){
+            haDiscovery?.close();discovered.removeAllViews();discoveryStatus.text="Caut servicii mDNS…"
+            haDiscovery=HaDiscovery(this,{name,address->put(discovered,button("$name • $address"){url.setText(address)})},{discoveryStatus.text="Descoperire încheiată. Verifică adresa și HTTPS înainte de conectare."}).also{it.start()}
         })
+        fun withOrigin(action:(String)->Unit){
+            val u=runCatching{HaOAuth.origin(url.text.toString())}.getOrElse{url.error="Adresă HTTP(S) invalidă";return}
+            if(u.startsWith("http://"))AlertDialog.Builder(this).setTitle("Conexiune HTTP").setMessage("Datele de autentificare nu sunt criptate la nivel HTTP. Folosește doar o rețea privată de încredere sau Tailscale.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->action(u)}.show()else action(u)
+        }
+        put(c,text(if(oauth[slot]!=null)"Autorizat OAuth în sesiunea curentă" else "Autentificare OAuth2 în browser",15f,accent,true))
+        put(c,button("Conectează prin OAuth2") {withOrigin{u->
+            val p=HaOAuth.pending(slot,u,packageName);haPending=p
+            try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,HaOAuth.authorize(p)))}catch(e:Exception){haPending=null;haStatus[slot]="Browser indisponibil";draw()}
+        }})
+        put(c,button("Deconectează local OAuth / token") {tokens[slot]="";invalidateHa();draw()})
+        put(c,token);put(c,text("OAuth folosește browserul, state și PKCE S256. Tokenurile sunt ținute în memorie, iar refresh-ul se face la citire. Deconectarea locală nu revocă sesiunea din HA; revocă accesul din profilul HA dacă este necesar.",12f,muted))
+        put(c,button("Citește entitățile"){withOrigin{u->
+            val t=token.text.toString().trim();val session=oauth[slot]?.takeIf{it.base==u}
+            if(t.isEmpty()&&session==null){token.error="Conectează OAuth sau introdu tokenul"}else fetchHa(slot,u,t,session)
+        }})
         val data=haData[slot] ?: return
         val search=edit("Filtrează entități");put(body,search)
         val list=col();put(body,list,0)
@@ -279,45 +921,99 @@ class MainActivity : Activity() {
             for(i in 0 until data.length()){val d=data.optJSONObject(i)?:continue;val id=d.optString("entity_id");val n=d.optJSONObject("attributes")?.optString("friendly_name",id)?:id;val state=d.optString("state");val unit=d.optJSONObject("attributes")?.optString("unit_of_measurement")?:""
                 if(!(n+" "+id+" "+state).contains(q,ignoreCase=true))continue;matches++;if(shown>=120)continue;shown++
                 val item=card(list,n,id);put(item,text("$state $unit",20f,accent,true),0)
+                if(id.substringBefore('.') in setOf("switch","light","fan","input_boolean")&&state in setOf("on","off")){
+                    put(item,button(if(state=="on")"Oprește" else "Pornește"){withOrigin{base->controlHa(slot,base,id,state=="off")}})
+                }
             };put(list,text("$shown din $matches rezultate • filtrează pentru a vedea altele",12f,muted))}
         filter("");watch(search){filter(it)}
     }
-    private fun fetchHa(slot:Int,base:String,token:String){
-        val u=try{URL(base.trimEnd('/')+"/api/states")}catch(e:Exception){Toast.makeText(this,"Adresă invalidă",Toast.LENGTH_SHORT).show();return}
-        if(u.protocol !in listOf("http","https") || u.host.isBlank() || u.userInfo!=null || u.query!=null || u.ref!=null){Toast.makeText(this,"Folosește o adresă HTTP/HTTPS fără credențiale",Toast.LENGTH_LONG).show();return}
-        haStatus[slot]="Se citesc entitățile…";draw()
-        worker.execute{var conn:HttpURLConnection?=null
+    private fun handleHaCallback(uri:android.net.Uri){
+        // Clear the callback Intent so its authorization code is not reused.
+        intent.data=null
+        val p=haPending?:return
+        val code=runCatching{HaOAuth.callback(p,uri)}.getOrElse{return}
+        haPending=null;val slot=p.slot;haSlot=slot;screen="Home Assistant"
+        val request=++haRequest[slot];haStatus[slot]="Autorizare OAuth…";draw()
+        worker.execute{
+            try{val session=HaOAuth.exchange(p,code)
+                runOnUiThread{if(request==haRequest[slot]){tokens[slot]="";oauth[slot]=session;haStatus[slot]="OAuth conectat";fetchHa(slot,p.base,"",session)}}
+            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haStatus[slot]="Autorizare eșuată. Verifică serverul și clientul OAuth.";if(screen=="Home Assistant"&&haSlot==slot)draw()}}}
+        }
+    }
+    private fun fetchHa(slot:Int,base:String,token:String,session:HaOAuth.Session?=null){
+        val u=URL(HaOAuth.origin(base)+"/api/states")
+        val request=++haRequest[slot];haStatus[slot]="Se citesc entitățile…";haData[slot]=null;if(screen=="Home Assistant"&&haSlot==slot)draw()
+        worker.execute{
             try{
-                val c=u.openConnection() as HttpURLConnection;conn=c;c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=8000;c.readTimeout=12000;c.setRequestProperty("Authorization","Bearer $token");c.setRequestProperty("Accept","application/json")
-                val status=c.responseCode;if(status!=200)throw IllegalStateException("HTTP $status")
-                val data=JSONArray(c.inputStream.bufferedReader().use{it.readText()})
-                runOnUiThread{haData[slot]=data;haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()}
-            }catch(e:Exception){runOnUiThread{haData[slot]=null;haStatus[slot]="Eroare: ${e.message}";if(screen=="Home Assistant"&&haSlot==slot)draw()}}finally{conn?.disconnect()}
+                var current=session
+                if(current!=null&&current.expiresAt-System.currentTimeMillis()<30000)current=HaOAuth.refresh(current)
+                fun read(t:String):Pair<Int,JSONArray?>{
+                    val c=u.openConnection() as HttpURLConnection
+                    try{c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=8000;c.readTimeout=12000;c.setRequestProperty("Authorization","Bearer $t");c.setRequestProperty("Accept","application/json")
+                        val status=c.responseCode;return status to if(status==200)JSONArray(c.inputStream.bufferedReader().use{it.readText()})else null
+                    }finally{c.disconnect()}
+                }
+                var result=read(current?.access?:token)
+                if(result.first==401&&current!=null){current=HaOAuth.refresh(current);result=read(current.access)}
+                val data=result.second?:error("HTTP ${result.first}")
+                val updated=current
+                runOnUiThread{if(request==haRequest[slot]){if(updated!=null)oauth[slot]=updated;haData[slot]=data;WeatherData.ha(slot,data);haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}
+            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Citirea a eșuat. Verifică adresa, TLS și autentificarea.";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}
         }
     }
     private fun usb(){
-        title("USB diagnostic","Enumerare USB Host; fără citire, scriere sau actualizare firmware.")
+        title("USB diagnostic","Detectare USB Host și scurtături către module. Fără scriere automată.")
         put(body,button("Actualizează lista"){draw()})
         val manager=getSystemService(USB_SERVICE) as UsbManager
         if(manager.deviceList.isEmpty())put(body,text("Niciun dispozitiv USB detectat. Conectează adaptorul OTG sau hub-ul.",15f,muted))
         manager.deviceList.values.forEach{d->
             val vid="%04X".format(d.vendorId);val pid="%04X".format(d.productId)
-            val c=card(body,d.productName ?: "Dispozitiv USB","VID $vid • PID $pid")
+            val hint=HostInventory.usbHint(d.productName.orEmpty(),"$vid:$pid",d.manufacturerName.orEmpty())
+            val c=card(body,hint.ifBlank{d.productName ?: "Dispozitiv USB"},"VID $vid • PID $pid")
+            if(hint.isNotBlank())put(c,text(d.productName.orEmpty(),13f,muted),0)
+            if((0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==android.hardware.usb.UsbConstants.USB_CLASS_AUDIO})put(c,text("Interfață audio USB; modelul radio nu rezultă doar din clasa audio.",13f,muted),0)
             put(c,text("Interfețe: ${d.interfaceCount} • Clasă: ${d.deviceClass}",14f,muted),0)
+            put(c,text("Producător: "+(d.manufacturerName?:"Necunoscut")+" • Serie: "+(runCatching{d.serialNumber}.getOrNull()?:"Indisponibilă"),13f,muted))
+            if(HackRfRx.matches(d)||d.vendorId==0x0bda)put(c,button("Deschide în SDR"){navigate("SDR")})
+            if((0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==android.hardware.usb.UsbConstants.USB_CLASS_CDC_DATA})put(c,button("NanoVNA / tinySA"){navigate("Instrumente RF")})
+            put(c,button("Adaugă în inventar"){offerInventory(d.productName?:"USB $vid:$pid","USB","USB $vid:$pid",d.manufacturerName?:"")})
         }
     }
+    private fun stopLocalSdr(){
+        sdrGeneration++;txToken++;txActive=false;sdrDemo=false;sdrIsSweep=false;sdrHandler.removeCallbacksAndMessages(null)
+        val audio=sdrLastAudio;sdrLastAudio=null;if(audio!=null)runCatching{worker.execute{runCatching{audio.close()}}}
+        val hr=hackRx;hackRx=null;if(hr!=null)runCatching{worker.execute{runCatching{hr.close()}}}
+    }
     private fun stopSdr(){
-        sdrGeneration++;sdrDemo=false;sdrHandler.removeCallbacksAndMessages(null)
-        val old=sdrSocket;sdrSocket=null;runCatching{old?.close()}
-        sdrStatus?.text="Oprit"
+        stopLocalSdr();SdrPlayback.stop(this);sdrMessage("Oprit");refreshSdr()
     }
     private fun sdr(){
-        title("SDR Receiver","Spectru, waterfall și audio analogic • RTL-TCP / USB OTG.")
+        title("SDR Receiver","Spectru, waterfall și audio analogic • RTL-TCP / RTL-SDR OTG / HackRF RX.")
         val chart=card(body,"Spectru RF")
         val view=SdrSpectrumView(this);sdrView=view
+        view.onTune={chosen->
+            val active=SdrPlayback.snapshot
+            val selection=if(snapWfm&&(if(active.active)active.config?.mode else rxMode)==RxMode.WFM)((chosen+50000)/100000)*100000 else chosen
+            val desired=if(active.active)SdrPlayback.tune(selection) else selection
+            view.tune(desired)
+            sdrFrequencyField?.setText(String.format(Locale.US,"%.6f",desired/1e6))
+            if(!SdrPlayback.snapshot.active)sdrMessage("Frecvență selectată: %.6f MHz · oprește scanarea și pornește RX".format(desired/1e6))
+        }
         chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.screenWidthDp>=760) 420 else 310)))
-        sdrStatus=text("Oprit",14f,accent);put(chart,sdrStatus!!,0)
-        val c=card(body,"Receptor","RTL-SDR în rețea sau conectat prin USB OTG cu aplicația externă SDR Driver.")
+        val zoom=row();zoom.addView(button("Zoom +"){view.zoom(2f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Zoom −"){view.zoom(.5f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Reset"){view.resetZoom()},LinearLayout.LayoutParams(0,-2,1f));put(chart,zoom,0)
+        val analysis=row()
+        analysis.addView(button("Peak hold"){view.peakHold=!view.peakHold;Toast.makeText(this,if(view.peakHold)"Peak hold activ (galben)" else "Peak hold oprit",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
+        analysis.addView(button("Medie"){view.average=!view.average;Toast.makeText(this,if(view.average)"Medie putere activă" else "Medie oprită",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
+        analysis.addView(button("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Toast.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Toast.LENGTH_SHORT).show()}},LinearLayout.LayoutParams(0,-2,1f));put(chart,analysis,0)
+        val controls=row()
+        player=button("▶ Player"){playerAction()}
+        controls.addView(player,LinearLayout.LayoutParams(0,-2,1.4f))
+        controls.addView(button("■ Stop RX"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
+        put(chart,controls,4)
+        rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
+        put(chart,text("Apasă pe semnal pentru acord digital; glisează după zoom. Linia galbenă = frecvența audio. Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted))
+        sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,0)
+        val c=card(body,"Receptor","HackRF RX nativ USB. RTL-SDR V3/V4: driver USB integrat când este disponibil, sau SDR Driver / RTL-TCP.")
         val mode=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,RxMode.values().map{it.name});setSelection(rxMode.ordinal)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
@@ -333,11 +1029,11 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(b:SeekBar?,p:Int,byUser:Boolean){val v=p+min;caption.text="$label: ${show(v)}";change(v)}
             })};put(c,bar)
         }
-        control("Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f}
-        control("Squelch",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat()}
+        control("Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
+        control("Squelch",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat();SdrPlayback.squelch=rxSquelch;prefs.edit().putFloat("sdrSquelch",rxSquelch).apply()}
         val host=edit("IP sau hostname",sdrHost);watch(host){sdrHost=it}
         val port=edit("Port RTL-TCP",sdrPort).apply{inputType=InputType.TYPE_CLASS_NUMBER};watch(port){sdrPort=it}
-        val freq=edit("Frecvență centrală în MHz",sdrFrequency).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL};watch(freq){sdrFrequency=it}
+        val freq=edit("Frecvență centrală în MHz",sdrFrequency).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL};watch(freq){sdrFrequency=it};sdrFrequencyField=freq
         put(c,host);put(c,port);put(c,freq)
         val presets=row()
         listOf("FM 100" to "100.0","VHF 145.5" to "145.5","UHF 439.075" to "439.075","HF 7.1" to "7.1").forEach{(n,f)->presets.addView(button(n){freq.setText(f);mode.setSelection(when(n){ "FM 100"->RxMode.WFM.ordinal;"HF 7.1"->RxMode.LSB.ordinal;else->RxMode.NFM.ordinal })},LinearLayout.LayoutParams(0,-2,1f))}
@@ -347,12 +1043,27 @@ class MainActivity : Activity() {
         put(c,CheckBox(this).apply{text="Direct sampling Q (RTL-SDR V3 HF, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
         put(c,text("Rată de eșantionare (MS/s)",13f,muted))
         val rate=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048","2.400"));setSelection(sdrRate)
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048","2.400","8.000 (HackRF)","10.000 (HackRF)","20.000 (HackRF)"));setSelection(sdrRate)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
                 override fun onNothingSelected(parent:AdapterView<*>?){}
                 override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){sdrRate=position}
             }
         };put(c,rate)
+        put(c,CheckBox(this).apply{text="Acord WFM pe pas de 100 kHz (atingere spectru)";isChecked=snapWfm;setOnCheckedChangeListener{_,v->snapWfm=v;prefs.edit().putBoolean("sdrSnapWfm",v).apply()}})
+        put(c,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}})
+        put(c,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}})
+        val aisButtons=row();listOf("AIS 1" to "161.975","AIS 2" to "162.025").forEach{(n,f)->aisButtons.addView(button(n){freq.setText(f);mode.setSelection(RxMode.NFM.ordinal);rxMode=RxMode.NFM;decodeAis=true;decodeAprs=false;decodeAdsb=false;decodeOok=false;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(c,aisButtons)
+        put(c,text("Decodor live • experimental",13f,muted))
+        val livePicker=Spinner(this).apply{
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,LiveMode.values().map{it.label})
+            setSelection(liveMode.ordinal)
+            onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+                override fun onNothingSelected(parent:AdapterView<*>?){}
+                override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){liveMode=LiveMode.values()[position];liveMode.required?.let{mode.setSelection(it.ordinal);rxMode=it}}
+            }
+        };put(c,livePicker)
+        put(c,text("FT8/FT4: sincronizare aproximativă UTC din ceasul telefonului. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        put(c,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}})
         put(c,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}})
         put(c,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}})
         put(c,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
@@ -364,40 +1075,158 @@ class MainActivity : Activity() {
         r.addView(button("DEMO"){startSdr(true)},LinearLayout.LayoutParams(0,-2,1f))
         r.addView(button("Stop"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
         put(c,r,0)
-        put(c,button("USB OTG • conectează receptor"){launchSdrUsb()})
+        control("HackRF LNA",0,5,hackLna/8,{"${it*8} dB"}){hackLna=it*8}
+        control("HackRF VGA",0,31,hackVga/2,{"${it*2} dB"}){hackVga=it*2}
+        sdrActionStatus=text("Oprit",14f,accent);put(c,sdrActionStatus!!)
+        put(c,button("HackRF • driver USB nativ"){launchSdrUsb()})
+        val rtlVersion=runCatching{packageManager.getPackageInfo("marto.rtl_tcp_andro",0).versionName}.getOrNull()
+        put(c,text(if(rtlVersion!=null)"SDR Driver instalat: $rtlVersion • V4 necesită o versiune actualizată" else "SDR Driver nu este detectat; instalează-l pentru RTL-SDR",12f,muted))
+        if(RtlNativeRx.available)put(c,button("RTL-SDR V3 / V4 • driver USB integrat (test)"){launchRtlNative()})
+        put(c,button("RTL-SDR V3 / V4 • driver extern") {launchRtlDriver(false)})
+        put(c,button("HackRF / RTL • driver Android alternativ") {launchRtlDriver(true)})
+        put(c,button("Test audio 1 kHz (fără receptor)"){playSdrTone()})
+        val sweep=card(body,"Analizor RF • scanare HackRF","Scanare pe ferestre suprapuse, maxim relativ dBFS; nu dBm calibrat și nu recepție audio în timpul scanării.")
+        val sweepStart=edit("De la MHz", "430");val sweepEnd=edit("Până la MHz", "440");put(sweep,sweepStart);put(sweep,sweepEnd)
+        put(sweep,button("Scanează intervalul HackRF"){
+            val a=sweepStart.text.toString().replace(',','.').toDoubleOrNull();val b=sweepEnd.text.toString().replace(',','.').toDoubleOrNull()
+            if(a==null||b==null||!a.isFinite()||!b.isFinite()||a<1||b>6000||b<=a||b-a>1000){sdrMessage("Interval valid 1–6000 MHz, maxim 1000 MHz pe scanare");return@button}
+            stopSdr();requestHackRf{device->startSweep(device,(a*1e6).toLong(),(b*1e6).toLong())}
+        })
+        put(sweep,button("Oprește scanarea / recepția"){stopSdr()})
         put(c,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
+        val tx=card(body,"HackRF • test TX pe banc (experimental)","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
+        val txFreq=edit("MHz în banda autorizată","");put(tx,txFreq)
+        val txOk=CheckBox(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
+        put(tx,button("Test TX 0,5 s • confirmare"){if(!txOk.isChecked||SdrPlayback.snapshot.active||sdrIsSweep||txActive){sdrMessage("Oprește RX și confirmă sarcina artificială.");return@button}
+            val hz=(txFreq.text.toString().replace(',','.').toDoubleOrNull()?.times(1e6))?.toLong()
+            if(hz==null||!HackRfTxTest.frequencyOk(hz)){sdrMessage("Frecvență de test invalidă.");return@button}
+            AlertDialog.Builder(this).setTitle("Test TX HackRF").setMessage("Fără antenă. Test RF scurt, experimental. Nu părăsi ecranul în timpul testului.").setNegativeButton("Renunță",null).setPositiveButton("Pornește testul"){_,_->
+                requestHackRf{device->
+                    if(!dashboardResumed||screen!="SDR"||SdrPlayback.snapshot.active){sdrMessage("Test anulat");return@requestHackRf}
+                    val token=++txToken;txActive=true;sdrMessage("Test TX…")
+                    worker.execute{try{HackRfTxTest.transmit(getSystemService(USB_SERVICE) as UsbManager,device,hz,{txToken==token&&txActive}){}
+                        runOnUiThread{if(txToken==token)sdrMessage("Test terminat; comandă IDLE trimisă. Verifică RF extern.")}
+                    }catch(e:Exception){runOnUiThread{if(txToken==token)sdrMessage("TX: ${e.message}")}}finally{if(txToken==token)txActive=false}}
+                }
+            }.show()
+        })
+        put(tx,button("Oprește test TX"){txToken++;txActive=false;sdrMessage("Oprire TX solicitată")})
+        val rec=card(body,"Înregistrare pentru decodoare","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
+        put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Toast.makeText(this,"Înregistrare audio pornită",Toast.LENGTH_SHORT).show()}})
+        put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Toast.makeText(this,"Înregistrare I/Q pornită",Toast.LENGTH_SHORT).show()}})
+        put(rec,button("Oprește înregistrarea și exportă"){val r=SdrPlayback.capture;if(r==null||r.size()==0){sdrMessage("Nicio înregistrare");return@button};r.stop();exportCapture=r;startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply{type=if(r.iq)"application/octet-stream" else "audio/wav";addCategory(android.content.Intent.CATEGORY_OPENABLE);putExtra(android.content.Intent.EXTRA_TITLE,r.name())},7861)})
+        val ext=card(body,"Decodoare externe / stație de recepție","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
+        listOf("SSTV • Robot36 (WAV)" to "https://f-droid.org/packages/xdsopl.robot36/","AIS • AIS-catcher" to "https://github.com/jvde-github/AIS-catcher","ACARS • acarsdec" to "https://github.com/TLeconte/acarsdec","DMR/P25/NXDN • DSD-FME" to "https://github.com/lwvmobile/dsd-fme","FT8/WSPR • WSJT-X" to "https://wsjt.sourceforge.io/","SSTV / NAVTEX / PSK • fldigi" to "https://sourceforge.net/projects/fldigi/").forEach{(n,u)->put(ext,button(n){startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
+        put(body,button("Deschide Receptoare / Decodoare • SSTV"){navigate("Receptoare / Decodoare")})
         val journal=card(body,"Decodare digitală • experimental");decoderLog=text("",13f,accent).apply{setTextIsSelectable(true)};put(journal,decoderLog!!)
-        put(body,text("Schimbarea frecvenței, modului sau ratei se aplică prin reconectare. dBFS relativ, nu dBm calibrat. WFM mono; fără RDS, DMR, C4FM sau DAB. Telefonul nu expune I/Q brut din modemul intern.",13f,muted))
+        put(body,text("Acordul prin atingerea graficului este digital, în banda capturată. Pentru schimbarea modului, ratei sau frecvenței în casetă, reconectează. dBFS relativ, nu dBm calibrat. WFM mono; RDS experimental opțional. DMR Color Code și LC în decodor live sau captură; fără voce digitală C4FM/DMR sau DAB. Telefonul nu expune I/Q brut din modemul intern.",13f,muted))
+        refreshSdr();startSdrPoll()
+    }
+    private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)
+    private fun requestSdrUsb(rtl:Boolean,next:(android.hardware.usb.UsbDevice)->Unit){
+        val manager=getSystemService(USB_SERVICE) as UsbManager
+        val devices=manager.deviceList.values.filter{if(rtl)RtlNativeRx.matches(it)else HackRfRx.matches(it)}
+        val label=if(rtl)"RTL-SDR" else "HackRF"
+        if(devices.size!=1){sdrMessage(if(devices.isEmpty())"Conectează $label prin USB OTG" else "Conectează un singur $label");return}
+        val d=devices.first()
+        if(manager.hasPermission(d)){next(d);return}
+        val action=packageName+".SDR_USB"
+        sdrUsbReceiver?.let{runCatching{unregisterReceiver(it)}}
+        val receiver=object:android.content.BroadcastReceiver(){override fun onReceive(c:android.content.Context?,i:android.content.Intent?){
+            if(i?.action!=action || sdrUsbPending!=d)return
+            sdrUsbPending=null;val f=sweepPending;sweepPending=null
+            if(manager.hasPermission(d)&&screen=="SDR")f?.invoke(d)else sdrMessage("Acces USB $label refuzat")
+        }}
+        sdrUsbReceiver=receiver
+        if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(receiver,android.content.IntentFilter(action),android.content.Context.RECEIVER_NOT_EXPORTED)else registerReceiver(receiver,android.content.IntentFilter(action))
+        sweepPending=next;sdrUsbPending=d;sdrMessage("Aștept permisiunea USB $label…")
+        try{manager.requestPermission(d,android.app.PendingIntent.getBroadcast(this,7135,android.content.Intent(action).setPackage(packageName),android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if(android.os.Build.VERSION.SDK_INT>=31)android.app.PendingIntent.FLAG_MUTABLE else 0)))}catch(e:Exception){sdrUsbPending=null;sweepPending=null;sdrMessage("USB: ${e.message}")}
     }
     private fun launchSdrUsb(){
+        stopLocalSdr()
+        if(rates[sdrRate]<2000000){sdrMessage("HackRF: selectează 8 MS/s (recomandat) sau cel puțin 2.048 MS/s");return}
+        requestHackRf{d->startSdr(false,true,d)}
+    }
+    private fun launchRtlNative(){
+        if(!RtlNativeRx.available){sdrMessage("Driver integrat indisponibil; selectează SDR Driver.");return}
+        if(sdrRate>3){sdrMessage("RTL-SDR: alege 0.250 / 1.024 / 2.048 / 2.400 MS/s.");return}
+        stopLocalSdr()
+        requestSdrUsb(true){d->startSdr(false,true,d)}
+    }
+    private fun launchRtlDriver(allowHack:Boolean){
         stopSdr()
+        val manager=getSystemService(USB_SERVICE) as UsbManager
+        val candidates=manager.deviceList.values.filter{it.vendorId==0x0bda||(allowHack&&HackRfRx.matches(it))}
+        if(candidates.isEmpty()){sdrMessage("Niciun RTL-SDR${if(allowHack)" / HackRF" else ""} detectat");return}
+        if(candidates.size>1){sdrMessage("Deconectează celelalte receptoare USB înainte de a porni driverul");return}
+        val hack=HackRfRx.matches(candidates.first())
+        if(!hack&&sdrRate>3){sdrMessage("RTL-SDR: selectează 1.024 / 2.048 / 2.4 MS/s");return}
+        if(hack&&sdrRate>3){sdrMessage("Pentru HackRF la 8–20 MS/s folosește driverul nativ dedicat");return}
+        sdrMessage("Pornesc SDR Driver oficial…")
         val args="iqsrc://-a 127.0.0.1 -p $usbPort -s ${rates[sdrRate]}"
         val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(args)).setPackage("marto.rtl_tcp_andro")
-        try{usbPending=true;startActivityForResult(intent,usbRequest)}
-        catch(e:Exception){usbPending=false;sdrStatus?.text="Instalează SDR Driver și conectează RTL-SDR prin OTG."}
+        try{usbPending=true;startActivityForResult(intent,usbRequest)}catch(e:Exception){usbPending=false;sdrMessage("Driver indisponibil. Instalează SDR Driver actualizat (V3/V4) din Google Play.")}
+    }
+    private fun playSdrTone(){
+        stopSdr();val current=sdrGeneration;sdrMessage("Test audio: ton sinusoidal 1 kHz · fără RF · volum setat în modul")
+        worker.execute{var audio:SdrAudio?=null;try{
+            audio=SdrAudio();sdrLastAudio=audio
+            repeat(80){block->if(current!=sdrGeneration)return@execute;val pcm=ShortArray(960){i->(kotlin.math.sin(2*Math.PI*1000*(block*960+i)/48000.0)*10000*rxVolume).toInt().toShort()};audio.write(pcm);Thread.sleep(20)}
+            audio.finish();val result=audio.diagnostics();runOnUiThread{if(current==sdrGeneration)sdrMessage("Test terminat • $result")}
+        }catch(e:Exception){runOnUiThread{if(current==sdrGeneration)sdrMessage("Test audio: ${e.message}")}}finally{audio?.close();if(sdrLastAudio===audio)sdrLastAudio=null}}
+    }
+    private fun startSweep(device:android.hardware.usb.UsbDevice,low:Long,high:Long){
+        stopSdr();val current=sdrGeneration;sdrIsSweep=true
+        val rate=8000000;val plan=RfSweep.plan(low,high,rate);val lna=hackLna;val vga=hackVga
+        sdrView?.reset((low+high)/2,(high-low).toInt(),"HackRF SWEEP · dBFS relativ")
+        worker.execute{try{
+            val data=RfSweep(low,high,rate);val manager=getSystemService(USB_SERVICE) as UsbManager;val bytes=ByteArray(32768);val fft=SdrFft()
+            plan.forEachIndexed{index,hz->
+                if(current!=sdrGeneration)return@execute
+                val hr=synchronized(usbLock){hackRx?.close();HackRfRx.open(manager,device,hz,rate,lna,vga).also{hackRx=it}}
+                try{val input=java.io.DataInputStream(hr);repeat(2){input.readFully(bytes)};input.readFully(bytes)
+                    val maxima=FloatArray(1024){-160f};for(offset in bytes.indices step 2048){val s=fft.spectrum(bytes,offset);for(i in s.indices)maxima[i]=maxOf(maxima[i],s[i])}
+                    data.add(hz,maxima)
+                }finally{hr.close();if(hackRx===hr)hackRx=null}
+                val frame=data.frame();runOnUiThread{if(current==sdrGeneration){sdrView?.frame(frame);sdrMessage("Sweep ${index+1}/${plan.size} • %.3f MHz".format(hz/1e6))}}
+            }
+            runOnUiThread{if(current==sdrGeneration){sdrIsSweep=false;sdrMessage("Sweep finalizat • ${plan.size} ferestre · dBFS relativ · apasă pentru frecvență")}}
+        }catch(e:Exception){runOnUiThread{if(current==sdrGeneration){sdrIsSweep=false;sdrMessage("Sweep: ${e.message}")}}}}
     }
     @Deprecated("Driver uses activity result contract")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==FirmwarePanel.FILE_REQUEST){firmwarePanel?.fileResult(resultCode,data);return}
+        if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Toast.makeText(this,"Înregistrare salvată",Toast.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Export: ${e.message}",Toast.LENGTH_LONG).show()}}}};return}
+        if(requestCode==IdentityDatabasePanel.IMPORT){identityDbPanel?.fileResult(resultCode,data);return}
+        if(requestCode==AudioDecoderPanel.WAV||requestCode==AudioDecoderPanel.PNG){audioDecoder?.fileResult(requestCode,resultCode,data);return}
+        if(requestCode in RadioManagerPanel.CSV_IN..RadioManagerPanel.FLASH_IN){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode==NetworkPanel.IMPORT_REQUEST){ui.action("Import inventar rețea"){networkPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==SdImagePanel.REQUEST){ui.action("Selectare imagine SD"){sdImagePanel?.fileResult(resultCode,data)};return}
+        if(requestCode==FirmwarePanel.FILE_REQUEST){ui.action("Selectare firmware"){firmwarePanel?.fileResult(resultCode,data)};return}
         if(requestCode!=usbRequest)return
         val pending=usbPending;usbPending=false
         if(!pending||screen!="SDR")return
         if(resultCode==RESULT_OK) startSdr(false,true)
-        else sdrStatus?.text=data?.getStringExtra("detailed_exception_message") ?: "Driver USB anulat sau indisponibil"
+        else sdrMessage(data?.getStringExtra("detailed_exception_message") ?: "Driver USB anulat sau indisponibil")
     }
-    private fun startSdr(demo:Boolean,local:Boolean=false){
+    private fun startSdr(demo:Boolean,local:Boolean=false,native:android.hardware.usb.UsbDevice?=null){
+        if(txActive){sdrMessage("Oprește testul TX mai întâi");return}
+        val isHack=native!=null&&HackRfRx.matches(native)
+        val isRtl=native!=null&&RtlNativeRx.matches(native)
         val mhz=sdrFrequency.replace(',','.').toDoubleOrNull()
-        if(mhz==null||!mhz.isFinite()||mhz<0.001||mhz>4294.967){sdrStatus?.text="Frecvență invalidă";return}
+        if(mhz==null||!mhz.isFinite()||mhz<0.001||mhz>(if(isHack)6000.0 else if(isRtl)1766.0 else 4294.967)){sdrMessage("Frecvență invalidă");return}
         val hz=(mhz*1e6).toLong();val sampleRate=rates[sdrRate];val port=if(local)usbPort else sdrPort.toIntOrNull();val host=if(local)"127.0.0.1" else sdrHost.trim()
-        if(!demo&&(host.isBlank()||port==null||port !in 1..65535)){sdrStatus?.text="Introdu un IP și port valid";return}
+        if(!demo&&!isHack&&sdrRate>3){sdrMessage("Rată disponibilă doar cu HackRF");return}
+        if(!demo&&(host.isBlank()||port==null||port !in 1..65535)){sdrMessage("Introdu un IP și port valid");return}
         val gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()
         val ppm=sdrPpm.toIntOrNull()
-        if(!demo&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrStatus?.text="Gain sau PPM invalid";return}
-        val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;val direct=if(sdrDirectQ)2 else null
-        stopSdr();decoderLog?.text="";val current=sdrGeneration
+        if(!demo&&!isHack&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrMessage("Gain sau PPM invalid");return}
+        val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){sdrMessage("Mod incompatibil cu decodorul live: alege "+liveMode.required);return};val direct=if(sdrDirectQ)2 else null
+        stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
+        val center=if(isHack&&mode!=RxMode.SPECTRUM&&!adsb&&!ook) (hz-sampleRate/8L).coerceIn(1000000L,6000000000L) else if(isRtl&&mode!=RxMode.SPECTRUM&&!adsb&&!ook&&hz>=25000000L)(hz-sampleRate/8L) else hz
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
-        sdrView?.reset(hz,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
+        sdrView?.reset(center,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(isHack)"HackRF USB · ${mode.name}" else if(isRtl)"RTL-SDR USB · ${mode.name}" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
+        sdrView?.tune(hz)
         if(demo){
             sdrDemo=true;sdrStatus?.text="DEMO • date simulate, nu recepție radio"
             val fft=SdrFft();val random=java.util.Random(43)
@@ -413,38 +1242,30 @@ class MainActivity : Activity() {
                 phase+=0.1;sdrView?.frame(fft.spectrum(iq));sdrHandler.postDelayed(this,100)
             }};sdrHandler.post(task);return
         }
-        val sock=Socket();sdrSocket=sock;sdrStatus?.text="Conectare la $host:$port…"
-        worker.execute{
-            var audio:SdrAudio?=null
-            try{
-                val input=RtlTcp.connect(sock,host,port!!,hz,sampleRate,gain?.let{(it*10).toInt()},ppm?:0,direct)
-                val demod=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(sampleRate,mode)
-                if(demod!=null)audio=SdrAudio()
-                runOnUiThread{if(sdrGeneration==current)sdrStatus?.text="RTL0 conectat • frecvență solicitată $mhz MHz"}
-                val emit:(String)->Unit={message->runOnUiThread{if(sdrGeneration==current)decoderLog?.let{it.text=(it.text.toString()+"\n"+message).takeLast(16000)}}}
-                val aprsDecoder=if(aprs)AfskAprs(emit)else null
-                val adsbDecoder=if(adsb)AdsbDecoder(emit)else null
-                val ookDecoder=if(ook)OokDecoder(sampleRate,.01,emit)else null
-                val fft=SdrFft();val bytes=ByteArray(16384);var last=0L
-                while(!sock.isClosed){
-                    input.readFully(bytes)
-                    if(demod!=null){val pcm=demod.process(bytes,if(aprsDecoder!=null)1f else rxVolume,rxSquelch);aprsDecoder?.feed(pcm);audio?.write(if(aprsDecoder!=null)ShortArray(pcm.size){(pcm[it]*rxVolume).toInt().toShort()}else pcm)}
-                    adsbDecoder?.feed(bytes);ookDecoder?.feed(bytes)
-                    val now=System.nanoTime()
-                    if(now-last>=100_000_000L){
-                        last=now;val powers=DoubleArray(1024)
-                        for(offset in 0 until bytes.size step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=Math.pow(10.0,spec[i]/10.0)}
-                        val frame=FloatArray(1024){(10*Math.log10((powers[it]/8).coerceAtLeast(1e-16))).toFloat()}
-                        val db=demod?.powerDbfs
-                        runOnUiThread{if(current==sdrGeneration){sdrView?.frame(frame);if(db!=null)sdrStatus?.text="${if(local)"USB" else "RTL-TCP"} · ${mode.name} · ${"%.1f".format(db)} dBFS · $mhz MHz (solicitat)"}}
-                    }
-                }
-            }catch(e:Exception){runOnUiThread{if(current==sdrGeneration)sdrStatus?.text="Eroare RTL-TCP: ${e.message}"}}
-            finally{audio?.close();runCatching{sock.close()};runOnUiThread{if(current==sdrGeneration)sdrSocket=null}}
-        }
+        val source=if(isHack)"hack" else if(isRtl)"rtl-native" else if(local)"rtl" else "tcp"
+        lastSdrSource=source;prefs.edit().putString("sdrSource",source).apply()
+        val config=SdrConfig(source,native?.deviceName,host,port!!,hz,center,sampleRate,mode,gain?.let{(it*10).toInt()},ppm?:0,direct,
+            hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode)
+        try{
+            SdrPlayback.start(this,config)
+            sdrMessage("Pornesc serviciul SDR de fundal…")
+            if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("sdrNotifyAsked",false)){
+                prefs.edit().putBoolean("sdrNotifyAsked",true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),7704)
+            }
+        }catch(e:Exception){sdrMessage("Serviciu SDR: ${e.message}")}
+        startSdrPoll()
     }
     private fun roadmap(){
-        title("Plan dezvoltare","Funcții rămase pentru versiunile viitoare.")
-        listOf("USB Serial" to "FTDI și CH340; validare fizică CDC ACM / CP210x.","MeshCore" to "Protocol Companion BLE/USB, noduri, mesaje și repetor.","Radio Manager" to "Import/export canale CSV; drivere individuale pentru Yaesu, Radtel și Baofeng.","Firmware" to "Arhivă, verificare model și checksum; flash numai după validare.","APRS / SDR" to "APRS și ADS-B: validare fizică; DMR/C4FM, RDS, stereo WFM și driver USB integrat.","AI local" to "Motor de inferență inclus în APK; clientul HTTP există deja.").forEach{card(body,it.first,it.second)}
+        title("Plan dezvoltare","v0.22 • vezi ce este disponibil, experimental și încă lipsă.")
+        listOf(
+          "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
+          "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
+          "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
+          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. RF APRS tracker background și iGate bidirecțional rămân.",
+          "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control remote TX/PTT nu este activat.",
+          "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
+          "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."
+        ).forEach{card(body,it.first,it.second)}
     }
 }

@@ -1,0 +1,19 @@
+# Optional combined native RTL-SDR build
+
+This is a separate build of Radio & IoT Control Center 0.17.0 with the native RTL-SDR driver. The combined distribution is licensed under the GNU General Public License version 3 (see LICENSE-COMBINED-GPL-3.0.txt). The original Android application source remains available under its original Apache License 2.0 (see LICENSE); no change is made to its upstream license. The separate Apache-only build does not distribute RTL-SDR or libusb. 
+
+- RTL-SDR Blog upstream: https://github.com/rtlsdrblog/rtl-sdr-blog — GNU GPL version 2 or later; original AUTHORS and COPYING included in native/driver/rtl. Upstream source archive SHA-256: 4d621e845337d1321375d6c550913520c2c1f66df4ff65cf2a056a364e9a9ade. Modified native/driver/rtl/src/librtlsdr.c to support an already-authorized Android USB FD, avoid enumeration, and expose PLL lock and device state; native/driver/rtl_android.c is the JNI adapter. Driver modifications originally made for the 0.15 build (unchanged in 0.16 and 0.17) on 2026-12-20.
+- libusb 1.0.27: https://github.com/libusb/libusb/tree/v1.0.27 — LGPL 2.1 or later; dynamically linked, original source, AUTHORS and COPYING in native/driver/libusb. Source archive SHA-256: e8f18a7a36ecbb11fb820bd71540350d8f61bcd9db0d2e8c18a6fb80b214a3de.
+- All source, build scripts and the corresponding native libraries are included. No warranty. You may modify and rebuild, and redistribute under the applicable license terms. The private preview signing key is not included; use your own key. Android installation of a differently signed APK may require uninstalling the previous build. 
+- Native driver and JNI adapter are receive-only; TX bench test is separate HackRF code. Physical hardware tests remain pending.
+
+## Build the native libraries (Linux x86_64 host)
+Use Android NDK r27c. From this source directory:
+
+```sh
+export ANDROID_NDK_HOME=/path/to/android-ndk-r27c
+(cd native/driver && bash build-native.sh ../../app/src/main/jniLibs)
+```
+
+The build links libusb dynamically. Replace libusb source or libraries and rebuild as desired. 
+Build the APK using Gradle and the Android SDK 35 (JDK17+), e.g. `gradle :app:assemblePreview`, or the included `build-apk-local.sh` (see its required environment variables; Gradle 8.9 compiler and Android SDK build tools 35.0.0). Sign with your own key. To build without GPL/native components, use the separate Apache source archive (or exclude app/src/main/jniLibs and native license assets; native driver choice will be unavailable).

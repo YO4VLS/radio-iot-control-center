@@ -8,7 +8,7 @@ private fun powerAt(pcm:List<Short>, hz:Int):Double {
     return hypot(re,im)*2/n/32767
 }
 fun main(){
-    for(rate in listOf(250000,1024000,2048000)) for(mode in listOf(RxMode.NFM,RxMode.WFM,RxMode.AM,RxMode.USB,RxMode.LSB)){
+    for(rate in listOf(250000,1024000,2048000,2400000,8000000,10000000,20000000)) for(mode in listOf(RxMode.NFM,RxMode.WFM,RxMode.AM,RxMode.USB,RxMode.LSB)){
         val rx=SdrDemodulator(rate,mode)
         val audio=ArrayList<Short>();var phase=0.0;var j=0
         repeat(ceil(rate*.30/4096).toInt()){

@@ -1,0 +1,419 @@
+[
+  {
+    "path": "versions/v0.15/Radio-IoT-Control-Center-native-source-v0.15.zip",
+    "version": "v0.15",
+    "size": 1215456,
+    "sha256": "86d22bb99f8a042b2fe41ea7077d1fdea15253956df55275f3b33ab0b1a56500",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.16/Radio-IoT-Control-Center-native-source-v0.16.zip",
+    "version": "v0.16",
+    "size": 1809939,
+    "sha256": "5ce093b5f56e1841c5e4547a2369d5856d2e7aba0f08259d0e12cc30b5fd668c",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.17/Radio-IoT-Control-Center-native-source-v0.17.zip",
+    "version": "v0.17",
+    "size": 1834169,
+    "sha256": "551e407741b06a6a00c985422f7f71e9e0b3b8aa3f455e6c4c0737f8e4afe48a",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.18/Radio-IoT-Control-Center-native-source-v0.18.zip",
+    "version": "v0.18",
+    "size": 1887568,
+    "sha256": "fe91e6f9243de42d16333055598d6649cfe05e6568954135428ac058bb93edd1",
+    "changes": [
+      [
+        "BACKLOG-v0.18.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.19/Radio-IoT-Control-Center-native-source-v0.19.zip",
+    "version": "v0.19",
+    "size": 2280179,
+    "sha256": "57703ace45eebbe896e536d2d4afea527c23404e557abe9364bcf75e5bdc5b7d",
+    "changes": [
+      [
+        "BACKLOG-v0.18.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.19.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.20/Radio-IoT-Control-Center-native-source-v0.20.zip",
+    "version": "v0.20",
+    "size": 2330399,
+    "sha256": "a2b95c4cece3fa3de0d9209d4cd715df81aa56bd4c11659b9be2c5b53b8e08b2",
+    "changes": [
+      [
+        "BACKLOG-v0.18.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.19.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.20.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.21/Radio-IoT-Control-Center-native-source-v0.21.zip",
+    "version": "v0.21",
+    "size": 2375088,
+    "sha256": "882dda283e2d1f5b537b73380c590fce66c262b976e0e05e050bb343642ef39e",
+    "changes": [
+      [
+        "BACKLOG-v0.21.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.18.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.19.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.20.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.22/Radio-IoT-Control-Center-native-source-v0.22.zip",
+    "version": "v0.22",
+    "size": 2412435,
+    "sha256": "a6fda7979d6f3cf678593c96012ec86d757d0081e6f84ad6751c89cf4e8fd081",
+    "changes": [
+      [
+        "BACKLOG-v0.21.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.18.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.22.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.19.md",
+        "anonymized captured identifiers"
+      ],
+      [
+        "BACKLOG-v0.20.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.1/Radio-IoT-Control-Center-source-v0.1.zip",
+    "version": "v0.1",
+    "size": 15172,
+    "sha256": "0a9c66fff8bc247f05a2e031e87eaf1ac945b9c5695ef04b9e23f2a1bf84a5f6",
+    "changes": [
+      [
+        "dev-signing/debug.jks",
+        "private signing material removed"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.11/Radio-IoT-Control-Center-source-v0.11.zip",
+    "version": "v0.11",
+    "size": 141094,
+    "sha256": "bd841643eef55b2ee4f07e1c64c8b71a85b02bd6323100915c22be6bc097f269",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.12/Radio-IoT-Control-Center-source-v0.12.zip",
+    "version": "v0.12",
+    "size": 164664,
+    "sha256": "bb069b3f19dd021018f79c34a3433f3257d6d7ee2dc9a6dc75b134cc7982eefd",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.13/Radio-IoT-Control-Center-source-v0.13.zip",
+    "version": "v0.13",
+    "size": 180850,
+    "sha256": "b145f71042e7f843d0598399d7f0a681e6ac67f50005fb1a5e9c3d03abb4a652",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.14/Radio-IoT-Control-Center-source-v0.14.zip",
+    "version": "v0.14",
+    "size": 193492,
+    "sha256": "ad5cd130d33766c2fbd6f9d8392978fbabaf3f94646410410826964d94d725a1",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.15/Radio-IoT-Control-Center-source-v0.15.zip",
+    "version": "v0.15",
+    "size": 215343,
+    "sha256": "27ea801d07f963a56ead20376aa963ef0559113fee2bfc83a3a293fb41aa5d97",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.2/Radio-IoT-Control-Center-source-v0.2.zip",
+    "version": "v0.2",
+    "size": 22241,
+    "sha256": "bc4801ffea08918a5919220b4bddd3621beb5dbd2a76adb9e256a73c0250e276",
+    "changes": [
+      [
+        "dev-signing/debug.jks",
+        "private signing material removed"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.3/Radio-IoT-Control-Center-source-v0.3.zip",
+    "version": "v0.3",
+    "size": 31759,
+    "sha256": "7fff122b11de61a2b9ccee0ca8934ceb9abac187d2e92585619a95373546f563",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.1/Radio-IoT-Control-Center-v0.1.apk",
+    "version": "v0.1",
+    "size": 705010,
+    "sha256": "40dc0870bdef89799556447a5b67d45c3b13cbbad4e19a4452015a2c931d3a83",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.10/Radio-IoT-Control-Center-v0.10-test.apk",
+    "version": "v0.10",
+    "size": 1105224,
+    "sha256": "2f793b8d570bf39ebc1c07d0b8695ed53964a8e8bcd5f511f2524dc2e8acbc3e",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.11/Radio-IoT-Control-Center-v0.11-test.apk",
+    "version": "v0.11",
+    "size": 1143664,
+    "sha256": "c2c133973b318c43a0faad255408953a9f2849be83dd737145c4065f121068bc",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.12/Radio-IoT-Control-Center-v0.12-test.apk",
+    "version": "v0.12",
+    "size": 1028594,
+    "sha256": "6ba12eb97f0055b0bf99c93b47ade21ddf1accf29598a5d46340d5d4d459f319",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.13/Radio-IoT-Control-Center-v0.13-test.apk",
+    "version": "v0.13",
+    "size": 922098,
+    "sha256": "7b60adc9d84c7100949d9c8287c9a4c6d4f459ce3a5bb5fdafe4d2c1a2be1172",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.14/Radio-IoT-Control-Center-v0.14-test.apk",
+    "version": "v0.14",
+    "size": 938482,
+    "sha256": "ea176f335ebfbee3f5d30625c63f3b8f23517fcaa1cd21ad68630c007506d82c",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.15/Radio-IoT-Control-Center-v0.15-native-test.apk",
+    "version": "v0.15",
+    "size": 1668913,
+    "sha256": "a2340ca0319570550f305ec715aa58d7617afed25b3e562c6f016438065eec6e",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.15/Radio-IoT-Control-Center-v0.15-test.apk",
+    "version": "v0.15",
+    "size": 979442,
+    "sha256": "01a891654b3756ff8f8f7cfe66ba9191e743e390ea03490530c80740ae9bcb4c",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.16/Radio-IoT-Control-Center-v0.16-native-test.apk",
+    "version": "v0.16",
+    "size": 2275325,
+    "sha256": "e9fa8aeb49d8be17d0eefce2ffbc49a8e1d4a3621142bab692d95a5d968d432b",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.17/Radio-IoT-Control-Center-v0.17-native-test.apk",
+    "version": "v0.17",
+    "size": 2320381,
+    "sha256": "898170cdb852ca4e6dd170d7bee0502b7154f27ee0940e253d5a335cdefc3c0e",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.18/Radio-IoT-Control-Center-v0.18-native-test.apk",
+    "version": "v0.18",
+    "size": 2549757,
+    "sha256": "ec1c8da0be48be96c318ac0595dc8040e535ba23bba8c52b1b40e57b4635da8d",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.19/Radio-IoT-Control-Center-v0.19-native-test.apk",
+    "version": "v0.19",
+    "size": 2907556,
+    "sha256": "c27b9376040162fbf9d40b3779a3f037ef3d45fcae2ff526797395b0ce186a22",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.2/Radio-IoT-Control-Center-v0.2.apk",
+    "version": "v0.2",
+    "size": 717298,
+    "sha256": "f656cf1db89e295d5479c10a3c68eda4e38bcd3ae44d299e10241bc0616d22fd",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.20/Radio-IoT-Control-Center-v0.20-native-test.apk",
+    "version": "v0.20",
+    "size": 2940324,
+    "sha256": "cdf66f46ac34efdc6309ff38e111b0ed448361a93e37f0609ffe5c05205c12e7",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.21/Radio-IoT-Control-Center-v0.21-native-test.apk",
+    "version": "v0.21",
+    "size": 2973092,
+    "sha256": "aad933ae5b1c52575f611fd0786a5073ed2bcd779be03bcdb58494257a3cee00",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.22/Radio-IoT-Control-Center-v0.22-native-test.apk",
+    "version": "v0.22",
+    "size": 2989476,
+    "sha256": "b39039805f4070ab58ee9c9f1e783b5e495b5be30f001843986ec37a56d77b3a",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.3/Radio-IoT-Control-Center-v0.3.apk",
+    "version": "v0.3",
+    "size": 725490,
+    "sha256": "561e98cf8171bf54a2065120d38ef90a0749bd42ba1277d85d37be758f461896",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.4/Radio-IoT-Control-Center-v0.4.apk",
+    "version": "v0.4",
+    "size": 754162,
+    "sha256": "1a4b9a03db3bfec96b92b295e204e55b7a8b6c1c9a798bcd0a0b4ef0b3416788",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.5/Radio-IoT-Control-Center-v0.5.apk",
+    "version": "v0.5",
+    "size": 815602,
+    "sha256": "34d7516ba0ab292702db8ee5f6430707f34f5ffebbc37dbd3b40fc6ac5ebfd56",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.6/Radio-IoT-Control-Center-v0.6.apk",
+    "version": "v0.6",
+    "size": 881138,
+    "sha256": "1bd7150e5d7c3a18753c4d847cf295bceb66a8635adffe83f5f649b6b69bc28f",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.7/Radio-IoT-Control-Center-v0.7-test.apk",
+    "version": "v0.7",
+    "size": 1059088,
+    "sha256": "12d7b74dcf3ef66be4541450d21896b46738f6207fc79959248e11b222adda9c",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.7.1/Radio-IoT-Control-Center-v0.7.1-test.apk",
+    "version": "v0.7.1",
+    "size": 1059268,
+    "sha256": "13e042f5727ba1c7a2fa3615e13a765536e930ec1848fdcd8eb363a97f48ff5b",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.7/Radio-IoT-Control-Center-v0.7.apk",
+    "version": "v0.7",
+    "size": 1059048,
+    "sha256": "d3717210c24f432e1eb182ce65beabba7cf7784bd0b7fade22283e12464e5646",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.8/Radio-IoT-Control-Center-v0.8-test.apk",
+    "version": "v0.8",
+    "size": 1074392,
+    "sha256": "1ec954633ec9963b34e6e984be4eb3eafb9a46c2a440ff69464c892ee21cdd20",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.9/Radio-IoT-Control-Center-v0.9-test.apk",
+    "version": "v0.9",
+    "size": 1094936,
+    "sha256": "6620c644b19c795db640308ba1394bda2b22a556698401a3113cc510e4de9868",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.16/Radio-IoT-PC-inventory-v0.16.zip",
+    "version": "v0.16",
+    "size": 4100,
+    "sha256": "1866609a3bfec715ee3277dbe2f26e702dbcd1cedace91b54a589cd87e26020c",
+    "changes": []
+  },
+  {
+    "path": "versions/v0.18/Radio-IoT-backlog-v0.18.md",
+    "version": "v0.18",
+    "size": 62417,
+    "sha256": "3ac8eac0bbb5d479f536088a67e1888c61a900f3798e370304efd138252779c2",
+    "changes": [
+      [
+        "Radio-IoT-backlog-v0.18.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.20/Radio-IoT-backlog-v0.20.md",
+    "version": "v0.20",
+    "size": 67676,
+    "sha256": "16f6384b6534fb83665e1f4b8cb7c0e5f7555279503718016f193de0c860266f",
+    "changes": [
+      [
+        "Radio-IoT-backlog-v0.20.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.21/Radio-IoT-backlog-v0.21.md",
+    "version": "v0.21",
+    "size": 69139,
+    "sha256": "a1ab907ddcb12a2c5c499729b3297c27205f2bbbf8975273e9d17aef80755085",
+    "changes": [
+      [
+        "Radio-IoT-backlog-v0.21.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  },
+  {
+    "path": "versions/v0.22/Radio-IoT-backlog-v0.22.md",
+    "version": "v0.22",
+    "size": 69920,
+    "sha256": "58a9c8f6d7b217a722c6e12b5dcad0e387a4c89a6101de2d1a8f2db6273a6315",
+    "changes": [
+      [
+        "Radio-IoT-backlog-v0.22.md",
+        "anonymized captured identifiers"
+      ]
+    ]
+  }
+]

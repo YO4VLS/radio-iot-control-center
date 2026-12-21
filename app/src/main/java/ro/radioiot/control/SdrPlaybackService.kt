@@ -1,0 +1,321 @@
+package ro.radioiot.control
+
+import android.app.*
+import android.content.*
+import android.content.pm.ServiceInfo
+import android.hardware.usb.UsbManager
+import android.media.*
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.*
+import java.io.DataInputStream
+import java.io.Serializable
+import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.*
+
+/** Immutable receiver configuration; only an explicit user action can start RX. */
+data class SdrConfig(
+    val source:String,val deviceName:String?,val host:String,val port:Int,val hz:Long,val center:Long,val rate:Int,
+    val mode:RxMode,val gain:Int?,val ppm:Int,val direct:Int?,val lna:Int,val vga:Int,
+    val aprs:Boolean,val adsb:Boolean,val ook:Boolean,val dtmf:Boolean,val rds:Boolean,
+    val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF
+):Serializable{
+    val title:String get()=when(source){"hack"->"HackRF USB";"rtl"->"SDR Driver";"rtl-native"->"RTL-SDR USB";else->"RTL-TCP"}
+}
+data class SdrSnapshot(
+    val id:Long=0,val config:SdrConfig?=null,val active:Boolean=false,val playing:Boolean=false,
+    val tuned:Long=0,val status:String="Oprit",val frame:FloatArray?=null,val journal:String="",val rds:String=""
+)
+object SdrPlayback {
+    @Volatile var snapshot=SdrSnapshot();internal set
+    @Volatile internal var instance:SdrPlaybackService?=null
+    @Volatile var capture:SdrCapture?=null
+    @Volatile var volume=.45f
+    @Volatile var squelch=-100f
+    @Volatile internal var tuned=0L
+    @Volatile internal var playing=false
+    private val ids=AtomicLong()
+    internal fun id()=ids.incrementAndGet()
+    fun start(context:Context,c:SdrConfig){
+        require(c.rate in 250000..20000000&&c.hz>0&&c.center>0)
+        context.startForegroundService(Intent(context,SdrPlaybackService::class.java).setAction(SdrPlaybackService.START).putExtra("config",c))
+    }
+    fun stop(context:Context){
+        if(instance!=null)instance?.stopReceiver("Oprit") else context.stopService(Intent(context,SdrPlaybackService::class.java))
+    }
+    fun toggle(){instance?.setPlayer(!playing)}
+    fun tune(hz:Long):Long{
+        val c=snapshot.config?:return hz
+        if(!snapshot.active)return hz
+        val h=hz.coerceIn(c.center-(c.rate*.36).toLong(),c.center+(c.rate*.36).toLong())
+        tuned=h;return h
+    }
+    fun record(iq:Boolean):Boolean{
+        val s=snapshot;val c=s.config?:return false
+        if(!s.active||(!iq&&c.mode==RxMode.SPECTRUM))return false
+        capture?.stop();capture=SdrCapture(iq,c.center,c.rate);return true
+    }
+}
+
+/** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
+class SdrPlaybackService:Service(){
+    companion object{
+        const val START="ro.radioiot.control.SDR_START"
+        private const val TOGGLE="ro.radioiot.control.SDR_TOGGLE"
+        private const val STOP="ro.radioiot.control.SDR_STOP"
+        private const val CHANNEL="sdr_receiver"
+        private const val NOTE=7701
+        private val executor=Executors.newSingleThreadExecutor{r->Thread(r,"RadioIoT-DSP")}
+    }
+    private val main=Handler(Looper.getMainLooper())
+    private var current:Receiver?=null
+    private var wake:PowerManager.WakeLock?=null
+    private var session:MediaSession?=null
+    private var focus:AudioFocusRequest?=null
+    private var foreground=false
+    private val audioManager by lazy{getSystemService(AudioManager::class.java)}
+    private val manager by lazy{getSystemService(NotificationManager::class.java)}
+    private val usb by lazy{getSystemService(UsbManager::class.java)}
+    private val noisy=object:BroadcastReceiver(){override fun onReceive(c:Context?,i:Intent?){
+        if(i?.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY)setPlayer(false)
+        if(i?.action==UsbManager.ACTION_USB_DEVICE_DETACHED){
+            @Suppress("DEPRECATION") val dev=i.getParcelableExtra<android.hardware.usb.UsbDevice>(UsbManager.EXTRA_DEVICE)
+            if(dev!=null&&dev.deviceName==current?.config?.deviceName)stopReceiver("Receptorul USB a fost deconectat")
+        }
+    }}
+    private val tick=object:Runnable{override fun run(){
+        if(current==null)return
+        updateNotification();main.postDelayed(this,2000)
+    }}
+    override fun onBind(intent:Intent?):IBinder?=null
+    override fun onCreate(){
+        super.onCreate();SdrPlayback.instance=this
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Radio SDR • recepție",NotificationManager.IMPORTANCE_LOW))
+        val filter=IntentFilter().apply{addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY);addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)}
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED)else registerReceiver(noisy,filter)
+        session=MediaSession(this,"RadioIoT-SDR").apply{
+            setCallback(object:MediaSession.Callback(){
+                override fun onPlay(){setPlayer(true)}
+                override fun onPause(){setPlayer(false)}
+                override fun onStop(){stopReceiver("Oprit")}
+            },main);isActive=true
+        }
+    }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        when(intent?.action){
+            STOP->{stopReceiver("Oprit");return START_NOT_STICKY}
+            TOGGLE->{if(current!=null)setPlayer(!SdrPlayback.playing)else stopSelf();return START_NOT_STICKY}
+            START->Unit
+            else->{if(current==null)stopSelf();return START_NOT_STICKY}
+        }
+        try{
+            @Suppress("DEPRECATION") val c=intent.getSerializableExtra("config") as? SdrConfig?:error("Configurație absentă")
+            current?.cancel();SdrPlayback.capture?.stop()
+            releaseFocus()
+            val r=Receiver(SdrPlayback.id(),c);current=r
+            SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.playing=false
+            SdrPlayback.snapshot=SdrSnapshot(r.id,c,true,false,c.hz,"Pornesc receptorul…")
+            // Start the foreground service BEFORE opening USB or requesting audio focus.
+            val notification=notification()
+            if(Build.VERSION.SDK_INT>=29){
+                val types=ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                    (if(c.mode!=RxMode.SPECTRUM)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+                startForeground(NOTE,notification,types)
+            }else startForeground(NOTE,notification)
+            foreground=true
+            if(wake?.isHeld!=true)wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:SDR").apply{setReferenceCounted(false);acquire()}
+            if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA)setPlayer(true)
+            executor.execute{r.run()}
+            main.removeCallbacks(tick);main.post(tick)
+        }catch(e:Exception){stopReceiver("Serviciu SDR: ${e.message}")}
+        return START_NOT_STICKY
+    }
+    private fun releaseFocus(){focus?.let{audioManager.abandonAudioFocusRequest(it)};focus=null}
+    internal fun setPlayer(on:Boolean){
+        val r=current?:return
+        if(r.config.mode==RxMode.SPECTRUM)return
+        if(on==SdrPlayback.playing)return
+        if(on){
+            val req=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setOnAudioFocusChangeListener({change->if(change<0)setPlayer(false)},main).setWillPauseWhenDucked(true).build()
+            if(audioManager.requestAudioFocus(req)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
+                SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Android nu a acordat focusul audio; încearcă Player.");return
+            }
+            focus=req;SdrPlayback.playing=true
+        }else{SdrPlayback.playing=false;releaseFocus()}
+        SdrPlayback.snapshot=SdrPlayback.snapshot.copy(playing=SdrPlayback.playing)
+        updateNotification()
+    }
+    private fun notification():Notification{
+        val s=SdrPlayback.snapshot
+        val open=PendingIntent.getActivity(this,7701,Intent(this,MainActivity::class.java).apply{putExtra("open_sdr",true);addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)},PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun action(a:String,code:Int)=PendingIntent.getService(this,code,Intent(this,SdrPlaybackService::class.java).setAction(a),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val label="${s.config?.title?:"SDR"} • %.4f MHz • ${s.config?.mode?.name?:""}".format(s.tuned/1e6)
+        val b=Notification.Builder(this,CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle(label)
+            .setContentText(if(s.playing)"Player activ · recepție în fundal" else "Recepție activă · audio oprit")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+        val analog=s.config?.mode!=RxMode.SPECTRUM
+        if(analog)b.addAction(Notification.Action.Builder(if(s.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,if(s.playing)"Pauză" else "Redă",action(TOGGLE,7702)).build())
+        b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Oprește RX",action(STOP,7703)).build())
+        if(analog)session?.let{ms->
+            ms.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,label).putString(MediaMetadata.METADATA_KEY_ARTIST,"Radio & IoT SDR").build())
+            ms.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP).setState(if(s.playing)PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,if(s.playing)1f else 0f).build())
+            b.setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0,1))
+        }
+        return b.build()
+    }
+    private fun updateNotification(){if(foreground&&current!=null)runCatching{manager.notify(NOTE,notification())}}
+    internal fun stopReceiver(message:String){
+        val r=current;current=null;r?.cancel()
+        SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
+        SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
+        main.removeCallbacks(tick)
+        if(wake?.isHeld==true)wake?.release();wake=null
+        if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false}
+        stopSelf()
+    }
+    override fun onDestroy(){
+        if(SdrPlayback.instance===this){
+            current?.cancel();current=null;SdrPlayback.capture?.stop();SdrPlayback.playing=false
+            SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false)
+            SdrPlayback.instance=null
+        }
+        releaseFocus();main.removeCallbacksAndMessages(null);if(wake?.isHeld==true)wake?.release();wake=null
+        runCatching{unregisterReceiver(noisy)};session?.release();session=null
+        super.onDestroy()
+    }
+    private fun publish(r:Receiver,transform:(SdrSnapshot)->SdrSnapshot){
+        main.post{if(current===r)SdrPlayback.snapshot=transform(SdrPlayback.snapshot)}
+    }
+
+    /** Bounded IQ queue: USB reading is independent of CPU-heavy FFT/demodulation.
+     * On overflow drop oldest chunks and reset DSP at the discontinuity rather than block the USB endpoint.
+     */
+    private data class Block(val data:ByteArray,val seq:Long,val endMs:Long)
+    private inner class Receiver(val id:Long,val config:SdrConfig){
+        @Volatile private var canceled=false
+        @Volatile private var socket:Socket?=null
+        @Volatile private var native:HackRfRx?=null
+        @Volatile private var ended:String?=null
+        @Volatile private var readerStatus="Inițializare USB/TCP…"
+        private val total=AtomicLong();private val dropped=AtomicLong();private val reconnects=AtomicLong()
+        private val size=if(config.rate>=8000000)65536 else 16384
+        private val queue=ArrayBlockingQueue<Block>(48)
+        private val pool=ArrayBlockingQueue<ByteArray>(50).apply{repeat(50){offer(ByteArray(size))}}
+        private val started=System.nanoTime()
+        fun cancel(){canceled=true;runCatching{socket?.close()}}
+        private fun read(){
+            var seq=0L;var attempts=0
+            while(!canceled){
+                val begin=System.nanoTime()
+                var s:Socket?=null;var h:HackRfRx?=null;var rtl:RtlNativeRx?=null
+                try{
+                    val input=if(config.source=="hack"){
+                        val d=usb.deviceList[config.deviceName]?:error("HackRF deconectat")
+                        require(usb.hasPermission(d)){"Permisiune USB absentă"}
+                        h=HackRfRx.open(usb,d,config.center,config.rate,config.lna,config.vga);native=h
+                        DataInputStream(h)
+                    }else if(config.source=="rtl-native"){
+                        val d=usb.deviceList[config.deviceName]?:error("RTL-SDR deconectat")
+                        rtl=RtlNativeRx.open(usb,d,config.center,config.rate,config.gain,config.ppm,config.direct)
+                        readerStatus=rtl.description
+                        DataInputStream(rtl)
+                    }else{
+                        s=Socket();socket=s
+                        RtlTcp.connect(s,config.host,config.port,config.center,config.rate,config.gain,config.ppm,config.direct)
+                    }
+                    if(rtl==null)readerStatus="Conectat"
+                    while(!canceled){
+                        val b=pool.poll()?:queue.poll()?.let{dropped.addAndGet(it.data.size/2L);it.data}?:ByteArray(size)
+                        try{input.readFully(b)}catch(e:Exception){pool.offer(b);throw e}
+                        total.addAndGet(b.size/2L)
+                        val block=Block(b,++seq,System.currentTimeMillis())
+                        if(!queue.offer(block)){queue.poll()?.let{dropped.addAndGet(it.data.size/2L);pool.offer(it.data)}
+                            if(!queue.offer(block)){dropped.addAndGet(b.size/2L);pool.offer(b)}}
+                    }
+                }catch(e:Exception){
+                    if(canceled)break
+                    if(System.nanoTime()-begin>30_000_000_000L)attempts=0
+                    attempts++;seq++
+                    if(config.source in listOf("hack","rtl-native")&&usb.deviceList[config.deviceName]?.let{usb.hasPermission(it)}!=true){ended="${config.title} deconectat / fără permisiune";break}
+                    if(attempts>3){ended="Eroare ${config.title}: ${e.message} (3 încercări de reconectare)";break}
+                    reconnects.incrementAndGet();readerStatus="Reconectare ${attempts}/3: ${e.message}"
+                    while(true){val old=queue.poll()?:break;dropped.addAndGet(old.data.size/2L);pool.offer(old.data)}
+                    publish(this){it.copy(status=readerStatus)}
+                }finally{runCatching{h?.close()};native=null;runCatching{rtl?.close()};runCatching{s?.close()};socket=null}
+                if(!canceled)Thread.sleep(350L*attempts.coerceAtLeast(1))
+            }
+        }
+        fun run(){
+            if(canceled)return
+            val reader=Thread({try{read()}catch(e:Exception){if(!canceled)ended=e.message?:"Eroare citire"}},"RadioIoT-IQ").apply{isDaemon=true;start()}
+            var audio:SdrAudio?=null
+            val live=if(config.live!=LiveMode.OFF&&config.live.required==config.mode)LiveRadioDecoder(config.live) else null
+            try{
+                var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
+                val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
+                var rds=if(config.rds&&config.mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
+                var ais=if(config.ais&&config.mode==RxMode.NFM)AisDecoder(emit)else null
+                fun newDemod()=if(config.mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,config.mode,(tuned-config.center).toDouble(),rds,ais)
+                var demod=newDemod()
+                var aprs=if(config.aprs)AfskAprs(emit)else null
+                var dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
+                var adsb=if(config.adsb)AdsbDecoder(emit)else null
+                var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
+                val fft=SdrFft();var frame:FloatArray?=null
+                while(!canceled){
+                    if(!SdrPlayback.playing&&audio!=null){audio.close();audio=null}
+                    val block=queue.poll(200,TimeUnit.MILLISECONDS)
+                    if(block==null){if(ended!=null)break
+                        publish(this){it.copy(status=readerStatus)};continue}
+                    try{
+                        val bytes=block.data
+                        val newTune=SdrPlayback.tuned
+                        if(newTune!=tuned||lastSeq!=0L&&block.seq!=lastSeq+1){
+                            tuned=newTune;rds=if(config.rds&&config.mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
+                            ais=if(config.ais&&config.mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
+                            adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
+                            live?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
+                        }
+                        lastSeq=block.seq
+                        SdrPlayback.capture?.iq(bytes)
+                        if(demod!=null){
+                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);aprs?.feed(pcm);dtmf?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);live?.feed(pcm,block.endMs);live?.drain(emit)
+                            if(SdrPlayback.playing){
+                                try{if(audio==null)audio=SdrAudio();val v=SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
+                                catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
+                            }
+                        }
+                        adsb?.feed(bytes);ook?.feed(bytes)
+                        val now=System.nanoTime()
+                        // Plot at 6 Hz, even when running offscreen; avoid an unbounded UI queue.
+                        if(now-lastDraw>=160_000_000L){
+                            lastDraw=now;val powers=DoubleArray(1024)
+                            for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
+                            frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                        }
+                        if(now>=nextStats){
+                            nextStats=now+160_000_000L
+                            if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
+                            val db=demod?.powerDbfs;val stats=audio?.diagnostics()?:"Player oprit"
+                            val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${config.mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
+                                "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
+                                (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
+                            val f=frame;val j=journal;val rd=rdsText;val hz=tuned
+                            publish(this){it.copy(tuned=hz,status=status+(live?.let{"\n"+it.status()}?:""),frame=f,journal=j,rds=rd,playing=SdrPlayback.playing)}
+                        }
+                    }finally{pool.offer(block.data)}
+                }
+            }catch(e:Exception){if(!canceled)ended="SDR: ${e.message}"}
+            finally{live?.close();canceled=true;runCatching{socket?.close()};reader.interrupt();runCatching{reader.join(3500)};runCatching{audio?.close()}
+                val reason=ended?:"Recepție oprită"
+                main.post{if(current===this)stopReceiver(reason)}
+            }
+        }
+    }
+}

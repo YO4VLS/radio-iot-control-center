@@ -1,0 +1,239 @@
+package ro.radioiot.control
+
+import android.content.Context
+import android.graphics.*
+import android.view.*
+import android.util.LruCache
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import kotlin.math.*
+
+data class AprsMapPoint(val key:String,val label:String,val pos:AprsPosition,val source:String,val time:Long,val own:Boolean=false){
+    companion object{
+        fun key(p:AprsPacket):String=when{
+            p.info.startsWith(";")&&p.info.length>10->p.source+"/O/"+p.info.substring(1,10).trim()
+            p.info.startsWith(")")&&itemEnd(p.info) in 2..10->p.source+"/I/"+p.info.substring(1,itemEnd(p.info))
+            else->p.source
+        }
+        private fun itemEnd(info:String)=info.indexOfFirst{it=='!'||it=='_'}
+        fun deleted(p:AprsPacket)=p.info.startsWith(";")&&p.info.getOrNull(10)=='_' ||
+            p.info.startsWith(")")&&p.info.getOrNull(itemEnd(p.info))=='_'
+        fun label(p:AprsPacket):String=key(p).let{if(it==p.source)p.source else it.substringAfterLast('/')+" ("+p.source+")"}
+    }
+}
+object AprsMercator{
+    fun x(lon:Double)=(lon+180.0)/360.0
+    fun y(lat:Double):Double{
+        val r=Math.toRadians(lat.coerceIn(-85.05112878,85.05112878))
+        return ((1.0-ln(tan(r)+1.0/cos(r))/Math.PI)/2.0).coerceIn(0.0,1.0)
+    }
+    fun lon(x:Double)=x*360.0-180.0
+    fun lat(y:Double)=Math.toDegrees(atan(sinh(Math.PI*(1-2*y))))
+    fun wrap(x:Double)=x-floor(x)
+    fun diff(x:Double,center:Double):Double{val d=x-center;return d-round(d)}
+}
+/** Only the visible viewport is requested, using HTTPS, identifying UA and a bounded
+ * cache respecting response freshness/conditional revalidation. No offline downloads. */
+class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},private val online:Boolean=true):View(context){
+    private data class Tile(val z:Int,val x:Int,val y:Int){val name get()="${z}_${x}_${y}"}
+    private data class Entry(val image:Bitmap,val expires:Long)
+    private val cache=object:LruCache<Tile,Entry>(32*1024*1024){override fun sizeOf(key:Tile,value:Entry)=value.image.byteCount}
+    private val disk=File(context.cacheDir,"aprs-osm-tiles").apply{mkdirs()}
+    private val pool=ThreadPoolExecutor(2,2,20,TimeUnit.SECONDS,ArrayBlockingQueue(24))
+    private val pending=hashSetOf<Tile>()
+    private val retry=hashMapOf<Tile,Long>()
+    @Volatile private var visibleKeys:Set<Tile> = emptySet()
+    @Volatile private var closed=false
+    private val density=resources.displayMetrics.density
+    private val tilePx=256.0*density
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var cx=AprsMercator.x(28.55);private var cy=AprsMercator.y(44.45)
+    private var zoom=9
+    private var points:List<AprsMapPoint> = emptyList()
+    private var selected:String?=null
+    private var fitted=false
+    private var scaleAccum=1f
+    private val world get()=tilePx*(1 shl zoom)
+    private val load=Runnable{if(!closed&&isAttachedToWindow&&online)for(t in visibleKeys)request(t)}
+    private val pinch=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+        override fun onScaleBegin(detector:ScaleGestureDetector):Boolean{scaleAccum=1f;return true}
+        override fun onScale(detector:ScaleGestureDetector):Boolean{
+            scaleAccum*=detector.scaleFactor
+            if(scaleAccum>1.35f){zoomAt(1,detector.focusX,detector.focusY);scaleAccum=1f}
+            if(scaleAccum<.74f){zoomAt(-1,detector.focusX,detector.focusY);scaleAccum=1f}
+            return true
+        }
+    })
+    private val gesture=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener(){
+        override fun onDown(e:MotionEvent)=true
+        override fun onScroll(e1:MotionEvent?,e2:MotionEvent,dx:Float,dy:Float):Boolean{
+            if(!pinch.isInProgress){cx=AprsMercator.wrap(cx+dx/world);cy=(cy+dy/world).coerceIn(0.0,1.0);fitted=true;invalidate()}
+            return true
+        }
+        override fun onDoubleTap(e:MotionEvent):Boolean{zoomAt(1,e.x,e.y);return true}
+        override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
+            val p=points.minByOrNull{(screenX(it)-e.x).pow(2)+(screenY(it)-e.y).pow(2)}
+            if(p!=null&&hypot(screenX(p)-e.x,screenY(p)-e.y)<=32*density){selected=p.key;select(p);invalidate()}
+            performClick();return true
+        }
+    })
+    override fun performClick():Boolean{super.performClick();return true}
+    override fun onTouchEvent(event:MotionEvent):Boolean{
+        parent?.requestDisallowInterceptTouchEvent(true)
+        pinch.onTouchEvent(event);gesture.onTouchEvent(event)
+        if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL)parent?.requestDisallowInterceptTouchEvent(false)
+        return true
+    }
+    fun setPoints(values:List<AprsMapPoint>){
+        points=values.filter{it.pos.lat.isFinite()&&it.pos.lon.isFinite()&&it.pos.lat in -90.0..90.0&&it.pos.lon in -180.0..180.0}.takeLast(201)
+        if(!fitted&&points.isNotEmpty()&&width>0)fit()
+        invalidate()
+    }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);if(!fitted&&points.isNotEmpty())fit()}
+    fun fit(){
+        if(points.isEmpty()){invalidate();return}
+        val ref=AprsMercator.x(points.first().pos.lon)
+        val xs=points.map{ref+AprsMercator.diff(AprsMercator.x(it.pos.lon),ref)}
+        val ys=points.map{AprsMercator.y(it.pos.lat)}
+        cx=AprsMercator.wrap((xs.minOrNull()!!+xs.maxOrNull()!!)/2)
+        cy=(ys.minOrNull()!!+ys.maxOrNull()!!)/2
+        val sx=(xs.maxOrNull()!!-xs.minOrNull()!!).coerceAtLeast(.0001)
+        val sy=(ys.maxOrNull()!!-ys.minOrNull()!!).coerceAtLeast(.0001)
+        zoom=floor(log2(min((width*.74).coerceAtLeast(1.0)/(tilePx*sx),(height*.74).coerceAtLeast(1.0)/(tilePx*sy)))).toInt().coerceIn(2,15)
+        if(points.size==1)zoom=12
+        fitted=true;invalidate()
+    }
+    fun centerOwn():Boolean{
+        val p=points.lastOrNull{it.own}?:return false
+        cx=AprsMercator.wrap(AprsMercator.x(p.pos.lon));cy=AprsMercator.y(p.pos.lat);zoom=12;fitted=true;invalidate();return true
+    }
+    fun zoomBy(delta:Int)=zoomAt(delta,width/2f,height/2f)
+    private fun zoomAt(delta:Int,px:Float,py:Float){
+        val before=world
+        val x=cx+(px-width/2.0)/before;val y=cy+(py-height/2.0)/before
+        zoom=(zoom+delta).coerceIn(2,17)
+        cx=AprsMercator.wrap(x-(px-width/2.0)/world);cy=(y-(py-height/2.0)/world).coerceIn(0.0,1.0)
+        fitted=true;invalidate()
+    }
+    private fun screenX(p:AprsMapPoint)=(width/2.0+AprsMercator.diff(AprsMercator.x(p.pos.lon),cx)*world).toFloat()
+    private fun screenY(p:AprsMapPoint)=(height/2.0+(AprsMercator.y(p.pos.lat)-cy)*world).toFloat()
+    override fun onDraw(c:Canvas){
+        c.drawColor(0xff183043.toInt());paint.color=0xff405d6b.toInt();paint.strokeWidth=density
+        for(i in 1..4){c.drawLine(width*i/5f,0f,width*i/5f,height.toFloat(),paint);c.drawLine(0f,height*i/5f,width.toFloat(),height*i/5f,paint)}
+        val n=1 shl zoom;val left=cx*world-width/2.0;val top=cy*world-height/2.0
+        val x0=floor(left/tilePx).toInt();val x1=floor((left+width-1)/tilePx).toInt()
+        val y0=floor(top/tilePx).toInt();val y1=floor((top+height-1)/tilePx).toInt()
+        val visible=linkedSetOf<Tile>();var drawn=0
+        if(online)for(ty in y0..y1)if(ty in 0 until n)for(tx in x0..x1){
+            val t=Tile(zoom,Math.floorMod(tx,n),ty);visible.add(t)
+            cache.get(t)?.image?.let{b->
+                val x=(tx*tilePx-left).toFloat();val y=(ty*tilePx-top).toFloat()
+                c.drawBitmap(b,null,RectF(x,y,x+tilePx.toFloat(),y+tilePx.toFloat()),paint);drawn++
+            }
+        }
+        if(visible!=visibleKeys){visibleKeys=visible;removeCallbacks(load);postDelayed(load,200)}
+        if(drawn==0){
+            paint.color=Color.WHITE;paint.textSize=13*density
+            c.drawText(if(online)"Harta de bază indisponibilă / se încarcă" else "Hartă schematică • fără internet",10*density,20*density,paint)
+        }
+        val labelBoxes=mutableListOf<RectF>()
+        for(p in points.sortedWith(compareBy<AprsMapPoint>{it.own}.thenBy{it.key==selected})){
+            val x=screenX(p);val y=screenY(p)
+            if(x !in -20f..(width+20f)||y !in -20f..(height+20f))continue
+            val radius=(if(p.own||p.key==selected)9f else 6f)*density
+            paint.color=Color.BLACK;c.drawCircle(x,y,radius+2*density,paint)
+            paint.color=when{p.own->0xff2587ff.toInt();p.source=="RF"->0xffffbd5b.toInt();else->0xff25b987.toInt()}
+            c.drawCircle(x,y,radius,paint)
+            if(p.own||p.key==selected||zoom>=10){
+                paint.textSize=11*density;val label=p.label.take(35)
+                val w=paint.measureText(label)
+                val rect=RectF(x+radius+2*density,y-15*density,x+radius+w+10*density,y+3*density)
+                if(p.own||p.key==selected||labelBoxes.none{RectF.intersects(it,rect)}){
+                    paint.color=0xe9101c27.toInt();c.drawRoundRect(rect,3*density,3*density,paint)
+                    paint.color=Color.WHITE;c.drawText(label,rect.left+3*density,y-2*density,paint);labelBoxes.add(rect)
+                }
+            }
+        }
+        // Attribution is also provided as a clickable label in the enclosing map dialog.
+        paint.textSize=11*density
+        val attr="© OpenStreetMap contributors"
+        val aw=paint.measureText(attr)+10*density
+        paint.color=0xe9101c27.toInt();c.drawRect(width-aw,height-18*density,width.toFloat(),height.toFloat(),paint)
+        paint.color=Color.WHITE;c.drawText(attr,width-aw+5*density,height-4*density,paint)
+    }
+    private fun request(t:Tile){
+        val now=System.currentTimeMillis()
+        if(closed||t !in visibleKeys||cache.get(t)?.let{it.expires>now}==true||t in pending||(retry[t]?:0)>now)return
+        if(pending.size>=24)return
+        pending.add(t)
+        try{pool.execute{
+            var entry:Entry?=null
+            if(!closed&&t in visibleKeys)entry=runCatching{readTile(t)}.getOrNull()
+            post{
+                pending.remove(t)
+                if(!closed){
+                    val result=entry;if(result!=null)cache.put(t,result) else {retry[t]=System.currentTimeMillis()+60_000L;if(retry.size>400)retry.remove(retry.keys.first())}
+                    invalidate()
+                    // Drain remaining currently visible tiles only.
+                    visibleKeys.forEach{request(it)}
+                }
+            }
+        }}catch(_:Exception){pending.remove(t)}
+    }
+    private fun readTile(t:Tile):Entry?{
+        val f=File(disk,t.name+".png");val meta=File(disk,t.name+".json")
+        val m=runCatching{JSONObject(meta.readText())}.getOrDefault(JSONObject())
+        val old=if(f.isFile)BitmapFactory.decodeFile(f.path) else null
+        val expires=m.optLong("expires")
+        val now=System.currentTimeMillis()
+        if(old!=null&&expires>now){f.setLastModified(now);return Entry(old,expires)}
+        val conn=URL("https://tile.openstreetmap.org/${t.z}/${t.x}/${t.y}.png").openConnection() as HttpURLConnection
+        conn.connectTimeout=6000;conn.readTimeout=6000;conn.instanceFollowRedirects=false
+        conn.setRequestProperty("User-Agent","RadioIoTControlCenter/0.11 (+https://github.com/YO4VLS/radio-iot-control-center)")
+        conn.setRequestProperty("Accept","image/png")
+        if(old!=null){m.optString("etag").takeIf{it.isNotBlank()}?.let{conn.setRequestProperty("If-None-Match",it)}
+            m.optString("modified").takeIf{it.isNotBlank()}?.let{conn.setRequestProperty("If-Modified-Since",it)}}
+        try{
+            val code=conn.responseCode
+            if(code!=200&&code!=304)return old?.let{Entry(it,now+60_000L)}
+            val cc=conn.getHeaderField("Cache-Control").orEmpty()
+            val seconds=Regex("max-age=(\\d+)",RegexOption.IGNORE_CASE).find(cc)?.groupValues?.get(1)?.toLongOrNull()
+            val exp=when{
+                cc.contains("no-cache",true)||cc.contains("no-store",true)->now
+                seconds!=null->now+seconds.coerceIn(0,30*86400)*1000L
+                conn.expiration>now->conn.expiration
+                else->now+7*86400_000L
+            }
+            val image:Bitmap
+            if(code==304)image=old?:return null
+            else{
+                val buffer=java.io.ByteArrayOutputStream()
+                conn.inputStream.use{input->val bytes=ByteArray(8192);while(true){val k=input.read(bytes);if(k<0)break;if(buffer.size()+k>1024*1024)return null;buffer.write(bytes,0,k)}}
+                val data=buffer.toByteArray()
+                val options=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(data,0,data.size,options)
+                if(options.outWidth !in 1..512||options.outHeight !in 1..512)return null
+                image=BitmapFactory.decodeByteArray(data,0,data.size)?:return null
+                if(!cc.contains("no-store",true)){
+                    runCatching{val tmp=File(disk,t.name+".tmp");tmp.writeBytes(data);tmp.renameTo(f)}
+                }
+            }
+            if(!cc.contains("no-store",true)){
+                runCatching{meta.writeText(JSONObject().put("expires",exp).put("etag",conn.getHeaderField("ETag")?:m.optString("etag"))
+                    .put("modified",conn.getHeaderField("Last-Modified")?:m.optString("modified")).toString());f.setLastModified(now);trimDisk()}
+            }else{f.delete();meta.delete()}
+            // Prevent repeat requests within a single visible rendering even with no-cache.
+            return Entry(image,max(exp,now+60_000L))
+        }finally{conn.disconnect()}
+    }
+    private fun trimDisk(){
+        val files=disk.listFiles{f->f.extension=="png"}?.sortedBy{it.lastModified()}?:return
+        var size=files.sumOf{it.length()};for(f in files){if(size<=64L*1024*1024)break;size-=f.length();f.delete();File(disk,f.nameWithoutExtension+".json").delete()}
+    }
+    fun close(){closed=true;visibleKeys=emptySet();removeCallbacks(load);pool.shutdownNow();cache.evictAll()}
+    override fun onDetachedFromWindow(){close();super.onDetachedFromWindow()}
+}

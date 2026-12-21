@@ -20,33 +20,96 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
     @Volatile private var ready=false
     @Volatile private var cancelled=false
     private var id=0
-    @Synchronized private fun send(p:ByteArray){val s=socket?:error("Neconectat");s.getOutputStream().write(p);s.getOutputStream().flush()}
-    fun run(host:String,port:Int,tls:Boolean,user:String,pass:String){
-        try{
-            if(cancelled)return
-            val base=Socket();socket=base;check(!cancelled);base.connect(InetSocketAddress(host,port),4000);base.soTimeout=5000
-            if(tls){val s=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(base,host,port,true) as SSLSocket;s.sslParameters=s.sslParameters.apply{endpointIdentificationAlgorithm="HTTPS"};socket=s;s.startHandshake()}
-            val s=socket?:return;send(MqttWire.connect(user,pass));val input=s.getInputStream()
-            val ack=MqttWire.read(input);require(ack.first==0x20&&ack.second.size==2&&ack.second[1].toInt()==0){"CONNACK refuzat: ${ack.second.lastOrNull()}"};ready=true;status("Conectat MQTT 3.1.1")
-            var lastPing=System.nanoTime();s.soTimeout=1000
-            while(ready&&!cancelled){
-                val head=try{input.read()}catch(_:SocketTimeoutException){-2}
-                if(head==-1)break
-                if(head>=0){
-                    s.soTimeout=5000;val (h,b)=MqttWire.read(input,head);s.soTimeout=1000
-                    when(h shr 4){
-                        3->{if(b.size>=2){val n=((b[0].toInt() and 255) shl 8) or (b[1].toInt() and 255);val qos=(h shr 1) and 3;val off=2+n+if(qos>0)2 else 0
-                            if(off<=b.size){message(b.copyOfRange(2,2+n).toString(Charsets.UTF_8),b.copyOfRange(off,b.size).toString(Charsets.UTF_8).take(8192));if(qos==1)send(MqttWire.packet(0x40,b.copyOfRange(2+n,4+n)))}
-                        }}
-                        9->status(if(b.lastOrNull()==0.toByte())"Abonare acceptată (QoS 0)" else "Abonare refuzată")
-                    }
-                }
-                if(System.nanoTime()-lastPing>15_000_000_000L){send(byteArrayOf(0xc0.toByte(),0));lastPing=System.nanoTime()}
-            }
-        }catch(e:Exception){if(!cancelled)status("MQTT: "+(e.message?:e.javaClass.simpleName))}
-        finally{ready=false;runCatching{socket?.close()};socket=null;if(!cancelled)status("MQTT deconectat")}
+    private val subs=linkedMapOf<String,Int>()
+    private val pending=linkedMapOf<Int,Int>()
+    private val incoming=linkedMapOf<Int,Pair<String,String>>()
+    private fun idBytes(n:Int)=byteArrayOf((n shr 8).toByte(),n.toByte())
+    private fun readId(b:ByteArray,off:Int=0):Int{
+        require(off>=0&&off+2<=b.size){"Identificator MQTT absent"}
+        return (((b[off].toInt() and 255) shl 8) or (b[off+1].toInt() and 255)).also{require(it!=0)}
     }
-    @Synchronized fun subscribe(topic:String){check(ready);require(topic.isNotBlank());id=(id%65535)+1;send(MqttWire.packet(0x82,byteArrayOf((id shr 8).toByte(),id.toByte())+MqttWire.utf(topic)+byteArrayOf(0)))}
-    fun publish(topic:String,payload:String){check(ready);require(topic.isNotBlank()&&!topic.contains('#')&&!topic.contains('+'));send(MqttWire.packet(0x30,MqttWire.utf(topic)+payload.toByteArray(Charsets.UTF_8)))}
+    private fun nextId():Int{
+        require(pending.size<128){"Prea multe pachete MQTT neconfirmate"}
+        do{id=id%65535+1}while(id in pending)
+        return id
+    }
+    @Synchronized private fun send(p:ByteArray){val s=socket?:error("Neconectat");s.getOutputStream().write(p);s.getOutputStream().flush()}
+    private fun subPacket(topic:String,qos:Int){
+        val n=nextId();pending[n]=9
+        send(MqttWire.packet(0x82,idBytes(n)+MqttWire.utf(topic)+byteArrayOf(qos.toByte())))
+    }
+    @Synchronized private fun startSession(){
+        ready=true
+        for((topic,qos) in subs)subPacket(topic,qos)
+    }
+    @Synchronized private fun endSession():Int{
+        ready=false;val uncertain=pending.values.count{it!=9};pending.clear();incoming.clear();return uncertain
+    }
+    /** Clean session. Optional reconnect re-subscribes but NEVER replays an unconfirmed control command. */
+    fun run(host:String,port:Int,tls:Boolean,user:String,pass:String,reconnect:Boolean=false){
+        var delay=1000L
+        while(!cancelled){
+            try{
+                val base=Socket();socket=base;check(!cancelled);base.connect(InetSocketAddress(host,port),4000);base.soTimeout=5000
+                if(tls){val s=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(base,host,port,true) as SSLSocket;s.sslParameters=s.sslParameters.apply{endpointIdentificationAlgorithm="HTTPS"};socket=s;s.startHandshake()}
+                val s=socket?:return;send(MqttWire.connect(user,pass));val input=s.getInputStream()
+                val ack=MqttWire.read(input);require(ack.first==0x20&&ack.second.size==2&&ack.second[1].toInt()==0){"CONNACK refuzat: ${ack.second.lastOrNull()}"}
+                startSession();delay=1000L;status("Conectat MQTT 3.1.1 • sesiune curată")
+                var lastPing=System.nanoTime();var ping=0L;s.soTimeout=1000
+                while(ready&&!cancelled){
+                    val head=try{input.read()}catch(_:SocketTimeoutException){-2}
+                    if(head==-1)error("Brokerul a închis conexiunea")
+                    if(head>=0){
+                        s.soTimeout=5000;val (h,b)=MqttWire.read(input,head);s.soTimeout=1000
+                        if(h==0xd0){require(b.isEmpty());ping=0}
+                        else handle(h,b)
+                    }
+                    val now=System.nanoTime()
+                    if(ping>0&&now-ping>10_000_000_000L)error("PINGRESP absent")
+                    if(ping==0L&&now-lastPing>15_000_000_000L){send(byteArrayOf(0xc0.toByte(),0));lastPing=now;ping=now}
+                }
+            }catch(e:Exception){if(!cancelled)status("MQTT: "+(e.message?:e.javaClass.simpleName))}
+            finally{val n=endSession();runCatching{socket?.close()};socket=null;if(n>0&&!cancelled)status("$n publicări fără confirmare; nu se retrimit automat")}
+            if(cancelled||!reconnect)break
+            status("Reconectare în ${delay/1000} s • abonamentele vor fi refăcute")
+            try{Thread.sleep(delay)}catch(_:InterruptedException){break};delay=(delay*2).coerceAtMost(30000)
+        }
+        if(!cancelled)status("MQTT deconectat")
+    }
+    @Synchronized private fun handle(h:Int,b:ByteArray){
+        when(h shr 4){
+            3->{
+                require(b.size>=2)
+                val n=((b[0].toInt() and 255) shl 8) or (b[1].toInt() and 255)
+                val qos=(h shr 1) and 3
+                require(n>0&&qos in 0..2&&2+n+(if(qos==0)0 else 2)<=b.size)
+                val topic=String(b,2,n,Charsets.UTF_8);val off=2+n+(if(qos==0)0 else 2)
+                val msg=String(b,off,b.size-off,Charsets.UTF_8).take(8192)
+                when(qos){
+                    0->message(topic,msg)
+                    1->{val pid=readId(b,2+n);message(topic,msg);send(MqttWire.packet(0x40,idBytes(pid)))}
+                    2->{val pid=readId(b,2+n);require(pid in incoming||incoming.size<128){"Prea multe publicări QoS 2"}
+                        incoming.putIfAbsent(pid,topic to msg);send(MqttWire.packet(0x50,idBytes(pid)))}
+                }
+            }
+            4,5,7->{
+                require(b.size==2);val pid=readId(b)
+                when(h shr 4){
+                    4->if(pending[pid]==4){pending.remove(pid);status("PUBACK • QoS 1 confirmat #$pid")}
+                    5->if(pending[pid]==5||pending[pid]==7){pending[pid]=7;send(MqttWire.packet(0x62,idBytes(pid)))}
+                    7->if(pending[pid]==7){pending.remove(pid);status("PUBCOMP • QoS 2 confirmat #$pid")}
+                }
+            }
+            6->{require(h==0x62&&b.size==2);val pid=readId(b);incoming.remove(pid)?.let{message(it.first,it.second)};send(MqttWire.packet(0x70,idBytes(pid)))}
+            9->{require(b.size==3);val pid=readId(b);if(pending.remove(pid)==9){val granted=b[2].toInt() and 255;status(if(granted in 0..2)"Abonare acceptată (QoS $granted)" else "Abonare refuzată")}}
+        }
+    }
+    @Synchronized fun subscribe(topic:String,qos:Int=0){check(ready);require(topic.isNotBlank()&&qos in 0..2&&topic.length<=1024);require(topic in subs||subs.size<64){"Maxim 64 abonamente"};subPacket(topic,qos);subs[topic]=qos}
+    @Synchronized fun publish(topic:String,payload:String,qos:Int=0){
+        check(ready);require(topic.isNotBlank()&&!topic.contains('#')&&!topic.contains('+')&&qos in 0..2&&payload.toByteArray().size<=65536)
+        val pid=if(qos==0)0 else nextId();if(qos>0)pending[pid]=if(qos==1)4 else 5
+        send(MqttWire.packet(0x30 or (qos shl 1),MqttWire.utf(topic)+(if(qos==0)byteArrayOf()else idBytes(pid))+payload.toByteArray(Charsets.UTF_8)))
+        status(if(qos==0)"Publicat QoS 0 • fără confirmare" else "Aștept confirmare QoS $qos #$pid")
+    }
     fun close(){cancelled=true;ready=false;runCatching{socket?.close()}}
 }

@@ -1,0 +1,25 @@
+# Radio & IoT Control Center
+
+Aplicație Android experimentală (Android 8+, API 26), în română, pentru radioamatorism, SDR, IoT și diagnostic rețele, adaptată pentru telefon și Samsung DeX.
+
+## Ultima versiune: v0.22.0 (build 23)
+
+- [APK nativ de test](versions/v0.22/Radio-IoT-Control-Center-v0.22-native-test.apk)
+- [Sursa versiunii v0.22](versions/v0.22/Radio-IoT-Control-Center-native-source-v0.22.zip)
+- [Lista centralizată completă și starea funcțiilor](BACKLOG-v0.22.md)
+- [Rezultatele testelor raportate la build](TEST-RESULTS-v0.22.txt)
+- [Toate versiunile recuperate, surse și liste](versions/README.md), [SHA-256](versions/SHA256SUMS)
+
+Noutăți v0.22: profil persistent de dispozitiv (nume, tip, URL, locație/favorit), migrare favorite v0.21, detectare conflict MAC, editor și actualizare imediată, recunoaștere RoLink/SVXLink îmbunătățită. Etichetele manuale se păstrează dacă detectarea live eșuează.
+
+Funcții cumulative: SDR RTL-SDR V3/V4 și HackRF, spectru/waterfall, recepție analogică și decodoare experimentale, APRS/KISS și APRS-IS, MeshCore BLE/USB/TCP, Wi-Fi/BLE/LAN, Home Assistant și MQTT, meteo inclusiv MET Norway, instrumente radio și firmware limitate pe modele. Modulul AI Local este exclus în versiunile actuale.
+
+Lista de dezvoltare separă funcțiile implementate, parțiale, experimentale și neimplementate. Raportul v0.22 consemnează 26/26 suite JVM trecute în timpul buildului original, nu teste reale Samsung/DeX/SDR/RoLink RS1. Sincronizarea nu a repetat testele și nu declară problemele hardware rezolvate. Versiunile sunt de test, fără garanție.
+
+## Compilare și distribuție
+
+JDK 17, Android SDK 35, Gradle 8.9: gradle :app:assemblePreview. Pentru sursele native și licențe, consultă [NATIVE-LICENSE-AND-BUILD.md](NATIVE-LICENSE-AND-BUILD.md). Distribuția nativă combinată este GPL-3.0; codul original are licența Apache-2.0, sub rezerva licențelor componentelor.
+
+GitHub Actions compilează APK-uri de dezvoltare. Cheia privată originală nu este publicată. Un APK recompilat cu alt certificat nu se instalează ca actualizare peste un APK semnat cu cheia anterioară. Exportă configurațiile înainte de schimbarea pachetului sau dezinstalare.
+
+[Documentație în engleză și istoricul funcțional](README.md).

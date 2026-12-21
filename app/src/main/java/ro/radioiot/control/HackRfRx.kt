@@ -1,0 +1,76 @@
+package ro.radioiot.control
+
+import android.hardware.usb.*
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Native receive-only USB transport, based on the documented HackRF vendor requests.
+ * Signed 8-bit IQ is converted to the unsigned format used by the existing DSP.
+ * No TX mode, amplifier or antenna bias is enabled by this driver.
+ */
+class HackRfRx private constructor(
+    private val connection: UsbDeviceConnection, private val iface: UsbInterface,
+    private val endpoint: UsbEndpoint
+): InputStream() {
+    @Volatile private var closed = false
+    private fun out(request: Int, value: Int = 0, index: Int = 0, bytes: ByteArray? = null) {
+        val n = bytes?.size ?: 0
+        check(connection.controlTransfer(0x40, request, value, index, bytes, n, 1500) == n) {
+            "HackRF: comanda USB $request a eșuat"
+        }
+    }
+    private fun gain(request:Int, value:Int) {
+        val b=ByteArray(1)
+        check(connection.controlTransfer(0xc0,request,0,value,b,1,1500)==1 && b[0].toInt()!=0) {
+            "HackRF: gain $request / $value respins"
+        }
+    }
+    private fun setup(hz:Long, rate:Int, lna:Int, vga:Int) {
+        require(hz in 1_000_000L..6_000_000_000L && rate in 2_000_000..20_000_000)
+        require(lna in 0..40 && lna%8==0 && vga in 0..62 && vga%2==0)
+        out(1,0) // idle
+        out(17,0) // RF amplifier off
+        out(23,0) // antenna bias off
+        out(6,bytes=le(rate,1))
+        val filter= intArrayOf(1750000,2500000,3500000,5000000,5500000,6000000,7000000,8000000,9000000,10000000,12000000,14000000)
+            .lastOrNull{it<=rate*0.75}?:1750000
+        out(7,filter and 65535,filter ushr 16)
+        out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))
+        gain(19,lna);gain(20,vga)
+        out(1,1) // receive only
+    }
+    override fun read():Int { val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255 }
+    override fun read(b:ByteArray,off:Int,len:Int):Int{
+        if(len==0)return 0
+        if(closed)return -1
+        val n=connection.bulkTransfer(endpoint,b,off,minOf(len,if(android.os.Build.VERSION.SDK_INT>=28)131072 else 16384),1800)
+        if(n<=0) { if(closed)return -1; error("HackRF: flux IQ absent (USB timeout)") }
+        for(i in off until off+n)b[i]=(b[i].toInt() xor 0x80).toByte()
+        return n
+    }
+    @Synchronized override fun close(){
+        if(closed)return
+        closed=true
+        runCatching{out(1,0)}
+        runCatching{connection.releaseInterface(iface)}
+        connection.close()
+    }
+    companion object {
+        fun matches(d:UsbDevice)=d.vendorId==0x1d50&&d.productId==0x6089
+        fun le(vararg ints:Int):ByteArray=ByteBuffer.allocate(4*ints.size).order(ByteOrder.LITTLE_ENDIAN).apply{ints.forEach{putInt(it)}}.array()
+        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int):HackRfRx{
+            require(matches(d)){"Doar HackRF One (1D50:6089)"}
+            require(manager.hasPermission(d)){"Acordă acces USB"}
+            val iface=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{f->
+                (0 until f.endpointCount).any{val e=f.getEndpoint(it);e.address==0x81&&e.type==UsbConstants.USB_ENDPOINT_XFER_BULK}
+            }?:error("Endpoint HackRF 0x81 absent")
+            val ep=(0 until iface.endpointCount).map{iface.getEndpoint(it)}.first{it.address==0x81}
+            val conn=manager.openDevice(d)?:error("Nu pot deschide HackRF")
+            try{
+                check(conn.claimInterface(iface,true)){"HackRF este ocupat de altă aplicație"}
+                return HackRfRx(conn,iface,ep).apply{setup(hz,rate,lna,vga)}
+            }catch(e:Exception){runCatching{conn.controlTransfer(0x40,1,0,0,null,0,1000)};conn.close();throw e}
+        }
+    }
+}

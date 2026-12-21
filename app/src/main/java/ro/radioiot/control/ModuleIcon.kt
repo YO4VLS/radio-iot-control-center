@@ -1,0 +1,51 @@
+package ro.radioiot.control
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
+
+/** Small monochrome, scalable icons for the local navigation and dashboard. */
+class ModuleIcon(context: Context, private val kind: String, color: Int) : View(context) {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color; style = Paint.Style.STROKE; strokeWidth = 1.65f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val scale = minOf(width, height) / 24f
+        canvas.save()
+        canvas.translate((width - 24 * scale) / 2f, (height - 24 * scale) / 2f)
+        canvas.scale(scale, scale)
+        fun line(x: Float, y: Float, xx: Float, yy: Float) = canvas.drawLine(x, y, xx, yy, pen)
+        fun rect(x: Float, y: Float, xx: Float, yy: Float) = canvas.drawRoundRect(x, y, xx, yy, 2f, 2f, pen)
+        fun circle(x: Float, y: Float, r: Float) = canvas.drawCircle(x, y, r, pen)
+        fun path(vararg points: Float) {
+            val p = Path(); p.moveTo(points[0], points[1])
+            for (i in 2 until points.size step 2) p.lineTo(points[i], points[i+1])
+            canvas.drawPath(p, pen)
+        }
+        when (kind) {
+            "home" -> { path(3f,11f,12f,3f,21f,11f); path(6f,10f,6f,21f,18f,21f,18f,10f); rect(10f,14f,14f,21f) }
+            "radio" -> { circle(12f,9f,2f); path(7f,21f,12f,11f,17f,21f); line(9f,17f,15f,17f); canvas.drawArc(5f,2f,19f,16f,136f,88f,false,pen); canvas.drawArc(5f,2f,19f,16f,-44f,88f,false,pen) }
+            "camera" -> { rect(3f,7f,17f,19f); circle(10f,13f,3.3f); path(17f,11f,22f,8f,22f,18f,17f,15f) }
+            "plug" -> { path(8f,3f,8f,9f,16f,9f,16f,3f); path(5f,9f,19f,9f,19f,13f,12f,19f,5f,13f,5f,9f); line(12f,19f,12f,22f) }
+            "router" -> { rect(3f,12f,21f,19f);line(7f,12f,7f,4f);line(17f,12f,17f,4f);circle(7f,15.5f,.5f);circle(11f,15.5f,.5f) }
+            "phone" -> {rect(6f,2f,18f,22f);line(10f,19f,14f,19f)}
+            "server" -> {rect(3f,4f,21f,11f);rect(3f,13f,21f,20f);circle(6f,7.5f,.6f);circle(6f,16.5f,.6f)}
+            "printer" -> {rect(4f,8f,20f,17f);path(7f,8f,7f,3f,17f,3f,17f,8f);rect(7f,14f,17f,21f)}
+            "network" -> { circle(12f,5f,2.4f); circle(5f,18f,2.4f); circle(19f,18f,2.4f); line(12f,8f,12f,12f); path(5f,15f,5f,12f,19f,12f,19f,15f) }
+            "iot" -> { rect(6f,6f,18f,18f); rect(10f,10f,14f,14f); for (n in listOf(9f,15f)){line(n,3f,n,6f);line(n,18f,n,21f);line(3f,n,6f,n);line(18f,n,21f,n)} }
+            "more" -> { circle(5f,12f,1.3f); circle(12f,12f,1.3f); circle(19f,12f,1.3f) }
+            "wave" -> path(2f,13f,5f,13f,8f,5f,12f,20f,16f,8f,19f,13f,22f,13f)
+            "terminal" -> { rect(3f,5f,21f,19f); path(6f,9f,10f,12f,6f,15f); line(12f,15f,17f,15f) }
+            "pin" -> { circle(12f,9f,3f); val p = Path(); p.moveTo(12f,22f); p.cubicTo(3f,13f,1f,3f,12f,2f); p.cubicTo(23f,3f,21f,13f,12f,22f); canvas.drawPath(p,pen) }
+            "usb" -> { path(12f,3f,12f,18f); path(9f,6f,12f,3f,15f,6f); path(5f,9f,5f,13f,12f,16f); circle(5f,7f,2f); path(19f,10f,19f,13f,12f,16f); rect(17f,6f,21f,10f); circle(12f,20f,2f) }
+            "inventory" -> { rect(3f,5f,21f,20f); line(3f,10f,21f,10f); line(9f,15f,15f,15f) }
+            "diagnostic" -> { rect(5f,3f,19f,21f); line(9f,8f,15f,8f); line(9f,12f,15f,12f); line(9f,16f,13f,16f) }
+            else -> { rect(4f,4f,20f,20f); line(8f,12f,16f,12f); line(12f,8f,12f,16f) }
+        }
+        canvas.restore()
+    }
+}

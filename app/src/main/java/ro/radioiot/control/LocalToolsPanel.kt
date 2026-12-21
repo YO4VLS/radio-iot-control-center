@@ -21,29 +21,7 @@ class LocalToolsPanel(private val a:Activity,private val root:LinearLayout){
         }finally{c.disconnect()}
     }
     fun render(){
-        ui.put(root,ui.text("AI și instrumente IoT",26f,true))
-        val c=ui.card(root,"Asistent AI • server compatibil OpenAI")
-        val endpoint=EditText(a).apply{hint="http://127.0.0.1:8080/v1/chat/completions";setText("http://127.0.0.1:8080/v1/chat/completions");setSingleLine(true)}
-        val model=EditText(a).apply{hint="Numele modelului configurat pe server";setSingleLine(true)}
-        val question=EditText(a).apply{hint="Întrebare / cod / raport dispozitiv"}
-        listOf(endpoint,model,question).forEach{ui.put(c,it)}
-        val result=ui.text("",14f).apply{setTextIsSelectable(true)};ui.put(c,result)
-        ui.put(c,ui.button("Trimite către server"){
-            val url=endpoint.text.toString().trim();val m=model.text.toString();val q=question.text.toString()
-            if(m.isBlank()||q.isBlank()){result.text="Introdu modelul și întrebarea";return@button}
-            val gen=generation
-            AlertDialog.Builder(a).setTitle("Trimiți text către server?").setMessage(url+"\nDoar textul introdus. Nicio comandă nu este executată automat.").setNegativeButton("Renunță",null).setPositiveButton("Trimite"){_,_->
-                result.text="Aștept modelul…";pool.execute{
-                    val text=runCatching{val json=JSONObject().put("model",m).put("stream",false).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",q)))
-                        JSONObject(request(url,"POST",json.toString())).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
-                    }.getOrElse{"AI: "+it.message}
-                    a.runOnUiThread{if(gen==generation)result.text=text}
-                }
-            }.show()
-        })
-        ui.put(c,ui.text("Necesită un server local instalat separat (de exemplu llama.cpp) pe telefon sau LAN. Aplicația nu conține un model AI.",13f))
-        ui.put(c,ui.button("Instalare llama.cpp pe Android (documentație)"){runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md")))}})
-        ui.put(c,ui.button("Copiază comandă server local"){(a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("llama.cpp","llama-server -m /cale/model.gguf --host 127.0.0.1 --port 8080 -c 4096"))})
+        ui.put(root,ui.text("Instrumente IoT",26f,true))
         val ads=ui.card(root,"ADS-B • server readsb / dump1090")
         val url=EditText(a).apply{hint="http://IP/data/aircraft.json";setSingleLine(true)};ui.put(ads,url)
         val aircraft=ui.text("",13f);ui.put(ads,aircraft)
@@ -54,6 +32,6 @@ class LocalToolsPanel(private val a:Activity,private val root:LinearLayout){
         val esp=ui.card(root,"ESPHome / Heltec • instrumente externe")
         val base=EditText(a).apply{hint="http://IP:6052 (dashboard ESPHome)";setSingleLine(true)};ui.put(esp,base)
         ui.put(esp,ui.button("Deschide dashboard ESPHome"){val s=base.text.toString();if(s.startsWith("http://")||s.startsWith("https://"))runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(s)))}})
-        ui.put(esp,ui.text("Programarea OTA necesită ESPHome instalat și dispozitiv configurat. Flash USB ESP32, CH340/FTDI și firmware radio nu sunt implementate în această versiune.",13f))
+        ui.put(esp,ui.text("Programarea OTA necesită ESPHome instalat și dispozitiv configurat. Instrumentele de flash și adaptoarele USB sunt în modulele dedicate.",13f))
     }
 }

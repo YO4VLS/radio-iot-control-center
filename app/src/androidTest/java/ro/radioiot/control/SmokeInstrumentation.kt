@@ -1,0 +1,279 @@
+package ro.radioiot.control
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.net.nsd.NsdServiceInfo
+import android.util.ArrayMap
+import java.util.Collections
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+
+/** No radio, credentials or hardware are needed: every module must open offline. */
+class SmokeInstrumentation : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        start()
+    }
+    private fun find(view:View,predicate:(View)->Boolean):View? {
+        if(predicate(view))return view
+        if(view is ViewGroup)for(i in 0 until view.childCount) {
+            find(view.getChildAt(i),predicate)?.let{return it}
+        }
+        return null
+    }
+    private fun testMdnsTxt() {
+        // Mirrors the unmodifiable ArrayMap returned by NsdServiceInfo on Android.
+        val entries = ArrayMap<String, ByteArray?>()
+        repeat(15) { entries["a$it"] = ("v$it").toByteArray(Charsets.UTF_8) }
+        val bounded = formatMdnsTxt(Collections.unmodifiableMap(entries))
+        check(bounded.split(" • ").size == 12) { "Expected 12 bounded TXT items: $bounded" }
+        check(bounded.split(" • ").all { it.matches(Regex("a[0-9]+=v[0-9]+")) })
+        check(formatMdnsTxt(emptyMap()).isEmpty())
+        check(formatMdnsTxt(linkedMapOf("flag" to null, "model" to "test".toByteArray())) == "flag • model=test")
+        check(formatMdnsTxt(mapOf("long" to ByteArray(150) { 65 })).substringAfter('=').length == 100)
+        // Exercise Android's actual NSD TXT map, not only the mock representation.
+        val service = NsdServiceInfo()
+        service.setAttribute("model", "Test")
+        service.setAttribute("vendor", "RadioIoT")
+        val actual = formatMdnsTxt(service.attributes)
+        check(actual.contains("model=Test") && actual.contains("vendor=RadioIoT")) { "Actual NSD TXT map failed" }
+    }
+    private fun testDeviceIdentity(){
+        val ip="192.168.1.1"
+        val router=DeviceDiscovery.ssdp(ip,"HTTP/1.1 200 OK\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\nSERVER: MERCUSYS/MERCUSYS UPnP/1.1 MiniUPnPd/1.8\r\n")!!
+        fun profile(e:ServiceEvidence,vararg ports:Int)=DeviceDiscovery.profile(FoundHost(e.ip,"TCP",ports.toList()),listOf(e))
+        val r=profile(router,80)
+        check(r.kind=="Router / gateway"&&r.manufacturer=="MERCUSYS"&&r.confidence=="Ridicată"&&r.model.isBlank()){r.toString()}
+        check(profile(ServiceEvidence(ip,"Gateway","Default route")).kind=="Router / gateway")
+        val unknown=profile(ServiceEvidence(ip,"SSDP","upnp:rootdevice","TP-Link"),80,6668)
+        check(unknown.kind.startsWith("Tip necunoscut"))
+        check(profile(ServiceEvidence(ip,"TCP","Open port"),554).confidence=="Scăzută")
+        val plug=IoTIdentity.parseTpLink(ip,20002,byteArrayOf(2)+ByteArray(15)+"""{"result":{"device_type":"SMART.TAPOPLUG","device_model":"P110","ip":"192.168.1.1"}}""".toByteArray())!!
+        check(profile(plug).kind.startsWith("Priză")&&profile(plug).model=="P110"){profile(plug).toString()}
+        val camera=ServiceEvidence(ip,"TP-Link","C220","SMART.TAPO.IPCAMERA",manufacturer="TP-Link (Tapo)",model="C220",deviceType="SMART.TAPO.IPCAMERA")
+        check(profile(camera).kind.startsWith("Cameră"))
+        check(profile(ServiceEvidence(ip,"mDNS","Tapo H500","_http._tcp.")).kind=="Hub smart home")
+        val meter=IoTIdentity.parseShelly(ip,"""{"gen":3,"app":"EM","model":"S3EM-002CXCEU","id":"shellyemg3-1234"}""")!!
+        check(profile(meter).kind=="Contor energie"){profile(meter).toString()}
+        val shellyPlug=IoTIdentity.parseShelly(ip,"""{"type":"SHPLG-S","fw":"2023","mac":"112233445566"}""")!!
+        check(profile(shellyPlug).kind=="Priză inteligentă"){profile(shellyPlug).toString()}
+        check(IoTIdentity.parseShelly(ip,"""{"model":"Other","gen":3}""")==null)
+        check(profile(ServiceEvidence(ip,"ONVIF","Camera","NetworkVideoTransmitter"),554).kind.contains("ONVIF"))
+        check(profile(ServiceEvidence(ip,"mDNS","Laser","_ipp._tcp.")).kind.startsWith("Imprimantă"))
+    }
+    private fun testNewIdentity(){
+        fun ble(raw:ByteArray=byteArrayOf(),name:String="",ids:Set<Int> = emptySet(),data:ByteArray?=null,companies:Set<Int> = emptySet())=
+            BleIdentity.classify(name,raw,ids,companies,data)
+        check(ble(byteArrayOf(3,0x19,0x81.toByte(),7)).kind=="Priză inteligentă")
+        check(ble(byteArrayOf(3,0x19,0x43,5)).kind=="Senzor de temperatură")
+        check(ble(byteArrayOf(3,0x19,0xc1.toByte(),3)).kind=="Tastatură")
+        check(ble(byteArrayOf(3,0x19,0x41,9)).kind=="Căști Bluetooth")
+        check(ble(byteArrayOf(30,0x19,1)).confidence=="Necunoscută")
+        check(ble(ids=setOf(0x181a)).kind=="Senzor de mediu")
+        check(ble(ids=setOf(0xfcd2),data=byteArrayOf(0x40,0x01,0x64,0x02,0xc4.toByte(),0x09,0x03,0xbf.toByte(),0x13)).kind.contains("temperatură / umiditate"))
+        check(ble(ids=setOf(0xfcd2),data=byteArrayOf(0x41,0x02,0,0)).kind=="Dispozitiv IoT BTHome")
+        check(ble(companies=setOf(0x004c)).confidence=="Necunoscută")
+        check(ble(name="Shelly BLU DoorWindow").kind.contains("contact"))
+        check(BleIdentity.shortUuid("0000181a-0000-1000-8000-00805f9b34fb")==0x181a)
+        check(BleIdentity.shortUuid("0000181a-0000-1000-8000-00805f9b34fa")==null)
+        val ip="192.168.1.3"
+        fun profile(name:String,detail:String="",model:String="",source:String="mDNS")=DeviceDiscovery.profile(FoundHost(ip,"TCP",emptyList()),listOf(ServiceEvidence(ip,source,name,detail,model=model)))
+        check(profile("Tapo T110").kind.contains("contact"))
+        check(profile("Tapo T315").kind.contains("umiditate"))
+        check(profile("Tapo T100").kind.contains("mișcare"))
+        check(profile("Tapo P300").kind=="Multipriză inteligentă")
+        check(profile("Shelly PlusHT",source="Shelly").kind.contains("umiditate"))
+        check(profile("Accessory","_hap._tcp. • ci=7").kind=="Priză inteligentă")
+        check(profile("Accessory","_hap._tcp. • ci=10").kind=="Senzor")
+        check(profile("Matter device","_matterc._udp. • DT=266").kind=="Priză inteligentă")
+        check(profile("Matter device","_matterc._udp. • DT=770").kind=="Senzor de temperatură")
+        check(profile("eWeLink_123","_ewelink._tcp. • type=switch").kind.contains("Releu"))
+        check(profile("Generic","_http._tcp. • ci=7").kind.startsWith("Tip necunoscut"))
+        check((0 until 20).map{WifiPalette.color(it)}.distinct().size==20)
+        check(HomeOrder.normalize(listOf("A","B","C"),listOf("C","Z","C","A"))==listOf("C","A","B"))
+        check(HomeOrder.move(listOf("A","B","C"),"A","C")==listOf("B","C","A"))
+        check(HomeOrder.move(listOf("A","B","C"),"C","A")==listOf("C","A","B"))
+    }
+    private fun testAprsMapAndTracker(a:Activity){
+        val config=TrackerConfig("N0CALL","127.0.0.1",14580,"-1","r/44.45/28.55/100",5,"/>","Test",false)
+        config.validate()
+        check(runCatching{config.copy(publish=true).validate()}.isFailure){"RX-only tracker must not publish"}
+        check(AprsIsLink.loginVerified("# logresp N0CALL verified, server test","N0CALL"))
+        check(!AprsIsLink.loginVerified("# logresp N0CALL unverified, server test","N0CALL"))
+        check(!AprsIsLink.loginVerified("# logresp N1CALL verified, server test","N0CALL"))
+        check(kotlin.math.abs(AprsMercator.lat(AprsMercator.y(44.45))-44.45)<1e-8)
+        check(kotlin.math.abs(AprsMercator.lon(AprsMercator.x(28.55))-28.55)<1e-8)
+        check(kotlin.math.abs(AprsMercator.diff(.99,.01)+.02)<1e-8)
+        runOnMainSync{
+            val map=AprsMapView(a,online=false)
+            val p=AprsMapPoint("own","Test",AprsPosition(44.45,28.55,'/','>'),"GPS",1,true)
+            map.layout(0,0,800,500);map.setPoints(listOf(p));check(map.centerOwn());map.fit();map.zoomBy(1)
+            val bitmap=android.graphics.Bitmap.createBitmap(800,500,android.graphics.Bitmap.Config.ARGB_8888)
+            map.draw(android.graphics.Canvas(bitmap));map.close();bitmap.recycle()
+        }
+        // Real Android foreground-service lifecycle using a local mock APRS-IS feed.
+        // No real server, passcode, GPS publication, or map tile request is used.
+        val pkg=targetContext.packageName
+        uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.grantRuntimePermission(pkg,android.Manifest.permission.POST_NOTIFICATIONS)
+        val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
+        server.soTimeout=15000
+        val accepted=java.util.concurrent.atomic.AtomicBoolean(false)
+        val unexpected=java.util.concurrent.atomic.AtomicBoolean(false)
+        val thread=Thread{
+            runCatching{server.accept().use{sock->
+                sock.soTimeout=5000
+                val out=sock.getOutputStream().bufferedWriter()
+                val input=sock.getInputStream().bufferedReader()
+                out.write("# mock APRS-IS\r\n");out.flush()
+                accepted.set(input.readLine()?.startsWith("user N0CALL pass -1 ")==true)
+                out.write("# logresp N0CALL unverified, server test\r\nN1CALL>APRS:!4427.00N/02833.00E>Local test\r\n");out.flush()
+                val extra=runCatching{input.readLine()}.getOrNull()
+                if(extra!=null&&!extra.startsWith("#"))unexpected.set(true)
+            }}
+        }.apply{isDaemon=true;start()}
+        try{
+            runOnMainSync{
+                AprsTrackerState.start(a,config.copy(port=server.localPort))
+            }
+            var ready=false
+            for(i in 0..59){
+                Thread.sleep(250)
+                runOnMainSync{ready=AprsTrackerState.active&&AprsTrackerState.status=="APRS-IS RX-only"&&AprsTrackerState.eventsAfter(0).any{it.packet.source=="N1CALL"}}
+                if(ready)break
+            }
+            check(ready&&accepted.get()){"Tracker did not receive local mock packet: "+AprsTrackerState.status}
+            runOnMainSync{
+                val home=find(a.window.decorView){it.tag=="nav:Acasă"};home?.performClick()
+                check(AprsTrackerState.active&&!AprsTrackerState.verified){"Tracker not active / RX-only"}
+                AprsTrackerState.stop(a)
+            }
+            thread.join(6000)
+            check(!unexpected.get()){"RX-only tracker transmitted an unexpected packet"}
+            var stopped=false
+            for(i in 0..19){Thread.sleep(100);runOnMainSync{stopped=!AprsTrackerState.active};if(stopped)break}
+            check(stopped){"Tracker did not stop"}
+        }finally{
+            runOnMainSync{AprsTrackerState.stop(a);AprsTrackerState.clearHistory()};server.close()
+        }
+    }
+    /** Local RTL0 source; verify RX ownership is independent of navigation and Activity stop. */
+    private fun testSdrBackground(a:Activity){
+        val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
+        val mock=Thread({
+            runCatching{server.accept().use{sock->
+                val out=sock.getOutputStream();out.write(byteArrayOf(82,84,76,48)+ByteArray(8));out.flush()
+                val block=ByteArray(16384){i->(128+if(i%2==0)60 else 0).toByte()}
+                while(!sock.isClosed){out.write(block);out.flush();Thread.sleep(33)}
+            }}
+        },"mock-rtl0").apply{isDaemon=true;start()}
+        try{
+            runOnMainSync{
+                find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()
+                find(a.window.decorView){it.tag=="module:SDR"}?.performClick()
+                check(find(a.window.decorView){it is TextView&&it.text.toString().contains("Player")}!=null){"Player near spectrum absent"}
+                SdrPlayback.start(a,SdrConfig("tcp",null,"127.0.0.1",server.localPort,98500000,98500000,250000,RxMode.NFM,null,0,null,0,0,false,false,false,false,false,.35f,-100f))
+            }
+            fun until(condition:()->Boolean){repeat(60){if(condition())return;Thread.sleep(100)};error("SDR condition timed out: "+SdrPlayback.snapshot.status)}
+            until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.frame!=null}
+            val id=SdrPlayback.snapshot.id
+            runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
+            check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
+            runOnMainSync{a.moveTaskToBack(true)}
+            Thread.sleep(800)
+            val old=SdrPlayback.snapshot.frame
+            until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id&&SdrPlayback.snapshot.frame!==old}
+            runOnMainSync{SdrPlayback.stop(a)}
+            until{!SdrPlayback.snapshot.active}
+        }finally{runOnMainSync{SdrPlayback.stop(a)};server.close()}
+    }
+    override fun onStart() {
+        var activity:Activity?=null
+        val report=Bundle()
+        try {
+            testMdnsTxt()
+            testDeviceIdentity()
+            testNewIdentity()
+            val trace=InstrumentTrace.parse("frequencies\n1000000\n2000000\n", "data 0\n0 0\n0.5 0\n",0)
+            check(trace.values==listOf(1.0,3.0))
+            check(runCatching{InstrumentTrace.parse("1000000\n2000000","0 0",0)}.isFailure)
+            val auth=HaOAuth.pending(0,"https://example.invalid:8123","ro.radioiot.control")
+            val redirect=android.net.Uri.parse(auth.redirect).buildUpon().appendQueryParameter("code","fake").appendQueryParameter("state",auth.state).build()
+            check(HaOAuth.callback(auth,redirect)=="fake")
+            check(runCatching{HaOAuth.callback(auth,redirect.buildUpon().appendQueryParameter("state","wrong").build())}.isFailure)
+            check(HaOAuth.authorize(auth).getQueryParameter("code_challenge_method")=="S256")
+            check(HackRfRx.le(0x12345678).contentEquals(byteArrayOf(0x78,0x56,0x34,0x12)))
+            val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
+            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").commit()
+            val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val a=startActivitySync(intent);activity=a
+            val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
+                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager")
+            fun viewRoot()=a.window.decorView
+            fun assertHealthy(){
+                check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
+            }
+            fun click(tag:String) {
+                runOnMainSync {
+                    val v=find(viewRoot()){it.tag==tag}?:error("Missing navigation: $tag")
+                    check(v.performClick()){"Unable to click $tag"}
+                    assertHealthy()
+                }
+                waitForIdleSync()
+            }
+            runOnMainSync {
+                assertHealthy()
+                check(find(viewRoot()){it is TextView && it.text.toString()=="Panou de control"}!=null){"Launch dashboard missing"}
+                val first=find(viewRoot()){it.tag?.toString()?.startsWith("module:")==true}
+                check(first?.tag=="module:SDR"&&first?.isLongClickable==true){"Reordered dashboard did not load or long press is unavailable"}
+            }
+            // The dashboard exposes actual shortcuts, not decorative indicators.
+            runOnMainSync{
+                listOf("wifi","ip","lan","ble","ha1","ha2","aprs","sdr","tcp","meshcore","usb","inventory").forEach{id->
+                    val tile=find(viewRoot()){it.tag=="status:$id"}
+                    check(tile?.isClickable==true){"Missing clickable dashboard metric: $id"}
+                }
+            }
+            click("status:ble")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Bluetooth LE • advertising")}!=null){"BLE shortcut did not select BLE"}}
+            click("nav:Acasă")
+            click("status:ha2")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="● Locația 2"}!=null){"HA shortcut selected wrong location"}}
+            click("nav:Acasă")
+            for(id in listOf("wifi","ip","lan","ha1","aprs","sdr","tcp","usb","inventory")){
+                click("status:$id");click("nav:Acasă")
+            }
+            for(m in modules) {
+                click("module:$m")
+                click("nav:Acasă")
+            }
+            // Navigation through the compact category pages (wide layouts open modules directly).
+            if(a.resources.configuration.screenWidthDp<760){
+                click("nav:group:Radio");click("module:APRS");click("nav:Acasă")
+                click("nav:group:Rețea");click("module:Rețea");click("nav:Acasă")
+                click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
+                click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
+            }
+            click("status:aprs")
+            runOnMainSync {
+                check(find(viewRoot()){it.tag=="aprs:map"}?.isClickable==true){"APRS map action missing"}
+                check(find(viewRoot()){it is TextView&&it.text.toString()=="▶ Pornește trackerul APRS-IS"}!=null){"Tracker action missing"}
+            }
+            testAprsMapAndTracker(a)
+            testSdrBackground(a)
+            homePrefs.edit().remove("homeOrder").commit()
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            finish(Activity.RESULT_OK,report)
+        } catch(t:Throwable) {
+            report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
+            finish(Activity.RESULT_CANCELED,report)
+        } finally {
+            activity?.let{a->runCatching{runOnMainSync{a.finish()}}}
+        }
+    }
+}
+
