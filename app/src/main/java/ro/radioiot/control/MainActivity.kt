@@ -66,7 +66,8 @@ class MainActivity : Activity() {
             Module("SDR Online","Receptoare publice și favorite","wave"),
             Module("RoLink Live","Ultimele transmisii • status oficial","radio"),
             Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
-            Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","radio")
+            Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","radio"),
+            Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","inventory")
         )),
         Group("Rețea", "network", listOf(
             Module("Rețea","Descoperă IP-uri, servicii și camere LAN","network"),
@@ -99,6 +100,9 @@ class MainActivity : Activity() {
     private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
     private var identityDbPanel:IdentityDatabasePanel?=null
     private var remotePanel2:RemoteRadioPanel?=null
+    private var hamPanel:HamToolsPanel?=null
+    private val LOG_OUT=7963
+    private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
     private var meshPanel:MeshCorePanel?=null
     private var diagnosticPhone:PhoneDiagnosticsPanel?=null
@@ -322,6 +326,7 @@ class MainActivity : Activity() {
         safeClose("Firmware — închidere"){firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
         safeClose("SDR online"){onlinePanel?.close()};onlinePanel=null
         safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
+        safeClose("Unelte radioamator"){hamPanel?.close()};hamPanel=null;txStatus=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
         safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
@@ -539,6 +544,7 @@ class MainActivity : Activity() {
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
+                "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body);hamPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
@@ -582,21 +588,23 @@ class MainActivity : Activity() {
         put(r,button("Reîncearcă"){screen="Acasă";draw()})
         setContentView(r)
     }
-    private fun shareDiagnostics() {
+    private fun diagnosticsText():String {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
-        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
-        val text = "Radio & IoT ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+        val events = AppLog.all(this).ifBlank{"Jurnal de evenimente gol."}
+        return "Radio & IoT ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+    }
+    private fun shareDiagnostics() {
         startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, text)
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, AppLog.forClipboard(diagnosticsText()))
         }, "Trimite jurnalul"))
     }
     private fun copyDiagnostics() {
-        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
-        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune ${appVersion(this)} / Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"))
-        Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
+        val full=diagnosticsText();val text=AppLog.forClipboard(full)
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Radio & IoT — diagnostice",text))
+        Toast.makeText(this,if(text==full)"Tot jurnalul a fost copiat (${full.lines().size} linii)" else "Jurnal prea mare: copiate cele mai noi linii. Salvează-l ca fișier pentru tot.",Toast.LENGTH_LONG).show()
     }
+    private fun saveDiagnostics() = startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TITLE,"jurnal-radio-iot-${java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.ROOT).format(java.util.Date())}.txt"),LOG_OUT)
     private fun diagnostics() {
         title("Diagnostice","Versiune ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
@@ -605,9 +613,13 @@ class MainActivity : Activity() {
             typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
         })
         val events=card(body,"Evenimente (USB, SDR, rețea, navigare)")
+        put(events,text("Ultimele 120 de linii. Copierea și salvarea includ tot jurnalul.",12f,muted))
+        put(events,button("Copiază tot jurnalul"){copyDiagnostics()}.apply{tag="log:copy"},4)
+        put(events,button("Salvează ca fișier"){saveDiagnostics()})
         put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
         put(events,button("Șterge evenimentele"){AppLog.clear(this);draw()})
         put(c,button("Copiază jurnal"){copyDiagnostics()})
+        put(c,button("Salvează ca fișier"){saveDiagnostics()})
         put(c,button("Trimite jurnalul"){shareDiagnostics()})
         put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
@@ -1142,7 +1154,8 @@ class MainActivity : Activity() {
             rxMode=m;modeChips.forEach{(k,b)->ui.mark(b,k==m)}
             if(!prefs.contains("sdrStep")){step=SdrTuning.defaultStep(m);stepChip.text="Pas ${SdrTuning.stepLabel(step)}"}
             val state=SdrPlayback.snapshot
-            if(state.active&&state.config?.mode!=m)Toast.makeText(this,"${m.name} se aplică după oprirea și repornirea recepției.",Toast.LENGTH_LONG).show()
+            if(SdrPlayback.setMode(m)){sdrView?.label("${state.config?.title} · ${m.name}")}
+            else if(state.active&&state.config?.mode!=m)Toast.makeText(this,"Trecerea între Spectru și un mod audio se aplică după oprirea și repornirea recepției.",Toast.LENGTH_LONG).show()
         }
         stepChip=ui.chip("Pas ${SdrTuning.stepLabel(step)}"){
             AlertDialog.Builder(this).setTitle("Pas de acord").setSingleChoiceItems(steps.map{SdrTuning.stepLabel(it)}.toTypedArray(),steps.indexOf(step)){d,i->
@@ -1179,7 +1192,7 @@ class MainActivity : Activity() {
             })};put(parent,bar)
         }
         val source=card(body,"Sursă și pornire")
-        val usbNames=(getSystemService(USB_SERVICE) as UsbManager).deviceList.values.mapNotNull{when{HackRfRx.matches(it)->"HackRF";RtlNativeRx.matches(it)||it.vendorId==0x0bda->"RTL-SDR";else->null}}
+        val usbNames=(getSystemService(USB_SERVICE) as UsbManager).deviceList.values.mapNotNull{when{HackRfRx.matches(it)->"HackRF";RtlNativeRx.matches(it)||it.vendorId==0x0bda->"RTL-SDR";it.vendorId==0x1d50&&it.productId==0x6018->"posibil PortaPack (alege HackRF în meniul lui)";else->null}}
         put(source,text(if(usbNames.isEmpty())"Niciun receptor USB detectat acum." else "Detectat pe USB: "+usbNames.joinToString(),14f,if(usbNames.isEmpty())muted else goodStatus))
         val freq=edit("MHz",sdrFrequency).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL}
         watch(freq){sdrFrequency=it;if(!SdrPlayback.snapshot.active)SdrTuning.parse(it)?.let{hz->showFrequency(hz);if(!sdrDemo&&!sdrIsSweep)view.tune(hz)}};sdrFrequencyField=freq
@@ -1194,6 +1207,32 @@ class MainActivity : Activity() {
         put(source,button("DEMO"){startSdr(true)},4)
         put(source,button("Test audio 1 kHz (fără receptor)"){playSdrTone()})
         sdrActionStatus=text("Oprit",14f,accent);put(source,sdrActionStatus!!)
+
+        val mem=card(body,"Memorii")
+        val memList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        var memories=SdrMemory.parse(prefString("sdrMemories",""))
+        fun showMemories(){
+            memList.removeAllViews()
+            if(memories.isEmpty())put(memList,text("Nicio memorie. Acordă o frecvență și salveaz-o aici.",13f,muted),4)
+            memories.forEach{m->
+                val line=row().apply{isBaselineAligned=false}
+                line.addView(ui.chip("${m.name}\n${SdrTuning.display(m.hz)} ${m.mode.name}"){setMode(m.mode);freq.setText(SdrTuning.mhz(m.hz));tuneTo(m.hz)},LinearLayout.LayoutParams(0,-2,1f))
+                line.addView(ui.chip("✕"){
+                    AlertDialog.Builder(this).setTitle("Ștergi memoria ${m.name}?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->
+                        memories=memories-m;prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()}.show()
+                }.apply{contentDescription="Șterge memoria ${m.name}"},LinearLayout.LayoutParams(dp(54),-1))
+                put(memList,line,2)
+            }
+        }
+        put(mem,button("Salvează frecvența curentă"){
+            val hz=sdrShown;val chosen=rxMode;val field=edit("Nume, de exemplu repetor local","")
+            val box=LinearLayout(this).apply{setPadding(dp(22),dp(8),dp(22),0);addView(field,LinearLayout.LayoutParams(-1,-2))}
+            AlertDialog.Builder(this).setTitle("${SdrTuning.mhz(hz)} MHz · ${chosen.name}").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
+                memories=SdrMemory.add(memories,SdrMemory(field.text.toString().trim().ifBlank{SdrTuning.display(hz)},hz,chosen))
+                prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()
+            }.show()
+        }.apply{tag="sdr:mem:save"},4)
+        put(mem,memList,0);showMemories()
 
         val c=card(body,"Recepție")
         control(c,"Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
@@ -1260,20 +1299,31 @@ class MainActivity : Activity() {
         val tx=ui.foldCard(body,"HackRF • test TX pe banc (experimental)","sdr:tx","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
         val txFreq=edit("MHz în banda autorizată","");put(tx,txFreq)
         val txOk=CheckBox(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
-        put(tx,button("Test TX 0,5 s • confirmare"){if(!txOk.isChecked||SdrPlayback.snapshot.active||sdrIsSweep||txActive){sdrMessage("Oprește RX și confirmă sarcina artificială.");return@button}
-            val hz=(txFreq.text.toString().replace(',','.').toDoubleOrNull()?.times(1e6))?.toLong()
-            if(hz==null||!HackRfTxTest.frequencyOk(hz)){sdrMessage("Frecvență de test invalidă.");return@button}
+        fun txMessage(m:String){txStatus?.text=m;sdrMessage(m);AppLog.event(this,"TX",m)}
+        put(tx,button("Test TX 0,5 s • confirmare"){
+            val blocked=when{!txOk.isChecked->"Bifează mai întâi confirmarea sarcinii artificiale.";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția sau scanarea (Stop RX).";txActive->"Un test TX rulează deja.";(getSystemService(USB_SERVICE) as UsbManager).deviceList.values.none{HackRfRx.matches(it)}->"HackRF nedetectat. Pe PortaPack alege întâi HackRF în meniul lui.";else->null}
+            if(blocked!=null){txMessage(blocked);return@button}
+            val hz=(txFreq.text.toString().replace(',','.').toDoubleOrNull()?.times(1e6))?.let{Math.round(it)}
+            if(hz==null||!HackRfTxTest.frequencyOk(hz)){txMessage("Frecvență de test invalidă. Permis: 144,1–145,9 sau 430,1–439,9 MHz.");return@button}
             AlertDialog.Builder(this).setTitle("Test TX HackRF").setMessage("Fără antenă. Test RF scurt, experimental. Nu părăsi ecranul în timpul testului.").setNegativeButton("Renunță",null).setPositiveButton("Pornește testul"){_,_->
                 requestHackRf{device->
-                    if(!dashboardResumed||screen!="SDR"||SdrPlayback.snapshot.active){sdrMessage("Test anulat");return@requestHackRf}
-                    val token=++txToken;txActive=true;sdrMessage("Test TX…")
-                    worker.execute{try{HackRfTxTest.transmit(getSystemService(USB_SERVICE) as UsbManager,device,hz,{txToken==token&&txActive}){}
-                        runOnUiThread{if(txToken==token)sdrMessage("Test terminat; comandă IDLE trimisă. Verifică RF extern.")}
-                    }catch(e:Exception){runOnUiThread{if(txToken==token)sdrMessage("TX: ${e.message}")}}finally{if(txToken==token)txActive=false}}
+                    if(!dashboardResumed||screen!="SDR"||SdrPlayback.snapshot.active){txMessage("Test anulat");return@requestHackRf}
+                    val token=++txToken;txActive=true;txMessage("Test TX pornit: ${SdrTuning.mhz(hz)} MHz, FM cu ton 1 kHz, gain 0 dB")
+                    worker.execute{
+                        val at=System.nanoTime()
+                        val result=runCatching{HackRfTxTest.transmit(getSystemService(USB_SERVICE) as UsbManager,device,hz,{txToken==token&&txActive}){}}
+                        val ms=(System.nanoTime()-at)/1_000_000
+                        val message=result.fold({"${if(it>=HackRfTxTest.MAX_SAMPLES)"Test TX terminat" else "Test TX oprit înainte de final"}: $it eșantioane acceptate prin USB în $ms ms; comandă IDLE trimisă. Nivelul RF nu este măsurat."},{"TX eșuat după $ms ms: ${it.message}"})
+                        AppLog.event(this,"TX",message)
+                        runOnUiThread{if(txToken==token){txStatus?.text=message;sdrMessage(message)}}
+                        if(txToken==token)txActive=false
+                    }
                 }
             }.show()
-        })
-        put(tx,button("Oprește test TX"){txToken++;txActive=false;sdrMessage("Oprire TX solicitată")})
+        }.apply{tag="sdr:tx:start"})
+        put(tx,button("Oprește test TX"){txToken++;txActive=false;txMessage("Oprire TX solicitată")})
+        txStatus=text("Test neefectuat",14f,accent).apply{tag="sdr:tx:status"};put(tx,txStatus!!)
+        put(tx,text("Semnalul este intenționat foarte slab: verifică-l pe un receptor aflat lângă HackRF, în NFM, unde se aude un ton scurt de 1 kHz. PortaPack afișează frecvența oscilatorului, cu 10 kHz sub cea emisă.",12f,muted),0)
         val rec=ui.foldCard(body,"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
         put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Toast.makeText(this,"Înregistrare audio pornită",Toast.LENGTH_SHORT).show()}})
         put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Toast.makeText(this,"Înregistrare I/Q pornită",Toast.LENGTH_SHORT).show()}})
@@ -1291,7 +1341,7 @@ class MainActivity : Activity() {
         val manager=getSystemService(USB_SERVICE) as UsbManager
         val devices=manager.deviceList.values.filter{if(rtl)RtlNativeRx.matches(it)else HackRfRx.matches(it)}
         val label=if(rtl)"RTL-SDR" else "HackRF"
-        if(devices.size!=1){sdrMessage(if(devices.isEmpty())"Conectează $label prin USB OTG" else "Conectează un singur $label");return}
+        if(devices.size!=1){sdrMessage(if(devices.isEmpty()&&!rtl&&manager.deviceList.values.any{it.vendorId==0x1d50&&it.productId==0x6018})"Dispozitiv 1D50:6018 detectat. Dacă este PortaPack, alege HackRF în meniul lui, apoi încearcă din nou." else if(devices.isEmpty())"Conectează $label prin USB OTG" else "Conectează un singur $label");return}
         val d=devices.first()
         if(manager.hasPermission(d)){next(d);return}
         val action=packageName+".SDR_USB"
@@ -1299,7 +1349,7 @@ class MainActivity : Activity() {
         val receiver=object:android.content.BroadcastReceiver(){override fun onReceive(c:android.content.Context?,i:android.content.Intent?){
             if(i?.action!=action || sdrUsbPending!=d)return
             sdrUsbPending=null;val f=sweepPending;sweepPending=null
-            if(manager.hasPermission(d)&&screen=="SDR")f?.invoke(d)else sdrMessage("Acces USB $label refuzat")
+            if(manager.hasPermission(d)&&screen=="SDR")f?.invoke(d)else{sdrMessage("Acces USB $label refuzat");txStatus?.text="Acces USB $label refuzat"}
         }}
         sdrUsbReceiver=receiver
         if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(receiver,android.content.IntentFilter(action),android.content.Context.RECEIVER_NOT_EXPORTED)else registerReceiver(receiver,android.content.IntentFilter(action))
@@ -1361,6 +1411,10 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Toast.makeText(this,"Înregistrare salvată",Toast.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Export: ${e.message}",Toast.LENGTH_LONG).show()}}}};return}
+        if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){val content=diagnosticsText();worker.execute{
+            val r=runCatching{contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
+            runOnUiThread{Toast.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Toast.LENGTH_LONG).show()}}};return}
+        if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==IdentityDatabasePanel.IMPORT){identityDbPanel?.fileResult(resultCode,data);return}
         if(requestCode==AudioDecoderPanel.WAV||requestCode==AudioDecoderPanel.PNG){audioDecoder?.fileResult(requestCode,resultCode,data);return}
         if(requestCode in RadioManagerPanel.CSV_IN..RadioManagerPanel.FLASH_IN){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}

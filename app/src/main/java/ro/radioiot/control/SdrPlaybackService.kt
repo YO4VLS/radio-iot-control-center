@@ -37,6 +37,7 @@ object SdrPlayback {
     @Volatile var volume=.45f
     @Volatile var squelch=-100f
     @Volatile internal var tuned=0L
+    @Volatile internal var mode=RxMode.SPECTRUM
     @Volatile internal var playing=false
     private val ids=AtomicLong()
     internal fun id()=ids.incrementAndGet()
@@ -53,6 +54,15 @@ object SdrPlayback {
         if(!snapshot.active)return hz
         val h=hz.coerceIn(c.center-(c.rate*.36).toLong(),c.center+(c.rate*.36).toLong())
         tuned=h;return h
+    }
+    /** Changes the demodulator while receiving. Spectrum-only uses another tuning offset and needs a restart. */
+    fun setMode(m:RxMode):Boolean{
+        val s=snapshot;val c=s.config?:return false
+        if(!s.active||c.mode==RxMode.SPECTRUM||m==RxMode.SPECTRUM)return false
+        if(c.mode!=m){
+            mode=m;snapshot=s.copy(config=c.copy(mode=m));instance?.let{AppLog.event(it,"SDR","mod ${c.mode.name} → ${m.name}")}
+        }
+        return true
     }
     fun record(iq:Boolean):Boolean{
         val s=snapshot;val c=s.config?:return false
@@ -125,7 +135,7 @@ class SdrPlaybackService:Service(){
             releaseFocus()
             AppLog.event(this,"SDR","pornire ${c.title} · ${c.mode.name} · ${c.hz} Hz · rată ${c.rate} · centru ${c.center} Hz")
             val r=Receiver(SdrPlayback.id(),c);current=r
-            SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.playing=false
+            SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.mode=c.mode;SdrPlayback.playing=false
             SdrPlayback.snapshot=SdrSnapshot(r.id,c,true,false,c.hz,"Pornesc receptorul…")
             // Start the foreground service BEFORE opening USB or requesting audio focus.
             val notification=notification()
@@ -180,9 +190,11 @@ class SdrPlaybackService:Service(){
     private fun updateNotification(){if(foreground&&current!=null)runCatching{manager.notify(NOTE,notification())}}
     internal fun stopReceiver(message:String){
         val r=current;current=null;r?.cancel()
+        // The last measured flow, losses, level and audio state explain a silent or broken reception.
+        val last=SdrPlayback.snapshot.takeIf{r!=null&&it.active}?.status?.lines()?.joinToString(" · ")?.takeIf{it!=message}?.let{" • ultima stare: $it"}.orEmpty()
         SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
         SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
-        AppLog.event(this,"SDR","oprit: $message")
+        AppLog.event(this,"SDR","oprit: $message$last")
         main.removeCallbacks(tick)
         if(wake?.isHeld==true)wake?.release();wake=null
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false}
@@ -263,14 +275,15 @@ class SdrPlaybackService:Service(){
         fun run(){
             if(canceled)return
             val reader=Thread({try{read()}catch(e:Exception){if(!canceled)ended=e.message?:"Eroare citire"}},"RadioIoT-IQ").apply{isDaemon=true;start()}
+            var mode=config.mode
             var audio:SdrAudio?=null
-            val live=if(config.live!=LiveMode.OFF&&config.live.required==config.mode)LiveRadioDecoder(config.live) else null
+            val live=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live) else null
             try{
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
-                var rds=if(config.rds&&config.mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
-                var ais=if(config.ais&&config.mode==RxMode.NFM)AisDecoder(emit)else null
-                fun newDemod()=if(config.mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,config.mode,(tuned-config.center).toDouble(),rds,ais)
+                var rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
+                var ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null
+                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-config.center).toDouble(),rds,ais)
                 var demod=newDemod()
                 var aprs=if(config.aprs)AfskAprs(emit)else null
                 var dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
@@ -284,17 +297,17 @@ class SdrPlaybackService:Service(){
                         publish(this){it.copy(status=readerStatus)};continue}
                     try{
                         val bytes=block.data
-                        val newTune=SdrPlayback.tuned
-                        if(newTune!=tuned||lastSeq!=0L&&block.seq!=lastSeq+1){
-                            tuned=newTune;rds=if(config.rds&&config.mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
-                            ais=if(config.ais&&config.mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
+                        val newTune=SdrPlayback.tuned;val newMode=SdrPlayback.mode
+                        if(newTune!=tuned||newMode!=mode||lastSeq!=0L&&block.seq!=lastSeq+1){
+                            tuned=newTune;mode=newMode;rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
+                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
                             live?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
                         }
                         lastSeq=block.seq
                         SdrPlayback.capture?.iq(bytes)
                         if(demod!=null){
-                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);aprs?.feed(pcm);dtmf?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);live?.feed(pcm,block.endMs);live?.drain(emit)
+                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit)}
                             if(SdrPlayback.playing){
                                 try{if(audio==null)audio=SdrAudio();val v=SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
@@ -314,7 +327,7 @@ class SdrPlaybackService:Service(){
                             nextStats=now+160_000_000L
                             if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
                             val db=demod?.powerDbfs;val stats=audio?.diagnostics()?:"Player oprit"
-                            val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${config.mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
+                            val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val f=frame;val j=journal;val rd=rdsText;val hz=tuned

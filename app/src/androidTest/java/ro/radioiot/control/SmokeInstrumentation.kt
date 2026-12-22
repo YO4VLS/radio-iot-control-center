@@ -211,7 +211,7 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
-            val modules=listOf("APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
+            val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager")
             fun viewRoot()=a.window.decorView
             fun assertHealthy(){
@@ -270,12 +270,24 @@ class SmokeInstrumentation : Instrumentation() {
                 check(play.isShown&&play.getGlobalVisibleRect(android.graphics.Rect())){"SDR controls are not on screen"}
             }
             for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
+            // Without the dummy-load confirmation nothing is sent and the reason is shown next to the button.
+            click("sdr:tx:start")
+            runOnMainSync{check((find(viewRoot()){it.tag=="sdr:tx:status"} as TextView).text.startsWith("Bifează")){"TX refusal is not shown"}}
             for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
+            // Contact log: one entry saved through the interface and read back from storage.
+            val qsoDir=java.io.File(a.filesDir,"qso");qsoDir.deleteRecursively()
+            click("nav:Acasă");click("module:Unelte radioamator");Thread.sleep(500)
+            runOnMainSync{(find(viewRoot()){it.tag=="qso:call"} as TextView).text="N0CALL";(find(viewRoot()){it.tag=="qso:freq"} as TextView).text="145.500"}
+            click("qso:save");Thread.sleep(800)
+            check(QsoStore(java.io.File(qsoDir,"log.adi")).load().single().call=="N0CALL"){"QSO not saved"}
+            for(k in listOf("power","antenna","link"))click("fold:ham:$k")
+            qsoDir.deleteRecursively()
             click("nav:Acasă");click("module:APRS")
             for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
             click("aprs:settings");click("aprs:settings")
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
+            click("log:copy")
             click("nav:Acasă")
             // Every theme, accent and size must apply immediately, persist and keep modules reachable.
             click("nav:Setări")
@@ -300,7 +312,7 @@ class SmokeInstrumentation : Instrumentation() {
             testAprsMapAndTracker(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 20 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
