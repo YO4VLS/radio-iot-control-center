@@ -53,6 +53,9 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         val addresses=runCatching{LanDiscovery.addresses()}.getOrDefault(emptyList())
         val local=ui.card(root,"Adresele telefonului")
         val cm=activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val phone=runCatching{InterfaceIdentity.phone(cm)}.getOrNull()
+        ui.put(local,ui.text("IP telefon: "+(phone?.ip?.let{it+" • "+phone.kind}?:"indisponibil"),19f,true).apply{tag="net:phone";setTextIsSelectable(true)})
+        phone?.vpn?.let{ui.put(local,ui.text("IP în VPN: $it",14f).apply{setTextIsSelectable(true)})}
         val props=cm.getLinkProperties(cm.activeNetwork)
         val gateway=props?.routes?.firstOrNull{it.isDefaultRoute&&it.gateway is java.net.Inet4Address}?.gateway?.hostAddress
         if(gateway!=null)ui.put(local,ui.text("Gateway activ: $gateway"))

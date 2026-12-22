@@ -12,7 +12,6 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
-import java.net.Inet4Address
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -359,7 +358,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         WeatherData.flush()
@@ -775,6 +774,7 @@ class MainActivity : Activity() {
         }
     }
     private fun checkedTime(at:Long)=SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(Date(at))
+    private var phoneAddress:PhoneAddress?=null
     private fun startDashboardTicker(){
         dashboardHandler.removeCallbacks(dashboardTicker)
         if(screen=="Acasă"&&dashboardResumed){dashboardHandler.post(dashboardTicker);homeLive?.resume()}
@@ -798,14 +798,11 @@ class MainActivity : Activity() {
                 listOfNotNull(rssi?.let{"$it dBm"},if(ssid==null)"Nume indisponibil (permisiuni)" else null).joinToString(" · ").ifBlank{"Semnal indisponibil"}
             }else if(wm?.isWifiEnabled==true)"Nicio rețea asociată" else "Wi-Fi oprit / indisponibil"
             metric("wifi",if(connected)ssid?:"Conectat" else "Neconectat",wifiDetail,if(connected)goodStatus else fg)
-            val preferred=wifiNetwork?:active
-            val props=preferred?.let{cm?.getLinkProperties(it)}
-            val addresses=props?.linkAddresses.orEmpty().map{it.address}
-            val ip=addresses.firstOrNull{it is Inet4Address}?:addresses.firstOrNull{!it.isLinkLocalAddress}
-            metric("ip",ip?.hostAddress?:"Indisponibil",if(wifiNetwork!=null)"Interfață Wi-Fi" else "Interfață activă")
+            val phone=cm?.let(InterfaceIdentity::phone);phoneAddress=phone
+            metric("ip",phone?.ip?:"Indisponibil",listOfNotNull(phone?.kind?.takeIf{it.isNotBlank()},phone?.vpn?.let{"VPN $it"}).joinToString(" · "))
         }.onFailure{
             metric("wifi","Indisponibil","Verifică permisiunile")
-            metric("ip","Indisponibil","Verifică rețeaua")
+            phoneAddress=null;metric("ip","Indisponibil","Verifică rețeaua")
         }
         fun scan(id:String,data:ScanSummary?){
             if(data==null)metric(id,"Nescanat","Apasă pentru scanare")
@@ -849,7 +846,7 @@ class MainActivity : Activity() {
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
         live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} BLE"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
-        live.show("Rețea",listOf(v("ip"),lanSummary?.let{"${it.count} dispozitive"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
+        val ph=phoneAddress;live.show("Rețea",listOfNotNull(if(ph?.ip==null)"Fără rețea" else "IP telefon: ${ph.ip}"+(if(ph.kind=="date mobile")" (date mobile)" else ""),ph?.vpn?.let{"VPN: $it"},lanSummary?.let{"${it.count} dispozitive"}).joinToString("\n"),if(ph?.ip==null)muted else accent)
         val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(haData[i]?.let{"${it.length()} entități"}?:if(haCheckedAt[i]>0)"citire eșuată" else "neverificat")}
         live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else accent)
         live.show("Consolă TCP",v("tcp"),if(v("tcp")=="Conectat")goodStatus else muted)

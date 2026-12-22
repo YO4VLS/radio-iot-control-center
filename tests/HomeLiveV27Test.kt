@@ -10,11 +10,11 @@ fun main() {
     val now = ZonedDateTime.of(2026, 1, 15, 12, 0, 0, 0, ZoneId.of("Europe/Bucharest")).toInstant().toEpochMilli()
     val idle = RoLinkLive.parse(head + row("bggreen", "Nod A &amp; B", "STOP", "11:48:00") + row("bggreen", "Nod C", "STOP", "11:00:00") + "</tbody></table>")
     check(idle.size == 2 && idle[0].node == "Nod A & B" && RoLinkLive.current(idle).isEmpty()) { idle }
-    check(RoLinkLive.line(idle, now) == "Ultimul: Nod A & B\n11:48 • acum 12 min") { RoLinkLive.line(idle, now) }
+    check(RoLinkLive.line(idle, now) == "Nimeni în emisie\nUltimul: Nod A & B\n11:48 • acum 12 min") { RoLinkLive.line(idle, now) }
     val live = RoLinkLive.parse(head + row("bgred", "Nod C", "START", "11:59:58") + row("bggreen", "Nod A", "STOP", "11:48:00"))
     check(RoLinkLive.line(live, now) == "● În emisie: Nod C")
     check(RoLinkLive.parse(head + row("bggrey", "Nod D", "OFF", "11:59:58")).none { it.live })
-    check(RoLinkLive.parse("data: [11:17:39+0]").isEmpty() && RoLinkLive.parse(row("x", "", "STOP", "11:00:00")).isEmpty()); check(RoLinkLive.line(emptyList(), now).contains("Nicio"))
+    check(RoLinkLive.parse("data: [11:17:39+0]").isEmpty() && RoLinkLive.parse(row("x", "", "STOP", "11:00:00")).isEmpty()); check(RoLinkLive.line(emptyList(), now) == "Nimeni în emisie")
     check(RoLinkLive.line(listOf(RoLinkTalk("N", false, "23:00:00")), now).endsWith("acum 13 h 0 min"))
     // Directory page.
     val page = """x var receivers = [{"label":"Sat","location":{"coordinates":[25.0,45.0],"type":"Point"},"receivers":[{"label":"Test <br> HF 0-30 MHz","url":"http://kiwi.example:8073/","type":"KiwiSDR"},{"label":"2m / 70cm","url":"https://owrx.example/","type":"OpenWebRX"},{"label":"rău","url":"javascript:alert(1)","type":"WebSDR"},{"label":"rău2","url":"http://u:p@x.example/","type":"WebSDR"}]},
