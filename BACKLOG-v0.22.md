@@ -264,3 +264,9 @@ Rămân punctele nefinalizate documentate în versiunile precedente. Acest build
 - Butonul Administrare folosește adresa salvată. Editor cu tipuri și câmpuri clar etichetate; salvarea este verificată înainte de închiderea editorului, iar lista se reîmprospătează imediat.
 - RoLink/SvxLink: detectare HTML și autentificare branded îmbunătățite, plus citire explicită a paginii web randate și salvare selectivă a câmpurilor confirmate. Nedetectarea live nu anulează o corecție manuală.
 - Validarea fizică pe RS1 și UI Android rămâne necesară.
+
+## 22 decembrie 2026 — colaborare și automatizare (fără schimbări ale aplicației)
+- Configurare reguli comune AGENTS.md/CLAUDE.md, CHANGELOG și verificare a versiunilor, integrității arhivei și actualizărilor listei. Compilarea CI produce APK-uri și metadate cu versiune/commit; suitele JVM sunt integrate în verificare.
+- [ ] Investigare regresie SDR foreground/background pe emulator (rularea GitHub Actions #15, 21 decembrie: build reușit, ambele smoke teste API 35/37 eșuate cu Failed requirement). Nu se declară rezolvată prin modificarea infrastructurii.
+- [ ] Configurare privată a cheii originale preview pentru upgrade-uri semnate prin CI, numai dacă proprietarul are cheia și aprobă. APK-urile de test cu cheia CI nu sunt garantate ca update.
+- [ ] Validare fizică pe telefon/DeX și echipamente: toate restanțele de mai sus rămân deschise.

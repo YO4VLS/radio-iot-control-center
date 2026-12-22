@@ -1,13 +1,53 @@
 name: Build Android APK
-on: [workflow_dispatch, push]
+'on':
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      signed_preview:
+        description: 'Sign an upgrade-compatible preview with the original private key after all checks pass'
+        type: boolean
+        default: false
+        required: true
 permissions:
   contents: read
+
 jobs:
-  build:
+  repository_check:
+    name: Repository, archive and development lists
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test verification tools
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
+      - name: Validate repository metadata, archive and list updates
+        id: meta
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: python3 tools/project_guard.py --base "$BASE_SHA" --github-output "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and verify debug and preview APKs
+    needs: repository_check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      debug_artifact: ${{ steps.names.outputs.debug }}
+      preview_artifact: ${{ steps.names.outputs.preview }}
+      instrumentation_artifact: ${{ steps.names.outputs.instrumentation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -20,28 +60,81 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build Android packages
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assemblePreview
       - name: Verify debug APK signature
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk'
+      - name: Name build artifacts by version and commit
+        id: names
+        env:
+          VERSION: ${{ needs.repository_check.outputs.version }}
+          CODE: ${{ needs.repository_check.outputs.version_code }}
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          PREFIX="Radio-IoT-Control-Center-v$VERSION-b$CODE-${GITHUB_SHA:0:10}"
+          echo "debug=$PREFIX-debug" >> "$GITHUB_OUTPUT"
+          echo "preview=$PREFIX-ci-preview" >> "$GITHUB_OUTPUT"
+          echo "instrumentation=$PREFIX-instrumentation" >> "$GITHUB_OUTPUT"
+      - name: Package verified preview with source, backlog and SHA-256
+        run: |
+          python3 tools/package_preview.py \
+            --apk app/build/outputs/apk/preview/app-preview.apk \
+            --out dist/ci-preview --kind ci-preview \
+            --build-tools "$ANDROID_HOME/build-tools/35.0.0"
       - uses: actions/upload-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.22
+          name: ${{ steps.names.outputs.debug }}
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Build side-by-side preview
-        run: |
-          gradle :app:assemblePreview
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/preview/app-preview.apk
-          cp app/build/outputs/apk/preview/app-preview.apk Radio-IoT-Control-Center-v0.22-test.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.22-test
-          path: Radio-IoT-Control-Center-v0.22-test.apk
+          name: ${{ steps.names.outputs.preview }}
+          path: dist/ci-preview/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: smoke-test-apk
+          name: ${{ steps.names.outputs.instrumentation }}
           path: app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+      - name: Document artifact status
+        run: |
+          echo '### APK build complete' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Debug/preview signing verified. CI preview may have a temporary certificate; not an approved upgrade APK. JVM and emulator jobs are separate verification gates.' >> "$GITHUB_STEP_SUMMARY"
+
+  host_tests:
+    name: Standalone JVM suites (Gradle)
+    needs: repository_check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run existing standalone test suites
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Upload JVM test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-results-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+
   smoke:
+    name: Emulator smoke API ${{ matrix.api }}
     needs: build
     strategy:
       fail-fast: false
@@ -52,11 +145,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Radio-IoT-Control-Center-v0.22
+          name: ${{ needs.build.outputs.debug_artifact }}
           path: apk
       - uses: actions/download-artifact@v4
         with:
-          name: smoke-test-apk
+          name: ${{ needs.build.outputs.instrumentation_artifact }}
           path: test-apk
       - name: Enable KVM
         run: |
@@ -74,6 +167,8 @@ jobs:
             adb install -r apk/app-debug.apk
             adb install -r test-apk/*.apk
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee phone-test.log
+            adb logcat -d > phone-logcat.txt
+            ! grep -q 'FAIL:' phone-test.log
             grep -q 'PASS: mDNS TXT iteration' phone-test.log
             grep -q 'PASS: device identity classification' phone-test.log
             grep -q 'PASS: BLE and IoT device types, Wi-Fi palette and persistent home order' phone-test.log
@@ -85,6 +180,8 @@ jobs:
             adb shell wm size 1280x800
             adb shell wm density 160
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
+            adb logcat -d > wide-logcat.txt
+            ! grep -q 'FAIL:' wide-test.log
             grep -q 'PASS: mDNS TXT iteration' wide-test.log
             grep -q 'PASS: device identity classification' wide-test.log
             grep -q 'PASS: BLE and IoT device types, Wi-Fi palette and persistent home order' wide-test.log
@@ -95,4 +192,70 @@ jobs:
             grep -q 'PASS: dashboard and all 19 modules' wide-test.log
             adb shell wm size reset
             adb shell wm density reset
+      - name: Upload emulator evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-api-${{ matrix.api }}-${{ github.sha }}
+          path: |
+            *-test.log
+            *-logcat.txt
+          if-no-files-found: warn
 
+  signed_preview:
+    name: Manual original-certificate signed preview
+    needs: [repository_check, build, host_tests, smoke]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.signed_preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: preview-signing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.preview_artifact }}
+          path: input
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'build-tools;35.0.0'
+      - name: Re-sign with owner-provided original key, then verify certificate
+        shell: bash
+        env:
+          RADIO_IOT_KEYSTORE_BASE64: ${{ secrets.RADIO_IOT_KEYSTORE_BASE64 }}
+          RADIO_IOT_KS_PASS: ${{ secrets.RADIO_IOT_KS_PASS }}
+          RADIO_IOT_KEY_PASS: ${{ secrets.RADIO_IOT_KEY_PASS }}
+          RADIO_IOT_KEY_ALIAS: ${{ secrets.RADIO_IOT_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${RADIO_IOT_KEYSTORE_BASE64:?Configure original preview key in preview-signing environment}"
+          : "${RADIO_IOT_KS_PASS:?Missing keystore password}"
+          : "${RADIO_IOT_KEY_PASS:?Missing key password}"
+          : "${RADIO_IOT_KEY_ALIAS:?Missing alias}"
+          umask 077
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          printf '%s' "$RADIO_IOT_KEYSTORE_BASE64" | base64 --decode > "$TMP/original.jks"
+          unset RADIO_IOT_KEYSTORE_BASE64
+          mapfile -t APKS < <(find input -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$TMP/original.jks" --ks-key-alias "$RADIO_IOT_KEY_ALIAS" \
+            --ks-pass env:RADIO_IOT_KS_PASS --key-pass env:RADIO_IOT_KEY_PASS \
+            --out "$TMP/preview.apk" "${APKS[0]}"
+          unset RADIO_IOT_KS_PASS RADIO_IOT_KEY_PASS RADIO_IOT_KEY_ALIAS
+          python3 tools/package_preview.py --apk "$TMP/preview.apk" \
+            --out dist/signed-preview --kind signed-preview \
+            --build-tools "$ANDROID_HOME/build-tools/35.0.0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Radio-IoT-Control-Center-v${{ needs.repository_check.outputs.version }}-b${{ needs.repository_check.outputs.version_code }}-signed-preview-${{ github.sha }}
+          path: dist/signed-preview/
+          if-no-files-found: error

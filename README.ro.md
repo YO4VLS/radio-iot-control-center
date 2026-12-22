@@ -2,6 +2,8 @@
 
 Aplicație Android experimentală (Android 8+, API 26), în română, pentru radioamatorism, SDR, IoT și diagnostic rețele, adaptată pentru telefon și Samsung DeX.
 
+**Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
+
 ## Ultima versiune: v0.22.0 (build 23)
 
 - [APK nativ de test](versions/v0.22/Radio-IoT-Control-Center-v0.22-native-test.apk)

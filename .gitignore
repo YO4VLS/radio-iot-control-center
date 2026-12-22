@@ -6,3 +6,15 @@ dev-signing/
 
 # Explicitly archived verified APKs only
 !versions/**/Radio-IoT-Control-Center-*.apk
+
+# Local-only credentials and build outputs
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+.claude/settings.local.json
+dist/
+__pycache__/
