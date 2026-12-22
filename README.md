@@ -1,12 +1,12 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.23.0 (build 25)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.24.0 (build 26)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.23.0 (build 25)
+## Current source — v0.24.0 (build 26)
 
-Adds selectable themes, an interface optimized for Samsung DeX and monitors, and module search. Includes v0.22.1, which fixes the v0.22 SDR receiver regression and adds a local, redacted event log. No APK is archived for it yet; use the CI artifact for testing. Lists: [BACKLOG-v0.23.md](BACKLOG-v0.23.md), [CHANGELOG.md](CHANGELOG.md). **Do not rely on the archived v0.22.0 APK for SDR reception.**
+Rebuilds the SDR and APRS screens and fixes the event log display. Includes selectable themes, an interface optimized for Samsung DeX and monitors, and module search. Includes v0.22.1, which fixes the v0.22 SDR receiver regression and adds a local, redacted event log. No APK is archived for it yet; use the CI artifact for testing. Lists: [BACKLOG-v0.24.md](BACKLOG-v0.24.md), [CHANGELOG.md](CHANGELOG.md). **Do not rely on the archived v0.22.0 APK for SDR reception.**
 
 ## Latest archived APK — v0.22.0 (21 December 2026)
 

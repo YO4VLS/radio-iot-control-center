@@ -2,6 +2,7 @@ package ro.radioiot.control
 
 import android.content.Context
 import android.graphics.*
+import android.view.KeyEvent
 import android.view.View
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -12,7 +13,7 @@ class SdrSpectrumView(context: Context): View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply {style=Paint.Style.STROKE;strokeWidth=1.7f;color=AppTheme.palette.accent}
     private val count=1024
-    private val depth=120
+    private val depth=240
     private val pixels=IntArray(count*depth){Color.rgb(8,13,28)}
     private val waterfall=Bitmap.createBitmap(count,depth,Bitmap.Config.ARGB_8888)
     private var spectrum:FloatArray?=null
@@ -40,7 +41,24 @@ class SdrSpectrumView(context: Context): View(context) {
         override fun onScaleBegin(detector:ScaleGestureDetector):Boolean{scaled=true;parent?.requestDisallowInterceptTouchEvent(true);return true}
         override fun onScale(detector:ScaleGestureDetector):Boolean{zoom(detector.scaleFactor,fraction(detector.focusX));return true}
     })
-    fun tune(hz:Long){selected=hz;invalidate()}
+    fun tune(hz:Long){if(selected!=hz){selected=hz;invalidate()}}
+    /** Level at the tuned frequency, relative dBFS; null without data. */
+    fun level():Float?=spectrum?.getOrNull(((selected-(center-rate/2.0))*count/rate).roundToInt())
+    /** Arrow keys after a click on the graph; true = up. */
+    var onStep:((Boolean)->Unit)?=null
+    init{isFocusable=true;isFocusableInTouchMode=true;defaultFocusHighlightEnabled=false}
+    override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
+        when(keyCode){
+            KeyEvent.KEYCODE_DPAD_RIGHT->{onStep?.invoke(true);return true}
+            KeyEvent.KEYCODE_DPAD_LEFT->{onStep?.invoke(false);return true}
+        };return super.onKeyDown(keyCode,event)
+    }
+    /** Mouse wheel zoom for DeX, at the pointer. */
+    override fun onGenericMotionEvent(event:MotionEvent):Boolean{
+        if(event.actionMasked==MotionEvent.ACTION_SCROLL){
+            val v=event.getAxisValue(MotionEvent.AXIS_VSCROLL);if(v!=0f){zoom(if(v>0)1.25f else .8f,fraction(event.x));return true}
+        };return super.onGenericMotionEvent(event)
+    }
     fun zoom(factor:Float,focus:Float=.5f){val anchor=from+span*focus;span=(span/factor).coerceIn(1f/16f,1f);from=(anchor-span*focus).coerceIn(0f,1f-span);invalidate()}
     fun resetZoom(){from=0f;span=1f;invalidate()}
     override fun onTouchEvent(event:MotionEvent):Boolean{
@@ -48,7 +66,7 @@ class SdrSpectrumView(context: Context): View(context) {
         when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{downX=event.x;lastX=event.x;dragging=false;scaled=false;parent?.requestDisallowInterceptTouchEvent(true);return true}
             MotionEvent.ACTION_MOVE->{if(!scale.isInProgress&&event.pointerCount==1&&!scaled){if(abs(event.x-downX)>8*resources.displayMetrics.density)dragging=true;if(dragging){val delta=(event.x-lastX)/(chartRight()-chartLeft()).coerceAtLeast(1f);from=(from-delta*span).coerceIn(0f,1f-span);invalidate()}};lastX=event.x;return true}
-            MotionEvent.ACTION_UP->{if(!dragging&&!scaled&&event.x in chartLeft()..chartRight()&&event.y>30*resources.displayMetrics.density){val f=from+span*fraction(event.x);val hz=(center-rate/2.0+rate*f).roundToLong();selected=hz;onTune?.invoke(hz);invalidate();performClick()};parent?.requestDisallowInterceptTouchEvent(false);return true}
+            MotionEvent.ACTION_UP->{if(!dragging&&!scaled&&event.x in chartLeft()..chartRight()&&event.y>30*resources.displayMetrics.density){val f=from+span*fraction(event.x);val hz=(center-rate/2.0+rate*f).roundToLong();selected=hz;onTune?.invoke(hz);invalidate();requestFocus();performClick()};parent?.requestDisallowInterceptTouchEvent(false);return true}
             MotionEvent.ACTION_CANCEL->{parent?.requestDisallowInterceptTouchEvent(false);return true}
         };return true
     }
@@ -78,7 +96,7 @@ class SdrSpectrumView(context: Context): View(context) {
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas);canvas.drawColor(AppTheme.palette.surface)
         val d=resources.displayMetrics.density
-        val l=43*d;val r=width-10*d;val top=34*d;val bottom=height*0.49f;val wfTop=bottom+37*d;val wfBottom=height-10*d
+        val l=43*d;val r=width-10*d;val top=34*d;val bottom=height*0.40f;val wfTop=bottom+37*d;val wfBottom=height-10*d
         if(r<=l||bottom<=top||wfBottom<=wfTop)return
         fun label(s:String,x:Float,y:Float,col:Int=AppTheme.palette.muted,size:Float=11f){paint.color=col;paint.style=Paint.Style.FILL;paint.textSize=size*d;canvas.drawText(s,x,y,paint)}
         label(source,l,19*d,AppTheme.palette.accent,11f)

@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import kotlin.math.*
 
-data class AprsMapPoint(val key:String,val label:String,val pos:AprsPosition,val source:String,val time:Long,val own:Boolean=false){
+data class AprsMapPoint(val key:String,val label:String,val pos:AprsPosition,val source:String,val time:Long,val own:Boolean=false,val trail:List<AprsPosition> = emptyList()){
     companion object{
         fun key(p:AprsPacket):String=when{
             p.info.startsWith(";")&&p.info.length>10->p.source+"/O/"+p.info.substring(1,10).trim()
@@ -39,7 +39,9 @@ object AprsMercator{
 }
 /** Only the visible viewport is requested, using HTTPS, identifying UA and a bounded
  * cache respecting response freshness/conditional revalidation. No offline downloads. */
-class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},private val online:Boolean=true):View(context){
+class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},online:Boolean=true):View(context){
+    /** When false no request leaves the phone and a plain grid is drawn. */
+    var online=online;set(value){field=value;invalidate()}
     private data class Tile(val z:Int,val x:Int,val y:Int){val name get()="${z}_${x}_${y}"}
     private data class Entry(val image:Bitmap,val expires:Long)
     private val cache=object:LruCache<Tile,Entry>(32*1024*1024){override fun sizeOf(key:Tile,value:Entry)=value.image.byteCount}
@@ -108,6 +110,17 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},pri
         if(points.size==1)zoom=12
         fitted=true;invalidate()
     }
+    fun show(key:String):Boolean{
+        val p=points.firstOrNull{it.key==key}?:return false
+        selected=key;cx=AprsMercator.wrap(AprsMercator.x(p.pos.lon));cy=AprsMercator.y(p.pos.lat);zoom=max(zoom,10);fitted=true;invalidate();return true
+    }
+    /** Mouse wheel zoom for DeX, at the pointer. */
+    override fun onGenericMotionEvent(event:MotionEvent):Boolean{
+        if(event.actionMasked==MotionEvent.ACTION_SCROLL){
+            val v=event.getAxisValue(MotionEvent.AXIS_VSCROLL);if(v!=0f){zoomAt(if(v>0)1 else -1,event.x,event.y);return true}
+        }
+        return super.onGenericMotionEvent(event)
+    }
     fun centerOwn():Boolean{
         val p=points.lastOrNull{it.own}?:return false
         cx=AprsMercator.wrap(AprsMercator.x(p.pos.lon));cy=AprsMercator.y(p.pos.lat);zoom=12;fitted=true;invalidate();return true
@@ -123,7 +136,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},pri
     private fun screenX(p:AprsMapPoint)=(width/2.0+AprsMercator.diff(AprsMercator.x(p.pos.lon),cx)*world).toFloat()
     private fun screenY(p:AprsMapPoint)=(height/2.0+(AprsMercator.y(p.pos.lat)-cy)*world).toFloat()
     override fun onDraw(c:Canvas){
-        c.drawColor(0xff183043.toInt());paint.color=0xff405d6b.toInt();paint.strokeWidth=density
+        c.drawColor(AppTheme.palette.surface2);paint.color=AppTheme.palette.stroke;paint.strokeWidth=density
         for(i in 1..4){c.drawLine(width*i/5f,0f,width*i/5f,height.toFloat(),paint);c.drawLine(0f,height*i/5f,width.toFloat(),height*i/5f,paint)}
         val n=1 shl zoom;val left=cx*world-width/2.0;val top=cy*world-height/2.0
         val x0=floor(left/tilePx).toInt();val x1=floor((left+width-1)/tilePx).toInt()
@@ -138,8 +151,17 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},pri
         }
         if(visible!=visibleKeys){visibleKeys=visible;removeCallbacks(load);postDelayed(load,200)}
         if(drawn==0){
-            paint.color=Color.WHITE;paint.textSize=13*density
-            c.drawText(if(online)"Harta de bază indisponibilă / se încarcă" else "Hartă schematică • fără internet",10*density,20*density,paint)
+            paint.color=AppTheme.palette.fg;paint.textSize=13*density
+            c.drawText(if(online)"Harta de bază indisponibilă / se încarcă" else "Hartă schematică • fără internet",12*density,height-26*density,paint)
+        }
+        for(p in points)if(p.trail.size>1){
+            val path=Path();p.trail.forEachIndexed{i,t->
+                val x=(width/2.0+AprsMercator.diff(AprsMercator.x(t.lon),cx)*world).toFloat();val y=(height/2.0+(AprsMercator.y(t.lat)-cy)*world).toFloat()
+                if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
+            paint.style=Paint.Style.STROKE;paint.strokeJoin=Paint.Join.ROUND
+            paint.color=Color.BLACK;paint.strokeWidth=(if(p.key==selected)6f else 4f)*density;c.drawPath(path,paint)
+            paint.color=if(p.source=="RF")0xffffbd5b.toInt() else 0xff25b987.toInt();paint.strokeWidth=(if(p.key==selected)3.5f else 2f)*density;c.drawPath(path,paint)
+            paint.style=Paint.Style.FILL
         }
         val labelBoxes=mutableListOf<RectF>()
         for(p in points.sortedWith(compareBy<AprsMapPoint>{it.own}.thenBy{it.key==selected})){
