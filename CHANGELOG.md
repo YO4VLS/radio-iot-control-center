@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.32.0] — 2026-12-22 (build 34)
+- APRS: guided setup in five steps (use, callsign and SSID, symbol and comment, position, summary), shown when no callsign is set and available again from the settings. Example callsigns are refused. Nothing is saved before the last step, and the setup never starts transmission, tracker or publishing. The passcode is not stored.
+- APRS: a position given in the setup is kept between sessions; the internet server is asked for the region around it, rounded to a tenth of a degree.
+- APRS: ISS pass card with the next passes, live azimuth, elevation and 437.825 MHz Doppler, pass alert, packets really repeated by the ISS (proof in the path), and a link to the official ARISS status. The active ISS frequency is not assumed.
+- Not verified on a physical phone or with a real ISS pass. See BACKLOG-v0.32.md.
+
 ## [0.31.0] — 2026-12-22 (build 33)
 - Satellites: pass alerts at the exact minute when "Alarme și mementouri" is allowed for the app; the screen says whether the time is exact and opens the Android setting. Without it the alert stays approximate. Alerts are restored after a phone restart.
 - New Android permissions, approved by the owner: SCHEDULE_EXACT_ALARM (the user can refuse or withdraw it) and RECEIVE_BOOT_COMPLETED. Both are used only for pass alerts.
