@@ -1,10 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental release 0.22.0 (build 23)**, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.22.1 (build 24)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Latest preview — v0.22.0 (21 December 2026)
+## Current source — v0.22.1 (build 24)
+
+Fixes the v0.22 SDR receiver regression and adds a local, redacted event log. No APK is archived for it yet; use the CI artifact for testing. Lists: [BACKLOG-v0.22.1.md](BACKLOG-v0.22.1.md), [CHANGELOG.md](CHANGELOG.md). **Do not rely on the archived v0.22.0 APK for SDR reception.**
+
+## Latest archived APK — v0.22.0 (21 December 2026)
 
 - [Download signed native test APK](versions/v0.22/Radio-IoT-Control-Center-v0.22-native-test.apk) • [Source snapshot](versions/v0.22/Radio-IoT-Control-Center-native-source-v0.22.zip) • [Complete development backlog (Romanian)](BACKLOG-v0.22.md) • [Recorded test results](TEST-RESULTS-v0.22.txt).
 - [All recovered historical builds, source archives and lists](versions/README.md) • [Checksums](versions/SHA256SUMS) • [Romanian overview](README.ro.md).

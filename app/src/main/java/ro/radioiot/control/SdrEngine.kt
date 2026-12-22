@@ -6,6 +6,17 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.math.*
 
+/**
+ * Pool of [blocks] reusable IQ buffers, each exactly [blockBytes] long.
+ * Do not fill it inside ArrayBlockingQueue.apply: there `size` is the queue's element count (v0.22 regression).
+ */
+internal fun iqBlockPool(blocks:Int,blockBytes:Int):java.util.concurrent.ArrayBlockingQueue<ByteArray>{
+    require(blocks>0&&blockBytes>0&&blockBytes%2==0) { "Rezervor IQ invalid: $blocks blocuri de $blockBytes octeți" }
+    val pool=java.util.concurrent.ArrayBlockingQueue<ByteArray>(blocks)
+    repeat(blocks){pool.offer(ByteArray(blockBytes))}
+    return pool
+}
+
 /** FFT of unsigned, interleaved I/Q, normalized to complex amplitude full scale. */
 class SdrFft(val size: Int = 1024) {
     init { require(size > 1 && size and (size-1) == 0) { "Dimensiunea FFT trebuie să fie putere a lui 2" } }

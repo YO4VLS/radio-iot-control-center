@@ -215,7 +215,7 @@ class SdrPlaybackService:Service(){
         private val total=AtomicLong();private val dropped=AtomicLong();private val reconnects=AtomicLong()
         private val size=if(config.rate>=8000000)65536 else 16384
         private val queue=ArrayBlockingQueue<Block>(48)
-        private val pool=ArrayBlockingQueue<ByteArray>(50).let{q->repeat(50){q.offer(ByteArray(size))};q}
+        private val pool=iqBlockPool(50,size)
         private val started=System.nanoTime()
         fun cancel(){canceled=true;runCatching{socket?.close()}}
         private fun read(){

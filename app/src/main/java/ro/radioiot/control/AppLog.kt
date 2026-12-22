@@ -7,6 +7,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Installed version, read from the package so that logs and screens cannot show a stale literal. */
+internal fun appVersion(context: Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "necunoscută"
+
 /**
  * Local event log for hardware and network actions (USB, SDR, MQTT, APRS-IS, navigation).
  * Rotates at 256 KB and keeps three files. Credentials are redacted before writing.
@@ -16,12 +20,16 @@ object AppLog {
     private const val MAX_BYTES = 256 * 1024L
     private const val KEEP = 3
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT)
+    /** Order matters: whole credentials (header, URL user info, quoted values) go before single words. */
     private val credentials = listOf(
-        Regex("""(?i)\b(pass(?:word|code|phrase)?|token|secret|authorization|bearer|api[_-]?key)(\s*[:=]\s*|\s+)(\S+)"""),
+        Regex("""(?i)\b(authorization["']?\s*[:=]\s*["']?)(?:(?:basic|bearer|digest)\s+)?[^\s"',;]+""") to "$1***",
+        Regex("""(?i)\b((?:basic|bearer)\s+)[A-Za-z0-9._~+/=-]{6,}""") to "$1***",
+        Regex("""(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@""") to "$1***@",
+        Regex("""(?i)([a-z0-9_-]*(?:password|passwd|passcode|passphrase|parol[aă]|token|secret|api[_-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"',;&]+)""") to "$1***",
+        Regex("""(?i)\b(pass(?:word|code|phrase)?["']?(?:\s*[:=]\s*|\s+))(?!\*\*\*)(?:"[^"]*"|'[^']*'|[^\s"',;&]+)""") to "$1***",
     )
 
-    fun redact(text: String): String =
-        credentials.fold(text) { acc, rx -> rx.replace(acc) { m -> "${m.groupValues[1]}${if (m.groupValues[2].contains(':') || m.groupValues[2].contains('=')) "=" else " "}***" } }
+    fun redact(text: String): String = credentials.fold(text) { acc, (rx, to) -> rx.replace(acc, to) }
 
     @Synchronized fun event(context: Context, area: String, message: String) {
         try {
@@ -39,7 +47,7 @@ object AppLog {
     }
 
     fun deviceHeader(context: Context) {
-        event(context, "APP", "start v0.22.0 · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
+        event(context, "APP", "start v${appVersion(context)} · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
     }
 
     /** Last [lines] lines across all rotated files, oldest first. */

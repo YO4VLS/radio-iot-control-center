@@ -514,20 +514,20 @@ class MainActivity : Activity() {
     private fun shareDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
-        val text = "Radio & IoT 0.22.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+        val text = "Radio & IoT ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
         startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT 0.22.0"); putExtra(android.content.Intent.EXTRA_TEXT, text)
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, text)
         }, "Trimite jurnalul"))
     }
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
         val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.22.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune ${appVersion(this)} / Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.22.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
@@ -776,7 +776,7 @@ class MainActivity : Activity() {
             live.removeAllViews()
             onlinePanel?.close();onlinePanel=OnlineRadioPanel(this,live);onlinePanel?.render(true,true)
         })
-        put(body,text("v0.22.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("v${appVersion(this)} · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun offerInventory(name:String,type:String,address:String,notes:String){
         AlertDialog.Builder(this).setTitle("Adaugă în inventar").setMessage("$name\n$type • $address")
@@ -1286,7 +1286,7 @@ class MainActivity : Activity() {
         startSdrPoll()
     }
     private fun roadmap(){
-        title("Plan dezvoltare","v0.22 • vezi ce este disponibil, experimental și încă lipsă.")
+        title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",

@@ -4,7 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Ultima versiune: v0.22.0 (build 23)
+## Sursa curentă: v0.22.1 (build 24)
+
+Repară regresia recepției SDR din v0.22 și adaugă un jurnal local de evenimente, cu date de acces mascate. Nu există încă un APK arhivat; pentru test se folosește cel generat de CI. Liste: [BACKLOG-v0.22.1.md](BACKLOG-v0.22.1.md), [CHANGELOG.md](CHANGELOG.md). **Nu te baza pe APK-ul arhivat v0.22.0 pentru recepția SDR.**
+
+## Ultimul APK arhivat: v0.22.0 (build 23)
 
 - [APK nativ de test](versions/v0.22/Radio-IoT-Control-Center-v0.22-native-test.apk)
 - [Sursa versiunii v0.22](versions/v0.22/Radio-IoT-Control-Center-native-source-v0.22.zip)
