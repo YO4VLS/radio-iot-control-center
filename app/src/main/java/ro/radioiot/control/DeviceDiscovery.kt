@@ -235,7 +235,7 @@ object DeviceDiscovery {
         val candidates=mutableListOf<Candidate>()
         fun match(kind:String,score:Int,reason:String){candidates.add(Candidate(kind,score,reason))}
         val actions=linkedSetOf<String>()
-        val protocols=ev.filter{it.source in setOf("SSDP","UPnP XML","mDNS","TP-Link","Shelly","ONVIF","ONVIF Info","Identitate web")}
+        val protocols=ev.filter{it.source in setOf("SSDP","UPnP XML","mDNS","TP-Link","Shelly","ONVIF","ONVIF Info","Identitate web","WiZ","Xiaomi miIO")}
         val protocolText=protocols.joinToString(" "){text(it)}
         val manufacturers=linkedMapOf("mercusys" to "MERCUSYS","tp-link" to "TP-Link","tapo" to "TP-Link (Tapo)","kasa" to "TP-Link (Kasa)","shelly" to "Shelly","synology" to "Synology","qnap" to "QNAP","hikvision" to "Hikvision","dahua" to "Dahua","reolink" to "Reolink","ubiquiti" to "Ubiquiti","mikrotik" to "MikroTik","asus" to "ASUS","d-link" to "D-Link","netgear" to "NETGEAR","brother" to "Brother","canon" to "Canon","epson" to "Epson","samsung" to "Samsung","sonos" to "Sonos","apple" to "Apple","google" to "Google")
         var manufacturer=ev.firstOrNull{it.manufacturer.isNotBlank()}?.manufacturer?:manufacturers.entries.firstOrNull{(k,_)->Regex("""(?<![a-z0-9])"""+Regex.escape(k)+"""(?![a-z0-9])""").containsMatchIn(protocolText)}?.value.orEmpty()
@@ -380,6 +380,11 @@ object DeviceDiscovery {
                 }
             }
         }
+        for(e in ev.filter{it.source in setOf("Xiaomi miIO","WiZ","Tuya")})match(e.deviceType,if(e.source=="WiZ")96 else 86,"Răspuns propriu: "+e.detail)
+        for(e in ev.filter{it.source in setOf("mDNS","NetBIOS","DNS PTR","Router inventory","UPnP XML")})for(n in listOf(e.hostName,e.name).filter{it.isNotBlank()}.distinct())
+            HostNames.match(n)?.let{m->match(m.kind,m.score,"Nume anunțat: "+n);if(manufacturer.isBlank())manufacturer=m.maker}
+        // The initial TTL depends on the system: 128 is usual for Windows, 255 for network equipment. Some small modules use them too.
+        ev.firstOrNull{it.source=="Ping"}?.name?.substringAfter("TTL ")?.toIntOrNull()?.let{ttl->when(ttl){in 65..128->match("Calculator Windows (posibil)",45,"TTL "+ttl+", obișnuit la Windows");in 129..255->match("Echipament de rețea sau modul IoT (posibil)",40,"TTL "+ttl+", obișnuit la echipamente de rețea")}}
         if(62078 in host.ports)match("iPhone / iPad",80,"Port de sincronizare Apple 62078 deschis")
         if(8291 in host.ports)match("Router MikroTik",78,"Port WinBox 8291 deschis")
         if(5357 in host.ports||(135 in host.ports&&445 in host.ports))match("Calculator Windows (probabil)",72,"Servicii Windows deschise")

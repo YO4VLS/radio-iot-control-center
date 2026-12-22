@@ -29,6 +29,7 @@ object LanDiscovery {
         }
         return list
     }
+    const val PRESENT="Prezent, fără răspuns"
     /** At most 254 hosts, private IPv4 only. /31 and /32 are excluded for discovery. */
     fun targets(cidr:String):List<String>{
         val p=cidr.trim().split('/');require(p.size==2){"Folosește IP/prefix (ex. 192.168.1.0/24)"}
@@ -50,7 +51,7 @@ object LanDiscovery {
         val reachable=runCatching{ip.isReachable(timeout)}.getOrDefault(false)
         var refused=false;val open=java.util.TreeSet<Int>()
         fun failed(e:Exception){val m=e.message.orEmpty();if(e is ConnectException&&(m.contains("refused",true)||m.contains("ECONNREFUSED",true)))refused=true}
-        for(part in ports.toList().chunked(16)){
+        for(part in ports.toList().chunked(32)){
             if(Thread.currentThread().isInterrupted)return null
             val channels=ArrayList<SocketChannel>()
             try{Selector.open().use{sel->

@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.34.0] — 2026-12-22 (build 36)
+- Fixed, from the owner's log: the application closed whenever an APRS message was received, because Android rejects a pattern that desktop Java accepts. Present since v0.6. A test now checks every pattern in the source for this mistake.
+- Network: new address sweep. In a simulated network with 254 addresses the search took 7 s in two rounds, against 43 s for the previous method, and also showed a device that ignores every connection. Identification continues while the search runs. Times on a real phone were not measured.
+- Network: devices are asked directly for their name when the router does not pass group questions; added Tuya, Xiaomi miIO and WiZ recognition, many product names, and the router as name server. Unknown devices get a plain explanation. No passwords are tried.
+- Network screen: three pages (devices, this phone, administration), scan first, compact cards that open on tap, options folded. Permission for the same network and place is asked once.
+- Bluetooth LE: more product families, KISS TNC service, chip maker from fixed addresses, and values from Ruuvi, Govee H5072/H5075, Aranet4, SwitchBot Meter and ATC/pvvx sensors. Compact cards with signal words.
+- Wi-Fi: live signal of the current connection, channel advice for 2.4, 5 and 6 GHz, access points grouped by network, security warnings, router-reported clients and channel use when announced.
+- Not verified on a physical phone or on the owner's network. See BACKLOG-v0.34.md.
+
 ## [0.33.0] — 2026-12-22 (build 35)
 - Fixed, reported by the owner: the RoLink card said "on air" for a node that had only come online. Now only a row marked TALK or red counts; the card says who is on air (in red), or that nobody is and who was last. When the stream is lost the card says it is reconnecting instead of keeping an old transmission.
 - Fixed: with a VPN active the network card showed the VPN address as the phone's. The card and the network screen now show "IP telefon" from the real network, and the VPN address separately.
