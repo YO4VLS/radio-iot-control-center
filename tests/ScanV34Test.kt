@@ -30,9 +30,13 @@ object ScanV34Test {
             found.filter { '$' !in it.dropLast(1) }.forEach { p -> patterns++; check(!strayBrace(p)) { "${f.name}: pattern not accepted by Android: $p" } } }
         check(patterns > 150) { patterns }
         // Sweep: open, refused, and a stop request.
-        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { srv -> val closed = ServerSocket(0).use { it.localPort }; val seen = ArrayList<String>(); var last = 0
-            val r = LanSweep.run(listOf("127.0.0.1", "127.0.0.2"), intArrayOf(srv.localPort, closed), 800, progress = { last = it }) { ip, a -> seen += "$ip $a" }
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { srv -> val closed = ServerSocket(0).use { it.localPort }; val seen = ArrayList<String>(); var last = 0
+            val r = LanSweep.run(listOf("127.0.0.1", "127.0.0.2"), intArrayOf(srv.localPort, closed), 3400, progress = { last = it }) { ip, a -> seen += "$ip $a" }
             check(r.alive["127.0.0.1"] == LanSweep.Answer.OPEN && r.alive["127.0.0.2"] == LanSweep.Answer.REFUSED && seen.size == 2 && last == 2) { "$seen $last" }
+            Thread { while (!srv.isClosed) runCatching { srv.accept().close() } }.apply { isDaemon = true }.start() // or its queue fills up
+            // Both ports answer within microseconds, in any order: the open one must always win. The time limit is the one the app uses; a lost packet is sent again after 1 s.
+            repeat(40) { n -> val ports = if (n % 2 == 0) intArrayOf(srv.localPort, closed) else intArrayOf(closed, srv.localPort)
+                check(LanSweep.run(listOf("127.0.0.1"), ports, 3400).alive["127.0.0.1"] == LanSweep.Answer.OPEN) { "open port hidden, round $n" } }
             check(LanSweep.run(listOf("127.0.0.1"), intArrayOf(closed), 500, stop = { true }).alive.isEmpty()) }
         fun res(a: Int, b: Int, c: Int) = LanSweep.Result((1..a).associate { "a$it" to LanSweep.Answer.OPEN }, (1..b).map { "b$it" }.toSet(), (1..c).map { "c$it" }.toSet())
         check(res(5, 240, 9).silenceMeansPresent && !res(5, 0, 249).silenceMeansPresent && !res(2, 20, 232).silenceMeansPresent)
