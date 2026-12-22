@@ -17,7 +17,7 @@ private fun lowpass(taps:Int, cutoff:Double, rate:Double):DoubleArray {
  */
 class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0, private val rds:RdsDecoder?=null, private val ais:AisDecoder?=null) {
     companion object { const val AUDIO_RATE=48000 }
-    init { require(inputRate in 250000..20000000 && mode!=RxMode.SPECTRUM && offsetHz.isFinite() && abs(offsetHz)<inputRate/2.0) }
+    init { require(inputRate in 250000..20000000 && mode!=RxMode.SPECTRUM && offsetHz.isFinite() && abs(offsetHz)<inputRate/2.0) { "Demodulator invalid: rată $inputRate, mod $mode, decalaj ${offsetHz} Hz" } }
     private val decimation=max(1,inputRate/(if(mode==RxMode.WFM)320000 else 48000))
     private val midRate=inputRate.toDouble()/decimation
     // Three-stage CIC: O(1) work per RF sample, then channel FIR at audio/IF rate.
@@ -49,7 +49,7 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
     private val powerAlpha=1-exp(-1/(.045*midRate))
     private val deAlpha=1-exp(-1/(50e-6*midRate))
     fun process(bytes:ByteArray, volume:Float=.6f, squelchDb:Float=-100f):ShortArray {
-        require(bytes.size%2==0)
+        require(bytes.size%2==0) { "Bloc IQ cu lungime impară: ${bytes.size}" }
         val out=ShortArray(ceil(bytes.size/2.0*AUDIO_RATE/inputRate).toInt()+4);var n=0
         val threshold=if(squelchDb<=-100f)0.0 else 10.0.pow(squelchDb/10.0)
         for(i in bytes.indices step 2){

@@ -245,8 +245,23 @@ class MainActivity : Activity() {
     private fun dp(n:Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
     private fun prefString(key:String, fallback:String):String =
         runCatching { prefs.getString(key,fallback) ?: fallback }.getOrDefault(fallback)
+    private val usbEvents = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            @Suppress("DEPRECATION")
+            val dev = intent?.getParcelableExtra<android.hardware.usb.UsbDevice>(UsbManager.EXTRA_DEVICE) ?: return
+            val kind = if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) "conectat" else "deconectat"
+            AppLog.event(this@MainActivity, "USB", "$kind vid=%04x pid=%04x clasă=%d interfețe=%d nume=%s".format(
+                dev.vendorId, dev.productId, dev.deviceClass, dev.interfaceCount, dev.deviceName))
+        }
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.deviceHeader(this)
+        val usbFilter = android.content.IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(usbEvents, usbFilter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(usbEvents, usbFilter)
         try {
             WeatherData.initialize(this)
             records = runCatching { JSONArray(prefString("devices","[]")) }.getOrDefault(JSONArray())
@@ -325,6 +340,7 @@ class MainActivity : Activity() {
         super.onStop()
     }
     override fun onDestroy() {
+        runCatching{unregisterReceiver(usbEvents)}
         closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
         super.onDestroy()
     }
@@ -355,7 +371,7 @@ class MainActivity : Activity() {
         put(parent,c,12); return c
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
-    private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
+    private fun navigate(name:String) { if(screen!=name){AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
@@ -495,10 +511,19 @@ class MainActivity : Activity() {
         put(r,button("Reîncearcă"){screen="Acasă";draw()})
         setContentView(r)
     }
+    private fun shareDiagnostics() {
+        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
+        val text = "Radio & IoT 0.22.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+        startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT 0.22.0"); putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }, "Trimite jurnalul"))
+    }
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.22.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.22.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
@@ -508,7 +533,11 @@ class MainActivity : Activity() {
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
             typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
         })
+        val events=card(body,"Evenimente (USB, SDR, rețea, navigare)")
+        put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
+        put(events,button("Șterge evenimentele"){AppLog.clear(this);draw()})
         put(c,button("Copiază jurnal"){copyDiagnostics()})
+        put(c,button("Trimite jurnalul"){shareDiagnostics()})
         put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
     }
