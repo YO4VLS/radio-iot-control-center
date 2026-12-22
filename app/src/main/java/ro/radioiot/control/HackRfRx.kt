@@ -26,7 +26,7 @@ class HackRfRx private constructor(
             "HackRF: gain $request / $value respins"
         }
     }
-    private fun setup(hz:Long, rate:Int, lna:Int, vga:Int) {
+    private fun setup(hz:Long, rate:Int, lna:Int, vga:Int, ppm:Double) {
         require(hz in 1_000_000L..6_000_000_000L && rate in 2_000_000..20_000_000)
         require(lna in 0..40 && lna%8==0 && vga in 0..62 && vga%2==0)
         out(1,0) // idle
@@ -36,7 +36,8 @@ class HackRfRx private constructor(
         val filter= intArrayOf(1750000,2500000,3500000,5000000,5500000,6000000,7000000,8000000,9000000,10000000,12000000,14000000)
             .lastOrNull{it<=rate*0.75}?:1750000
         out(7,filter and 65535,filter ushr 16)
-        out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))
+        val lo=FreqCorrection.command(hz,ppm)
+        out(16,bytes=le((lo/1_000_000).toInt(),(lo%1_000_000).toInt()))
         gain(19,lna);gain(20,vga)
         out(1,1) // receive only
     }
@@ -59,7 +60,7 @@ class HackRfRx private constructor(
     companion object {
         fun matches(d:UsbDevice)=d.vendorId==0x1d50&&d.productId==0x6089
         fun le(vararg ints:Int):ByteArray=ByteBuffer.allocate(4*ints.size).order(ByteOrder.LITTLE_ENDIAN).apply{ints.forEach{putInt(it)}}.array()
-        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int):HackRfRx{
+        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0):HackRfRx{
             require(matches(d)){"Doar HackRF One (1D50:6089)"}
             require(manager.hasPermission(d)){"Acordă acces USB"}
             val iface=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{f->
@@ -69,7 +70,7 @@ class HackRfRx private constructor(
             val conn=manager.openDevice(d)?:error("Nu pot deschide HackRF")
             try{
                 check(conn.claimInterface(iface,true)){"HackRF este ocupat de altă aplicație"}
-                return HackRfRx(conn,iface,ep).apply{setup(hz,rate,lna,vga)}
+                return HackRfRx(conn,iface,ep).apply{setup(hz,rate,lna,vga,ppm)}
             }catch(e:Exception){runCatching{conn.controlTransfer(0x40,1,0,0,null,0,1000)};conn.close();throw e}
         }
     }

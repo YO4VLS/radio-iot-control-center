@@ -28,7 +28,9 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
     private var qz1=0L;private var qz2=0L;private var qz3=0L
     private var count=0
     private val norm=32767.0*decimation.toDouble()*decimation*decimation
-    private val phaseStep=(offsetHz/inputRate*4294967296.0).roundToLong().toInt()
+    private var phaseStep=(offsetHz/inputRate*4294967296.0).roundToLong().toInt()
+    /** Moves the tuning without a restart; phase stays continuous, so digital frames survive Doppler correction. */
+    fun shift(extraHz:Double){val f=offsetHz+extraHz;if(f.isFinite()&&abs(f)<inputRate/2.0)phaseStep=(f/inputRate*4294967296.0).roundToLong().toInt()}
     private var phase=0
     private val cosTable=IntArray(4096){(cos(2*PI*it/4096)*256).roundToInt()}
     private val sinTable=IntArray(4096){(-sin(2*PI*it/4096)*256).roundToInt()}
@@ -56,7 +58,7 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
             val xr=((bytes[i].toInt() and 255)*2-255)
             val xq=((bytes[i+1].toInt() and 255)*2-255)
             val vi:Long;val vq:Long
-            if(offsetHz==0.0){vi=(xr*128).toLong();vq=(xq*128).toLong()}
+            if(phaseStep==0&&offsetHz==0.0){vi=(xr*128).toLong();vq=(xq*128).toLong()}
             else{val index=phase ushr 20;val cr=cosTable[index];val si=sinTable[index];phase+=phaseStep
                 vi=((xr*cr-xq*si) shr 1).toLong();vq=((xr*si+xq*cr) shr 1).toLong()}
             i1+=vi;i2+=i1;i3+=i2;q1+=vq;q2+=q1;q3+=q2

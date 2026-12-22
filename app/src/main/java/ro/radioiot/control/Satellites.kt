@@ -134,6 +134,16 @@ object SatMath {
     fun duration(p: SatPass) = String.format(Locale.US, "%d:%02d", (p.end - p.start) / 60000, (p.end - p.start) / 1000 % 60)
 }
 
+/** A satellite followed by the receiver and the transmitter. Frequencies are the ones used on board. */
+class SatTrack(val name: String, val down: Long?, private val orbit: Sgp4, private val lat: Double, private val lon: Double) {
+    fun doppler(ms: Long, hz: Long): Double = runCatching { SatMath.doppler(orbit, ms, lat, lon, hz) }.getOrDefault(0.0)
+    fun elevation(ms: Long): Double = runCatching { SatMath.look(orbit, ms, lat, lon).elevation }.getOrDefault(-90.0)
+    /** Receive offset; zero below the horizon and when the receiver was moved to something else. */
+    fun receive(ms: Long, tuned: Long): Double = if (down == null || kotlin.math.abs(tuned - down) > 50_000 || elevation(ms) <= 0) 0.0 else doppler(ms, tuned)
+    /** Transmit offset, so that the satellite hears exactly [hz]. */
+    fun transmit(ms: Long, hz: Long): Double = -doppler(ms, hz)
+}
+
 /** Sun position (NOAA low-precision equations, about 0.01 degrees) for grey line and day/night. */
 object SunMath {
     fun declinationAndLongitude(ms: Long): Pair<Double, Double> {

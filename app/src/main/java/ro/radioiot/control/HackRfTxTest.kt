@@ -21,7 +21,7 @@ object HackRfTxTest{
         }
         return ByteArray(64000){block[it%16000]}
     }
-    fun transmit(manager:UsbManager,d:UsbDevice,hz:Long,active:()->Boolean,progress:(Int)->Unit):Int{
+    fun transmit(manager:UsbManager,d:UsbDevice,hz:Long,ppm:Double=0.0,active:()->Boolean,progress:(Int)->Unit):Int{
         require(frequencyOk(hz)&&HackRfRx.matches(d)&&manager.hasPermission(d)){"Selectează frecvența autorizată și un HackRF USB"}
         val f=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{iface->(0 until iface.endpointCount).any{iface.getEndpoint(it).address==0x02&&iface.getEndpoint(it).type==UsbConstants.USB_ENDPOINT_XFER_BULK}}?:error("Endpoint TX HackRF absent")
         val ep=(0 until f.endpointCount).map{f.getEndpoint(it)}.first{it.address==0x02}
@@ -32,7 +32,7 @@ object HackRfTxTest{
             check(c.claimInterface(f,false)){"HackRF ocupat; oprește RX înainte"};claimed=true
             out(1,0);out(17,0);out(23,0)
             out(6,bytes=HackRfRx.le(RATE,1));val filter=1750000;out(7,filter and 65535,filter ushr 16)
-            val lo=hz-10000;out(16,bytes=HackRfRx.le((lo/1000000).toInt(),(lo%1000000).toInt()))
+            val lo=FreqCorrection.command(hz-10000,ppm);out(16,bytes=HackRfRx.le((lo/1000000).toInt(),(lo%1000000).toInt()))
             val gain=ByteArray(1);check(c.controlTransfer(0xc0,21,0,0,gain,1,700)==1&&gain[0].toInt()!=0){"TX VGA 0 dB nu a fost confirmat"}
             check(active()){"Test anulat"}
             val samples=iqBlock();val bytesLimit=MAX_SAMPLES*2;var done=0

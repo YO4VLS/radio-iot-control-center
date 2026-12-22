@@ -304,6 +304,10 @@ class SmokeInstrumentation : Instrumentation() {
             set("tx:call","");click("tx:start");shows("tx:status","indicativul")
             set("tx:call","N0CALL");set("tx:freq","100.0");click("tx:start");shows("tx:status","benzile de radioamatori")
             set("tx:freq","145.5");click("tx:start");shows("tx:status","HackRF nedetectat");click("tx:stop")
+            // A wrong oscillator correction blocks transmission; a satellite draft shows its Doppler offset.
+            homePrefs.edit().putString("hackPpm","900").commit();click("tx:start");shows("tx:status","PPM");homePrefs.edit().remove("hackPpm").commit()
+            val orbit=OrbitData.parse("ISS (ZARYA)\n1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537").first()
+            TxPanel.draft=TxDraft(145_990_000,TxKind.VOICE,sat=SatTrack("ISS",145_800_000,Sgp4(orbit),45.0,25.0));click("nav:Acasă");click("module:Emisie HackRF");Thread.sleep(1200);shows("tx:drift","Elevație")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");shows("sat:qo100","elevație");click("sat:qo:calc")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")

@@ -45,4 +45,4 @@ class PanelForm(private val a: Activity, private val ui: PanelUi) {
 }
 
 /** What another module asks the transmitter to prepare. It never starts a transmission. */
-data class TxDraft(val hz: Long, val kind: TxKind? = null, val modulation: TxModulation? = null, val text: String? = null, val tone: Double? = null)
+data class TxDraft(val hz: Long, val kind: TxKind? = null, val modulation: TxModulation? = null, val text: String? = null, val tone: Double? = null, val sat: SatTrack? = null)

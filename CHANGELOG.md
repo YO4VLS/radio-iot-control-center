@@ -6,6 +6,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.28.0] — 2026-12-22 (build 30)
+- HackRF frequency correction in PPM with decimals, applied to reception, the transmitter and the bench test. Guided calibration against a known carrier, also usable for RTL-SDR (whole PPM). An invalid value blocks transmission.
+- Satellites: Doppler correction runs inside the receiver without restarting the decoders and continues with the screen closed. During transmission it is recalculated continuously; the band guard covers the whole offset range.
+- WSPR reception: live after every two-minute interval, or from a capture or WAV file. Shows callsign, locator, power, SNR, frequency, drift and distance. Compound callsigns are decoded; hashed ones appear as <...>. Nothing is uploaded.
+- Contact log: every contact can be edited; fields unknown to the app are kept and duplicates are refused.
+- Not verified on physical radios. See BACKLOG-v0.28.md.
+
 ## [0.27.0] — 2026-12-22 (build 29)
 - Home: module cards first, each with a live line where data exists; "Starea sesiunii" is a separate card below. New default card order; a saved order is kept.
 - Weather refreshes by itself while Home or Weather is open, after the one-time MET agreement and never before the expiry time announced by MET. No refresh while the app is closed.

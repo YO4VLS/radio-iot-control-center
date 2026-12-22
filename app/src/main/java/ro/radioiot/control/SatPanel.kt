@@ -27,13 +27,13 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         ui.put(root, ui.text("Sateliți și QO-100", 26f, true), 4)
         ui.put(root, ui.text("Orele sunt cele ale telefonului. Calculele se fac local.", 14f), 12)
         val p = ui.card(root, "Poziția mea")
-        ui.labeled(p, "Locator (exemplu KN44 sau KN44HD)", form.field(prefs.getString("hamLocator", "").orEmpty(), caps = true) { prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); locate(); showGeo(); calculate() }.apply { tag = "sat:locator" })
+        ui.labeled(p, "Locator (exemplu KN44 sau KN44HD)", form.field(prefs.getString("hamLocator", "").orEmpty(), caps = true) { prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); locate(); showGeo(); calculate(); track() }.apply { tag = "sat:locator" })
         val s = ui.card(root, "Satelit"); name = ui.text("", 20f, true); live = ui.text("", 15f).apply { fontFeatureSettings = "tnum" }; ui.put(s, name, 4); ui.put(s, live, 8)
         ui.rows(s, listOf(ui.button("Alege satelitul") { choose() }.apply { tag = "sat:choose" }, ui.button("Frecvențe SatNOGS") { satnogs() }), 2)
-        down = form.field(prefs.getString("satDown", "145.800").orEmpty(), true) { prefs.edit().putString("satDown", it).apply() }; up = form.field(prefs.getString("satUp", "").orEmpty(), true) { prefs.edit().putString("satUp", it).apply() }; form.pair(s, "Downlink (MHz)", down, "Uplink (MHz)", up)
-        follow = CheckBox(a).apply { text = "Corectează Doppler în receptorul SDR pornit"; minHeight = ui.dp(48) }; ui.put(s, follow)
-        ui.rows(s, listOf(ui.button("Ascultă downlink") { val hz = PanelForm.mhz(down.text.toString()) ?: error("Downlink invalid"); listen(hz + shift(hz), if (hz in 10_000_000_000..11_000_000_000) RxMode.USB else RxMode.NFM) }, ui.button("Pregătește uplink") { val hz = PanelForm.mhz(up.text.toString()); if (hz == null) form.toast("Completează uplinkul") else transmit(TxDraft(hz - shift(hz))) }), 2)
-        ui.put(s, ui.text("Uplinkul este corectat o singură dată, la pregătire. Trecerea următoare cere o nouă pregătire.", 12f), 0)
+        down = form.field(prefs.getString("satDown", "145.800").orEmpty(), true) { prefs.edit().putString("satDown", it).apply(); track() }; up = form.field(prefs.getString("satUp", "").orEmpty(), true) { prefs.edit().putString("satUp", it).apply() }; form.pair(s, "Downlink (MHz)", down, "Uplink (MHz)", up)
+        follow = CheckBox(a).apply { text = "Corectează continuu Doppler la recepție, și cu ecranul acesta închis"; isChecked = SdrPlayback.track != null; tag = "sat:follow"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> track() } }; ui.put(s, follow)
+        ui.rows(s, listOf(ui.button("Ascultă downlink") { val hz = PanelForm.mhz(down.text.toString()) ?: error("Downlink invalid"); track(); listen(if (follow.isChecked) hz else hz + shift(hz), if (hz in 10_000_000_000..11_000_000_000) RxMode.USB else RxMode.NFM) }, ui.button("Pregătește uplink") { val hz = PanelForm.mhz(up.text.toString()); if (hz == null) form.toast("Completează uplinkul") else transmit(TxDraft(hz, sat = target())) }), 2)
+        ui.put(s, ui.text("Frecvențele sunt cele de pe satelit. La emisie, corecția Doppler se recalculează continuu cât timp transmiți.", 12f), 0)
         passes = ui.card(root, "Treceri în următoarele 48 de ore")
         val d = ui.card(root, "Elemente orbitale"); info = ui.text("Se citesc…", 14f); ui.put(d, info); ui.rows(d, listOf(ui.button("Actualizează din CelesTrak") { update() }, ui.button("Importă fișier TLE / CSV") { a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT) }), 2)
         ui.put(d, ui.text("Actualizează cel mult de câteva ori pe săptămână. Elementele mai vechi de 14 zile dau ore imprecise.", 12f), 0)
@@ -41,18 +41,19 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         io.execute { val r = runCatching { if (file.exists()) OrbitData.parse(file.readText()) else emptyList() }; main.post { if (!closed) { r.onFailure { info.text = "Elementele salvate nu pot fi citite: ${it.message}" }.onSuccess { use(it) } } } }
     }
     private fun locate() { place = runCatching { HamMath.center(prefs.getString("hamLocator", "").orEmpty()) }.getOrNull() }
+    private fun target(): SatTrack? { val o = chosen ?: return null; val s = sgp ?: return null; val (y, x) = place ?: return null; return SatTrack(o.name, PanelForm.mhz(down.text.toString()), s, y, x) }
+    private fun track() { if (::follow.isInitialized) SdrPlayback.track = if (follow.isChecked) target() ?: SdrPlayback.track.takeIf { orbits.isEmpty() } else null }
     private fun shift(hz: Long): Long { val s = sgp ?: return 0; val (y, x) = place ?: return 0; return runCatching { Math.round(SatMath.doppler(s, System.currentTimeMillis(), y, x, hz)) }.getOrDefault(0) }
     private fun use(l: List<Orbit>) {
         orbits = l; if (l.isEmpty()) { info.text = "Nu există elemente salvate. Actualizează sau importă un fișier."; name.text = "Niciun satelit"; calculate(); return }
         val newest = l.maxOf { it.epochMs }; val days = (System.currentTimeMillis() - newest) / 86400000; info.text = "${l.size} sateliți • cele mai noi elemente au $days zile" + if (days > 14) "\nActualizează: sunt vechi." else ""
         val id = prefs.getInt("satId", 25544); select(l.firstOrNull { it.id == id } ?: l.first())
     }
-    private fun select(o: Orbit) { chosen = o; prefs.edit().putInt("satId", o.id).apply(); name.text = o.name; val r = runCatching { Sgp4(o) }; sgp = r.getOrNull(); r.onFailure { live.text = it.message }; if (r.isSuccess) showLive(); calculate() }
+    private fun select(o: Orbit) { chosen = o; prefs.edit().putInt("satId", o.id).apply(); name.text = o.name; val r = runCatching { Sgp4(o) }; sgp = r.getOrNull(); r.onFailure { live.text = it.message }; if (r.isSuccess) showLive(); calculate(); track() }
     private fun showLive() {
         val s = sgp ?: run { if (chosen == null) live.text = "Alege un satelit după actualizarea elementelor."; return }; val (y, x) = place ?: run { live.text = "Completează locatorul."; return }; val now = System.currentTimeMillis()
         val l = runCatching { SatMath.look(s, now, y, x) }.getOrElse { live.text = it.message; return }; val hz = PanelForm.mhz(down.text.toString()); val d = hz?.let { shift(it) }
         live.text = String.format(Locale.US, "Azimut %.0f° %s • elevație %.0f° • %.0f km%s", l.azimuth, AprsGeo.compass(l.azimuth), l.elevation, l.km, if (l.elevation > 0) "\nVIZIBIL ACUM" else "") + if (d != null) "\nRecepție la ${SdrTuning.mhz(hz + d)} MHz (Doppler ${if (d > 0) "+" else ""}$d Hz)" else ""
-        if (follow.isChecked && l.elevation > 0 && hz != null && d != null && SdrPlayback.snapshot.active && Math.abs(SdrPlayback.tuned - hz) < 50000 && Math.abs(SdrPlayback.tuned - hz - d) > 80) SdrPlayback.tune(hz + d)
     }
     private fun calculate() {
         passes.removeViews(1, passes.childCount - 1); val s = sgp; val at = place; val o = chosen
