@@ -10,6 +10,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Fixed, reported by the owner: the RoLink card said "on air" for a node that had only come online. Now only a row marked TALK or red counts; the card says who is on air (in red), or that nobody is and who was last. When the stream is lost the card says it is reconnecting instead of keeping an old transmission.
 - Fixed: with a VPN active the network card showed the VPN address as the phone's. The card and the network screen now show "IP telefon" from the real network, and the VPN address separately.
 - RF Analyzer, 4G / 5G: signal meter in dBm with a word (weak to excellent), graph of the last 3 minutes, explanations of quality, band, estimated antenna distance and neighbour cells. Reads by itself every 5 seconds while open. Values the modem does not report are left out; the raw numbers are under "Date tehnice".
+- The 4G / 5G tab says that the location permission is needed and why, instead of only waiting.
 - Signal limits are common guidance, not a standard. Not verified on a physical phone. See BACKLOG-v0.33.md.
 
 ## [0.32.0] — 2026-12-22 (build 34)

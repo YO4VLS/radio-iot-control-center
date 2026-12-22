@@ -69,7 +69,8 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         results=ui.col();ui.put(c,results!!)
         ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Identifică după numele, producătorul și serviciile anunțate. „Citește modelul” se conectează o singură dată, doar la apăsare, și citește informațiile publice. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
         if(i==0)showWifi()
-        if(i==2&&permissions().all{activity.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})start()
+        if(i==2){if(permissions().all{activity.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})start()
+            else status?.text="Apasă „Citește semnalul” și permite locația. Android o cere pentru datele despre antenele mobile; ecranul acesta nu trimite poziția nicăieri."}
     }
     private fun permissions():Array<String> = if(tab==1&&Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)
     private fun authorize(){

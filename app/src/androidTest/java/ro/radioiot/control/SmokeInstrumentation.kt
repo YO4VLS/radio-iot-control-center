@@ -281,13 +281,17 @@ class SmokeInstrumentation : Instrumentation() {
             }
             click("status:ble")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Bluetooth LE • advertising")}!=null){"BLE shortcut did not select BLE"}}
-            // The mobile tab reads by itself: a meter when the modem reports a cell, otherwise a plain explanation.
-            runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="4G / 5G"}?:error("Missing 4G / 5G tab")).performClick())}
-            waitForIdleSync()
-            runOnMainSync{assertHealthy();val gauge=find(viewRoot()){it.tag=="cell:gauge"}
-                val note=find(viewRoot()){it is TextView&&(it.text.startsWith("Nicio celulă")||it.text.startsWith("Modemul nu raportează o celulă")||it.text.startsWith("Indisponibil"))}
-                check(gauge!=null||note!=null){"Mobile tab shows neither a signal meter nor a reason"}
-                println("Mobile signal on emulator: "+(gauge?.contentDescription?:(note as TextView).text))}
+            // Without the location permission the mobile tab says what is needed.
+            fun mobileTab():String{
+                runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="4G / 5G"}?:error("Missing 4G / 5G tab")).performClick())}
+                waitForIdleSync();var seen=""
+                runOnMainSync{assertHealthy();val gauge=find(viewRoot()){it.tag=="cell:gauge"}
+                    val note=find(viewRoot()){it is TextView&&(it.text.startsWith("Nicio celulă")||it.text.startsWith("Modemul nu raportează o celulă")||it.text.startsWith("Indisponibil")||"permite locația" in it.text)}
+                    seen=(gauge?.contentDescription?:(note as? TextView)?.text)?.toString().orEmpty()}
+                return seen
+            }
+            val allowed=a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+            mobileTab().let{check(if(allowed)it.isNotBlank()&&"permite locația" !in it else "permite locația" in it){"Mobile tab, location allowed=$allowed: $it"}}
             click("nav:Acasă")
             // The phone's own address is named on the card and on the network screen, and the two agree.
             var shown="";runOnMainSync{shown=(find(viewRoot()){it.tag=="live:Rețea"} as TextView).text.toString()}
@@ -424,6 +428,11 @@ class SmokeInstrumentation : Instrumentation() {
             }
             testAprsMapAndTracker(a)
             testRadioTracker(a)
+            // The tracker test granted the location: now the tab must read the modem by itself.
+            click("nav:Acasă");click("status:wifi")
+            val mobile=mobileTab();check(mobile.isNotBlank()&&"permite locația" !in mobile){"Mobile tab with location allowed: $mobile"}
+            android.util.Log.i("RadioIoT","Mobile signal on emulator: $mobile")
+            click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
             report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
