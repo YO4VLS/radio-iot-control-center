@@ -376,7 +376,7 @@ class SmokeInstrumentation : Instrumentation() {
             check(aprsPrefs.getString("call","").isNullOrBlank()){"Setup saved too early"};click("aprs:setup:next")
             check(aprsPrefs.getString("call","")=="N1CALL-9"&&aprsPrefs.getString("path","")=="WIDE1-1,WIDE2-1"&&!AprsTrackerState.active){"Setup result: ${aprsPrefs.all.keys}"}
             // ISS card: without a satellite list it says so; the profile changes only the path.
-            for(i in 0 until 40){var ready=false;runOnMainSync{ready=!(find(viewRoot()){it.tag=="aprs:iss:next"} as TextView).text.startsWith("Se calc")};if(ready)break;Thread.sleep(250)}
+            for(i in 0 until 40){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="aprs:iss:next"} as TextView).text.contains("lista de sateliți")};if(ready)break;Thread.sleep(250)}
             shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
             click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
             // Nothing recorded yet: export must explain it instead of opening a file picker over the test.
