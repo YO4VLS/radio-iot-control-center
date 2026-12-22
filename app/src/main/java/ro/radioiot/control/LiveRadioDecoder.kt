@@ -5,7 +5,8 @@ import kotlin.math.*
 
 enum class LiveMode(val label:String,val required:RxMode?){
     OFF("Oprit",null), FT8("FT8 • USB • slot UTC",RxMode.USB),FT4("FT4 • USB • slot UTC",RxMode.USB),
-    ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA)
+    ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA),
+    WSPR("WSPR • USB • interval de 2 minute",RxMode.USB)
 }
 /** Assembles bounded PCM windows without blocking the IQ thread. UTC is estimated
  * from the first source-block timestamp and sample count, not hardware timestamps. */
@@ -32,8 +33,10 @@ class PcmWindows(private val size:Int,private val overlap:Int,private val utcPer
         }
     }
 }
-class LiveRadioDecoder(private val mode:LiveMode):AutoCloseable{
-    private data class Job(val pcm:ShortArray,val time:Long,val epoch:Long)
+class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):AutoCloseable{
+    private class Job(val pcm:ShortArray,val time:Long,val epoch:Long,val re:FloatArray?=null,val im:FloatArray?=null)
+    /** Dial frequency, used to print the radio frequency of WSPR stations. */
+    @Volatile var dial=0L
     private val queue=ArrayBlockingQueue<Job>(1)
     private val output=ArrayBlockingQueue<String>(32)
     private val generation=AtomicLong()
@@ -44,10 +47,12 @@ class LiveRadioDecoder(private val mode:LiveMode):AutoCloseable{
         val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->4800;else->0}
         val slot=when(mode){LiveMode.FT8->15000L;LiveMode.FT4->7500L;else->0L}
         return PcmWindows(span,overlap,slot){pcm,time->
-            val job=Job(pcm,time,generation.get())
-            if(!queue.offer(job)){queue.poll();drops.incrementAndGet();queue.offer(job)}
+            submit(Job(pcm,time,generation.get()))
         }
     }
+    private fun submit(job:Job){if(!queue.offer(job)){queue.poll();drops.incrementAndGet();queue.offer(job)}}
+    private fun slots()=if(mode==LiveMode.WSPR)WsprWindows{re,im,time->submit(Job(ShortArray(0),time,generation.get(),re,im))}else null
+    private var wspr=slots()
     private var assembler=windows()
     private val thread=Thread({
         var lastEpoch=-1L;var recent=linkedMapOf<String,Long>()
@@ -61,6 +66,7 @@ class LiveRadioDecoder(private val mode:LiveMode):AutoCloseable{
                     LiveMode.DMR->DmrSlotDecoder.scan(job.pcm).joinToString("\n"){b->
                         "CC ${b.color} • ${b.label} • Golay ${b.errors}"+(b.call?.let{" • ID ${it.sourceId} → ${if(it.group)"TG" else "ID"} ${it.destinationId}"}?:"")
                     }
+                    LiveMode.WSPR->{val hz=dial;WsprRx.decode(job.re!!,job.im!!).joinToString("\n"){WsprRx.line(it,hz,locator)}.ifBlank{"Nicio stație decodată"}}
                     else->""
                 }
                 if(job.epoch!=generation.get()||closed)continue
@@ -75,9 +81,9 @@ class LiveRadioDecoder(private val mode:LiveMode):AutoCloseable{
         }
     },"RadioIoT-live-decode").apply{isDaemon=true;start()}
     private fun publish(s:String){if(!output.offer(s.take(8000))){output.poll();output.offer(s.take(8000))}}
-    fun feed(pcm:ShortArray,endMs:Long){if(!closed)assembler.feed(pcm,endMs)}
-    fun reset(){generation.incrementAndGet();queue.clear();output.clear();assembler=windows()}
+    fun feed(pcm:ShortArray,endMs:Long){if(!closed)wspr?.feed(pcm,endMs)?:assembler.feed(pcm,endMs)}
+    fun reset(){generation.incrementAndGet();queue.clear();output.clear();assembler=windows();wspr=slots()}
     fun drain(emit:(String)->Unit){while(true)emit(output.poll()?:break)}
-    fun status()="${mode.name} live • ferestre pierdute ${drops.get()}"
+    fun status()=if(mode==LiveMode.WSPR)"WSPR live • rezultate după fiecare interval, la minut par • intervale pierdute ${drops.get()}" else "${mode.name} live • ferestre pierdute ${drops.get()}"
     override fun close(){closed=true;generation.incrementAndGet();queue.clear();thread.interrupt()}
 }

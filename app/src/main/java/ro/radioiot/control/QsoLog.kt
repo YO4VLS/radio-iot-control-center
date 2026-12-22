@@ -74,6 +74,36 @@ object Adif {
     }
 }
 
+/** Changes one contact and keeps every field the form does not show. */
+object QsoEdit {
+    /** Fields that other programs derive from the callsign; they would be wrong after it is corrected. */
+    private val derived = listOf("DXCC", "COUNTRY", "CQZ", "ITUZ", "CONT", "PFX", "STATE", "CNTY", "LAT", "LON", "DISTANCE")
+    fun date(q: Qso) = q["QSO_DATE"].let { "${it.substring(6)}.${it.substring(4, 6)}.${it.take(4)}" }
+    fun time(q: Qso) = q["TIME_ON"].let { it.take(2) + ":" + it.substring(2, 4) + if (it.length >= 6) ":" + it.substring(4, 6) else "" }
+    private fun number(d: String, t: String): Pair<String, String> {
+        val a = Regex("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})").matchEntire(d.trim()); val b = Regex("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").matchEntire(t.trim())
+        require(a != null) { "Data se scrie zz.ll.aaaa" }; require(b != null) { "Ora UTC se scrie oo:mm" }
+        val (day, month, year) = a.destructured; val (h, m, s) = b.destructured
+        val date = runCatching { java.time.LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull(); require(date != null && year.toInt() >= 1930) { "Dată inexistentă" }; require(h.toInt() < 24 && m.toInt() < 60 && (s.isEmpty() || s.toInt() < 60)) { "Oră inexistentă" }
+        return "%04d%02d%02d".format(Locale.ROOT, date.year, date.monthValue, date.dayOfMonth) to h.padStart(2, '0') + m + s
+    }
+    /** [mode] null keeps the recorded mode; an empty [mhz] keeps the recorded band. */
+    fun apply(q: Qso, call: String, date: String, time: String, mhz: String, mode: String?, sent: String, received: String, locator: String, name: String, comment: String): Qso {
+        val (d, t) = number(date, time); val out = LinkedHashMap(q.fields); val f = mhz.trim()
+        // Reuses the checks of a new contact; the band of a contact without frequency is not touched.
+        val checked = Adif.create(call, f.ifEmpty { "14.000" }, mode ?: "SSB", sent, received, d, t, locator, name, comment, "", "")
+        for (k in listOf("CALL", "QSO_DATE", "TIME_ON", "RST_SENT", "RST_RCVD", "GRIDSQUARE", "NAME", "COMMENT") + (if (f.isEmpty()) emptyList() else listOf("FREQ", "BAND")) + (if (mode == null) emptyList() else listOf("MODE", "SUBMODE"))) { val v = checked[k]; if (v.isEmpty()) out.remove(k) else out[k] = v }
+        if (f.isEmpty()) out.remove("FREQ")
+        if (checked.call != q.call) derived.forEach(out::remove) else if (checked["GRIDSQUARE"] != q["GRIDSQUARE"].uppercase(Locale.ROOT)) listOf("DISTANCE", "LAT", "LON").forEach(out::remove)
+        // An end time recorded for another start is misleading.
+        if (d != q["QSO_DATE"] || t.take(4) != q["TIME_ON"].take(4)) { out.remove("TIME_OFF"); out.remove("QSO_DATE_OFF") }
+        return Qso(out)
+    }
+    fun modeLabel(q: Qso) = Adif.modes.entries.firstOrNull { it.value.first.equals(q["MODE"], true) && it.value.second.equals(q["SUBMODE"], true) }?.key
+    /** The log with [old] replaced, or an error when another contact is already identical. */
+    fun replace(log: List<Qso>, old: Qso, new: Qso): List<Qso> { require(log.any { it === old }) { "QSO inexistent în jurnal" }; require(log.none { it !== old && it.key == new.key }) { "Există deja un QSO identic (indicativ, dată, oră, bandă și mod)" }; return log.map { if (it === old) new else it }.sortedByDescending { it.sortKey } }
+}
+
 /** Local contact log, stored as one ADIF file and replaced atomically. */
 class QsoStore(private val file: File) {
     private val backup = File(file.path + ".bak")

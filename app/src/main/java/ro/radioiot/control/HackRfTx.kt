@@ -12,13 +12,16 @@ import java.util.concurrent.TimeUnit
 object HackRfTx {
     const val MAX_VGA = 47
     const val MAX_SECONDS = 600
-    data class Plan(val hz: Long, val modulation: TxModulation, val vga: Int, val amp: Boolean, val maxSeconds: Int, val tone: Double? = null, val voice: Boolean = false, val deviation: Double = 2500.0) {
+    data class Plan(val hz: Long, val modulation: TxModulation, val vga: Int, val amp: Boolean, val maxSeconds: Int, val tone: Double? = null, val voice: Boolean = false, val deviation: Double = 2500.0, val ppm: Double = 0.0, val sat: SatTrack? = null) {
+        /** Lowest and highest Doppler offset from [now] to the end of the longest transmission, including the wait for a digital interval. */
+        fun drift(now: Long): ClosedFloatingPointRange<Double> { val s = sat ?: return 0.0..0.0; val v = (0..maxSeconds + 130 step 5).map { s.transmit(now + it * 1000L, hz) }; return v.min() - 50..v.max() + 50 }
         /** Reason this plan must not be sent, or null. */
-        fun refusal(): String? = when {
+        fun refusal(now: Long = System.currentTimeMillis()): String? = when {
+            !ppm.isFinite() || kotlin.math.abs(ppm) > FreqCorrection.LIMIT -> "Corecție PPM invalidă."
             vga !in 0..MAX_VGA -> "Gain TX în afara intervalului 0–47 dB."
             maxSeconds !in 1..MAX_SECONDS -> "Durata maximă trebuie să fie între 1 și $MAX_SECONDS secunde."
             deviation !in 1000.0..5000.0 -> "Deviație FM între 1 și 5 kHz."
-            else -> TxModulator.occupied(modulation, deviation).let { HamBands.refusal(hz + it.first, hz + it.last) }
+            else -> TxModulator.occupied(modulation, deviation).let { val d = drift(now); if (d.start < -200_000 || d.endInclusive > 200_000) "Corecție Doppler nerealistă." else HamBands.refusal(hz + it.first + kotlin.math.floor(d.start).toLong(), hz + it.last + kotlin.math.ceil(d.endInclusive).toLong()) }
         }
     }
 
@@ -37,11 +40,13 @@ object HackRfTx {
             check(c.claimInterface(f, false)) { "HackRF ocupat; oprește recepția înainte" }; claimed = true
             out(1, 0); out(17, 0); out(23, 0)
             out(6, bytes = HackRfRx.le(TxModulator.RATE, 1)); val filter = 1750000; out(7, filter and 65535, filter ushr 16)
-            out(16, bytes = HackRfRx.le((plan.hz / 1000000).toInt(), (plan.hz % 1000000).toInt()))
+            val lo = FreqCorrection.command(plan.hz, plan.ppm); out(16, bytes = HackRfRx.le((lo / 1000000).toInt(), (lo % 1000000).toInt()))
             val reply = ByteArray(1); check(c.controlTransfer(0xc0, 21, 0, plan.vga, reply, 1, 700) == 1 && reply[0].toInt() != 0) { "Gain TX ${plan.vga} dB neconfirmat de HackRF" }
             producer = Thread({
                 try {
-                    val modulator = TxModulator(plan.modulation, plan.deviation, plan.tone, plan.voice); var run = true
+                    // The first sample leaves the antenna about 0.1 s later; Doppler then follows the sample clock, not the queue.
+                    val born = System.currentTimeMillis() + 100; val range = plan.drift(born)
+                    val modulator = TxModulator(plan.modulation, plan.deviation, plan.tone, plan.voice, plan.sat?.let { s -> { t: Double -> s.transmit(born + (t * 1000).toLong(), plan.hz).coerceIn(range) } }); var run = true
                     while (run && !stopped) { val a = next(); val data = if (a == null) { run = false; modulator.process(FloatArray(480)) } else modulator.process(a)
                         while (!stopped && !queue.offer(data, 100, TimeUnit.MILLISECONDS)) { } }
                 } catch (e: Throwable) { failure = e }

@@ -43,7 +43,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(c,ui.button("Oprește captură / finalizează"){stop()})
         ui.put(c,ui.text("SSTV ISS: 145,800 MHz FM pentru evenimente anunțate. Pentru radio extern selectează o intrare audio reală (USB Audio, microfon sau Bluetooth dacă intrarea este expusă). GATT/SPP/KISS nu înseamnă audio."))
         val decoder=ui.card(root,"Decodoare audio")
-        kind=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("SSTV imagine","APRS AX.25 AFSK 1200","DTMF","FT8 • USB","FT4 • USB","CW Morse","RTTY ITA2","DMR • Color Code / Slot Type / LC","ACARS • AM MSK","BPSK31 • USB 31,25 baud","WEFAX • HF USB"))};ui.put(decoder,kind)
+        kind=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("SSTV imagine","APRS AX.25 AFSK 1200","DTMF","FT8 • USB","FT4 • USB","CW Morse","RTTY ITA2","DMR • Color Code / Slot Type / LC","ACARS • AM MSK","BPSK31 • USB 31,25 baud","WEFAX • HF USB","WSPR • USB, minimum 111 s"))};ui.put(decoder,kind)
         mode=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("SSTV • VIS automat")+SstvRx.modes.map{it.label})};ui.put(decoder,mode)
         offset=edit("Corecție start ms","0");ppm=edit("Slant/corecție ceas ppm","0");ui.put(decoder,offset);ui.put(decoder,ppm)
         tone=edit("Ton CW / Mark RTTY / PSK31 (Hz)","700");speed=edit("CW WPM / RTTY baud","20");space=edit("Space RTTY (Hz)","2295")
@@ -119,6 +119,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout){
                             else TextRadioDecoders.dmrSync(samples).joinToString("\n"){"%.3f s • %s • candidat sync, fără CC confirmat".format(it.timeMs/1000.0,it.label)}}
                         8->NativeAcars.decode(samples)
                         9->Psk31.decode(samples,hz).let{if(it.text.isBlank())"Niciun text PSK31 (ton / nivel / acord)" else "%.0f%% coerență, abatere %.2f Hz\n%s".format(it.coherence*100,it.offsetHz,it.text)}
+                        11->WsprRx.decodeAudio(samples){x,n->a.runOnUiThread{if(active)state.text="WSPR: partea $x din $n"}}.joinToString("\n"){WsprRx.line(it,0,a.getSharedPreferences("radio_iot",Activity.MODE_PRIVATE).getString("hamLocator","").orEmpty())}.ifBlank{"Nicio stație WSPR. Captura trebuie să cuprindă toate cele 111 s ale unei emisii, cu tonuri între 1400 și 1600 Hz."}
                         else->"Mod indisponibil"
                     }
                     a.runOnUiThread{if(active)state.text=result.take(24000).ifBlank{"Niciun rezultat detectat"}}

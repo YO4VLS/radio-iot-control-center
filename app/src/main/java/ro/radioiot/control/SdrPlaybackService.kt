@@ -22,7 +22,7 @@ data class SdrConfig(
     val source:String,val deviceName:String?,val host:String,val port:Int,val hz:Long,val center:Long,val rate:Int,
     val mode:RxMode,val gain:Int?,val ppm:Int,val direct:Int?,val lna:Int,val vga:Int,
     val aprs:Boolean,val adsb:Boolean,val ook:Boolean,val dtmf:Boolean,val rds:Boolean,
-    val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF
+    val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF,val hackPpm:Double=0.0
 ):Serializable{
     val title:String get()=when(source){"hack"->"HackRF USB";"rtl"->"SDR Driver";"rtl-native"->"RTL-SDR USB";else->"RTL-TCP"}
 }
@@ -34,6 +34,9 @@ object SdrPlayback {
     @Volatile var snapshot=SdrSnapshot();internal set
     @Volatile internal var instance:SdrPlaybackService?=null
     @Volatile var capture:SdrCapture?=null
+    /** Satellite whose Doppler shift is applied inside the receiver; stays active when its screen is closed. */
+    @Volatile var track:SatTrack?=null
+    @Volatile var meter:FrequencyMeter?=null
     @Volatile var volume=.45f
     @Volatile var squelch=-100f
     @Volatile internal var tuned=0L
@@ -239,7 +242,7 @@ class SdrPlaybackService:Service(){
                     val input=if(config.source=="hack"){
                         val d=usb.deviceList[config.deviceName]?:error("HackRF deconectat")
                         require(usb.hasPermission(d)){"Permisiune USB absentă"}
-                        h=HackRfRx.open(usb,d,config.center,config.rate,config.lna,config.vga);native=h
+                        h=HackRfRx.open(usb,d,config.center,config.rate,config.lna,config.vga,config.hackPpm);native=h
                         DataInputStream(h)
                     }else if(config.source=="rtl-native"){
                         val d=usb.deviceList[config.deviceName]?:error("RTL-SDR deconectat")
@@ -277,7 +280,7 @@ class SdrPlaybackService:Service(){
             val reader=Thread({try{read()}catch(e:Exception){if(!canceled)ended=e.message?:"Eroare citire"}},"RadioIoT-IQ").apply{isDaemon=true;start()}
             var mode=config.mode
             var audio:SdrAudio?=null
-            val live=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live) else null
+            val live=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz} else null
             try{
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
@@ -291,7 +294,7 @@ class SdrPlaybackService:Service(){
                 var ctcss=newCtcss()
                 var adsb=if(config.adsb)AdsbDecoder(emit)else null
                 var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
-                val fft=SdrFft();var frame:FloatArray?=null
+                val fft=SdrFft();var frame:FloatArray?=null;var nextShift=0L;var shift=0.0
                 while(!canceled){
                     if(!SdrPlayback.playing&&audio!=null){audio.close();audio=null}
                     val block=queue.poll(200,TimeUnit.MILLISECONDS)
@@ -304,10 +307,11 @@ class SdrPlaybackService:Service(){
                             tuned=newTune;mode=newMode;rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
                             ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
-                            live?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
+                            live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
                         }
                         lastSeq=block.seq
-                        SdrPlayback.capture?.iq(bytes)
+                        SdrPlayback.capture?.iq(bytes);SdrPlayback.meter?.feed(bytes)
+                        if(System.nanoTime()>=nextShift){nextShift=System.nanoTime()+100_000_000L;shift=SdrPlayback.track?.receive(System.currentTimeMillis(),tuned)?:0.0;demod?.shift(shift)}
                         if(demod!=null){
                             val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);ctcss?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit)}
                             if(SdrPlayback.playing){
@@ -333,7 +337,8 @@ class SdrPlaybackService:Service(){
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val f=frame;val j=journal;val rd=rdsText;val hz=tuned
-                            publish(this){it.copy(tuned=hz,status=status+(live?.let{"\n"+it.status()}?:""),frame=f,journal=j,rds=rd,playing=SdrPlayback.playing)}
+                            val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
+                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,journal=j,rds=rd,playing=SdrPlayback.playing)}
                         }
                     }finally{pool.offer(block.data)}
                 }

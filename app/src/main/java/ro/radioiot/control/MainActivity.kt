@@ -1290,7 +1290,9 @@ class MainActivity : Activity() {
             }
         };put(c,rate)
         val gain=edit("automat",sdrGain).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(gain){sdrGain=it};ui.labeled(c,"Gain RTL-SDR (dB, gol = automat)",gain)
-        val ppm=edit("0",sdrPpm).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(ppm){sdrPpm=it};ui.labeled(c,"Corecție PPM",ppm)
+        val ppm=edit("0",sdrPpm).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(ppm){sdrPpm=it};ui.labeled(c,"Corecție PPM pentru RTL-SDR",ppm)
+        val hackPpm=edit("0",prefString("hackPpm","0")).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL;tag="sdr:hackppm"};watch(hackPpm){prefs.edit().putString("hackPpm",it.trim()).apply()};ui.labeled(c,"Corecție PPM pentru HackRF (recepție și emisie)",hackPpm)
+        put(c,button("Calibrează cu un semnal cunoscut"){PpmCalibration(this){v,hack->if(hack)hackPpm.setText(String.format(java.util.Locale.US,"%.2f",v)) else ppm.setText(Math.round(v).toString())}.ask()}.apply{tag="sdr:calibrate"},4)
         control(c,"HackRF LNA",0,5,hackLna/8,{"${it*8} dB"}){hackLna=it*8}
         control(c,"HackRF VGA",0,31,hackVga/2,{"${it*2} dB"}){hackVga=it*2}
         put(c,CheckBox(this).apply{text="Direct sampling Q (RTL-SDR V3 HF, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
@@ -1309,7 +1311,7 @@ class MainActivity : Activity() {
                 }
             }
         };put(dec,livePicker)
-        put(dec,text("FT8/FT4: sincronizare aproximativă UTC din ceasul telefonului. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        put(dec,text("FT8/FT4/WSPR: sincronizare aproximativă UTC din ceasul telefonului. WSPR afișează stațiile o dată la 2 minute. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
         put(dec,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}},2)
         put(dec,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM) și ton CTCSS (NFM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
@@ -1355,7 +1357,7 @@ class MainActivity : Activity() {
                     val token=++txToken;txActive=true;txMessage("Test TX pornit: ${SdrTuning.mhz(hz)} MHz, FM cu ton 1 kHz, gain 0 dB")
                     worker.execute{
                         val at=System.nanoTime()
-                        val result=runCatching{HackRfTxTest.transmit(getSystemService(USB_SERVICE) as UsbManager,device,hz,{txToken==token&&txActive}){}}
+                        val result=runCatching{HackRfTxTest.transmit(getSystemService(USB_SERVICE) as UsbManager,device,hz,FreqCorrection.parse(prefString("hackPpm","0"))?:0.0,{txToken==token&&txActive}){}}
                         val ms=(System.nanoTime()-at)/1_000_000
                         val message=result.fold({"${if(it>=HackRfTxTest.MAX_SAMPLES)"Test TX terminat" else "Test TX oprit înainte de final"}: $it eșantioane acceptate prin USB în $ms ms; comandă IDLE trimisă. Nivelul RF nu este măsurat."},{"TX eșuat după $ms ms: ${it.message}"})
                         AppLog.event(this,"TX",message)
@@ -1495,6 +1497,8 @@ class MainActivity : Activity() {
         val gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()
         val ppm=sdrPpm.toIntOrNull()
         if(!demo&&!isHack&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrMessage("Gain sau PPM invalid");return}
+        val hackPpm=FreqCorrection.parse(prefString("hackPpm","0"))
+        if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
         val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){sdrMessage("Mod incompatibil cu decodorul live: alege "+liveMode.required);return};val direct=if(sdrDirectQ)2 else null
         stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
         val center=if(isHack&&mode!=RxMode.SPECTRUM&&!adsb&&!ook) (hz-sampleRate/8L).coerceIn(1000000L,6000000000L) else if(isRtl&&mode!=RxMode.SPECTRUM&&!adsb&&!ook&&hz>=25000000L)(hz-sampleRate/8L) else hz
@@ -1519,7 +1523,7 @@ class MainActivity : Activity() {
         val source=if(isHack)"hack" else if(isRtl)"rtl-native" else if(local)"rtl" else "tcp"
         lastSdrSource=source;prefs.edit().putString("sdrSource",source).apply()
         val config=SdrConfig(source,native?.deviceName,host,port!!,hz,center,sampleRate,mode,gain?.let{(it*10).toInt()},ppm?:0,direct,
-            hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode)
+            hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode,hackPpm?:0.0)
         try{
             SdrPlayback.start(this,config)
             sdrMessage("Pornesc serviciul SDR de fundal…")
@@ -1534,7 +1538,7 @@ class MainActivity : Activity() {
         title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
-          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: calibrare PPM, SDP4, Doppler continuu la emisie, ARDOP și Winlink.",
+          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. RF APRS tracker background și iGate bidirecțional rămân.",

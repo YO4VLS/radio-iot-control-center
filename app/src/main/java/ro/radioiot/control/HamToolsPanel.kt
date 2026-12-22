@@ -133,9 +133,26 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
     private fun details(q: Qso) {
         val own = prefs.getString("hamLocator", "").orEmpty()
         val text = q.fields.entries.joinToString("\n") { "${it.key}: ${it.value}" } + if (HamMath.validLocator(own) && HamMath.validLocator(q["GRIDSQUARE"])) "\n\n" + path(own, q["GRIDSQUARE"]) else ""
-        AlertDialog.Builder(a).setTitle(q.call).setMessage(text).setPositiveButton("Închide", null).setNeutralButton("Șterge") { _, _ ->
+        AlertDialog.Builder(a).setTitle(q.call).setMessage(text).setNegativeButton("Închide", null).setPositiveButton("Editează") { _, _ -> edit(q) }.setNeutralButton("Șterge") { _, _ ->
             AlertDialog.Builder(a).setTitle("Ștergi QSO cu ${q.call}?").setMessage(line(q)).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> update(log.filter { it !== q }, "QSO șters") }.show()
         }.show()
+    }
+    private fun edit(q: Qso) {
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+        val known = QsoEdit.modeLabel(q); val names = (if (known == null) listOf("${q.modeName.ifBlank { "Fără mod" }} (neschimbat)") else emptyList()) + Adif.modes.keys
+        val call = field(q.call).apply { tag = "qso:edit:call"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }; val freq = field(q["FREQ"], true)
+        val mode = Spinner(a).apply { adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, names); setSelection(if (known == null) 0 else names.indexOf(known)) }
+        val date = field(QsoEdit.date(q)); val time = field(QsoEdit.time(q)); val sent = field(q["RST_SENT"]); val received = field(q["RST_RCVD"]); val loc = field(q["GRIDSQUARE"]); val name = field(q["NAME"]); val comment = field(q["COMMENT"])
+        ui.labeled(box, "Indicativ corespondent", call); pair(box, "Data (zz.ll.aaaa)", date, "Ora UTC (oo:mm)", time); pair(box, "Frecvență (MHz)", freq, "Mod", mode)
+        pair(box, "RST trimis", sent, "RST primit", received); pair(box, "Locator", loc, "Nume", name); ui.labeled(box, "Comentariu", comment)
+        val d = AlertDialog.Builder(a).setTitle("Editează QSO").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Salvează", null).create(); d.show()
+        // Stays open after a validation error, so nothing typed is lost.
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val pick = names[mode.selectedItemPosition].takeIf { it in Adif.modes }
+            val next = try { QsoEdit.replace(log, q, QsoEdit.apply(q, call.text.toString(), date.text.toString(), time.text.toString(), freq.text.toString(), pick, sent.text.toString(), received.text.toString(), loc.text.toString(), name.text.toString(), comment.text.toString())) }
+                catch (e: IllegalArgumentException) { toast(e.message ?: "Date invalide"); return@setOnClickListener }
+            update(next, "QSO modificat"); d.dismiss()
+        }
     }
     private fun update(next: List<Qso>, message: String) {
         val before = log; log = next; refresh(); val version = appVersion(a)

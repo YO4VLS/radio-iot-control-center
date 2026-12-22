@@ -12,7 +12,7 @@ enum class TxKind(val label: String, val fixed: TxModulation? = null) {
     WAV("Fișier audio WAV"), DTMF("DTMF", TxModulation.FM), TONE("Ton de test 1 kHz"), CARRIER("Purtătoare de acord", TxModulation.CARRIER)
 }
 
-/** Audio generators, 48 kHz mono, peak below 1. Every digital mode has a matching receiver in the app except WSPR. */
+/** Audio generators, 48 kHz mono, peak below 1. Every digital mode has a matching receiver in the app. */
 object TxSignals {
     const val RATE = 48000
     val sstvModes = SstvRx.modes.filter { it.vis in setOf(8, 12, 60, 56, 44, 40, 93, 99, 95) }
@@ -100,7 +100,7 @@ object TxSignals {
     }
 
     // --- WSPR: Joe Taylor K1JT's published type 1 message encoding.
-    private const val SYNC = "110000001000111000100101111000000010010100000010110011010001101000011010101010010" +
+    internal const val WSPR_SYNC = "110000001000111000100101111000000010010100000010110011010001101000011010101010010" +
         "010110001101010001000001001001110110011010001110000010100110000000110101100011000"
     fun wsprSymbols(call: String, grid: String, dbm: Int): IntArray {
         val c = call.trim().uppercase(Locale.ROOT); val g = grid.trim().uppercase(Locale.ROOT).take(4)
@@ -116,7 +116,7 @@ object TxSignals {
             coded[at++] = Integer.bitCount(reg and 0xF2D05351.toInt()) and 1; coded[at++] = Integer.bitCount(reg and 0xE4613C47.toInt()) and 1 }
         val mixed = IntArray(162); var p = 0
         for (i in 0..255) { val j = Integer.reverse(i) ushr 24; if (j < 162) mixed[j] = coded[p++] }
-        return IntArray(162) { (SYNC[it] - '0') + 2 * mixed[it] }
+        return IntArray(162) { (WSPR_SYNC[it] - '0') + 2 * mixed[it] }
     }
     fun wspr(call: String, grid: String, dbm: Int, hz: Double): FloatArray {
         require(hz in 1400.0..1600.0) { "WSPR: tonul audio trebuie să fie între 1400 și 1600 Hz" }
@@ -171,7 +171,7 @@ class VoiceLevel {
 }
 
 /** 48 kHz audio to signed 8-bit I/Q at 2.4 MS/s. State is kept between calls, so blocks join without clicks. */
-class TxModulator(private val mode: TxModulation, private val deviation: Double = 2500.0, private val tone: Double? = null, private val voice: Boolean = false) {
+class TxModulator(private val mode: TxModulation, private val deviation: Double = 2500.0, private val tone: Double? = null, private val voice: Boolean = false, private val drift: ((Double) -> Double)? = null) {
     companion object {
         const val UP = 50; const val RATE = TxSignals.RATE * UP
         private const val PEAK = 110.0
@@ -189,15 +189,22 @@ class TxModulator(private val mode: TxModulation, private val deviation: Double 
         for (i in 0 until taps) { val t = i - taps / 2; val w = .42 - .5 * cos(2 * PI * i / (taps - 1)) + .08 * cos(4 * PI * i / (taps - 1)); lp[i] = (if (t == 0) 2 * half else sin(2 * PI * half * t) / (PI * t)) * w; sum += lp[i] }
         for (i in 0 until taps) { val t = i - taps / 2; hr[i] = lp[i] / sum * cos(2 * PI * centre * t); hi[i] = lp[i] / sum * sin(2 * PI * centre * t) }
     }
+    private var samples = 0L; private var turn = 0.0; private var mix = 0.0
+    /** Shifted output for the modes that are not frequency modulated. */
+    private fun rotate(out: ByteArray, at: Int) {
+        mix += turn; if (mix >= 4096) mix -= 4096.0 else if (mix < 0) mix += 4096.0; val p = mix.toInt() and 4095; val c = table[(p + 1024) and 4095]; val s = table[p]
+        out[at] = ((lastI * c - lastQ * s) * PEAK).roundToInt().toByte(); out[at + 1] = ((lastI * s + lastQ * c) * PEAK).roundToInt().toByte()
+    }
     fun process(audio: FloatArray): ByteArray {
         val out = ByteArray(audio.size * UP * 2); var at = 0
         for (sample in audio) {
+            if (drift != null && samples++ % 480 == 0L) turn = drift.invoke((samples - 1).toDouble() / TxSignals.RATE) / RATE * 4096
             var x = sample.toDouble()
             if (mode == TxModulation.FM) {
                 if (voice) { val y = x; x = ((x - .85 * before) * 2.2).coerceIn(-1.0, 1.0); before = y }
                 if (tone != null) { tonePhase += 2 * PI * tone / TxSignals.RATE; if (tonePhase > PI) tonePhase -= 2 * PI; x = x * .85 + .15 * sin(tonePhase) }
                 val f = x * deviation / RATE * 4096; val step = (f - lastF) / UP
-                for (k in 0 until UP) { lastF += step; phase += lastF; if (phase >= 4096) phase -= 4096.0 else if (phase < 0) phase += 4096.0
+                for (k in 0 until UP) { lastF += step; phase += lastF + turn; if (phase >= 4096) phase -= 4096.0 else if (phase < 0) phase += 4096.0
                     val p = phase.toInt() and 4095; out[at++] = (table[(p + 1024) and 4095] * PEAK).roundToInt().toByte(); out[at++] = (table[p] * PEAK).roundToInt().toByte() }
                 lastF = f; continue
             }
@@ -209,6 +216,7 @@ class TxModulator(private val mode: TxModulation, private val deviation: Double 
                     pos = (pos + 1) % taps; if (mode == TxModulation.LSB) q = -q; val a = hypot(i, q); if (a > 1) { i /= a; q /= a } }
             }
             val di = (i - lastI) / UP; val dq = (q - lastQ) / UP
+            if (drift != null) { for (k in 0 until UP) { lastI += di; lastQ += dq; rotate(out, at); at += 2 }; lastI = i; lastQ = q; continue }
             for (k in 0 until UP) { lastI += di; lastQ += dq; out[at++] = (lastI * PEAK).roundToInt().toByte(); out[at++] = (lastQ * PEAK).roundToInt().toByte() }
             lastI = i; lastQ = q
         }
