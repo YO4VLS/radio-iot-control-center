@@ -39,6 +39,11 @@ data class LinearBand(val downLow: Long, val downHigh: Long, val upLow: Long, va
             24278 to LinearBand(435_800_000, 435_900_000, 145_900_000, 146_000_000, true),
             43803 to LinearBand(145_855_000, 145_875_000, 435_100_000, 435_120_000, true))
         fun known(norad: Int): LinearBand? = known[norad]
+        /** Passband from the SatNOGS list, or null. Its CW entry for JO-97 lacks the inversion that the SSB entry of the same transponder has. */
+        fun listed(norad: Int, downLow: Long, downHigh: Long, upLow: Long, upHigh: Long, inverting: Boolean): LinearBand? {
+            val k = known[norad]; val same = k != null && k.downLow == downLow && k.downHigh == downHigh && k.upLow == upLow && k.upHigh == upHigh
+            return LinearBand(downLow, downHigh, upLow, upHigh, if (same) k!!.inverting else inverting).takeIf { it.refusal() == null }
+        }
     }
 }
 

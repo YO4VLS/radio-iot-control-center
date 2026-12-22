@@ -343,7 +343,9 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putInt("satId",44909).putBoolean("satAuto",false).putBoolean("satGps",false).commit();click("nav:Acasă");click("module:Sateliți și QO-100");Thread.sleep(800)
             shows("sat:lin:dial","LSB");val dialBefore=homePrefs.getLong("satDial:44909",0);click("sat:lin:1000");check(homePrefs.getLong("satDial:44909",0)!=dialBefore){"Transponder dial did not move"}
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
-            runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()};set("tx:call","N0CALL");set("tx:freq","145.900");click("tx:start");shows("tx:status","banda transponderului");click("tx:stop")
+            runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
+                // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
+                find(viewRoot()){it is android.widget.CheckBox&&it.text.startsWith("PTT prin")}!!.performClick()};set("tx:call","N0CALL");set("tx:freq","145.900");click("tx:start");shows("tx:status","banda transponderului");click("tx:stop")
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")

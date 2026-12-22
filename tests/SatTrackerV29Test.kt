@@ -23,6 +23,7 @@ object SatTrackerV29Test {
         val t = rs.copy(trim = -350); check("Uplink trim is applied and stored", t.up(435_640_000) == 145_964_650L && LinearBand.parse(t.store()) == t && t.holds(t.up(t.dial.first), TxModulator.occupied(t.uplink)))
         check("Damaged or impossible passbands refused", LinearBand.parse("1,2,3") == null && LinearBand.parse(null) == null && LinearBand.parse("435670000,435610000,145935000,145995000,1,0") == null && rs.copy(upHigh = 146_100_000).refusal() != null && rs.copy(trim = 30_000).refusal() != null)
 
+        check("SatNOGS entries: AO-7 mode A, single channel, wrong JO-97 CW flag", LinearBand.listed(7530, 29_400_000, 29_500_000, 145_850_000, 145_950_000, false) == a && LinearBand.listed(25544, 145_800_000, 0, 145_990_000, 0, false) == null && LinearBand.listed(43803, 145_855_000, 145_875_000, 435_100_000, 435_120_000, false) == LinearBand.known(43803))
         // Doppler on both directions: the satellite must hear the linked uplink and the operator must hear the dial.
         val o = OrbitData.parse("ISS (ZARYA)\n1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537").single(); val s = Sgp4(o)
         val p = SatMath.passes(s, o.epochMs, 24, 45.0, 25.0).maxBy { it.maxElevation }; val track = SatTrack("T", 145_800_000, s, 45.0, 25.0, rs); val at = p.start + 60_000; val dial = 435_655_000L

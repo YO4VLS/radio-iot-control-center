@@ -112,11 +112,11 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         io.execute { val r = runCatching { val j = JSONArray(PanelForm.download("https://db.satnogs.org/api/transmitters/?format=json&satellite__norad_cat_id=${o.id}", 2_000_000)); (0 until j.length()).map { j.getJSONObject(it) }.filter { it.optBoolean("alive") } }
             main.post { if (closed || a.isFinishing) return@post; r.onFailure { form.toast("SatNOGS: ${it.message}") }.onSuccess { l -> if (l.isEmpty()) { form.toast("Nicio frecvență activă listată"); return@onSuccess }
                 fun f(x: org.json.JSONObject, k: String) = if (x.isNull(k)) "" else HamBands.mhz(x.optLong(k)).takeIf { x.optLong(k) > 0 }.orEmpty()
-                AlertDialog.Builder(a).setTitle(o.name).setItems(l.map { "${it.optString("description")}\n↓ ${f(it, "downlink_low").ifBlank { "—" }}  ↑ ${f(it, "uplink_low").ifBlank { "—" }}${if (linearOf(it) != null) "\nTransponder liniar" else ""}" }.toTypedArray()) { _, i -> down.setText(f(l[i], "downlink_low")); up.setText(f(l[i], "uplink_low")); linearOf(l[i])?.let { b -> store(o.id, b) } }.setNegativeButton("Închide", null).show() } } }
+                AlertDialog.Builder(a).setTitle(o.name).setItems(l.map { "${it.optString("description")}\n↓ ${f(it, "downlink_low").ifBlank { "—" }}  ↑ ${f(it, "uplink_low").ifBlank { "—" }}${if (linearOf(o.id, it) != null) "\nTransponder liniar" else ""}" }.toTypedArray()) { _, i -> down.setText(f(l[i], "downlink_low")); up.setText(f(l[i], "uplink_low")); linearOf(o.id, l[i])?.let { b -> store(o.id, b) } }.setNegativeButton("Închide", null).show() } } }
     }
-    private fun linearOf(x: org.json.JSONObject): LinearBand? {
+    private fun linearOf(id: Int, x: org.json.JSONObject): LinearBand? {
         fun v(k: String): Long { return if (x.isNull(k)) 0L else x.optLong(k) }
-        return LinearBand(v("downlink_low"), v("downlink_high"), v("uplink_low"), v("uplink_high"), x.optBoolean("invert")).takeIf { it.refusal() == null }
+        return LinearBand.listed(id, v("downlink_low"), v("downlink_high"), v("uplink_low"), v("uplink_high"), x.optBoolean("invert"))
     }
     private fun store(id: Int, b: LinearBand) { prefs.edit().putString("satLin:$id", b.store()).apply(); if (chosen?.id == id) { band = b; showLinear(); track() } }
 
