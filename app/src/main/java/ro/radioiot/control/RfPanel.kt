@@ -38,9 +38,13 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     private val bleOpen=hashSetOf<String>()
     private var bleReader:BleInfoReader?=null
     private var hideUnknown=false
+    private var cellLive=false;private var cellGauge:CellGauge?=null;private var cellGraph:CellHistory?=null;private var cellTitle:TextView?=null;private var cellWords:TextView?=null;private var cellList:LinearLayout?=null
+    private var cellShown:List<CellReading>?=null;private var cellKey="";private val cellTrail=ArrayList<Pair<Long,Int>>()
     @Volatile private var vendors:MacVendorTable?=null
     private val wifi get()=activity.applicationContext.getSystemService(WifiManager::class.java)
-    fun close(){generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
+    /** Signal reading continues when the screen comes back; other scans wait for the button. */
+    fun resume(){if(cellLive&&tab==2&&status!=null)start()}
+    fun close(){cellLive=false;generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
     fun pause(){generation++;stopOperations();handler.removeCallbacksAndMessages(null);status?.text="Scanare oprită"}
     private fun stopOperations(){
         receiver?.let{runCatching{activity.unregisterReceiver(it)}};receiver=null
@@ -56,15 +60,16 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(initialTab.coerceIn(0,2))
     }
     private fun switch(i:Int){
-        close();tab=i;val c=content?:return;c.removeAllViews()
-        ui.put(c,ui.text(when(i){0->"Rețele Wi-Fi • canale și RSSI";1->"Bluetooth LE • advertising";else->"Celule mobile • semnal și benzi"},18f,true))
+        close();tab=i;cellGauge=null;cellShown=null;val c=content?:return;c.removeAllViews()
+        ui.put(c,ui.text(when(i){0->"Rețele Wi-Fi • canale și RSSI";1->"Bluetooth LE • advertising";else->"Semnal mobil 4G / 5G"},18f,true))
         status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
-        ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (30 s)";else->"Actualizează celule"}){authorize()})
+        ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (30 s)";else->"Citește semnalul"}){authorize()})
         if(i==1){ui.put(c,ui.button("Oprește"){pause()});ui.put(c,CheckBox(activity).apply{text="Ascunde dispozitivele neidentificate";setTextColor(ui.fg);isChecked=hideUnknown;setOnCheckedChangeListener{_,v->hideUnknown=v;showBle()}})}
         if(i==0){val bands=LinearLayout(activity);listOf(2,5,6).forEach{b->bands.addView(ui.button("$b GHz"){band=b;wifiPage=0;showWifi()},LinearLayout.LayoutParams(0,-2,1f))};ui.put(c,bands)}
         results=ui.col();ui.put(c,results!!)
         ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Identifică după numele, producătorul și serviciile anunțate. „Citește modelul” se conectează o singură dată, doar la apăsare, și citește informațiile publice. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
         if(i==0)showWifi()
+        if(i==2&&permissions().all{activity.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})start()
     }
     private fun permissions():Array<String> = if(tab==1&&Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)
     private fun authorize(){
@@ -228,34 +233,72 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     @Suppress("DEPRECATION")
     private fun scanCell(){
         val tm=activity.getSystemService(TelephonyManager::class.java)?:throw IllegalStateException("Modem indisponibil")
-        showCells(tm.allCellInfo.orEmpty());status?.text="Ultimele celule disponibile (cache)"
-        if(Build.VERSION.SDK_INT>=29){val gen=generation
-            tm.requestCellInfoUpdate(activity.mainExecutor,object:TelephonyManager.CellInfoCallback(){
-                override fun onCellInfo(list:MutableList<CellInfo>){if(gen==generation){showCells(list);status?.text="Răspuns modem • poate conține date cache"}}
-                override fun onError(errorCode:Int,detail:Throwable?){if(gen==generation)status?.text="Actualizare modem indisponibilă ($errorCode); cache păstrat"}
-            })
+        cellLive=true;val gen=generation
+        showCells(tm.allCellInfo.orEmpty())
+        val poll=object:Runnable{override fun run(){if(gen!=generation)return
+            try{if(Build.VERSION.SDK_INT>=29)tm.requestCellInfoUpdate(activity.mainExecutor,object:TelephonyManager.CellInfoCallback(){
+                override fun onCellInfo(list:MutableList<CellInfo>){if(gen==generation)showCells(list)}
+                override fun onError(errorCode:Int,detail:Throwable?){if(gen==generation)status?.text="Modemul nu a răspuns acum • păstrez ultimele date"}
+            }) else showCells(tm.allCellInfo.orEmpty())}catch(e:Exception){status?.text="Indisponibil: "+(e.message?:e.javaClass.simpleName);return}
+            handler.postDelayed(this,5000)
+        }}
+        poll.run()
+    }
+    private fun known(v:Int)=v.takeIf{it!=Int.MAX_VALUE}
+    /** Neighbour cells have no identity in the modem; Android then gives 0 or "unavailable", which are not values. */
+    private fun reading(cell:CellInfo):CellReading?{
+        val on=cell.isRegistered;val at=if(Build.VERSION.SDK_INT>=30)cell.timestampMillis else @Suppress("DEPRECATION") (cell.timeStamp/1000000)
+        fun op(i:CellIdentity)=if(Build.VERSION.SDK_INT<28)"" else i.operatorAlphaLong?.toString().orEmpty().trim()
+        return when{
+            cell is CellInfoLte->{val i=cell.cellIdentity;val s=cell.cellSignalStrength;val id=known(i.ci)?.takeIf{it>0}
+                CellReading("4G LTE",on,op(i),known(s.rsrp)?.takeIf{it in -140..-43},known(s.rsrq)?.takeIf{it in -34..3},known(s.rssnr)?.takeIf{it in -20..30&&(on||it!=0)},
+                    if(Build.VERSION.SDK_INT>=30)i.bands.firstOrNull() else null,known(i.earfcn),known(i.pci),id?.toLong(),known(i.tac)?.takeIf{on||it>0},known(s.timingAdvance)?.takeIf{on},at)}
+            Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->{val i=cell.cellIdentity as CellIdentityNr;val s=cell.cellSignalStrength as CellSignalStrengthNr
+                CellReading("5G NR",on,op(i),known(s.ssRsrp)?.takeIf{it in -156..-31},known(s.ssRsrq)?.takeIf{it in -43..20},known(s.ssSinr)?.takeIf{it in -23..40&&(on||it!=0)},
+                    if(Build.VERSION.SDK_INT>=30)i.bands.firstOrNull() else null,known(i.nrarfcn),known(i.pci),i.nci.takeIf{it!=Long.MAX_VALUE&&it>0},known(i.tac)?.takeIf{on||it>0},null,at)}
+            cell is CellInfoGsm->{val i=cell.cellIdentity;CellReading("2G GSM",on,op(i),known(cell.cellSignalStrength.dbm)?.takeIf{it<0},null,null,null,known(i.arfcn),null,known(i.cid)?.takeIf{it>0}?.toLong(),known(i.lac)?.takeIf{it>0},null,at)}
+            cell is CellInfoWcdma->{val i=cell.cellIdentity;CellReading("3G UMTS",on,op(i),known(cell.cellSignalStrength.dbm)?.takeIf{it<0},null,null,null,known(i.uarfcn),known(i.psc),known(i.cid)?.takeIf{it>0}?.toLong(),known(i.lac)?.takeIf{it>0},null,at)}
+            else->null
         }
     }
-    private fun metric(v:Int)=if(v==Int.MAX_VALUE)"—" else v.toString()
-    private fun showCells(cells:List<CellInfo>){
-        val out=results?:return;out.removeAllViews()
-        if(cells.isEmpty())ui.put(out,ui.text("Nicio celulă disponibilă. Verifică locația, SIM-ul și permisiunile."))
-        for(cell in cells.sortedByDescending{it.isRegistered}){
-            val tech=when{cell is CellInfoLte->"4G LTE";cell is CellInfoGsm->"2G GSM";cell is CellInfoWcdma->"3G UMTS";Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->"5G NR";else->cell.javaClass.simpleName.removePrefix("CellInfo")}
-            val operator=if(Build.VERSION.SDK_INT<28)null else when{cell is CellInfoLte->cell.cellIdentity.operatorAlphaLong;cell is CellInfoGsm->cell.cellIdentity.operatorAlphaLong;cell is CellInfoWcdma->cell.cellIdentity.operatorAlphaLong;Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->cell.cellIdentity.operatorAlphaLong;else->null}?.toString()?.takeIf{it.isNotBlank()}
-            val c=ui.card(out,"${if(cell.isRegistered)"Activă" else "Vecină"} • $tech"+(operator?.let{" • $it"}?:""))
-            val info=when{
-                cell is CellInfoLte->{val id=cell.cellIdentity;val s=cell.cellSignalStrength
-                    "CID ${metric(id.ci)} • PCI ${metric(id.pci)} • TAC ${metric(id.tac)}\nEARFCN ${metric(id.earfcn)} • benzi ${if(Build.VERSION.SDK_INT>=30)id.bands.joinToString().ifBlank{"—"} else "—"}\nRSRP ${metric(s.rsrp)} dBm • RSRQ ${metric(s.rsrq)} dB • RSSNR ${metric(s.rssnr)} dB\nSemnal ${metric(s.dbm)} dBm"}
-                Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->{val id=cell.cellIdentity as CellIdentityNr;val s=cell.cellSignalStrength as CellSignalStrengthNr
-                    "NCI ${if(id.nci==Long.MAX_VALUE)"—" else id.nci} • PCI ${metric(id.pci)} • TAC ${metric(id.tac)}\nNRARFCN ${metric(id.nrarfcn)} • benzi ${if(Build.VERSION.SDK_INT>=30)id.bands.joinToString().ifBlank{"—"} else "—"}\nSS-RSRP ${metric(s.ssRsrp)} dBm • SS-RSRQ ${metric(s.ssRsrq)} dB • SS-SINR ${metric(s.ssSinr)} dB"}
-                cell is CellInfoGsm->"CID ${metric(cell.cellIdentity.cid)} • ARFCN ${metric(cell.cellIdentity.arfcn)} • ${metric(cell.cellSignalStrength.dbm)} dBm"
-                cell is CellInfoWcdma->"CID ${metric(cell.cellIdentity.cid)} • UARFCN ${metric(cell.cellIdentity.uarfcn)} • ${metric(cell.cellSignalStrength.dbm)} dBm"
-                else->"Tip raportat de modem; detalii indisponibile"
-            }
-            ui.put(c,ui.text(info,13f))
+    private fun showCells(cells:List<CellInfo>)=showReadings(cells.mapNotNull(::reading),SystemClock.elapsedRealtime())
+    internal fun showReadings(rows:List<CellReading>,now:Long){
+        val out=results?:return;if(tab!=2)return
+        val p=CellExplain.primary(rows)
+        if(p==null){out.removeAllViews();cellGauge=null;cellShown=null;cellTrail.clear()
+            ui.put(out,ui.text(if(rows.isEmpty())"Nicio celulă disponibilă. Verifică locația, SIM-ul și permisiunile." else "Modemul nu raportează o celulă activă cu semnal măsurat."));return}
+        status?.text="Se actualizează singur la 5 secunde"+(((now-p.at)/1000).takeIf{p.at>0&&it>=10}?.let{" • măsurat acum $it s"}?:"")
+        val key=p.tech+"|"+p.operator;if(key!=cellKey){cellKey=key;cellTrail.clear()}
+        if(cellTrail.lastOrNull()?.first!=p.at)cellTrail.add(p.at to p.dbm!!);cellTrail.removeAll{now-it.first>CellHistory.SPAN}
+        if(cellGauge==null){
+            out.removeAllViews();val c=ui.card(out,"");cellTitle=c.getChildAt(0) as TextView
+            cellGauge=CellGauge(activity,ui).also{ui.put(c,it,4)};cellWords=ui.text("",15f).also{it.tag="cell:words";ui.put(c,it,8)}
+            ui.put(c,ui.text("Semnalul în ultimele 3 minute (dBm)",13f,true),2);cellGraph=CellHistory(activity,ui).also{ui.put(c,it,4)}
+            cellList=ui.col().also{ui.put(out,it,0)}
         }
+        cellTitle?.text=listOf("Conectat",p.tech,p.operator).filter{it.isNotBlank()}.joinToString(" • ")
+        cellGauge?.show(p.tech,p.dbm);cellGraph?.show(p.tech,cellTrail.toList(),now)
+        val level=CellExplain.level(p.tech,p.dbm!!)
+        cellWords?.text=listOfNotNull(CellExplain.meaning(level),CellExplain.quality(p)?.let{(if(p.sinr!=null)"Semnal: " else "Calitate: ")+it},
+            CellExplain.band(p).takeIf{it.isNotBlank()}?.let{"Banda: $it"+(CellExplain.bandMeaning(p)?.let{m->" — $m"}?:"")},
+            CellExplain.distance(p)?.let{"Distanța până la antenă: $it (estimare)"},CellExplain.site(p)?.let{"Antena: $it"}).joinToString("\n")
+        val same=rows.map{it.copy(at=0)};if(same==cellShown)return;cellShown=same
+        val list=cellList?:return;list.removeAllViews()
+        val near=ui.card(list,"Alte celule în jur");ui.put(near,ui.text(CellExplain.neighbours(p,rows),14f),8)
+        for(c in rows.filter{it!==p&&it.dbm!=null}.sortedWith(compareByDescending<CellReading>{it.active}.thenByDescending{it.dbm}).take(12)){
+            ui.put(near,ui.text(listOf(if(c.active)"Conectat și aici" else "",c.tech,c.operator,CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
+            ui.put(near,CellBar(activity,ui,c.tech,c.dbm!!),2);ui.put(near,ui.text("${c.dbm} dBm • ${CellExplain.word(CellExplain.level(c.tech,c.dbm))}",13f),10)
+        }
+        val help=ui.foldCard(list,"Ce înseamnă valorile","cell-help")
+        ui.put(help,ui.text("Puterea (dBm): cu cât este mai aproape de zero, cu atât semnalul este mai puternic; -80 este mult mai bun decât -110.\nCalitatea: cât de curat este semnalul. Un semnal puternic, dar cu zgomot, poate da internet lent.\nBanda: frecvențele joase ajung mai departe, cele înalte pot duce mai multe date.\nViteza reală depinde și de câți utilizatori sunt pe aceeași antenă; telefonul nu poate măsura asta.\nPragurile „bun” sau „slab” sunt orientative și diferă între producători și operatori.",13f))
+        val tech=ui.foldCard(list,"Date tehnice","cell-tech")
+        for(c in rows)ui.put(tech,ui.text((if(c.active)"Activă" else "Vecină")+" • ${c.tech}\n"+details(c),12f).apply{setTextIsSelectable(true)})
     }
+    private fun details(c:CellReading):String{val lte=c.tech.startsWith("4G");val nr=c.tech.startsWith("5G")
+        fun v(name:String,x:Any?,unit:String="")=x?.let{"$name $it$unit"}
+        return listOfNotNull(v(if(nr)"SS-RSRP" else if(lte)"RSRP" else "Semnal",c.dbm," dBm"),v(if(nr)"SS-RSRQ" else "RSRQ",c.rsrq," dB"),v(if(nr)"SS-SINR" else "RSSNR",c.sinr," dB"),
+            v(if(nr)"NRARFCN" else if(lte)"EARFCN" else if(c.tech.startsWith("3G"))"UARFCN" else "ARFCN",c.channel),CellExplain.frequency(c.tech,c.channel)?.let{"%.1f MHz".format(java.util.Locale.ROOT,it)},v("bandă",c.band),
+            v(if(c.tech.startsWith("3G"))"PSC" else "PCI",c.pci),v(if(nr)"NCI" else "CID",c.id),v(if(lte||nr)"TAC" else "LAC",c.tac),v("TA",c.ta)).joinToString(" • ")}
     companion object{
         fun channel(f:Int)=when(f){2484->14;5935->2;in 2412..2472->(f-2407)/5;in 4900..4999->(f-4000)/5;in 5000..5924->(f-5000)/5;in 5955..7115->(f-5950)/5;else->0}
         fun width(r:android.net.wifi.ScanResult)=when(r.channelWidth){1->40;2->80;3->160;4->160;5->320;else->20}

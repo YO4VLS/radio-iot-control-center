@@ -281,6 +281,21 @@ class SmokeInstrumentation : Instrumentation() {
             }
             click("status:ble")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Bluetooth LE • advertising")}!=null){"BLE shortcut did not select BLE"}}
+            // The mobile tab reads by itself: a meter when the modem reports a cell, otherwise a plain explanation.
+            runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="4G / 5G"}?:error("Missing 4G / 5G tab")).performClick())}
+            waitForIdleSync()
+            runOnMainSync{assertHealthy();val gauge=find(viewRoot()){it.tag=="cell:gauge"}
+                val note=find(viewRoot()){it is TextView&&(it.text.startsWith("Nicio celulă")||it.text.startsWith("Modemul nu raportează o celulă")||it.text.startsWith("Indisponibil"))}
+                check(gauge!=null||note!=null){"Mobile tab shows neither a signal meter nor a reason"}
+                println("Mobile signal on emulator: "+(gauge?.contentDescription?:(note as TextView).text))}
+            click("nav:Acasă")
+            // The phone's own address is named on the card and on the network screen, and the two agree.
+            var shown="";runOnMainSync{shown=(find(viewRoot()){it.tag=="live:Rețea"} as TextView).text.toString()}
+            check(shown.startsWith("IP telefon: ")||shown=="Fără rețea"){"Network card: $shown"}
+            click("status:ip")
+            runOnMainSync{val own=(find(viewRoot()){it.tag=="net:phone"} as? TextView)?.text?.toString().orEmpty()
+                check(own.startsWith("IP telefon: ")){"Phone address missing on the network screen"}
+                if(shown.startsWith("IP telefon: "))check(shown.removePrefix("IP telefon: ").substringBefore('\n').substringBefore(' ')==own.removePrefix("IP telefon: ").substringBefore(' ')){"Card and screen differ: $shown / $own"}}
             click("nav:Acasă")
             click("status:ha2")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="● Locația 2"}!=null){"HA shortcut selected wrong location"}}

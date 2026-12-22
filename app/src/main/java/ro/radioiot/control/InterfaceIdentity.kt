@@ -3,7 +3,19 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
 data class InterfaceDescription(val label:String,val source:String,val default:Boolean,val gateway:String,val dns:String,val mtu:Int?,val lan:Boolean)
+/** The phone's own address in the local network, and separately the VPN one. */
+data class PhoneAddress(val ip:String?,val kind:String,val vpn:String?)
+data class PhoneNetwork(val wifi:Boolean,val ethernet:Boolean,val mobile:Boolean,val vpn:Boolean,val active:Boolean,val addresses:List<java.net.InetAddress>)
 object InterfaceIdentity {
+    /** Android marks a VPN with the transport under it too, so a VPN over Wi-Fi also says "Wi-Fi" and must be told apart. */
+    fun phone(l:List<PhoneNetwork>):PhoneAddress{
+        fun ip(n:PhoneNetwork?)=n?.addresses?.let{a->a.firstOrNull{it is java.net.Inet4Address}?:a.firstOrNull{!it.isLinkLocalAddress}}?.hostAddress?.substringBefore('%')
+        val own=l.filter{!it.vpn&&ip(it)!=null};val n=own.firstOrNull{it.wifi}?:own.firstOrNull{it.ethernet}?:own.firstOrNull{it.active}?:own.firstOrNull()
+        return PhoneAddress(ip(n),when{n==null->"";n.wifi->"Wi-Fi";n.ethernet->"Ethernet";n.mobile->"date mobile";else->"rețea activă"},ip(l.firstOrNull{it.vpn&&ip(it)!=null}))
+    }
+    @Suppress("DEPRECATION")
+    fun phone(cm:ConnectivityManager):PhoneAddress=phone(cm.allNetworks.mapNotNull{n->val c=cm.getNetworkCapabilities(n)?:return@mapNotNull null;val p=cm.getLinkProperties(n)?:return@mapNotNull null
+        PhoneNetwork(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),c.hasTransport(NetworkCapabilities.TRANSPORT_VPN),n==cm.activeNetwork,p.linkAddresses.map{it.address})})
     fun nameHint(name:String):String=when{
         name=="lo"->"Loopback"
         name.startsWith("dummy")->"Virtuală sistem"

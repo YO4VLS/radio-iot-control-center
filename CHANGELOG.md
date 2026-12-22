@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.33.0] — 2026-12-22 (build 35)
+- Fixed, reported by the owner: the RoLink card said "on air" for a node that had only come online. Now only a row marked TALK or red counts; the card says who is on air (in red), or that nobody is and who was last. When the stream is lost the card says it is reconnecting instead of keeping an old transmission.
+- Fixed: with a VPN active the network card showed the VPN address as the phone's. The card and the network screen now show "IP telefon" from the real network, and the VPN address separately.
+- RF Analyzer, 4G / 5G: signal meter in dBm with a word (weak to excellent), graph of the last 3 minutes, explanations of quality, band, estimated antenna distance and neighbour cells. Reads by itself every 5 seconds while open. Values the modem does not report are left out; the raw numbers are under "Date tehnice".
+- Signal limits are common guidance, not a standard. Not verified on a physical phone. See BACKLOG-v0.33.md.
+
 ## [0.32.0] — 2026-12-22 (build 34)
 - APRS: guided setup in five steps (use, callsign and SSID, symbol and comment, position, summary), shown when no callsign is set and available again from the settings. Example callsigns are refused. Nothing is saved before the last step, and the setup never starts transmission, tracker or publishing. The passcode is not stored.
 - APRS: a position given in the setup is kept between sessions; the internet server is asked for the region around it, rounded to a tenth of a degree.

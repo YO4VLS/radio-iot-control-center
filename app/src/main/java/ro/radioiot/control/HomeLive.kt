@@ -16,9 +16,9 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
     private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor()
     private val views = HashMap<String, TextView>(); private val icons = HashMap<String, LinearLayout>()
     private var closed = false; private var active = false
-    private var weatherAt = 0L; private var satAt = 0L; private var countsAt = 0L; private var rolink: RoLinkLive? = null; private var talks: List<RoLinkTalk>? = null; private var symbol: String? = null
+    private var weatherAt = 0L; private var satAt = 0L; private var countsAt = 0L; private var rolink: RoLinkLive? = null; private var talks: List<RoLinkTalk>? = null; private var talksLive = false; private var symbol: String? = null
     fun close() { closed = true; rolink?.close(); rolink = null; active = false; main.removeCallbacksAndMessages(null); io.shutdownNow() }
-    fun pause() { active = false; rolink?.close(); rolink = null; main.removeCallbacks(tick); main.removeCallbacks(connect) }
+    fun pause() { active = false; rolink?.close(); rolink = null; talksLive = false; main.removeCallbacks(tick); main.removeCallbacks(connect) }
     fun resume() { if (closed || active) return; active = true; main.post(tick); main.postDelayed(connect, 1500) }
     /** Called by every card; an empty line stays hidden. */
     fun attach(module: String, tile: LinearLayout, icon: LinearLayout) {
@@ -42,7 +42,7 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         if (now - weatherAt > 60_000) { weatherAt = now; weather() }
         if (now - satAt > 60_000) { satAt = now; satellites() }
         if (now - countsAt > 20_000) { countsAt = now; counts() }
-        talks?.let { show("RoLink Live", RoLinkLive.line(it, now), if (RoLinkLive.current(it).isEmpty()) ui.accent else AppTheme.palette.good) }
+        showTalks(now)
         show("HF și propagare", "Acum pe 14,100 MHz: " + HfBeacons.station(now, 0).let { "${it.first}, ${it.second}" })
         main.postDelayed(this, 5000)
     } }
@@ -81,7 +81,9 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
             show("Diagnostice", if (errors) "Există erori în jurnal" else "Fără erori", if (errors) AppTheme.palette.warn else ui.accent)
         }
     }
-    private fun listen() { rolink?.close(); rolink = RoLinkLive { l -> ui { if (l != null) { talks = l; show("RoLink Live", RoLinkLive.line(l, System.currentTimeMillis()), if (RoLinkLive.current(l).isEmpty()) ui.accent else AppTheme.palette.good) } else if (talks == null) show("RoLink Live", "Server indisponibil • reîncerc", ui.muted) } }.also { it.start() } }
+    /** Red means on air, as on the official page. */
+    private fun showTalks(now: Long) { val l = talks ?: return; show("RoLink Live", RoLinkLive.line(l, now, talksLive), if (!talksLive) ui.muted else if (RoLinkLive.current(l).isEmpty()) ui.accent else AppTheme.palette.danger) }
+    private fun listen() { rolink?.close(); rolink = RoLinkLive { l -> ui { if (!active) return@ui; talksLive = l != null; if (l != null) talks = l; if (talks == null) show("RoLink Live", "Server indisponibil • reîncerc", ui.muted) else showTalks(System.currentTimeMillis()) } }.also { it.start() } }
     companion object {
         private val last = HashMap<String, Pair<String, Int>>()
         private val ro = Locale.forLanguageTag("ro-RO")
