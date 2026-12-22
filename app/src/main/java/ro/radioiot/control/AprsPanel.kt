@@ -264,12 +264,20 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
         stationPanel(heard)
         log=ui.text("",12f).apply{setTextIsSelectable(true)};val sc=ScrollView(a).apply{addView(log)};journal.addView(sc,LinearLayout.LayoutParams(-1,ui.dp(240)))
         ui.put(journal,ui.button("Copiază jurnal"){(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("APRS",log.text))})
+        ui.rows(journal,listOf(ui.button("Exportă traseul meu (GPX)"){export(AprsExport.GPX)}.apply{tag="aprs:gpx"},ui.button("Exportă mesajele (CSV)"){export(AprsExport.CSV)}.apply{tag="aprs:csv"}),2)
         ui.put(journal,ui.button("Șterge jurnalul și istoricul"){AlertDialog.Builder(a).setTitle("Ștergi istoricul APRS?").setMessage("Se șterg stațiile, traseele, mesajele și traseul tău, inclusiv cele salvate din sesiunile anterioare.").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->log.text="";AprsTrackerState.clearHistory();AprsStore.clear();updateMessages();updateIncoming();refreshStations()}.show()})
         ui.put(journal,check("Păstrează stațiile, traseele și mesajele între sesiuni").apply{tag="aprs:keep";isChecked=prefs.getBoolean("keepHistory",true);setOnCheckedChangeListener{_,on->AprsStore.keep(a,on)}})
         ui.put(journal,ui.text("Istoricul, inclusiv traseul tău GPS din timpul trackerului, rămâne numai pe acest telefon și nu intră în copia de siguranță. Stațiile și traseele se păstrează 7 zile, mesajele 30 de zile.",12f))
         updateMessages();updateIncoming()
         ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul sau TNC-ul radio, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
         openTab(0);showIdentity();refreshStations();resume()
+    }
+    private fun export(kind:Int){
+        val gpx=kind==AprsExport.GPX
+        if(if(gpx)book.ownTrack.isEmpty() else book.incoming.isEmpty()&&book.outgoing.isEmpty()){Toast.makeText(a,if(gpx)"Niciun traseu: se înregistrează cât timp trackerul rulează cu GPS" else "Niciun mesaj de exportat",Toast.LENGTH_LONG).show();return}
+        val go={runCatching{a.startActivityForResult(AprsExport.intent(kind),kind)}.onFailure{Toast.makeText(a,"Nu există aplicație pentru salvarea fișierelor",Toast.LENGTH_LONG).show()};Unit}
+        // Leaving the screen closes the connections opened here, as before; the background tracker is not affected.
+        if(link==null&&isLink==null)go() else AlertDialog.Builder(a).setTitle("Exporți acum?").setMessage("Alegerea fișierului închide conexiunile deschise din acest ecran. Trackerul de fundal continuă.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->go()}.show()
     }
     private fun confirm(title:String,fn:()->Unit){AlertDialog.Builder(a).setTitle(title).setMessage("APRS nu este privat: datele pot fi retransmise și publicate.").setNegativeButton("Renunță",null).setPositiveButton("Confirm"){_,_->runCatching(fn).onFailure{append("Eroare: "+it.message)}}.show()}
     private fun packet(info:String,rf:Boolean)=AprsPacket(own(),"APZRIO",if(rf)rfPath() else listOf("TCPIP*"),info)

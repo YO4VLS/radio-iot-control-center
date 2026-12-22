@@ -358,7 +358,7 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putInt("satAlertLead",10).commit();click("nav:Acasă");click("module:Sateliți și QO-100");
             // The line is calculated in the background; it must still name the satellite in the end.
             for(i in 0 until 60){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="sat:alert:next"} as TextView).text.contains("RS-44")};if(ready)break;Thread.sleep(250)}
-            shows("sat:alert:next","RS-44")
+            shows("sat:alert:next","RS-44");shows("sat:alert:exact",if(SatAlerts.exact(a))"exactă" else "aproximativă")
             homePrefs.edit().remove("satAlerts").remove("satAlertMin").remove("satAlertQuiet").remove("satAlertLead").remove("satNotified").commit();SatAlerts.refresh(a)
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
@@ -369,6 +369,10 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:APRS")
             for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
             click("aprs:settings");click("aprs:settings")
+            // Nothing recorded yet: export must explain it instead of opening a file picker over the test.
+            runOnMainSync{AprsStore.clear()};click("aprs:tab:Jurnal");click("aprs:gpx");click("aprs:csv")
+            val gpxFile=java.io.File(a.cacheDir,"smoke.gpx");runOnMainSync{AprsStore.book.move(45.0,25.0,5f,System.currentTimeMillis()-60_000);AprsStore.book.move(45.1,25.0,5f,System.currentTimeMillis());AprsExport.save(a,AprsExport.GPX,android.net.Uri.fromFile(gpxFile));AprsStore.clear()}
+            for(i in 0 until 40){if(gpxFile.exists()&&gpxFile.readText().endsWith("</gpx>\n"))break;Thread.sleep(100)};check(gpxFile.readText().split("<trkpt").size==3){"GPX export is incomplete"};gpxFile.delete()
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")
