@@ -355,7 +355,10 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putString("satAlerts","44909").putInt("satAlertMin",5).putBoolean("satAlertQuiet",false).putInt("satAlertLead",((pass.start-clock)/60_000+3).toInt()).remove("satNotified").commit()
             repeat(2){val done=java.util.concurrent.CountDownLatch(1);SatAlerts.refresh(a){done.countDown()};check(done.await(20,java.util.concurrent.TimeUnit.SECONDS)){"Alert calculation did not finish"}};Thread.sleep(500)
             val notes=a.getSystemService(android.app.NotificationManager::class.java);val posted=notes.activeNotifications.filter{it.tag=="sat"};check(posted.size==1&&posted[0].notification.extras.getString("android.title")?.startsWith("RS-44")==true){"Pass alert: ${posted.size}"};notes.cancel("sat",44909)
-            homePrefs.edit().putInt("satAlertLead",10).commit();click("nav:Acasă");click("module:Sateliți și QO-100");shows("sat:alert:next","RS-44")
+            homePrefs.edit().putInt("satAlertLead",10).commit();click("nav:Acasă");click("module:Sateliți și QO-100");
+            // The line is calculated in the background; it must still name the satellite in the end.
+            for(i in 0 until 60){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="sat:alert:next"} as TextView).text.contains("RS-44")};if(ready)break;Thread.sleep(250)}
+            shows("sat:alert:next","RS-44")
             homePrefs.edit().remove("satAlerts").remove("satAlertMin").remove("satAlertQuiet").remove("satAlertLead").remove("satNotified").commit();SatAlerts.refresh(a)
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
