@@ -314,7 +314,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         val record=savedRecord(ip,profile)
         val displayKind=manualKind.ifBlank{record?.observedProduct?.takeIf{it.isNotBlank()}?.let{"Nod radio $it"}?:profile.kind}
         val row=LinearLayout(activity).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-        val icon=ModuleIcon(activity,DeviceCards.icon(displayKind),ui.accent).apply{background=ui.shape(android.graphics.Color.rgb(24,61,65),13);setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10))}
+        val icon=ModuleIcon(activity,DeviceCards.icon(displayKind),ui.accent).apply{background=ui.shape(ui.accentSoft,13);setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10))}
         row.addView(icon,LinearLayout.LayoutParams(ui.dp(52),ui.dp(52)).apply{rightMargin=ui.dp(12)})
         val header=ui.col()
         ui.put(header,ui.text(title,19f,true),2)

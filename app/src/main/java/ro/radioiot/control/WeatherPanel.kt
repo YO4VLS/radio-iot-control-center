@@ -189,10 +189,10 @@ private class WeatherGraph(a:Activity,private val data:List<WeatherReading>,priv
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c:Canvas){
         val minT=data.minOf{it.time};val maxT=max(minT+1,data.maxOf{it.time});val low=data.minOf{it.value+offset(it)};val high=max(low+.01,data.maxOf{it.value+offset(it)})
-        c.drawColor(Color.rgb(13,19,30));p.color=Color.LTGRAY;p.textSize=26f;c.drawText("%.2f".format(high),5f,30f,p);c.drawText("%.2f".format(low),5f,height-5f,p)
+        c.drawColor(AppTheme.palette.surface);p.color=AppTheme.palette.muted;p.textSize=26f;c.drawText("%.2f".format(high),5f,30f,p);c.drawText("%.2f".format(low),5f,height-5f,p)
         val colors=intArrayOf(0xff5ee9d3.toInt(),0xffffc65a.toInt(),0xff8daaff.toInt(),0xffed86b8.toInt())
         data.groupBy{it.source+"|"+it.id}.entries.take(8).forEachIndexed{i,e->
-            p.color=colors[i%colors.size];p.strokeWidth=3f
+            p.color=AppTheme.series(colors[i%colors.size]);p.strokeWidth=3f
             val pts=e.value.sortedBy{it.time}.map{ (60+(width-70)*(it.time-minT).toDouble()/(maxT-minT)).toFloat() to (height-25-(height-55)*(it.value+offset(it)-low)/(high-low)).toFloat()}
             pts.zipWithNext().forEach{(x,y)->c.drawLine(x.first,x.second,y.first,y.second,p)};pts.forEach{c.drawCircle(it.first,it.second,3f,p)}
         }
