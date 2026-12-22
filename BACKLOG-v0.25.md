@@ -314,3 +314,4 @@ Rămân punctele nefinalizate documentate în versiunile precedente. Acest build
 - [ ] Confirmare audio SDR pe telefon: WFM și NFM, cu starea finală din jurnal.
 - [ ] Unelte rămase: plan de benzi IARU R1 / ANCOM din surse verificate, repetoare din România, editare QSO, treceri de sateliți, decodare și filtrare CTCSS, legătura QSO cu CAT.
 - [ ] Trecerea între Spectru și modurile audio cere încă repornirea recepției.
+- CI: rularea 51000668120 a picat pe API 35 la salvarea logcat (adb, cod 255), după ce testele afișaseră PASS; verificările finale nu au rulat. Salvarea se reîncearcă o dată, testele sunt neschimbate.

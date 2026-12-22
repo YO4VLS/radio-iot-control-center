@@ -12,6 +12,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - HackRF bench TX: result and refusal reasons are shown next to the button and logged; the test signal is an FM 1 kHz tone. RF level and duration are unchanged.
 - SDR: audio modes change without restarting reception; named frequency memories; PortaPack hint.
 - New Amateur radio tools module: local QSO log with ADIF import/export, Maidenhead locator, distance and bearing, power/SWR/antenna/link calculators, UTC clock.
+- CI: the emulator log dump after the smoke tests is retried once if adb drops the connection; the test assertions are unchanged.
 - Not verified on physical radios. See BACKLOG-v0.25.md.
 
 ## [0.24.0] — 2026-12-22 (build 26)

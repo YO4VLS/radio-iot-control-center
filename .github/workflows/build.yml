@@ -167,7 +167,7 @@ jobs:
             adb install -r apk/app-debug.apk
             adb install -r test-apk/*.apk
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee phone-test.log
-            adb logcat -d > phone-logcat.txt
+            adb logcat -d > phone-logcat.txt || { echo "logcat dump failed (exit $?), retrying"; adb wait-for-device; adb logcat -d > phone-logcat.txt; }
             ! grep -q 'FAIL:' phone-test.log
             grep -q 'PASS: mDNS TXT iteration' phone-test.log
             grep -q 'PASS: device identity classification' phone-test.log
@@ -180,7 +180,7 @@ jobs:
             adb shell wm size 1280x800
             adb shell wm density 160
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
-            adb logcat -d > wide-logcat.txt
+            adb logcat -d > wide-logcat.txt || { echo "logcat dump failed (exit $?), retrying"; adb wait-for-device; adb logcat -d > wide-logcat.txt; }
             ! grep -q 'FAIL:' wide-test.log
             grep -q 'PASS: mDNS TXT iteration' wide-test.log
             grep -q 'PASS: device identity classification' wide-test.log
