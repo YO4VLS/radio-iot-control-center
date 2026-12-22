@@ -14,12 +14,17 @@ data class AprsOutgoing(val packet: AprsPacket, val recipient: String, val id: S
     val open get() = !state.startsWith("ACK") && !state.startsWith("REJ")
 }
 
+/** One point of the own GPS track; [start] opens a new segment after a long pause. */
+data class OwnPoint(val lat: Double, val lon: Double, val at: Long, val start: Boolean)
+
 /** Stations, tracks and messages. The same packet may be added twice (tracker and screen) without changing anything. */
 class AprsBook {
     val stations = linkedMapOf<String, AprsStation>()
     val trails = linkedMapOf<String, List<AprsPosition>>()
     val incoming = linkedMapOf<String, AprsIncoming>()
     val outgoing = linkedMapOf<String, AprsOutgoing>()
+    var ownTrack: List<OwnPoint> = emptyList(); private set
+    /** Current segment, for the map. */
     var own: List<AprsPosition> = emptyList(); private set
     private var ownAt = 0L
 
@@ -41,15 +46,15 @@ class AprsBook {
     }
     /** Own track from GPS: small movements inside the position error are ignored. */
     fun move(lat: Double, lon: Double, accuracy: Float, at: Long): Boolean {
-        if (accuracy > 50f) return false; val next = AprsPosition(lat, lon, '/', '>'); val last = own.lastOrNull(); val gap = at - ownAt > GAP
+        if (accuracy > 50f) return false; val next = AprsPosition(lat, lon, '/', '>'); val last = ownTrack.lastOrNull(); val gap = last == null || at - ownAt > GAP
         if (last != null && !gap && AprsProtocol.distance(last.lat, last.lon, lat, lon) < .06) { ownAt = at; return false }
-        own = if (gap) listOf(next) else appendTrail(own, next, 500); ownAt = at; return true
+        ownTrack = (ownTrack + OwnPoint(lat, lon, at, gap)).takeLast(5000); own = if (gap) listOf(next) else appendTrail(own, next, 500); ownAt = at; return true
     }
     fun prune(now: Long) {
         stations.entries.removeAll { now - it.value.time > KEEP || it.value.time > now + 3_600_000L }; trails.keys.retainAll(stations.keys)
-        incoming.values.removeAll { now - it.at > KEEP_TEXT }; outgoing.values.removeAll { now - it.at > KEEP_TEXT }; if (now - ownAt > KEEP) own = emptyList()
+        incoming.values.removeAll { now - it.at > KEEP_TEXT }; outgoing.values.removeAll { now - it.at > KEEP_TEXT }; ownTrack = ownTrack.filter { now - it.at <= KEEP }; if (now - ownAt > KEEP) own = emptyList()
     }
-    fun clear() { stations.clear(); trails.clear(); incoming.clear(); outgoing.clear(); own = emptyList(); ownAt = 0 }
+    fun clear() { stations.clear(); trails.clear(); incoming.clear(); outgoing.clear(); own = emptyList(); ownTrack = emptyList(); ownAt = 0 }
 
     private fun packet(p: AprsPacket) = JSONArray().put(p.source).put(p.destination).put(p.path.joinToString(",")).put(p.info)
     private fun packet(a: JSONArray) = AprsPacket(a.getString(0), a.getString(1), a.getString(2).split(',').filter { it.isNotBlank() }, a.getString(3))
@@ -60,7 +65,7 @@ class AprsBook {
             x.position?.let { q -> o.put("q", JSONArray().put(q.lat).put(q.lon).put(q.table.toString()).put(q.symbol.toString()).put(q.comment).put(q.course ?: -1).put(q.speedKnots ?: -1)) }; s.put(o) }
         val i = JSONArray(); incoming.values.forEach { i.put(JSONArray().put(it.from).put(it.text).put(it.id ?: "").put(it.at)) }
         val u = JSONArray(); outgoing.values.forEach { u.put(JSONObject().put("p", packet(it.packet)).put("r", it.recipient).put("i", it.id).put("f", it.rf).put("s", it.state).put("n", it.attempts).put("t", it.at)) }
-        return JSONObject().put("schema", 1).put("stations", s).put("in", i).put("out", u).put("own", track(own)).put("ownAt", ownAt).toString()
+        return JSONObject().put("schema", 1).put("stations", s).put("in", i).put("out", u).put("own", track(own)).put("ownAt", ownAt).put("ownTrack", JSONArray().also { o -> ownTrack.forEach { o.put(Math.round(it.lat * 1e5)).put(Math.round(it.lon * 1e5)).put(it.at / 1000).put(if (it.start) 1 else 0) } }).toString()
     }
     /** Replaces the content; a damaged entry is skipped, a damaged file throws. */
     fun read(text: String) {
@@ -72,6 +77,8 @@ class AprsBook {
         each("in") { a, n -> val x = a.getJSONArray(n); val id = x.getString(2).ifEmpty { null }; val at = x.getLong(3); incoming[x.getString(0) + ":" + (id ?: "$at")] = AprsIncoming(x.getString(0), x.getString(1), id, at) }
         each("out") { a, n -> val x = a.getJSONObject(n); val id = x.getString("i"); outgoing[id] = AprsOutgoing(packet(x.getJSONArray("p")), x.getString("r"), id, x.getBoolean("f"), x.getString("s"), x.getInt("n"), x.getLong("t")) }
         own = track(o.getJSONArray("own")); ownAt = o.optLong("ownAt")
+        // Files written by v0.30 have no times: that track stays on the map but cannot be exported.
+        o.optJSONArray("ownTrack")?.let { a -> ownTrack = (0 until a.length() / 4).map { OwnPoint(a.getLong(4 * it) / 1e5, a.getLong(4 * it + 1) / 1e5, a.getLong(4 * it + 2) * 1000, a.getInt(4 * it + 3) == 1) } }
     }
     companion object { const val GAP = 2 * 3_600_000L; const val KEEP = 7 * 86_400_000L; const val KEEP_TEXT = 30 * 86_400_000L }
 }

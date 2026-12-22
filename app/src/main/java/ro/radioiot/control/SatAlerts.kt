@@ -33,6 +33,8 @@ object SatAlerts {
     fun rules(c: Context): SatAlertRules { val p = prefs(c); return SatAlertRules(p.getString("satAlerts", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), p.getInt("satAlertMin", 20), p.getInt("satAlertLead", 10), p.getBoolean("satAlertQuiet", true)) }
     private fun prefs(c: Context) = c.getSharedPreferences("radio_iot", Context.MODE_PRIVATE)
     private fun alarms(c: Context) = c.getSystemService(AlarmManager::class.java)
+    /** Always true before Android 12; from Android 14 the user has to allow it in the system settings. */
+    fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || alarms(c).canScheduleExactAlarms()
     fun allowed(c: Context) = c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     private fun intent(c: Context) = PendingIntent.getBroadcast(c, 7980, Intent(c, SatAlertReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
@@ -52,8 +54,9 @@ object SatAlerts {
         prefs(c).edit().putString("satNotified", shown.takeLast(40).joinToString(" ")).apply()
         val next = all.firstOrNull { it.at > now + 20_000 && !known(it) }
         val at = next?.at ?: (now + 12 * 3_600_000L)
-        // Inexact on purpose: exact alarms need a special permission. The text always shows the real start time.
-        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        // Only a real alert is exact. The permission can be withdrawn at any moment, so the inexact alarm remains the fallback.
+        val precise = next != null && exact(c) && runCatching { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending) }.isSuccess
+        if (!precise) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         return next
     }
     fun post(c: Context, x: SatAlert, now: Long) {
@@ -63,10 +66,10 @@ object SatAlerts {
         m.notify("sat", x.id, Notification.Builder(c, CHANNEL).setSmallIcon(c.applicationInfo.icon).setContentTitle(title(x, now)).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).setTimeoutAfter(maxOf(60_000L, x.pass.end - now)).build())
     }
 }
-/** Own alarm, update of the app or a clock change: all lead to the same recalculation. */
+/** Own alarm, restart of the phone, permission change, update of the app or a clock change: all lead to the same recalculation. */
 class SatAlertReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
-        if (i?.action !in setOf(SatAlerts.ACTION, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.TIME_SET")) return
+        if (i?.action !in setOf(SatAlerts.ACTION, Intent.ACTION_BOOT_COMPLETED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED", Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.TIME_SET")) return
         val wait = goAsync(); SatAlerts.refresh(c) { wait.finish() }
     }
 }

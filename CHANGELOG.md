@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.31.0] — 2026-12-22 (build 33)
+- Satellites: pass alerts at the exact minute when "Alarme și mementouri" is allowed for the app; the screen says whether the time is exact and opens the Android setting. Without it the alert stays approximate. Alerts are restored after a phone restart.
+- New Android permissions, approved by the owner: SCHEDULE_EXACT_ALARM (the user can refuse or withdraw it) and RECEIVE_BOOT_COMPLETED. Both are used only for pass alerts.
+- APRS: export of the own GPS track as GPX 1.1 (segments, UTC times) and of the messages as CSV. The own track keeps its times for 7 days, up to 5000 points. A track recorded by v0.30 has no times and cannot be exported.
+- Not verified on a physical phone. See BACKLOG-v0.31.md.
+
 ## [0.30.0] — 2026-12-22 (build 32)
 - APRS: stations, observed tracks, the own GPS track of the tracker and messages are kept between sessions, in one local file. Stations and tracks expire after 7 days, messages after 30. The history can be switched off or erased and is not included in backups. A gap of more than two hours starts a new track. Restored entries never cause a transmission; an ACK received later still confirms an older message.
 - APRS: own drawings for the common symbols on the map and in the station list, course arrow for moving stations, dimmed after one hour of silence. Other symbols show their character. The own symbol can be picked from a list. More symbol names.

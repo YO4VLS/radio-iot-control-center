@@ -136,9 +136,16 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         val lows = listOf(5, 10, 20, 30, 45); val leads = listOf(5, 10, 15, 30, 60)
         form.pair(c, "Elevație minimă", form.spinner(lows.map { "$it°" }, lows.indexOf(r.minimum)) { i -> if (lows[i] != SatAlerts.rules(a).minimum) { prefs.edit().putInt("satAlertMin", lows[i]).apply(); soon() } }, "Anunț înainte cu", form.spinner(leads.map { "$it min" }, leads.indexOf(r.lead)) { i -> if (leads[i] != SatAlerts.rules(a).lead) { prefs.edit().putInt("satAlertLead", leads[i]).apply(); soon() } })
         ui.put(c, CheckBox(a).apply { text = "Fără alerte între 23:00 și 07:00"; minHeight = ui.dp(48); isChecked = r.quiet; setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("satAlertQuiet", v).apply(); soon() } }, 0)
+        if (r.ids.isNotEmpty()) if (SatAlerts.exact(a)) ui.put(c, ui.text("Ora alertei: exactă", 13f).apply { tag = "sat:alert:exact" }, 2) else {
+            ui.put(c, ui.text("Ora alertei: aproximativă. Android o poate întârzia până permiți „Alarme și mementouri” pentru aplicație.", 13f).apply { tag = "sat:alert:exact" }, 2)
+            ui.put(c, ui.button("Permite alerte la oră exactă") { runCatching { a.startActivity(Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", android.net.Uri.parse("package:" + a.packageName))) }.onFailure { form.toast("Deschide Setări Android → Aplicații → Acces special → Alarme și mementouri") } })
+        }
         if (r.ids.isNotEmpty() && !SatAlerts.allowed(a)) ui.put(c, ui.button("Deschide setările de notificări") { runCatching { a.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, a.packageName)) } })
-        ui.put(c, ui.text("Alertele funcționează și cu aplicația închisă, din lista și locatorul salvate. Android le poate întârzia; ora trecerii din notificare rămâne cea calculată. După repornirea telefonului deschide o dată aplicația. Lista se actualizează la deschiderea acestui ecran.", 12f), 0); soon()
+        ui.put(c, ui.text("Alertele funcționează și cu aplicația închisă, din lista și locatorul salvate. După repornirea telefonului se reiau după prima deblocare. Lista se actualizează la deschiderea acestui ecran.", 12f), 0); soon()
     }
+
+    /** Back from the Android settings: permissions may have changed. */
+    fun resume() { if (!closed && ::alerts.isInitialized) showAlerts() }
 
     /** One control for both directions: the dial is the frequency on the satellite, the uplink is derived from it. */
     private fun showLinear() {
