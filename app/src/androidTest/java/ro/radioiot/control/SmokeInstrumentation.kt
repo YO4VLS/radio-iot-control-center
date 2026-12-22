@@ -242,6 +242,14 @@ class SmokeInstrumentation : Instrumentation() {
             check(HaOAuth.callback(auth,redirect)=="fake")
             check(runCatching{HaOAuth.callback(auth,redirect.buildUpon().appendQueryParameter("state","wrong").build())}.isFailure)
             check(HaOAuth.authorize(auth).getQueryParameter("code_challenge_method")=="S256")
+            // Android compiles patterns with ICU: a received APRS message used to close the application here.
+            check(AprsProtocol.readMessage(":N0CALL   :ack12}AB")?.ack=="12"&&AprsProtocol.readMessage(":N0CALL   :rej7")?.rejection==true)
+            AprsProtocol.readMessage(":N0CALL   :Salut{34}")!!.let{check(it.id=="34"&&it.text=="Salut"){"APRS message: $it"}}
+            check(HostNames.match("LGwebOSTV")?.maker=="LG"&&BleValues.byName("ATC_112233")!=null&&QuietDevices.parsePing("ttl=64 time=1.5 ms")?.ttl==64)
+            // The sweep depends on how this Android version words connection failures.
+            java.net.ServerSocket(0,5,java.net.InetAddress.getByName("127.0.0.1")).use{srv->val closed=java.net.ServerSocket(0).use{it.localPort}
+                val open=LanSweep.run(listOf("127.0.0.1"),intArrayOf(srv.localPort),1500).alive["127.0.0.1"];val refused=LanSweep.run(listOf("127.0.0.1"),intArrayOf(closed),1500).alive["127.0.0.1"]
+                check(open==LanSweep.Answer.OPEN&&refused==LanSweep.Answer.REFUSED){"Sweep on Android: open=$open refused=$refused"}}
             check(HackRfRx.le(0x12345678).contentEquals(byteArrayOf(0x78,0x56,0x34,0x12)))
             val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
             homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("satAuto",false).commit()
@@ -300,6 +308,11 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{val own=(find(viewRoot()){it.tag=="net:phone"} as? TextView)?.text?.toString().orEmpty()
                 check(own.startsWith("IP telefon: ")){"Phone address missing on the network screen"}
                 if(shown.startsWith("IP telefon: "))check(shown.removePrefix("IP telefon: ").substringBefore('\n').substringBefore(' ')==own.removePrefix("IP telefon: ").substringBefore(' ')){"Card and screen differ: $shown / $own"}}
+            // Network: the scan is on the first page and the phone's interfaces open on their own page.
+            runOnMainSync{fun shown(tag:String)=find(viewRoot()){it.tag==tag}?.isShown
+                check(shown("net:scan")==true&&shown("net:phone")==true){"Scan is not on the first network page"}
+                find(viewRoot()){it.tag=="net:tab:1"}!!.performClick();check(shown("net:scan")==false&&find(viewRoot()){it is TextView&&it.text.toString()=="Adresa telefonului"}?.isShown==true){"Phone interfaces page did not open"}
+                find(viewRoot()){it.tag=="net:tab:0"}!!.performClick();check(shown("net:scan")==true)}
             click("nav:Acasă")
             click("status:ha2")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="● Locația 2"}!=null){"HA shortcut selected wrong location"}}
@@ -435,7 +448,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
