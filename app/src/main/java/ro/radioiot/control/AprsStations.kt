@@ -9,20 +9,26 @@ enum class AprsCategory(val label: String) { ALL("toate"), MOBILE("mobile"), FIX
 object AprsSymbols {
     private val mobile = mapOf('>' to "Autoturism", '<' to "Motocicletă", 'k' to "Camion", 'u' to "Autotren", 'v' to "Dubă", 'j' to "Jeep", 'b' to "Bicicletă",
         '[' to "Persoană", 's' to "Navă", 'Y' to "Velier", '^' to "Avion mare", '\'' to "Avion mic", 'X' to "Elicopter", 'O' to "Balon",
-        'R' to "Rulotă", 'a' to "Ambulanță", 'f' to "Autospecială pompieri")
-    private val fixed = mapOf('-' to "Locuință", '$' to "Telefon", ';' to "Camping")
+        'R' to "Rulotă", 'a' to "Ambulanță", 'f' to "Autospecială pompieri", 'P' to "Mașină de poliție", 'U' to "Autobuz", '=' to "Locomotivă",
+        'g' to "Planor", 'C' to "Canoe")
+    private val fixed = mapOf('-' to "Locuință", '$' to "Telefon", ';' to "Camping", 'y' to "Locuință cu antenă Yagi", 'h' to "Spital", 'K' to "Școală", 'd' to "Pompieri", '!' to "Poliție", '`' to "Antenă parabolică",
+        'l' to "Laptop", 'I' to "Stație TCP/IP", '+' to "Crucea Roșie", 'o' to "Centru de urgență", 'H' to "Hotel")
+    /** Offered when choosing the own symbol. */
+    val common = listOf("/>", "/<", "/b", "/[", "/v", "/k", "/R", "/s", "/Y", "/O", "/-", "/y", "/;", "/l", "/$", "/_")
     fun name(table: Char, symbol: Char): String = when {
         symbol == '_' -> "Stație meteo"
         symbol == '#' -> "Digipeater"
         symbol == '&' -> if (table == '/') "Gateway HF" else "iGate / gateway"
         table == '/' && symbol == 'r' -> "Repetor"
+        table == '/' && symbol == 'm' -> "Repetor Mic-E"
+        table == '/' && symbol == 'n' -> "Nod"
         table == '/' -> mobile[symbol] ?: fixed[symbol] ?: "Simbol $table$symbol"
         symbol == '>' -> "Autoturism"
         else -> "Simbol $table$symbol"
     }
     fun category(table: Char, symbol: Char): AprsCategory = when {
         symbol == '_' -> AprsCategory.WEATHER
-        symbol == '#' || symbol == '&' || table == '/' && symbol == 'r' -> AprsCategory.INFRASTRUCTURE
+        symbol == '#' || symbol == '&' || table == '/' && symbol in "rmn" -> AprsCategory.INFRASTRUCTURE
         symbol == '>' || table == '/' && symbol in mobile -> AprsCategory.MOBILE
         table == '/' && symbol in fixed -> AprsCategory.FIXED
         else -> AprsCategory.OTHER

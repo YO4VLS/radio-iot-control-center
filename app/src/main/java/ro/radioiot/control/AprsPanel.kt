@@ -38,7 +38,9 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
     private var inlineMap:AprsMapView?=null
     private var filter=AprsFilter()
     private var selectedKey:String?=null
-    private val trails=linkedMapOf<String,List<AprsPosition>>()
+    /** Shared with the tracker service and kept between sessions. */
+    private val book=AprsStore.book
+    private val trails get()=book.trails
     private class StationList(val count:TextView,val list:LinearLayout,val chips:List<Button>)
     private val stationLists=mutableListOf<StationList>()
     private var refreshPending=false
@@ -56,21 +58,18 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
     private val trackerPoll=object:Runnable{
         override fun run(){if(!active)return;pollTracker();main.postDelayed(this,1500)}
     }
-    private val stations=linkedMapOf<String,Station>()
-    private val messages=linkedMapOf<String,Outgoing>()
-    private val incomingMessages=linkedMapOf<String,String>()
+    private val stations get()=book.stations
+    private val messages get()=book.outgoing
     private val receivedIds=linkedMapOf<String,Long>()
     private val gateSeen=linkedMapOf<String,Long>()
     private var serial=(System.currentTimeMillis()%90000).toInt();private var periodic=false
-    private data class Station(val packet:AprsPacket,val position:AprsPosition?,val source:String,val time:Long,val positionAt:Long)
-    private data class Outgoing(val packet:AprsPacket,val recipient:String,val id:String,val rf:Boolean,var state:String,var attempts:Int=1)
     private val ticker=object:Runnable{override fun run(){
         if(!active||!periodic)return
         runCatching{beacon(false)}.onFailure{append("Beacon periodic oprit: "+it.message);periodic=false}
         if(periodic)main.postDelayed(this,((interval.text.toString().toLongOrNull()?:5).coerceIn(2,60))*60000)
     }}
     fun close(){active=false;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
-    fun pause(){periodic=false;main.removeCallbacks(trackerPoll);main.removeCallbacks(ticker);stopScan();disconnectRf();disconnectIs();cancelGps();if(::tx.isInitialized)tx.isChecked=false;if(::retry.isInitialized)retry.isChecked=false;if(::igate.isInitialized)igate.isChecked=false}
+    fun pause(){periodic=false;main.removeCallbacks(trackerPoll);main.removeCallbacks(ticker);stopScan();disconnectRf();disconnectIs();cancelGps();if(::tx.isInitialized)tx.isChecked=false;if(::retry.isInitialized)retry.isChecked=false;if(::igate.isInitialized)igate.isChecked=false;AprsStore.flush()}
     fun resume(){if(active){trackerResumeAt=System.currentTimeMillis();main.removeCallbacks(trackerPoll);main.post(trackerPoll)}}
     private fun cancelGps(){liveLocation?.let{runCatching{a.getSystemService(LocationManager::class.java).removeUpdates(it)}};liveLocation=null;locationListener?.let{runCatching{a.getSystemService(LocationManager::class.java).removeUpdates(it)}};locationListener=null}
     private fun field(h:String,v:String="",secret:Boolean=false)=EditText(a).apply{hint=h;setText(v);setSingleLine(true);if(secret)inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
@@ -84,6 +83,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
     private fun rfBusy():Boolean{val busy=AprsTrackerState.rf&&(AprsTrackerState.active||AprsTrackerState.starting);if(busy)status.text="TNC-ul este folosit de tracker. Oprește trackerul pentru o conexiune separată.";return busy}
     private fun rfPath()=AprsPath.parse(path.text.toString()).also{require(it.size<=8&&it.all{p->AprsProtocol.validCall(p)}){"Path RF invalid"}}
     fun render(){
+        AprsStore.open(a)
         val top=LinearLayout(a).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
         val names=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL}
         names.addView(ui.text("APRS",26f,true));identity=ui.text("",13f);names.addView(identity)
@@ -185,6 +185,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
         lat=field("Latitudine");lon=field("Longitudine");symbol=field("Tabel + simbol (ex. / > fără spațiu)",prefs.getString("symbol","/>")?:"/>")
         comment=field("Comentariu ASCII ≤43",prefs.getString("comment","RadioIoT")?:"RadioIoT")
         interval=field("Interval minute (2–60)",prefs.getString("interval","5")?:"5");listOf("Latitudine" to lat,"Longitudine" to lon,"Tabel + simbol (ex. / > fără spațiu)" to symbol,"Comentariu ASCII, maximum 43" to comment,"Interval beacon (2–60 minute)" to interval).forEach{(n,f)->ui.labeled(tracking,n,f)}
+        ui.put(tracking,ui.button("Alege simbolul din listă"){chooseSymbol()}.apply{tag="aprs:symbol"})
         ui.put(tracking,ui.button("Preia GPS telefon"){authorizeLocation{gps()}})
         trackGps=check("Actualizează GPS pentru beacon periodic (prezent în modul)")
         ui.put(tracking,trackGps)
@@ -248,12 +249,12 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
         retry=check("Retransmisie automată mesaj (max. 3 încercări, 60s)");ui.put(chat,retry)
         autoAck=check("ACK automat pentru mesajele adresate indicativului propriu");ui.put(chat,autoAck)
         ui.put(chat,ui.button("Trimite mesaj (ruta selectată la beacon)"){confirm("Trimiți mesaj APRS?"){
-            val dest=AprsProtocol.normalize(to.text.toString());val id=(++serial%100000).toString();val rf=route.selectedItemPosition==0
+            val dest=AprsProtocol.normalize(to.text.toString());do serial++ while((serial%100000).toString() in messages);val id=(serial%100000).toString();val rf=route.selectedItemPosition==0
             val p=packet(AprsProtocol.message(dest,text.text.toString(),id),rf);require(send(p,rf)){"Conexiune absentă sau TX nepermis"}
-            messages[id]=Outgoing(p,dest,id,rf,"Predat conexiunii; ACK așteptat");updateMessages();if(retry.isChecked)scheduleRetry(id)
+            messages[id]=AprsOutgoing(p,dest,id,rf,"Predat conexiunii; ACK așteptat");updateMessages();if(retry.isChecked)scheduleRetry(id)
         }})
-        ui.put(chat,ui.button("Retrimite ultimul mesaj neconfirmat"){confirm("Retrimiți ultimul mesaj?"){
-            val m=messages.values.lastOrNull{!it.state.startsWith("ACK")&&!it.state.startsWith("REJ")}?:error("Niciun mesaj în așteptare")
+        ui.put(chat,ui.button("Retrimite ultimul mesaj neconfirmat"){val m=messages.values.lastOrNull{it.open};if(m==null){Toast.makeText(a,"Niciun mesaj în așteptare",Toast.LENGTH_SHORT).show();return@button}
+            confirm("Retrimiți către ${m.recipient}, din ${stamp.format(java.util.Date(m.at))}: „${said(m)}”?"){
             require(m.attempts<4){"Maximum 4 încercări"};require(send(m.packet,m.rf)){"Conexiune indisponibilă"};m.attempts++;updateMessages()
         }})
         ui.put(chat,ui.text("Mesaje trimise",15f,true),4)
@@ -263,8 +264,11 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
         stationPanel(heard)
         log=ui.text("",12f).apply{setTextIsSelectable(true)};val sc=ScrollView(a).apply{addView(log)};journal.addView(sc,LinearLayout.LayoutParams(-1,ui.dp(240)))
         ui.put(journal,ui.button("Copiază jurnal"){(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("APRS",log.text))})
-        ui.put(journal,ui.button("Șterge jurnal și stații"){log.text="";stations.clear();incomingMessages.clear();incomingList.text="Niciun mesaj recepționat";trails.clear();AprsTrackerState.clearHistory();refreshStations()})
-        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul sau TNC-ul radio, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. Mesajele recepționate de tracker sunt păstrate în sesiune; ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
+        ui.put(journal,ui.button("Șterge jurnalul și istoricul"){AlertDialog.Builder(a).setTitle("Ștergi istoricul APRS?").setMessage("Se șterg stațiile, traseele, mesajele și traseul tău, inclusiv cele salvate din sesiunile anterioare.").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->log.text="";AprsTrackerState.clearHistory();AprsStore.clear();updateMessages();updateIncoming();refreshStations()}.show()})
+        ui.put(journal,check("Păstrează stațiile, traseele și mesajele între sesiuni").apply{tag="aprs:keep";isChecked=prefs.getBoolean("keepHistory",true);setOnCheckedChangeListener{_,on->AprsStore.keep(a,on)}})
+        ui.put(journal,ui.text("Istoricul, inclusiv traseul tău GPS din timpul trackerului, rămâne numai pe acest telefon și nu intră în copia de siguranță. Stațiile și traseele se păstrează 7 zile, mesajele 30 de zile.",12f))
+        updateMessages();updateIncoming()
+        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul sau TNC-ul radio, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
         openTab(0);showIdentity();refreshStations();resume()
     }
     private fun confirm(title:String,fn:()->Unit){AlertDialog.Builder(a).setTitle(title).setMessage("APRS nu este privat: datele pot fi retransmise și publicate.").setNegativeButton("Renunță",null).setPositiveButton("Confirm"){_,_->runCatching(fn).onFailure{append("Eroare: "+it.message)}}.show()}
@@ -302,21 +306,14 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
     private fun receive(p:AprsPacket,rf:Boolean,at:Long=System.currentTimeMillis(),refresh:Boolean=true,autoActions:Boolean=true){
         append("RX ${if(rf)"RF" else "IS"} "+p.line())
         if(autoActions)AprsWx.readings(p,at).forEach(WeatherData::add);AprsWx.telemetry(p.info)?.let{append("Telemetrie: "+it)}
-        val key=AprsMapPoint.key(p);if(AprsMapPoint.deleted(p)){stations.remove(key);trails.remove(key);if(refresh)refreshStations();return};val old=stations[key];val pos=AprsProtocol.position(p)
-        stations.remove(key);stations[key]=Station(p,pos?:old?.position,if(rf)"RF" else "IS",at,if(pos!=null)at else old?.positionAt?:0L)
-        if(pos!=null)trails[key]=appendTrail(trails[key].orEmpty(),pos)
-        while(stations.size>200){val k=stations.keys.first();stations.remove(k);trails.remove(k)}
+        book.add(p,rf,at,runCatching{own()}.getOrNull());AprsStore.changed()
         if(refresh)refreshStations()
+        if(AprsMapPoint.deleted(p))return
         val m=AprsProtocol.readMessage(p.info)
         val me=runCatching{own()}.getOrNull()
         if(m!=null&&me!=null&&AprsProtocol.normalize(m.to)==me){
-            if(m.ack!=null){messages[m.ack]?.takeIf{it.recipient==p.source}?.let{it.state=if(m.rejection)"REJ primit" else "ACK primit de la ${p.source}";updateMessages()}}
-            else{append("MESAJ de la ${p.source}: ${m.text}")
-                val messageKey=p.source+":"+(m.id?:"$at")
-                val whenText=java.text.SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(java.util.Date(at))
-                incomingMessages.remove(messageKey);incomingMessages[messageKey]="$whenText • ${p.source} • ${m.text}"
-                while(incomingMessages.size>40)incomingMessages.remove(incomingMessages.keys.first())
-                incomingList.text=incomingMessages.values.toList().asReversed().joinToString("\n")
+            if(m.ack!=null)updateMessages()
+            else{append("MESAJ de la ${p.source}: ${m.text}");updateIncoming()
                 if(autoActions&&autoAck.isChecked&&m.id!=null){
                     val key=p.source+":"+m.id+":"+rf;val now=System.currentTimeMillis()
                     if(now-(receivedIds[key]?:0)>30_000){runCatching{if(send(packet(AprsProtocol.ack(p.source,m.id),rf),rf))receivedIds[key]=now};if(receivedIds.size>200)receivedIds.remove(receivedIds.keys.first())}
@@ -331,14 +328,18 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
             }
         }
     }
-    private fun updateMessages(){while(messages.size>50)messages.remove(messages.keys.first());msgList.text=messages.values.joinToString("\n"){"${it.recipient} [${it.id}] ${it.state} • încercări ${it.attempts}"}}
+    private val stamp=java.text.SimpleDateFormat("dd.MM HH:mm",Locale.getDefault())
+    private fun updateMessages(){while(messages.size>50)messages.remove(messages.keys.first());AprsStore.changed()
+        msgList.text=messages.values.reversed().joinToString("\n"){"${stamp.format(java.util.Date(it.at))} • ${it.recipient} • ${said(it)}\n    ${it.state} • încercări ${it.attempts}"}.ifBlank{"Niciun mesaj trimis"}}
+    private fun said(m:AprsOutgoing)=AprsProtocol.readMessage(m.packet.info)?.text.orEmpty()
+    private fun updateIncoming(){incomingList.text=book.incoming.values.sortedByDescending{it.at}.joinToString("\n"){"${stamp.format(java.util.Date(it.at))} • ${it.from} • ${it.text}"}.ifBlank{"Niciun mesaj recepționat"}}
     private fun append(s:String){if(::log.isInitialized)log.text=(log.text.toString()+"\n"+s).takeLast(40000)}
     /** Several packets can arrive at once; the lists are rebuilt at most about three times per second. */
     private fun refreshStations(){
         if(refreshPending||!active)return;refreshPending=true
         main.postDelayed({refreshPending=false;if(active){updateMap();stationLists.toList().forEach(::fillStations)}},300)
     }
-    private fun visibleStations():List<Pair<String,Station>>{
+    private fun visibleStations():List<Pair<String,AprsStation>>{
         val now=System.currentTimeMillis();val me=ownMapPoint()?.pos
         return stations.entries.filter{(_,s)->filter.matches(AprsMapPoint.label(s.packet),s.position,s.source,s.time,now,me)}.map{it.key to it.value}.asReversed()
     }
@@ -352,13 +353,24 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
             val pos=s.position
             val row=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(12),ui.dp(9),ui.dp(12),ui.dp(9));isClickable=true;isFocusable=true
                 background=ui.ripple(if(key==selectedKey)ui.accentSoft else ui.surface2,14,if(key==selectedKey)ui.accent else null);setOnClickListener{select(key,true)}}
+            val line=LinearLayout(a).apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            if(pos!=null)line.addView(AprsGlyphView(a,pos.table,pos.symbol,if(s.source=="RF")0xffffbd5b.toInt() else 0xff25b987.toInt()),LinearLayout.LayoutParams(ui.dp(32),ui.dp(32)).apply{marginEnd=ui.dp(10)})
+            val texts=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL};line.addView(texts,LinearLayout.LayoutParams(0,-2,1f));row.addView(line)
             val head=LinearLayout(a)
             head.addView(ui.text(AprsMapPoint.label(s.packet),15f,true),LinearLayout.LayoutParams(0,-2,1f))
-            head.addView(ui.text(s.source+" • "+AprsGeo.age(s.time,now),12f));row.addView(head)
-            row.addView(ui.text(if(pos==null)"Fără poziție" else AprsSymbols.name(pos.table,pos.symbol)+(if(me!=null)" • "+AprsGeo.relation(me,pos) else ""),13f))
+            head.addView(ui.text(s.source+" • "+AprsGeo.age(s.time,now),12f));texts.addView(head)
+            texts.addView(ui.text(if(pos==null)"Fără poziție" else AprsSymbols.name(pos.table,pos.symbol)+(if(me!=null)" • "+AprsGeo.relation(me,pos) else ""),13f))
             ui.put(target.list,row,6)
         }
         if(shown.size>60)ui.put(target.list,ui.text("Sunt afișate cele mai recente 60. Folosește căutarea sau filtrele pentru restul.",12f))
+    }
+    private fun chooseSymbol(){
+        val l=AprsSymbols.common
+        val list=ListView(a).apply{adapter=object:BaseAdapter(){
+            override fun getCount()=l.size;override fun getItem(i:Int)=l[i];override fun getItemId(i:Int)=i.toLong()
+            override fun getView(i:Int,old:View?,parent:android.view.ViewGroup?)=LinearLayout(a).apply{gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))
+                addView(AprsGlyphView(a,l[i][0],l[i][1],0xff64a9ff.toInt()),LinearLayout.LayoutParams(ui.dp(36),ui.dp(36)).apply{marginEnd=ui.dp(14)});addView(ui.text(AprsSymbols.name(l[i][0],l[i][1])+"   "+l[i],16f))}}}
+        val d=AlertDialog.Builder(a).setTitle("Simbolul meu APRS").setView(list).setNegativeButton("Închide",null).create();list.setOnItemClickListener{_,_,i,_->symbol.setText(l[i]);save();updateMap();d.dismiss()};d.show()
     }
     private fun stationPanel(parent:LinearLayout){
         val search=field("Caută indicativ sau comentariu",filter.query).apply{addTextChangedListener(object:android.text.TextWatcher{
@@ -489,14 +501,15 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout){
             refreshStations()
         }else updateMap()
     }
+    private fun mySymbol(i:Int,other:Char)=if(::symbol.isInitialized)symbol.text.getOrNull(i)?:other else other
     private fun ownMapPoint():AprsMapPoint?{
         val fix=AprsTrackerState.freshFix()
-        if(fix!=null)return AprsMapPoint("own","Eu • GPS",AprsPosition(fix.latitude,fix.longitude,'/','>'),"GPS tracker",fix.time,true)
+        if(fix!=null)return AprsMapPoint("own","Eu • GPS",AprsPosition(fix.latitude,fix.longitude,mySymbol(0,'/'),mySymbol(1,'>')),"GPS tracker",fix.time,true,book.own)
         if(!::lat.isInitialized||!::lon.isInitialized)return null
         val x=lat.text.toString().replace(',','.').toDoubleOrNull()?:return null
         val y=lon.text.toString().replace(',','.').toDoubleOrNull()?:return null
         if(!x.isFinite()||!y.isFinite()||x !in -90.0..90.0||y !in -180.0..180.0)return null
-        return AprsMapPoint("own","Eu • poziție locală",AprsPosition(x,y,'/','>'),"Coordonate din modul",lastGps,true)
+        return AprsMapPoint("own","Eu • poziție locală",AprsPosition(x,y,mySymbol(0,'/'),mySymbol(1,'>')),"Coordonate din modul",lastGps,true,book.own)
     }
     private fun mapPoints():List<AprsMapPoint>{
         val own=ownMapPoint()

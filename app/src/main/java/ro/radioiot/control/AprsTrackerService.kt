@@ -58,6 +58,7 @@ object AprsTrackerState {
     internal fun record(p:AprsPacket,radio:Boolean=false){
         if(radio&&p.source==call){val via=AprsPath.digipeater(p)?:return;heardVia=via;heardAt=System.currentTimeMillis()}
         val e=TrackerEvent(++seq,p,System.currentTimeMillis(),radio)
+        AprsStore.book.add(p,radio,e.time,call);AprsStore.changed()
         AprsWx.readings(p,e.time).forEach(WeatherData::add);recent.addLast(e);while(recent.size>500)recent.removeFirst()
         if(AprsMapPoint.deleted(p))positions.remove(AprsMapPoint.key(p))
         else if(AprsProtocol.position(p)!=null){
@@ -120,6 +121,7 @@ class AprsTrackerService:Service(){
     private val gps=object:LocationListener{
         override fun onLocationChanged(loc:Location){
             AprsTrackerState.fix=Location(loc)
+            if(AprsTrackerState.freshFix()!=null&&AprsStore.book.move(loc.latitude,loc.longitude,loc.accuracy,System.currentTimeMillis()))AprsStore.changed()
             AprsTrackerState.gpsStatus=if(AprsTrackerState.freshFix()!=null)"GPS ±${loc.accuracy.toInt()} m" else "GPS imprecis/vechi"
             step()
         }
@@ -172,7 +174,7 @@ class AprsTrackerService:Service(){
             require(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Permisiune GPS precis necesară"}
             val lm=getSystemService(LocationManager::class.java)
             require(lm.isProviderEnabled(LocationManager.GPS_PROVIDER)){"Activează GPS-ul telefonului"}
-            schedule=BeaconSchedule(c.minutes,c.smart);config=c;AprsTrackerState.service=this;AprsTrackerState.begin(c)
+            AprsStore.open(this);schedule=BeaconSchedule(c.minutes,c.smart);config=c;AprsTrackerState.service=this;AprsTrackerState.begin(c)
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Tracker APRS",NotificationManager.IMPORTANCE_LOW))
             val n=notification(if(c.rf!=null)"Conectare TNC…" else "Conectare APRS-IS…")
@@ -255,7 +257,7 @@ class AprsTrackerService:Service(){
     }
     override fun onDestroy(){
         main.removeCallbacksAndMessages(null);generation++;link?.close();link=null;kiss?.close();kiss=null;config=null
-        wake?.let{runCatching{it.release()}};wake=null
+        AprsStore.flush();wake?.let{runCatching{it.release()}};wake=null
         if(listening)runCatching{getSystemService(LocationManager::class.java).removeUpdates(gps)}
         if(AprsTrackerState.service===this){
             AprsTrackerState.service=null;AprsTrackerState.active=false;AprsTrackerState.verified=false;AprsTrackerState.fix=null

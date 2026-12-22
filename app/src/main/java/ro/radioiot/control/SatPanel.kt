@@ -14,14 +14,14 @@ import java.util.concurrent.Executors
 
 /** Satellite passes, Doppler and QO-100. Orbits are calculated on the phone. The locator comes from GPS and the list from CelesTrak, both can be switched off. */
 class SatPanel(private val a: Activity, private val root: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val transmit: (TxDraft) -> Unit) {
-    companion object { const val IMPORT = 7976; const val LOCATION = 7977 }
+    companion object { const val IMPORT = 7976; const val LOCATION = 7977; const val NOTIFY = 7978 }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val prefs = a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE)
     private val file = File(a.filesDir, "satellites/gp.csv"); private val io = Executors.newSingleThreadExecutor(); private val main = Handler(Looper.getMainLooper()); @Volatile private var closed = false
     private var orbits = emptyList<Orbit>(); private var chosen: Orbit? = null; private var sgp: Sgp4? = null; private var place: Pair<Double, Double>? = null
     private lateinit var info: TextView; private lateinit var name: TextView; private lateinit var live: TextView; private lateinit var passes: LinearLayout; private lateinit var down: EditText; private lateinit var up: EditText; private lateinit var follow: CheckBox; private lateinit var geo: TextView
     private lateinit var locator: EditText; private lateinit var gps: TextView; private lateinit var auto: CheckBox; private var own = false
     private val finder = StationLocator(a, ::located) { s -> if (!closed && ::gps.isInitialized) gps.text = if (gpsFrom.isBlank()) s else "$gpsFrom\n$s" }; private var gpsFrom = ""
-    private var band: LinearBand? = null; private var dial = 0L; private lateinit var linear: LinearLayout; private var dialText: TextView? = null; private var liveText: TextView? = null; private var slider: SeekBar? = null
+    private var band: LinearBand? = null; private var dial = 0L; private lateinit var alerts: LinearLayout; private lateinit var linear: LinearLayout; private var dialText: TextView? = null; private var liveText: TextView? = null; private var slider: SeekBar? = null
     private val local = SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT)
     private val tick = object : Runnable { override fun run() { if (closed) return; ui.action("Satelit") { showLive(); showDial() }; main.postDelayed(this, 1000) } }
     fun close() { closed = true; finder.stop(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
@@ -30,7 +30,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         ui.put(root, ui.text("Sateliți și QO-100", 26f, true), 4)
         ui.put(root, ui.text("Orele sunt cele ale telefonului. Calculele se fac local.", 14f), 12)
         val p = ui.card(root, "Poziția mea")
-        locator = form.field(prefs.getString("hamLocator", "").orEmpty(), caps = true) { if (!own && auto.isChecked) { auto.isChecked = false; gps.text = "Locator completat manual." }; prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); locate(); showGeo(); calculate(); track() }.apply { tag = "sat:locator" }
+        locator = form.field(prefs.getString("hamLocator", "").orEmpty(), caps = true) { if (!own && auto.isChecked) { auto.isChecked = false; gps.text = "Locator completat manual." }; prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); locate(); soon(); showGeo(); calculate(); track() }.apply { tag = "sat:locator" }
         ui.labeled(p, "Locator (exemplu KN44 sau KN44HD)", locator); gps = ui.text("", 13f).apply { tag = "sat:gps" }; ui.put(p, gps, 4)
         auto = CheckBox(a).apply { text = "Locator automat din GPS"; tag = "sat:auto"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("satGps", true); setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("satGps", v).apply(); if (v) position(true) else finder.stop() } }; ui.put(p, auto, 0)
         val s = ui.card(root, "Satelit"); name = ui.text("", 20f, true); live = ui.text("", 15f).apply { fontFeatureSettings = "tnum" }; ui.put(s, name, 4); ui.put(s, live, 8)
@@ -41,6 +41,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         ui.put(s, ui.text("Frecvențele sunt cele de pe satelit. La emisie, corecția Doppler se recalculează continuu cât timp transmiți.", 12f), 0)
         linear = ui.card(root, "Transponder liniar (SSB / CW)")
         passes = ui.card(root, "Treceri în următoarele 48 de ore")
+        alerts = ui.card(root, "Alerte de treceri"); showAlerts()
         val d = ui.card(root, "Elemente orbitale"); info = ui.text("Se citesc…", 14f); ui.put(d, info); ui.rows(d, listOf(ui.button("Actualizează din CelesTrak") { update() }, ui.button("Importă fișier TLE / CSV") { a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT) }), 2)
         ui.put(d, CheckBox(a).apply { text = "Actualizează lista automat"; tag = "sat:refresh"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("satAuto", true); setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("satAuto", v).apply(); if (v) refresh() } }, 0)
         ui.put(d, ui.text("Lista se descarcă la deschiderea ecranului, cel mult o dată pe zi. Elementele mai vechi de 14 zile dau ore imprecise.", 12f), 0)
@@ -54,7 +55,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         else if (asked || !prefs.getBoolean("satGpsAsked", false)) { prefs.edit().putBoolean("satGpsAsked", true).apply(); a.requestPermissions(StationLocator.permissions, LOCATION) }
         else gps.text = "Locația nu este permisă. Completează manual sau bifează din nou opțiunea."
     }
-    fun permissionResult(code: Int) { if (code != LOCATION || closed || !::gps.isInitialized) return; if (StationLocator.allowed(a)) { if (auto.isChecked) position(false) } else gps.text = "Locația nu este permisă. Completează locatorul manual." }
+    fun permissionResult(code: Int) { if (code == NOTIFY && !closed && ::alerts.isInitialized) { showAlerts(); return }; if (code != LOCATION || closed || !::gps.isInitialized) return; if (StationLocator.allowed(a)) { if (auto.isChecked) position(false) } else gps.text = "Locația nu este permisă. Completează locatorul manual." }
     private fun located(l: android.location.Location, fresh: Boolean) {
         if (closed || !auto.isChecked) return; val s = runCatching { HamMath.locator(l.latitude, l.longitude) }.getOrNull() ?: return
         gpsFrom = "Poziția telefonului, ${AprsGeo.age(l.time, System.currentTimeMillis())}${if (fresh) "" else " (ultima cunoscută)"}"; gps.text = gpsFrom
@@ -72,7 +73,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     }
     /** Frequencies belong to one satellite, so that another choice does not keep showing the previous ones. */
     private fun note(key: String, v: String) { prefs.edit().putString(key, v).apply { chosen?.let { putString("$key:${it.id}", v) } }.apply() }
-    private fun select(o: Orbit) { val other = prefs.getInt("satId", 25544) != o.id; chosen = o; if (other) { down.setText(prefs.getString("satDown:${o.id}", if (o.id == 25544) "145.800" else "")); up.setText(prefs.getString("satUp:${o.id}", "")) }; band = LinearBand.parse(prefs.getString("satLin:${o.id}", null)) ?: LinearBand.known(o.id); showLinear(); prefs.edit().putInt("satId", o.id).apply(); name.text = o.name; val r = runCatching { Sgp4(o) }; sgp = r.getOrNull(); r.onFailure { live.text = it.message }; if (r.isSuccess) showLive(); calculate(); track() }
+    private fun select(o: Orbit) { val other = prefs.getInt("satId", 25544) != o.id; chosen = o; if (other) { down.setText(prefs.getString("satDown:${o.id}", if (o.id == 25544) "145.800" else "")); up.setText(prefs.getString("satUp:${o.id}", "")) }; band = LinearBand.parse(prefs.getString("satLin:${o.id}", null)) ?: LinearBand.known(o.id); showLinear(); prefs.edit().putInt("satId", o.id).apply(); name.text = o.name; showAlerts(); val r = runCatching { Sgp4(o) }; sgp = r.getOrNull(); r.onFailure { live.text = it.message }; if (r.isSuccess) showLive(); calculate(); track() }
     private fun showLive() {
         val s = sgp ?: run { if (chosen == null) live.text = "Alege un satelit după actualizarea elementelor."; return }; val (y, x) = place ?: run { live.text = "Completează locatorul."; return }; val now = System.currentTimeMillis()
         val l = runCatching { SatMath.look(s, now, y, x) }.getOrElse { live.text = it.message; return }; val hz = PanelForm.mhz(down.text.toString()); val d = hz?.let { shift(it) }
@@ -119,6 +120,25 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         return LinearBand.listed(id, v("downlink_low"), v("downlink_high"), v("uplink_low"), v("uplink_high"), x.optBoolean("invert"))
     }
     private fun store(id: Int, b: LinearBand) { prefs.edit().putString("satLin:$id", b.store()).apply(); if (chosen?.id == id) { band = b; showLinear(); track() } }
+
+    private val again = Runnable { if (!closed) SatAlerts.refresh(a) { x -> main.post { if (!closed) nextAlert(x) } } }
+    private var upcoming: TextView? = null
+    private fun soon() { main.removeCallbacks(again); main.postDelayed(again, 1500) }
+    private fun nextAlert(x: SatAlert?) { val r = SatAlerts.rules(a); upcoming?.text = when { r.ids.isEmpty() -> "Nicio alertă activă."; !SatAlerts.allowed(a) -> "Notificările aplicației sunt oprite, deci alertele nu apar."; place == null -> "Completează locatorul."; x == null -> "Nicio trecere potrivită în următoarele ${SatAlerts.HOURS} de ore."; else -> "Urmează ${SatAlerts.short(x.name)}: ${local.format(Date(x.pass.start)).dropLast(3)}, maxim ${Math.round(x.pass.maxElevation)}°. Alertă la ${local.format(Date(x.at)).substring(6, 11)}." } }
+    private fun showAlerts() {
+        val c = alerts; c.removeViews(1, c.childCount - 1); val r = SatAlerts.rules(a); val o = chosen
+        fun change(ids: Set<Int>) { prefs.edit().putString("satAlerts", ids.joinToString(",")).apply(); showAlerts() }
+        if (o != null) ui.put(c, CheckBox(a).apply { text = "Anunță trecerile: ${SatAlerts.short(o.name)}"; tag = "sat:alert"; minHeight = ui.dp(48); isChecked = o.id in r.ids; setOnCheckedChangeListener { _, on ->
+            if (on && o.deep) { form.toast("Orbită înaltă: trecerile nu se pot calcula"); showAlerts() } else if (on && r.ids.size >= SatAlerts.MAX) { form.toast("Cel mult ${SatAlerts.MAX} sateliți"); showAlerts() }
+            else { change(if (on) r.ids + o.id else r.ids - o.id); if (on && android.os.Build.VERSION.SDK_INT >= 33 && !SatAlerts.allowed(a)) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFY) } } }, 0)
+        val rest = r.ids.filter { it != o?.id }; if (rest.isNotEmpty()) { ui.put(c, ui.text("Și pentru: " + rest.joinToString { n -> SatAlerts.short(orbits.firstOrNull { it.id == n }?.name ?: "NORAD $n") }, 13f), 2); ui.put(c, ui.button("Oprește toate alertele") { change(emptySet()) }) }
+        upcoming = ui.text("Se calculează…", 14f, true).apply { tag = "sat:alert:next" }; ui.put(c, upcoming!!, 6)
+        val lows = listOf(5, 10, 20, 30, 45); val leads = listOf(5, 10, 15, 30, 60)
+        form.pair(c, "Elevație minimă", form.spinner(lows.map { "$it°" }, lows.indexOf(r.minimum)) { i -> if (lows[i] != SatAlerts.rules(a).minimum) { prefs.edit().putInt("satAlertMin", lows[i]).apply(); soon() } }, "Anunț înainte cu", form.spinner(leads.map { "$it min" }, leads.indexOf(r.lead)) { i -> if (leads[i] != SatAlerts.rules(a).lead) { prefs.edit().putInt("satAlertLead", leads[i]).apply(); soon() } })
+        ui.put(c, CheckBox(a).apply { text = "Fără alerte între 23:00 și 07:00"; minHeight = ui.dp(48); isChecked = r.quiet; setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("satAlertQuiet", v).apply(); soon() } }, 0)
+        if (r.ids.isNotEmpty() && !SatAlerts.allowed(a)) ui.put(c, ui.button("Deschide setările de notificări") { runCatching { a.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, a.packageName)) } })
+        ui.put(c, ui.text("Alertele funcționează și cu aplicația închisă, din lista și locatorul salvate. Android le poate întârzia; ora trecerii din notificare rămâne cea calculată. După repornirea telefonului deschide o dată aplicația. Lista se actualizează la deschiderea acestui ecran.", 12f), 0); soon()
+    }
 
     /** One control for both directions: the dial is the frequency on the satellite, the uplink is derived from it. */
     private fun showLinear() {
