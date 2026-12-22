@@ -295,7 +295,8 @@ class SmokeInstrumentation : Instrumentation() {
             for(k in TxKind.entries){TxPanel.draft=TxDraft(145_500_000,k);click("nav:Acasă");click("module:Emisie HackRF")}
             TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
             click("tx:start");shows("tx:status","Bifează")
-            click("tx:arm");set("tx:call","");click("tx:start");shows("tx:status","indicativul")
+            runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick();check(x.isChecked){"Confirmation not checked"}}
+            set("tx:call","");click("tx:start");shows("tx:status","indicativul")
             set("tx:call","N0CALL");set("tx:freq","100.0");click("tx:start");shows("tx:status","benzile de radioamatori")
             set("tx:freq","145.5");click("tx:start");shows("tx:status","HackRF nedetectat");click("tx:stop")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
