@@ -7,13 +7,17 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ArrayBlockingQueue
 
-interface KissLink{fun send(data:ByteArray):Boolean;fun close()}
+/** [ready] = frames can be exchanged; [canSend] = the TNC also accepts frames for transmission. */
+interface KissLink{val ready:Boolean;val canSend:Boolean;val isClosed:Boolean;fun send(data:ByteArray):Boolean;fun close()}
 class StreamKissLink(private val onData:(ByteArray)->Unit,private val status:(String)->Unit):KissLink{
     private val worker=Executors.newCachedThreadPool();private val writer=Executors.newSingleThreadExecutor()
     @Volatile private var closed=false;@Volatile private var out:java.io.OutputStream?=null
     @Volatile private var socket:java.io.Closeable?=null
+    override val ready get()=out!=null&&!closed
+    override val canSend get()=ready
+    override val isClosed get()=closed
     fun tcp(host:String,port:Int){
-        worker.execute{try{val s=Socket();socket=s;check(!closed);s.connect(InetSocketAddress(host,port),5000);s.tcpNoDelay=true;run(s.getInputStream(),s.getOutputStream())}catch(e:Exception){if(!closed)status("KISS TCP: ${e.message}")}finally{close()}}
+        worker.execute{try{val s=Socket();socket=s;check(!closed);s.connect(InetSocketAddress(host,port),5000);s.tcpNoDelay=true;s.keepAlive=true;run(s.getInputStream(),s.getOutputStream())}catch(e:Exception){if(!closed)status("KISS TCP: ${e.message}")}finally{close()}}
     }
     fun classic(device:BluetoothDevice){
         worker.execute{try{val s=device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"));socket=s;check(!closed);s.connect();run(s.inputStream,s.outputStream)}catch(e:Exception){if(!closed)status("SPP: ${e.message}")}finally{close()}}
@@ -35,7 +39,10 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
     private var gatt:BluetoothGatt?=null
     private var tx:BluetoothGattCharacteristic?=null
     private var rx:BluetoothGattCharacteristic?=null
-    private var ready=false;private var closed=false;private var writing=false
+    override var ready=false;private set
+    private var closed=false;private var writing=false
+    override val canSend get()=ready&&tx!=null
+    override val isClosed get()=closed
     private val queue=ArrayDeque<ByteArray>()
     private val cccd=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private fun uuid(s:String)=UUID.fromString(s)
@@ -98,6 +105,9 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
 class UsbKissLink(private val onData:(ByteArray)->Unit,private val status:(String)->Unit):KissLink{
     private val pool=Executors.newCachedThreadPool();private val writer=Executors.newSingleThreadExecutor()
     @Volatile private var closed=false;@Volatile private var port:UsbBinaryPort?=null
+    override val ready get()=port!=null&&!closed
+    override val canSend get()=ready
+    override val isClosed get()=closed
     fun open(manager:android.hardware.usb.UsbManager,d:android.hardware.usb.UsbDevice,baud:Int){
         pool.execute{try{UsbBinaryPort.open(manager,d,baud).use{p->if(closed)return@execute;port=p;status("USB KISS conectat");while(!closed){val b=p.read();if(b.isNotEmpty())onData(b)}}}catch(e:Exception){if(!closed)status("USB KISS: ${e.message}")}finally{port=null;close()}}
     }

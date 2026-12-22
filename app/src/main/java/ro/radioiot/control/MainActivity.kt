@@ -411,6 +411,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
     private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
@@ -822,8 +823,8 @@ class MainActivity : Activity() {
         // simulated or historical connection as active, especially for RF transmission.
         val tracker=AprsTrackerState
         if(tracker.active||tracker.starting){
-            metric("aprs",if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
-                tracker.gpsStatus+" · "+(if(tracker.publish&&tracker.verified)"Beacon permis" else if(tracker.publish)"Beacon: aștept verificare" else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
+            metric("aprs",if(tracker.rf)(if(tracker.verified)"TNC conectat" else "Tracker radio") else if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
+                tracker.gpsStatus+" · "+(if(tracker.heardAt>0)"Repetat de ${tracker.heardVia}" else if(tracker.publish&&tracker.verified)(if(tracker.rf)"Emisie permisă" else "Beacon permis") else if(tracker.publish)(if(tracker.rf)"Aștept TNC-ul" else "Beacon: aștept verificare") else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
         }else metric("aprs","Oprit","Tracker / TNC")
         val ss=SdrPlayback.snapshot;metric("sdr",if(ss.active)if(ss.playing)"Player activ" else "RX activ" else "Oprit",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(ss.tuned/1e6) else "Recepție SDR")
         val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
@@ -1538,10 +1539,10 @@ class MainActivity : Activity() {
         title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
-          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
+          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
-          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. RF APRS tracker background și iGate bidirecțional rămân.",
+          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real; iGate bidirecțional rămâne.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
           "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."

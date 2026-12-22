@@ -135,11 +135,11 @@ object SatMath {
 }
 
 /** A satellite followed by the receiver and the transmitter. Frequencies are the ones used on board. */
-class SatTrack(val name: String, val down: Long?, private val orbit: Sgp4, private val lat: Double, private val lon: Double) {
+class SatTrack(val name: String, val down: Long?, private val orbit: Sgp4, private val lat: Double, private val lon: Double, val link: LinearBand? = null) {
     fun doppler(ms: Long, hz: Long): Double = runCatching { SatMath.doppler(orbit, ms, lat, lon, hz) }.getOrDefault(0.0)
     fun elevation(ms: Long): Double = runCatching { SatMath.look(orbit, ms, lat, lon).elevation }.getOrDefault(-90.0)
     /** Receive offset; zero below the horizon and when the receiver was moved to something else. */
-    fun receive(ms: Long, tuned: Long): Double = if (down == null || kotlin.math.abs(tuned - down) > 50_000 || elevation(ms) <= 0) 0.0 else doppler(ms, tuned)
+    fun receive(ms: Long, tuned: Long): Double = if (!(link?.contains(tuned) == true || down != null && kotlin.math.abs(tuned - down) <= 50_000) || elevation(ms) <= 0) 0.0 else doppler(ms, tuned)
     /** Transmit offset, so that the satellite hears exactly [hz]. */
     fun transmit(ms: Long, hz: Long): Double = -doppler(ms, hz)
 }

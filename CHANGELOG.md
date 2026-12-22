@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.29.0] — 2026-12-22 (build 31)
+- Satellites: linear transponders with one tuning control. The uplink follows the receiver, reversed on inverting transponders, with the correct sideband and Doppler on both directions. Passbands for RS-44, AO-7 (mode B), AO-73, FO-29 and JO-97 are included; others come from SatNOGS or manual entry. FM, AM and an uplink outside the passband are refused. Transmission is never started from this screen.
+- Satellites: the locator is taken from GPS and the CelesTrak list is downloaded when the screen is opened (at most once a day, two hours between attempts). Both can be switched off; typing a locator switches GPS off. Recent imported satellites are kept, and frequencies are remembered per satellite.
+- APRS: the background tracker can use a KISS TNC (Bluetooth LE, SPP, USB, TCP) instead of the internet, with GPS, adaptive interval and reconnection. Transmitting needs a confirmation for every session, a reconnection never causes a beacon by itself, and a beacon is shown as confirmed only when a digipeater repeats it. The TNC address is not included in backups.
+- Not verified with a physical TNC or a real satellite. See BACKLOG-v0.29.md.
+
 ## [0.28.0] — 2026-12-22 (build 30)
 - HackRF frequency correction in PPM with decimals, applied to reception, the transmitter and the bench test. Guided calibration against a known carrier, also usable for RTL-SDR (whole PPM). An invalid value blocks transmission.
 - Satellites: Doppler correction runs inside the receiver without restarting the decoders and continues with the screen closed. During transmission it is recalculated continuously; the band guard covers the whole offset range.
