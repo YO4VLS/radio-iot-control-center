@@ -13,6 +13,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Network screen: three pages (devices, this phone, administration), scan first, compact cards that open on tap, options folded. Permission for the same network and place is asked once.
 - Bluetooth LE: more product families, KISS TNC service, chip maker from fixed addresses, and values from Ruuvi, Govee H5072/H5075, Aranet4, SwitchBot Meter and ATC/pvvx sensors. Compact cards with signal words.
 - Wi-Fi: live signal of the current connection, channel advice for 2.4, 5 and 6 GHz, access points grouped by network, security warnings, router-reported clients and channel use when announced.
+- Address sweep: when one device answers on an open and a refused port at the same moment, the open port is always kept. The first signed build stopped on this in the JVM tests (run 51142320746); no signed APK was produced from it. The app checks one port per round, so its device list was not affected.
 - Not verified on a physical phone or on the owner's network. See BACKLOG-v0.34.md.
 
 ## [0.33.0] — 2026-12-22 (build 35)

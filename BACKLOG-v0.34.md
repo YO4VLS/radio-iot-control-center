@@ -428,6 +428,7 @@ Rămân punctele nefinalizate documentate în versiunile precedente. Acest build
 - BLE: familii noi de produse, TNC KISS, producătorul cipului, valori de la Ruuvi, Govee H5072/H5075, Aranet4, SwitchBot Meter și ATC/pvvx.
 - Wi-Fi: semnalul conexiunii actuale la 2 secunde, sfat de canal pe 2,4/5/6 GHz, rețele grupate, avertismente de securitate, clienți și ocupare raportate de router.
 - Teste automate: căutare, tipare, anunțuri Tuya criptate, nume, valori BLE, canale și securitate Wi-Fi; pe emulator, mesajele APRS, căutarea și paginile ecranului Rețea.
+- Corecție după integrarea PR #12: prima generare a APK-ului semnat s-a oprit la testele JVM (rularea 51142320746). Căutarea putea păstra „refuzat” în locul unui port deschis, după ordinea răspunsurilor. Reprodus în 585 din 1200 de rulări; după corecție, 400 din 400 au trecut.
 - [ ] Test fizic: durata scanării și lista de dispozitive în rețeaua proprietarului, comparată cu lista din router; dispozitivele „Conectat, dar tăcut”.
 - [ ] Test fizic: mesaj APRS primit, fără închiderea aplicației.
 - [ ] Test fizic: valorile senzorilor BLE și sfatul de canal Wi-Fi.
