@@ -73,6 +73,7 @@ class SdrSpectrumView(context: Context): View(context) {
     override fun performClick():Boolean{super.performClick();return true}
     private val minDb=-85f
     private val maxDb=0f
+    fun label(text:String){source=text;invalidate()}
     fun reset(frequency:Long, sampleRate:Int, label:String) {
         center=frequency;selected=frequency;rate=sampleRate;source=label;spectrum=null;maxTrace=null;resetZoom()
         pixels.fill(Color.rgb(8,13,28));waterfall.setPixels(pixels,0,count,0,0,count,depth);invalidate()

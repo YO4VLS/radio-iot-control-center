@@ -4,9 +4,9 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.24.0 (build 26)
+## Sursa curentă: v0.26.0 (build 28)
 
-Reface ecranele SDR și APRS și repară afișarea jurnalului de evenimente. Include teme selectabile, un aspect optimizat pentru Samsung DeX și monitoare și căutare de module. Include v0.22.1, care repară regresia recepției SDR din v0.22 și adaugă un jurnal local de evenimente, cu date de acces mascate. Nu există încă un APK arhivat; pentru test se folosește cel generat de CI. Liste: [BACKLOG-v0.24.md](BACKLOG-v0.24.md), [CHANGELOG.md](CHANGELOG.md). **Nu te baza pe APK-ul arhivat v0.22.0 pentru recepția SDR.**
+Adaugă emisie HackRF în benzile de radioamatori (voce, CW, APRS, SSTV, FT8/FT4, WSPR, RTTY, PSK31), treceri de sateliți cu Doppler și QO-100, unelte HF, mesaje EmComm cu client pentru modemul VARA și copie de siguranță. **Emisia nu a fost testată pe hardware; HackRF nu are filtre de armonici.** Include unelte de radioamator (jurnal QSO cu ADIF, locator, calcule RF), memorii SDR și export complet al jurnalului. Include ecranele SDR și APRS refăcute. Include teme selectabile, un aspect optimizat pentru Samsung DeX și monitoare și căutare de module. Include v0.22.1, care repară regresia recepției SDR din v0.22 și adaugă un jurnal local de evenimente, cu date de acces mascate. Nu există încă un APK arhivat; pentru test se folosește cel generat de CI. Liste: [BACKLOG-v0.26.md](BACKLOG-v0.26.md), [CHANGELOG.md](CHANGELOG.md). **Nu te baza pe APK-ul arhivat v0.22.0 pentru recepția SDR.**
 
 ## Ultimul APK arhivat: v0.22.0 (build 23)
 

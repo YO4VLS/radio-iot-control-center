@@ -34,7 +34,7 @@ object TextRadioDecoders{
         for(i in from until end){val s=p[i]+c*s1-s2;s2=s1;s1=s}
         return max(0.0,s1*s1+s2*s2-c*s1*s2)
     }
-    private val morse="A:.- B:-... C:-.-. D:-.. E:. F:..-. G:--. H:.... I:.. J:.--- K:-.- L:.-.. M:-- N:-. O:--- P:.--. Q:--.- R:.-. S:... T:- U:..- V:...- W:.-- X:-..- Y:-.-- Z:--.. 0:----- 1:.---- 2:..--- 3:...-- 4:....- 5:..... 6:-.... 7:--... 8:---.. 9:----. /:-..-. ?:..--.. .:.-.-.- ,:--..--".split(" ").associate{it.substringAfter(':') to it.substringBefore(':')}
+    internal val morse="A:.- B:-... C:-.-. D:-.. E:. F:..-. G:--. H:.... I:.. J:.--- K:-.- L:.-.. M:-- N:-. O:--- P:.--. Q:--.- R:.-. S:... T:- U:..- V:...- W:.-- X:-..- Y:-.-- Z:--.. 0:----- 1:.---- 2:..--- 3:...-- 4:....- 5:..... 6:-.... 7:--... 8:---.. 9:----. /:-..-. ?:..--.. .:.-.-.- ,:--..--".split(" ").associate{it.substringAfter(':') to it.substringBefore(':')}
     fun cw(p:ShortArray,hz:Double,wpm:Double):String{
         require(hz in 350.0..1500.0&&wpm in 5.0..45.0)
         val frame=480;val dot=120.0/wpm // 10 ms frames
@@ -57,8 +57,8 @@ object TextRadioDecoders{
         }
         flush();return out.toString().trim()
     }
-    private val letters=arrayOf("","E","\n","A"," ","S","I","U","\r","D","R","J","N","F","C","K","T","Z","L","W","H","Y","P","Q","O","B","G","","M","X","V","")
-    private val figures=arrayOf("","3","\n","-"," ","'","8","7","\r","$","4","\u0007",",","!",":","(","5","\"",
+    internal val letters=arrayOf("","E","\n","A"," ","S","I","U","\r","D","R","J","N","F","C","K","T","Z","L","W","H","Y","P","Q","O","B","G","","M","X","V","")
+    internal val figures=arrayOf("","3","\n","-"," ","'","8","7","\r","$","4","\u0007",",","!",":","(","5","\"",
         ")", "2","#","6","0","1","9","?","&","",".","/",";","")
     fun rtty(p:ShortArray,mark:Double,space:Double,baud:Double,reverse:Boolean):String{
         require(mark in 300.0..3400.0&&space in 300.0..3400.0&&abs(mark-space)>=85&&baud in 40.0..100.0)

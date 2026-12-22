@@ -70,13 +70,21 @@ object SstvRx {
     }
     private fun vis(t:Tone,total:Double):Pair<Mode,Double>?{
         // VIS starts at a 30 ms 1200 Hz start bit following the second 1900 Hz leader.
+        fun match(ms:Double):Mode?{
+            if(!(t.isTone(ms-35,1900.0)&&t.isTone(ms-15,1900.0)&&t.isTone(ms+12,1200.0)&&t.isTone(ms+23,1200.0)&&t.isTone(ms+285,1200.0)))return null
+            var bits=0;var parity=0
+            for(i in 0..7){val f=t.at(ms+45+30*i,14.0);val bit=when{abs(f-1100)<95->1;abs(f-1300)<95->0;else->return null};if(i<7)bits=bits or (bit shl i);parity=parity xor bit}
+            return if(parity==0)modes.find{it.vis==bits}else null
+        }
         var ms=300.0
         while(ms+300<min(total,120_000.0)){
-            if(t.isTone(ms-35,1900.0)&&t.isTone(ms-15,1900.0)&&t.isTone(ms+12,1200.0)&&t.isTone(ms+23,1200.0)&&t.isTone(ms+285,1200.0)){
-                var bits=0;var parity=0;var ok=true
-                for(i in 0..7){val f=t.at(ms+45+30*i,14.0);val bit=when{abs(f-1100)<95->1;abs(f-1300)<95->0;else->{ok=false;0}};if(i<7)bits=bits or (bit shl i);parity=parity xor bit}
-                val m=modes.find{it.vis==bits}
-                if(ok&&parity==0&&m!=null)return m to (ms+300)
+            val m=match(ms)
+            if(m!=null){
+                // The header matches over several milliseconds; its middle is the start bit. Using the first match put the picture up to 10 ms early.
+                var first=ms;var last=ms
+                while(first>300&&match(first-.5)==m)first-=.5
+                while(last<ms+30&&match(last+.5)==m)last+=.5
+                return m to ((first+last)/2+300)
             };ms+=3
         };return null
     }

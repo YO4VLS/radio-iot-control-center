@@ -6,6 +6,26 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.26.0] — 2026-12-22 (build 28)
+- New HackRF transmitter module, requested by the owner for antenna use: microphone voice (FM with CTCSS, USB, LSB, AM), CW, APRS, SSTV (9 modes), FT8, FT4, WSPR, RTTY, PSK31, WAV, DTMF, tone and tuning carrier; TX gain 0–47 dB, internal RF amplifier, hold or latched PTT.
+- TX safeguards: amateur bands only including occupied bandwidth, beacon frequencies excluded, callsign required, confirmation valid for 10 minutes, time limit, stop on leaving the screen, every start logged. No jamming, replay or simulation of other services.
+- New satellite module: SGP4 passes, live azimuth/elevation, Doppler tracking of the SDR, CelesTrak or file import, SatNOGS frequencies, QO-100 pointing and frequency conversion.
+- New HF module: NCDXF/IARU beacon clock, grey line, common frequencies, NOAA bulletin on request.
+- New EmComm module: numbered written messages, net log with CSV export, TCP client for a VARA modem running on a computer. VARA itself is proprietary and not included.
+- Settings: backup and restore without passwords, tokens, network addresses or device inventory. SDR: CTCSS detection.
+- Fixed SSTV reception: the picture start was estimated up to 10 ms early, which broke Robot 36, Robot 72 and Martin M2.
+- CI: a failed UI check or an application crash now prints its reason in the emulator job log.
+- Not verified on physical radios. See BACKLOG-v0.26.md.
+
+## [0.25.0] — 2026-12-22 (build 27)
+- Diagnostics copy now includes every stored event (previously the last 400 lines) and can be saved as a file.
+- The final SDR state (flow, lost IQ, reconnects, RF level, audio) is logged when reception stops.
+- HackRF bench TX: result and refusal reasons are shown next to the button and logged; the test signal is an FM 1 kHz tone. RF level and duration are unchanged.
+- SDR: audio modes change without restarting reception; named frequency memories; PortaPack hint.
+- New Amateur radio tools module: local QSO log with ADIF import/export, Maidenhead locator, distance and bearing, power/SWR/antenna/link calculators, UTC clock.
+- CI: the emulator log dump after the smoke tests is retried once if adb drops the connection; the test assertions are unchanged.
+- Not verified on physical radios. See BACKLOG-v0.25.md.
+
 ## [0.24.0] — 2026-12-22 (build 26)
 - Fixed the event log screen, copy and share: v0.22.1 and v0.23.0 returned the log file path instead of its events.
 - Rebuilt SDR screen: large tappable frequency, channel steps, one-tap modes, level at the tuned frequency, taller spectrum/waterfall, fixed Player/Stop controls, folded advanced tools, mouse wheel and arrow keys.

@@ -60,6 +60,16 @@ object AppLog {
         return all.joinToString("") { it.readText() }.lines().filter { it.isNotBlank() }.takeLast(lines).joinToString("\n")
     }
 
+    /** Every stored event; the rotated files hold about 1 MB at most. */
+    fun all(context: Context) = tail(context, Int.MAX_VALUE)
+
+    /** Android rejects very large clipboard contents, so the oldest lines are dropped and this is stated. */
+    fun forClipboard(text: String, limit: Int = 200_000): String {
+        if (text.length <= limit) return text
+        val part = text.takeLast(limit).substringAfter('\n')
+        return "[Jurnalul complet are ${text.length} caractere; aici sunt cele mai noi ${part.length}. Folosește „Salvează ca fișier” pentru tot.]\n$part"
+    }
+
     @Synchronized fun clear(context: Context) {
         runCatching { File(context.filesDir, "logs").deleteRecursively() }
     }
