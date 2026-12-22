@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.30.0] — 2026-12-22 (build 32)
+- APRS: stations, observed tracks, the own GPS track of the tracker and messages are kept between sessions, in one local file. Stations and tracks expire after 7 days, messages after 30. The history can be switched off or erased and is not included in backups. A gap of more than two hours starts a new track. Restored entries never cause a transmission; an ACK received later still confirms an older message.
+- APRS: own drawings for the common symbols on the map and in the station list, course arrow for moving stations, dimmed after one hour of silence. Other symbols show their character. The own symbol can be picked from a list. More symbol names.
+- Satellites: notification before a pass of chosen satellites (up to 10), with minimum elevation, lead time and night pause. Calculated on the phone, also with the app closed. No new permission: Android may delay the alert, and after a phone restart the app must be opened once.
+- Not verified on a physical phone. See BACKLOG-v0.30.md.
+
 ## [0.29.0] — 2026-12-22 (build 31)
 - Satellites: linear transponders with one tuning control. The uplink follows the receiver, reversed on inverting transponders, with the correct sideband and Doppler on both directions. Passbands for RS-44, AO-7 (mode B), AO-73, FO-29 and JO-97 are included; others come from SatNOGS or manual entry. FM, AM and an uplink outside the passband are refused. Transmission is never started from this screen.
 - Satellites: the locator is taken from GPS and the CelesTrak list is downloaded when the screen is opened (at most once a day, two hours between attempts). Both can be switched off; typing a locator switches GPS off. Recent imported satellites are kept, and frequencies are remembered per satellite.

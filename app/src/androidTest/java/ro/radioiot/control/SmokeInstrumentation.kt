@@ -192,6 +192,9 @@ class SmokeInstrumentation : Instrumentation() {
             until("digipeater not reported",5){AprsTrackerState.heardVia=="N1DIG"}
             current.get().close();until("no reconnection",25){links.get()>=before+2&&AprsTrackerState.verified};fix();Thread.sleep(4000);check(frames.isEmpty()){"Beacon caused by reconnection"}
             ended.set(false);runOnMainSync{AprsTrackerState.stop(a)};until("connection left open",6){ended.get()&&!AprsTrackerState.active};check(frames.isEmpty()){"Beacon after stop"}
+            // What the tracker heard is on disk after it stopped, and can be read back.
+            val saved=java.io.File(a.filesDir,"aprs/history.json");until("history not saved",8){saved.exists()&&runCatching{AprsBook().apply{read(saved.readText())}.stations.containsKey("N1CALL")}.getOrDefault(false)}
+            runOnMainSync{AprsStore.clear()};until("history not erased",5){!saved.exists()}
         }finally{runOnMainSync{AprsTrackerState.stop(a);AprsTrackerState.clearHistory()};server.close()}
     }
     /** Local RTL0 source; verify RX ownership is independent of navigation and Activity stop. */
@@ -346,6 +349,14 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
                 // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
                 find(viewRoot()){it is android.widget.CheckBox&&it.text.startsWith("PTT prin")}!!.performClick()};set("tx:call","N0CALL");set("tx:freq","145.900");click("tx:start");shows("tx:status","banda transponderului");click("tx:stop")
+            // Pass alert: the next pass is announced once, through the same path as the alarm.
+            if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.grantRuntimePermission(a.packageName,android.Manifest.permission.POST_NOTIFICATIONS)
+            val clock=System.currentTimeMillis();val place=HamMath.center("KN34");val pass=SatMath.passes(Sgp4(orbit.copy(id=44909,epochMs=clock)),clock,36,place.first,place.second,5.0).first{it.start>clock+60_000}
+            homePrefs.edit().putString("satAlerts","44909").putInt("satAlertMin",5).putBoolean("satAlertQuiet",false).putInt("satAlertLead",((pass.start-clock)/60_000+3).toInt()).remove("satNotified").commit()
+            repeat(2){val done=java.util.concurrent.CountDownLatch(1);SatAlerts.refresh(a){done.countDown()};check(done.await(20,java.util.concurrent.TimeUnit.SECONDS)){"Alert calculation did not finish"}};Thread.sleep(500)
+            val notes=a.getSystemService(android.app.NotificationManager::class.java);val posted=notes.activeNotifications.filter{it.tag=="sat"};check(posted.size==1&&posted[0].notification.extras.getString("android.title")?.startsWith("RS-44")==true){"Pass alert: ${posted.size}"};notes.cancel("sat",44909)
+            homePrefs.edit().putInt("satAlertLead",10).commit();click("nav:Acasă");click("module:Sateliți și QO-100");shows("sat:alert:next","RS-44")
+            homePrefs.edit().remove("satAlerts").remove("satAlertMin").remove("satAlertQuiet").remove("satAlertLead").remove("satNotified").commit();SatAlerts.refresh(a)
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")

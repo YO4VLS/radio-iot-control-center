@@ -282,6 +282,7 @@ class MainActivity : Activity() {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
         AppLog.deviceHeader(this)
+        SatAlerts.refresh(this)
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
@@ -305,6 +306,7 @@ class MainActivity : Activity() {
             if(SdrPlayback.snapshot.active){sdrFrequency=String.format(Locale.US,"%.6f",SdrPlayback.tuned/1e6);rxVolume=SdrPlayback.volume;rxSquelch=SdrPlayback.squelch}
             // Start on the dashboard unless the user opened the APRS tracker notification.
             if(intent?.getBooleanExtra("open_aprs",false)==true)screen="APRS"
+            if(intent?.hasExtra("open_sat")==true){openSat(intent);screen="Sateliți și QO-100"}
             if(intent?.data?.host=="ha-auth"){screen="Home Assistant";haStatus[haSlot]="Sesiune OAuth absentă. Reia autentificarea.";intent.data=null}
             draw()
         } catch(e:Exception) {
@@ -312,10 +314,12 @@ class MainActivity : Activity() {
             showRecovery()
         }
     }
+    private fun openSat(i:android.content.Intent){val id=i.getIntExtra("open_sat",0);if(id>0)prefs.edit().putInt("satId",id).apply();i.removeExtra("open_sat")}
     override fun onNewIntent(intent:android.content.Intent){
         super.onNewIntent(intent);setIntent(intent)
         if(intent.getBooleanExtra("open_aprs",false))navigate("APRS")
         if(intent.getBooleanExtra("open_sdr",false))navigate("SDR")
+        if(intent.hasExtra("open_sat")){openSat(intent);navigate("Sateliți și QO-100")}
         if(intent.data?.host=="ha-auth")handleHaCallback(intent.data!!)
     }
     override fun onConfigurationChanged(newConfig:Configuration) {
@@ -1539,10 +1543,10 @@ class MainActivity : Activity() {
         title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
-          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
+          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
-          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real; iGate bidirecțional rămâne.",
+          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
           "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."

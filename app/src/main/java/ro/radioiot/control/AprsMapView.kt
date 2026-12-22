@@ -160,17 +160,24 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
                 if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
             paint.style=Paint.Style.STROKE;paint.strokeJoin=Paint.Join.ROUND
             paint.color=Color.BLACK;paint.strokeWidth=(if(p.key==selected)6f else 4f)*density;c.drawPath(path,paint)
-            paint.color=if(p.source=="RF")0xffffbd5b.toInt() else 0xff25b987.toInt();paint.strokeWidth=(if(p.key==selected)3.5f else 2f)*density;c.drawPath(path,paint)
+            paint.color=if(p.own)0xff64a9ff.toInt() else if(p.source=="RF")0xffffbd5b.toInt() else 0xff25b987.toInt();paint.strokeWidth=(if(p.key==selected)3.5f else 2f)*density;c.drawPath(path,paint)
             paint.style=Paint.Style.FILL
         }
-        val labelBoxes=mutableListOf<RectF>()
+        val now=System.currentTimeMillis();val labelBoxes=mutableListOf<RectF>()
         for(p in points.sortedWith(compareBy<AprsMapPoint>{it.own}.thenBy{it.key==selected})){
             val x=screenX(p);val y=screenY(p)
             if(x !in -20f..(width+20f)||y !in -20f..(height+20f))continue
-            val radius=(if(p.own||p.key==selected)9f else 6f)*density
-            paint.color=Color.BLACK;c.drawCircle(x,y,radius+2*density,paint)
-            paint.color=when{p.own->0xff2587ff.toInt();p.source=="RF"->0xffffbd5b.toInt();else->0xff25b987.toInt()}
+            // Far out only dots fit; closer the APRS symbol is drawn. Stations silent for over an hour are dimmed.
+            val icon=p.own||p.key==selected||zoom>=8
+            val radius=(if(!icon)5f else if(p.own||p.key==selected)14f else 11f)*density
+            val old=!p.own&&p.key!=selected&&now-p.time>3_600_000L;val layer=if(old)c.saveLayerAlpha(x-radius*2,y-radius*2,x+radius*2,y+radius*2,120) else 0
+            p.pos.course?.takeIf{icon&&(p.pos.speedKnots?:0)>0}?.let{d->
+                c.save();c.rotate(d.toFloat(),x,y);val q=Path();q.moveTo(x,y-radius-8*density);q.lineTo(x-5*density,y-radius+density);q.lineTo(x+5*density,y-radius+density);q.close();paint.color=Color.BLACK;c.drawPath(q,paint);c.restore()}
+            paint.color=Color.BLACK;c.drawCircle(x,y,radius+1.5f*density,paint)
+            paint.color=when{p.own->0xff64a9ff.toInt();p.source=="RF"->0xffffbd5b.toInt();else->0xff25b987.toInt()}
             c.drawCircle(x,y,radius,paint)
+            if(icon){paint.color=0xff0b141b.toInt();AprsGlyph.draw(c,p.pos.table,p.pos.symbol,x,y,radius*.82f,paint)}
+            if(old)c.restoreToCount(layer)
             if(p.own||p.key==selected||zoom>=10){
                 paint.textSize=11*density;val label=p.label.take(35)
                 val w=paint.measureText(label)
