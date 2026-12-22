@@ -1,7 +1,7 @@
 package ro.radioiot.control
 import kotlin.math.*
 
-/** Conservative adaptive beacon policy for explicit Internet-only tracker use.
+/** Conservative adaptive beacon policy for an explicitly started tracker.
  * Turn trigger is suppressed at low speed; uses monotonic elapsed time. */
 object SmartBeacon{
     fun due(elapsedMs:Long,speedMps:Double?,heading:Double?,lastHeading:Double?,slowMinutes:Int):Boolean{

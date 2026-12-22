@@ -167,6 +167,33 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{AprsTrackerState.stop(a);AprsTrackerState.clearHistory()};server.close()
         }
     }
+    /** Radio tracker against a local KISS server that stands in for the TNC: no radio, no real position. */
+    private fun testRadioTracker(a:Activity){
+        val server=java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"));server.soTimeout=20000
+        val frames=java.util.concurrent.LinkedBlockingQueue<AprsPacket>();val links=java.util.concurrent.atomic.AtomicInteger();val current=java.util.concurrent.atomic.AtomicReference<java.net.Socket>();val ended=java.util.concurrent.atomic.AtomicBoolean(false)
+        fun frame(p:AprsPacket)=KissDecoder.encode(AprsProtocol.encode(p))
+        val thread=Thread{runCatching{while(true){val sock=server.accept();current.set(sock);links.incrementAndGet()
+            runCatching{sock.getOutputStream().write(frame(AprsPacket("N1CALL","APRS",listOf("WIDE1-1"),"!4427.00N/02833.00E>Local")));sock.getOutputStream().flush()
+                val d=KissDecoder{_,f->AprsProtocol.decode(f)?.let{p->frames.add(p);sock.getOutputStream().write(frame(p.copy(path=listOf("N1DIG*","WIDE1*","WIDE2-1"))))}}
+                val b=ByteArray(512);while(true){val n=sock.getInputStream().read(b);if(n<0)break;d.feed(b.copyOf(n))}};ended.set(true)}}}.apply{isDaemon=true;start()}
+        val rf=TrackerRf(Tnc(TncKind.TCP,"127.0.0.1",server.localPort,"TNC test"),listOf("WIDE1-1","WIDE2-1"))
+        val config=TrackerConfig("N0CALL","",0,"","",5,"/>","Test",false,false,rf)
+        fun fix()=runOnMainSync{AprsTrackerState.fix=android.location.Location("test").apply{latitude=45.0;longitude=25.0;accuracy=10f;time=System.currentTimeMillis();elapsedRealtimeNanos=android.os.SystemClock.elapsedRealtimeNanos()}}
+        fun until(what:String,seconds:Int,ok:()->Boolean){for(i in 0 until seconds*5){Thread.sleep(200);var r=false;runOnMainSync{r=ok()};if(r)return};error("Radio tracker: $what; ${AprsTrackerState.status}")}
+        try{
+            // Receive only: nothing may leave, not even a message from another screen.
+            runOnMainSync{AprsTrackerState.start(a,config)};until("no reception",15){AprsTrackerState.verified&&AprsTrackerState.eventsAfter(0).any{it.rf&&it.packet.source=="N1CALL"}}
+            fix();Thread.sleep(3500);runOnMainSync{check(!AprsTrackerState.send(AprsPacket("N0CALL","APZRIO",rf.path,">x"))){"Receive-only tracker accepted a packet"}}
+            check(frames.isEmpty()){"Receive-only tracker transmitted"}
+            runOnMainSync{AprsTrackerState.stop(a)};until("no stop",5){!AprsTrackerState.active}
+            // Allowed session: one beacon, proof from the digipeater, no extra beacon after a lost link.
+            ended.set(false);val before=links.get();runOnMainSync{AprsTrackerState.start(a,config.copy(publish=true))};until("no link",15){AprsTrackerState.verified};fix()
+            val p=frames.poll(8,java.util.concurrent.TimeUnit.SECONDS);check(p!=null&&p.source=="N0CALL"&&p.path==rf.path&&AprsProtocol.position(p)!=null){"Beacon frame: $p"}
+            until("digipeater not reported",5){AprsTrackerState.heardVia=="N1DIG"}
+            current.get().close();until("no reconnection",25){links.get()>=before+2&&AprsTrackerState.verified};fix();Thread.sleep(4000);check(frames.isEmpty()){"Beacon caused by reconnection"}
+            ended.set(false);runOnMainSync{AprsTrackerState.stop(a)};until("connection left open",6){ended.get()&&!AprsTrackerState.active};check(frames.isEmpty()){"Beacon after stop"}
+        }finally{runOnMainSync{AprsTrackerState.stop(a);AprsTrackerState.clearHistory()};server.close()}
+    }
     /** Local RTL0 source; verify RX ownership is independent of navigation and Activity stop. */
     private fun testSdrBackground(a:Activity){
         val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
@@ -214,7 +241,7 @@ class SmokeInstrumentation : Instrumentation() {
             check(HaOAuth.authorize(auth).getQueryParameter("code_challenge_method")=="S256")
             check(HackRfRx.le(0x12345678).contentEquals(byteArrayOf(0x78,0x56,0x34,0x12)))
             val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
-            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").commit()
+            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("satAuto",false).commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
@@ -310,6 +337,15 @@ class SmokeInstrumentation : Instrumentation() {
             TxPanel.draft=TxDraft(145_990_000,TxKind.VOICE,sat=SatTrack("ISS",145_800_000,Sgp4(orbit),45.0,25.0));click("nav:Acasă");click("module:Emisie HackRF");Thread.sleep(1200);shows("tx:drift","Elevație")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");shows("sat:qo100","elevație");click("sat:qo:calc")
+            runOnMainSync{check((find(viewRoot()){it.tag=="sat:auto"} as android.widget.CheckBox).isChecked.not()){"Manual locator did not switch off GPS"}}
+            // Linear transponder: tuning one direction moves the other; the transmitter opens with the linked uplink.
+            val satDir=java.io.File(a.filesDir,"satellites");satDir.mkdirs();java.io.File(satDir,"gp.csv").writeText(OrbitData.format(listOf(orbit.copy(id=44909,name="RS-44",epochMs=System.currentTimeMillis()))))
+            homePrefs.edit().putInt("satId",44909).putBoolean("satAuto",false).putBoolean("satGps",false).commit();click("nav:Acasă");click("module:Sateliți și QO-100");Thread.sleep(800)
+            shows("sat:lin:dial","LSB");val dialBefore=homePrefs.getLong("satDial:44909",0);click("sat:lin:1000");check(homePrefs.getLong("satDial:44909",0)!=dialBefore){"Transponder dial did not move"}
+            val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
+            runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()};set("tx:call","N0CALL");set("tx:freq","145.900");click("tx:start");shows("tx:status","banda transponderului");click("tx:stop")
+            satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
+            click("nav:Acasă");click("module:Sateliți și QO-100")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
@@ -342,6 +378,7 @@ class SmokeInstrumentation : Instrumentation() {
                 check(find(viewRoot()){it is TextView&&it.text.toString()=="▶ Pornește trackerul APRS-IS"}!=null){"Tracker action missing"}
             }
             testAprsMapAndTracker(a)
+            testRadioTracker(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
             report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")

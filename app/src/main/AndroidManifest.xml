@@ -21,7 +21,7 @@
     <queries><package android:name="marto.rtl_tcp_andro" /></queries>
     <application android:name=".RadioApplication" android:label="Radio &amp; IoT Control Center" android:icon="@drawable/ic_radio" android:theme="@style/AppTheme" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="true" android:supportsRtl="true">
         <service android:name=".SdrPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback|connectedDevice" />
-        <service android:name=".AprsTrackerService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".AprsTrackerService" android:exported="false" android:foregroundServiceType="location|connectedDevice" />
         <activity android:name=".DeviceAdminActivity" android:exported="false" android:resizeableActivity="true" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|screenLayout|density|uiMode|navigation|keyboard">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
