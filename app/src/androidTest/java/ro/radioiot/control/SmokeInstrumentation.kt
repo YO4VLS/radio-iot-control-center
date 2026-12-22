@@ -369,6 +369,16 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:APRS")
             for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
             click("aprs:settings");click("aprs:settings")
+            // Guided setup: refuses an example callsign, saves only at the end, starts nothing.
+            val aprsPrefs=a.getSharedPreferences("aprs_settings",0);check(aprsPrefs.getString("call","").isNullOrBlank()){"APRS callsign already set"}
+            click("aprs:setup:next");set("aprs:setup:call","N0CALL");click("aprs:setup:next");shows("aprs:setup:note","exemplu")
+            set("aprs:setup:call","N1CALL");click("aprs:setup:next");click("aprs:setup:next");set("aprs:setup:place","KN34AB");click("aprs:setup:next");shows("aprs:setup:summary","N1CALL-9")
+            check(aprsPrefs.getString("call","").isNullOrBlank()){"Setup saved too early"};click("aprs:setup:next")
+            check(aprsPrefs.getString("call","")=="N1CALL-9"&&aprsPrefs.getString("path","")=="WIDE1-1,WIDE2-1"&&!AprsTrackerState.active){"Setup result: ${aprsPrefs.all.keys}"}
+            // ISS card: without a satellite list it says so; the profile changes only the path.
+            for(i in 0 until 40){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="aprs:iss:next"} as TextView).text.contains("lista de sateliți")};if(ready)break;Thread.sleep(250)}
+            shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
+            click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
             // Nothing recorded yet: export must explain it instead of opening a file picker over the test.
             runOnMainSync{AprsStore.clear()};click("aprs:tab:Jurnal");click("aprs:gpx");click("aprs:csv")
             val gpxFile=java.io.File(a.cacheDir,"smoke.gpx");runOnMainSync{AprsStore.book.move(45.0,25.0,5f,System.currentTimeMillis()-60_000);AprsStore.book.move(45.1,25.0,5f,System.currentTimeMillis());AprsExport.save(a,AprsExport.GPX,android.net.Uri.fromFile(gpxFile));AprsStore.clear()}
