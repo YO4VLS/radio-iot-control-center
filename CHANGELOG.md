@@ -14,6 +14,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - New EmComm module: numbered written messages, net log with CSV export, TCP client for a VARA modem running on a computer. VARA itself is proprietary and not included.
 - Settings: backup and restore without passwords, tokens, network addresses or device inventory. SDR: CTCSS detection.
 - Fixed SSTV reception: the picture start was estimated up to 10 ms early, which broke Robot 36, Robot 72 and Martin M2.
+- CI: a failed UI check or an application crash now prints its reason in the emulator job log.
 - Not verified on physical radios. See BACKLOG-v0.26.md.
 
 ## [0.25.0] — 2026-12-22 (build 27)

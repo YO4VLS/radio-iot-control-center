@@ -17,6 +17,12 @@ class SmokeInstrumentation : Instrumentation() {
         super.onCreate(arguments)
         start()
     }
+    /** A failed check on the UI thread must reach the report instead of killing the process without a reason. */
+    override fun runOnMainSync(runner:Runnable) {
+        var failure:Throwable?=null
+        super.runOnMainSync{try{runner.run()}catch(t:Throwable){failure=t}}
+        failure?.let{throw it}
+    }
     private fun find(view:View,predicate:(View)->Boolean):View? {
         if(predicate(view))return view
         if(view is ViewGroup)for(i in 0 until view.childCount) {
