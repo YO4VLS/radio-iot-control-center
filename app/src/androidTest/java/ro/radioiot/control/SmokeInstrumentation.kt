@@ -258,6 +258,25 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
+            // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
+            click("module:SDR")
+            runOnMainSync{
+                fun shown()=(find(viewRoot()){it.tag=="sdr:frequency"} as ViewGroup).let{(it.getChildAt(0) as TextView).text.toString()}
+                val before=shown();find(viewRoot()){it.tag=="sdr:up"}!!.performClick();check(shown()!=before){"SDR step did not change $before"}
+                find(viewRoot()){it.tag=="sdr:down"}!!.performClick()
+                val wfm=find(viewRoot()){it.tag=="sdr:mode:WFM"}!!;wfm.performClick();check(wfm.isSelected){"SDR mode not selected"}
+                find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.performClick()
+                val play=find(viewRoot()){it is TextView&&it.text.toString()=="▶ Player"}!!
+                check(play.isShown&&play.getGlobalVisibleRect(android.graphics.Rect())){"SDR controls are not on screen"}
+            }
+            for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
+            for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
+            click("nav:Acasă");click("module:APRS")
+            for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
+            click("aprs:settings");click("aprs:settings")
+            click("nav:Acasă");click("module:Diagnostice")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
+            click("nav:Acasă")
             // Every theme, accent and size must apply immediately, persist and keep modules reachable.
             click("nav:Setări")
             for(x in ThemeAccent.entries.reversed())click("accent:${x.id}")
@@ -281,7 +300,7 @@ class SmokeInstrumentation : Instrumentation() {
             testAprsMapAndTracker(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

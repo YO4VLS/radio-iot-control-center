@@ -52,10 +52,13 @@ object AppLog {
 
     /** Last [lines] lines across all rotated files, oldest first. */
     @Synchronized fun tail(context: Context, lines: Int = 400): String = runCatching {
-        val dir = File(context.filesDir, "logs")
-        val all = (KEEP downTo 1).map { File(dir, "events.$it.log") }.filter { it.exists() } + listOfNotNull(File(dir, "events.log").takeIf { it.exists() })
-        all.joinToString("").lines().filter { it.isNotBlank() }.takeLast(lines).joinToString("\n")
+        tailOf(File(context.filesDir, "logs"), lines)
     }.getOrDefault("")
+
+    internal fun tailOf(dir: File, lines: Int): String {
+        val all = (KEEP downTo 1).map { File(dir, "events.$it.log") }.filter { it.exists() } + listOfNotNull(File(dir, "events.log").takeIf { it.exists() })
+        return all.joinToString("") { it.readText() }.lines().filter { it.isNotBlank() }.takeLast(lines).joinToString("\n")
+    }
 
     @Synchronized fun clear(context: Context) {
         runCatching { File(context.filesDir, "logs").deleteRecursively() }

@@ -1,0 +1,73 @@
+package ro.radioiot.control
+
+import java.util.Locale
+import kotlin.math.*
+
+enum class AprsCategory(val label: String) { ALL("toate"), MOBILE("mobile"), FIXED("fixe"), WEATHER("meteo"), INFRASTRUCTURE("digi / iGate / repetor"), OTHER("altele") }
+
+/** Names for common symbols of the primary and alternate APRS tables; unknown symbols are reported as such. */
+object AprsSymbols {
+    private val mobile = mapOf('>' to "Autoturism", '<' to "Motocicletă", 'k' to "Camion", 'u' to "Autotren", 'v' to "Dubă", 'j' to "Jeep", 'b' to "Bicicletă",
+        '[' to "Persoană", 's' to "Navă", 'Y' to "Velier", '^' to "Avion mare", '\'' to "Avion mic", 'X' to "Elicopter", 'O' to "Balon",
+        'R' to "Rulotă", 'a' to "Ambulanță", 'f' to "Autospecială pompieri")
+    private val fixed = mapOf('-' to "Locuință", '$' to "Telefon", ';' to "Camping")
+    fun name(table: Char, symbol: Char): String = when {
+        symbol == '_' -> "Stație meteo"
+        symbol == '#' -> "Digipeater"
+        symbol == '&' -> if (table == '/') "Gateway HF" else "iGate / gateway"
+        table == '/' && symbol == 'r' -> "Repetor"
+        table == '/' -> mobile[symbol] ?: fixed[symbol] ?: "Simbol $table$symbol"
+        symbol == '>' -> "Autoturism"
+        else -> "Simbol $table$symbol"
+    }
+    fun category(table: Char, symbol: Char): AprsCategory = when {
+        symbol == '_' -> AprsCategory.WEATHER
+        symbol == '#' || symbol == '&' || table == '/' && symbol == 'r' -> AprsCategory.INFRASTRUCTURE
+        symbol == '>' || table == '/' && symbol in mobile -> AprsCategory.MOBILE
+        table == '/' && symbol in fixed -> AprsCategory.FIXED
+        else -> AprsCategory.OTHER
+    }
+}
+
+object AprsGeo {
+    private val names = listOf("N", "NE", "E", "SE", "S", "SV", "V", "NV")
+    /** Initial great-circle bearing in degrees, 0 = north. */
+    fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val a = Math.toRadians(lat1); val b = Math.toRadians(lat2); val d = Math.toRadians(lon2 - lon1)
+        return (Math.toDegrees(atan2(sin(d) * cos(b), cos(a) * sin(b) - sin(a) * cos(b) * cos(d))) + 360) % 360
+    }
+    fun compass(degrees: Double) = names[((degrees + 22.5) / 45).toInt().mod(8)]
+    fun relation(from: AprsPosition, to: AprsPosition): String {
+        val km = AprsProtocol.distance(from.lat, from.lon, to.lat, to.lon)
+        if (km < .05) return "aici"
+        val deg = bearing(from.lat, from.lon, to.lat, to.lon)
+        return String.format(Locale.US, if (km < 10) "%.1f km %s (%.0f°)" else "%.0f km %s (%.0f°)", km, compass(deg), deg)
+    }
+    fun age(at: Long, now: Long): String {
+        if (at <= 0) return "—"
+        val s = ((now - at) / 1000).coerceAtLeast(0)
+        return when { s < 60 -> "acum"; s < 3600 -> "${s / 60} min"; s < 86400 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} zile" }
+    }
+}
+
+/** Filter shared by the map and the station list. Own position is always kept. */
+data class AprsFilter(val query: String = "", val source: String? = null, val maxAgeMinutes: Int? = null, val maxKm: Int? = null, val category: AprsCategory = AprsCategory.ALL) {
+    val active get() = query.isNotBlank() || source != null || maxAgeMinutes != null || maxKm != null || category != AprsCategory.ALL
+    /** Stations without a position pass only when neither distance nor category is limited. */
+    fun matches(label: String, position: AprsPosition?, from: String, time: Long, now: Long, own: AprsPosition?): Boolean {
+        if (query.isNotBlank() && !label.contains(query.trim(), true) && position?.comment?.contains(query.trim(), true) != true) return false
+        if (source != null && from != source) return false
+        if (maxAgeMinutes != null && now - time > maxAgeMinutes * 60_000L) return false
+        if (category != AprsCategory.ALL && (position == null || AprsSymbols.category(position.table, position.symbol) != category)) return false
+        // Without an own position the distance is unknown, so the limit cannot be applied.
+        if (maxKm != null && own != null && (position == null || AprsProtocol.distance(own.lat, own.lon, position.lat, position.lon) > maxKm)) return false
+        return true
+    }
+}
+
+/** Observed track: ignores repeats and keeps a bounded number of points. */
+fun appendTrail(trail: List<AprsPosition>, next: AprsPosition, limit: Int = 60): List<AprsPosition> {
+    val last = trail.lastOrNull()
+    if (last != null && abs(last.lat - next.lat) < 1e-5 && abs(last.lon - next.lon) < 1e-5) return trail
+    return (trail + next).takeLast(limit)
+}

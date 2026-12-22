@@ -163,6 +163,10 @@ class MainActivity : Activity() {
     @Volatile private var sdrIsSweep=false
     @Volatile private var sdrLastAudio:SdrAudio?=null
     private var sdrFrequencyField:EditText?=null
+    private var sdrDisplay:TextView?=null
+    private var sdrLevel:TextView?=null
+    private var sdrShown=439075000L
+    private lateinit var footer:LinearLayout
     private var exportCapture:SdrCapture?=null
     private var decodeDtmf=false
     private var decodeRds=false
@@ -189,7 +193,7 @@ class MainActivity : Activity() {
         if(state.active&&c!=null){
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,"${c.title} · ${c.mode.name}");lastFrame=null;lastSdrId=state.id}
             if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
-            sdrView?.tune(SdrPlayback.tuned)
+            sdrView?.tune(SdrPlayback.tuned);showFrequency(SdrPlayback.tuned)
             sdrMessage(state.status);decoderLog?.text=state.journal
             rdsLabel?.text=state.rds.ifBlank{if(c.rds&&c.mode==RxMode.WFM)"RDS: caut date…" else ""}
             player?.text=if(state.playing)"⏸ Player" else "▶ Player"
@@ -199,6 +203,8 @@ class MainActivity : Activity() {
             player?.text="▶ Player";player?.isEnabled=true
         }
         lastSdrActive=state.active
+        val level="MHz · "+(sdrView?.level()?.let{String.format(Locale.US,"%.0f dBFS",it)}?:"—")
+        sdrLevel?.let{if(it.text.toString()!=level)it.text=level}
     }
     private fun playerAction(){
         val state=SdrPlayback.snapshot
@@ -323,7 +329,7 @@ class MainActivity : Activity() {
         safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
         safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
-        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrFrequencyField=null;lastSdrId=-1L;lastFrame=null
+        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrFrequencyField=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
         console=null;tcpCaption=null;consoleScroll=null
     }
     override fun onResume() {
@@ -497,7 +503,10 @@ class MainActivity : Activity() {
         }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
-        frame.addView(scroll,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
+        // Module controls that must stay visible while the page scrolls.
+        footer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE;setPadding(0,dp(4),0,dp(4))}
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(footer,LinearLayout.LayoutParams(-1,-2))}
+        frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
         if(!wide) {
             val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
             nav.addView(navItem("Acasă","home",screen=="Acasă",false,"Acasă"),LinearLayout.LayoutParams(0,-2,1f))
@@ -557,7 +566,7 @@ class MainActivity : Activity() {
             }
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
-            closePanels();body.removeAllViews()
+            closePanels();body.removeAllViews();footer.removeAllViews();footer.visibility=View.GONE
             title("Modul indisponibil","Celelalte module pot fi folosite. Detaliile sunt în jurnalul local.")
             put(body,button("Încearcă din nou"){draw()})
             put(body,button("Deschide diagnostice"){navigate("Diagnostice")})
@@ -1078,63 +1087,118 @@ class MainActivity : Activity() {
     private fun stopSdr(){
         stopLocalSdr();SdrPlayback.stop(this);sdrMessage("Oprit");refreshSdr()
     }
+    /** Digital tuning inside the captured band while receiving; otherwise sets the start frequency. */
+    private fun tuneTo(hz:Long){
+        val state=SdrPlayback.snapshot
+        val band=state.config?.takeIf{state.active}?.let{(it.center-(it.rate*.36).toLong())..(it.center+(it.rate*.36).toLong())}
+        if(band!=null&&hz !in band){
+            // Keep the requested value for the next start instead of silently landing on the band edge.
+            sdrFrequencyField?.setText(SdrTuning.mhz(hz))
+            Toast.makeText(this,"${SdrTuning.mhz(hz)} MHz este în afara benzii captate. Oprește și pornește recepția ca să te muți acolo.",Toast.LENGTH_LONG).show()
+            return
+        }
+        val desired=if(state.active)SdrPlayback.tune(hz) else hz
+        sdrView?.tune(desired);showFrequency(desired)
+        sdrFrequencyField?.setText(SdrTuning.mhz(desired))
+        if(!state.active&&!sdrDemo)sdrMessage("Frecvență selectată: %.6f MHz · pornește recepția".format(desired/1e6))
+    }
+    private fun showFrequency(hz:Long){
+        sdrShown=hz;val s=SdrTuning.display(hz)
+        sdrDisplay?.let{if(it.text.toString()!=s){it.text=s;it.contentDescription="Frecvență ${SdrTuning.mhz(hz)} MHz. Apasă pentru introducere."}}
+    }
+    private fun askFrequency(){
+        val field=edit("MHz, de exemplu 145.500",SdrTuning.mhz(sdrShown)).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;selectAll()}
+        val box=LinearLayout(this).apply{setPadding(dp(22),dp(8),dp(22),0);addView(field,LinearLayout.LayoutParams(-1,-2))}
+        AlertDialog.Builder(this).setTitle("Frecvență (MHz)").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Acordă"){_,_->
+            val hz=SdrTuning.parse(field.text.toString())
+            if(hz==null)Toast.makeText(this,"Frecvență invalidă (0,001–6000 MHz)",Toast.LENGTH_LONG).show() else tuneTo(hz)
+        }.show()
+    }
     private fun sdr(){
-        title("SDR Receiver","Spectru, waterfall și audio analogic • RTL-TCP / RTL-SDR OTG / HackRF RX.")
-        // On a monitor the spectrum gets the wide column and the receiver controls sit next to it.
-        (body as? ResponsiveColumn)?.apply{lead=1.6f;maxColumns=2}
-        val chart=card(body,"Spectru RF")
+        (body as? ResponsiveColumn)?.apply{lead=1.75f;maxColumns=2}
+        val chart=card(body,"Receptor SDR")
+        val steps=SdrTuning.steps
+        var step=prefs.getInt("sdrStep",0).takeIf{it in steps}?:SdrTuning.defaultStep(rxMode)
         val view=SdrSpectrumView(this);sdrView=view
+        val dial=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        dial.addView(ui.chip("−"){tuneTo(SdrTuning.move(sdrShown,step,false))}.apply{contentDescription="Scade frecvența cu un pas";tag="sdr:down"},LinearLayout.LayoutParams(dp(54),dp(56)))
+        val center=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isClickable=true;isFocusable=true;tag="sdr:frequency"
+            background=ui.ripple(Color.TRANSPARENT,14);setPadding(0,dp(4),0,dp(4));setOnClickListener{ui.action("Frecvență SDR"){askFrequency()}}}
+        sdrDisplay=text("",if(wide)40f else 32f,fg,true).apply{typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD);fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.CENTER}
+        center.addView(sdrDisplay)
+        sdrLevel=text("MHz · —",13f,muted).apply{gravity=Gravity.CENTER;fontFeatureSettings="tnum"};center.addView(sdrLevel)
+        dial.addView(center,LinearLayout.LayoutParams(0,-2,1f))
+        dial.addView(ui.chip("+"){tuneTo(SdrTuning.move(sdrShown,step,true))}.apply{contentDescription="Crește frecvența cu un pas";tag="sdr:up"},LinearLayout.LayoutParams(dp(54),dp(56)))
+        put(chart,dial,6)
         view.onTune={chosen->
             val active=SdrPlayback.snapshot
-            val selection=if(snapWfm&&(if(active.active)active.config?.mode else rxMode)==RxMode.WFM)((chosen+50000)/100000)*100000 else chosen
-            val desired=if(active.active)SdrPlayback.tune(selection) else selection
-            view.tune(desired)
-            sdrFrequencyField?.setText(String.format(Locale.US,"%.6f",desired/1e6))
-            if(!SdrPlayback.snapshot.active)sdrMessage("Frecvență selectată: %.6f MHz · oprește scanarea și pornește RX".format(desired/1e6))
+            tuneTo(if(snapWfm&&(if(active.active)active.config?.mode else rxMode)==RxMode.WFM)((chosen+50000)/100000)*100000 else chosen)
         }
-        chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(wide) 420 else 310)))
-        val zoom=row();zoom.addView(button("Zoom +"){view.zoom(2f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Zoom −"){view.zoom(.5f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Reset"){view.resetZoom()},LinearLayout.LayoutParams(0,-2,1f));put(chart,zoom,0)
-        val analysis=row()
-        analysis.addView(button("Peak hold"){view.peakHold=!view.peakHold;Toast.makeText(this,if(view.peakHold)"Peak hold activ" else "Peak hold oprit",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
-        analysis.addView(button("Medie"){view.average=!view.average;Toast.makeText(this,if(view.average)"Medie putere activă" else "Medie oprită",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
-        analysis.addView(button("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Toast.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Toast.LENGTH_SHORT).show()}},LinearLayout.LayoutParams(0,-2,1f));put(chart,analysis,0)
+        view.onStep={up->tuneTo(SdrTuning.move(sdrShown,step,up))}
+
+        lateinit var stepChip:Button
+        val modeChips=linkedMapOf<RxMode,Button>()
+        fun setMode(m:RxMode){
+            rxMode=m;modeChips.forEach{(k,b)->ui.mark(b,k==m)}
+            if(!prefs.contains("sdrStep")){step=SdrTuning.defaultStep(m);stepChip.text="Pas ${SdrTuning.stepLabel(step)}"}
+            val state=SdrPlayback.snapshot
+            if(state.active&&state.config?.mode!=m)Toast.makeText(this,"${m.name} se aplică după oprirea și repornirea recepției.",Toast.LENGTH_LONG).show()
+        }
+        stepChip=ui.chip("Pas ${SdrTuning.stepLabel(step)}"){
+            AlertDialog.Builder(this).setTitle("Pas de acord").setSingleChoiceItems(steps.map{SdrTuning.stepLabel(it)}.toTypedArray(),steps.indexOf(step)){d,i->
+                step=steps[i];prefs.edit().putInt("sdrStep",step).apply();stepChip.text="Pas ${SdrTuning.stepLabel(step)}";d.dismiss()
+            }.setNegativeButton("Renunță",null).show()
+        }.apply{tag="sdr:step"}
+        val modes=RxMode.values().map{m->ui.chip(when(m){RxMode.SPECTRUM->"Spectru";RxMode.NFM_DATA->"NFM date";else->m.name},m==rxMode){setMode(m)}.also{modeChips[m]=it;it.tag="sdr:mode:${m.name}"}}
+        ui.rows(chart,modes+stepChip,if(wide&&contentDp>=1100)8 else 4,2)
+
+        // The graph gets the space that is left above the fixed controls, within usable limits.
+        val screenDp=resources.configuration.screenHeightDp*100/AppTheme.scale
+        chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(wide)(screenDp-400).coerceIn(300,900) else (screenDp-440).coerceIn(280,520))).apply{topMargin=dp(6);bottomMargin=dp(6)})
+        lateinit var hold:Button;lateinit var average:Button
+        hold=ui.chip("Peak hold"){view.peakHold=!view.peakHold;ui.mark(hold,view.peakHold)}
+        average=ui.chip("Medie"){view.average=!view.average;ui.mark(average,view.average)}
+        ui.rows(chart,listOf(ui.chip("Zoom −"){view.zoom(.5f)},ui.chip("Zoom +"){view.zoom(2f)},ui.chip("Reset"){view.resetZoom()},hold,average,
+            ui.chip("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Toast.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Toast.LENGTH_SHORT).show()}}),if(wide)6 else 3,2)
+        sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,2)
+        rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
+        put(chart,text("Apasă pe semnal pentru acord; glisează după zoom. "+(if(wide)"Rotița mouse-ului mărește, săgețile stânga/dreapta schimbă frecvența. " else "")+"Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted),2)
+
+        // Fixed at the bottom of the window, always within reach.
         val controls=row()
         player=button("▶ Player"){playerAction()}
-        controls.addView(player,LinearLayout.LayoutParams(0,-2,1.4f))
-        controls.addView(button("■ Stop RX"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
-        put(chart,controls,4)
-        rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
-        put(chart,text("Apasă pe semnal pentru acord digital; glisează după zoom. Linia verticală = frecvența audio. Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted))
-        sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,0)
-        val c=card(body,"Receptor","HackRF RX nativ USB. RTL-SDR V3/V4: driver USB integrat când este disponibil, sau SDR Driver / RTL-TCP.")
-        val mode=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,RxMode.values().map{it.name});setSelection(rxMode.ordinal)
-            onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-                override fun onNothingSelected(parent:AdapterView<*>?){}
-                override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){rxMode=RxMode.values()[position]}
-            }
-        };put(c,text("Mod recepție",13f,muted));put(c,mode)
-        fun control(label:String,min:Int,max:Int,value:Int,show:(Int)->String,change:(Int)->Unit){
-            val caption=text("$label: ${show(value)}",13f,muted);put(c,caption,0)
-            val bar=SeekBar(this).apply{this.max=max-min;progress=value-min;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+        controls.addView(player,LinearLayout.LayoutParams(0,-2,1.4f));controls.addView(button("■ Stop RX"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
+        footer.addView(controls,LinearLayout.LayoutParams(-1,-2));footer.visibility=View.VISIBLE
+
+        fun control(parent:LinearLayout,label:String,min:Int,max:Int,value:Int,show:(Int)->String,change:(Int)->Unit){
+            val caption=text("$label: ${show(value)}",13f,muted);put(parent,caption,0)
+            val bar=SeekBar(this).apply{this.max=max-min;progress=value-min;contentDescription=label;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
                 override fun onStartTrackingTouch(b:SeekBar?){}
                 override fun onStopTrackingTouch(b:SeekBar?){}
                 override fun onProgressChanged(b:SeekBar?,p:Int,byUser:Boolean){val v=p+min;caption.text="$label: ${show(v)}";change(v)}
-            })};put(c,bar)
+            })};put(parent,bar)
         }
-        control("Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
-        control("Squelch",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat();SdrPlayback.squelch=rxSquelch;prefs.edit().putFloat("sdrSquelch",rxSquelch).apply()}
-        val host=edit("IP sau hostname",sdrHost);watch(host){sdrHost=it}
-        val port=edit("Port RTL-TCP",sdrPort).apply{inputType=InputType.TYPE_CLASS_NUMBER};watch(port){sdrPort=it}
-        val freq=edit("Frecvență centrală în MHz",sdrFrequency).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL};watch(freq){sdrFrequency=it};sdrFrequencyField=freq
-        put(c,host);put(c,port);put(c,freq)
+        val source=card(body,"Sursă și pornire")
+        val usbNames=(getSystemService(USB_SERVICE) as UsbManager).deviceList.values.mapNotNull{when{HackRfRx.matches(it)->"HackRF";RtlNativeRx.matches(it)||it.vendorId==0x0bda->"RTL-SDR";else->null}}
+        put(source,text(if(usbNames.isEmpty())"Niciun receptor USB detectat acum." else "Detectat pe USB: "+usbNames.joinToString(),14f,if(usbNames.isEmpty())muted else goodStatus))
+        val freq=edit("MHz",sdrFrequency).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL}
+        watch(freq){sdrFrequency=it;if(!SdrPlayback.snapshot.active)SdrTuning.parse(it)?.let{hz->showFrequency(hz);if(!sdrDemo&&!sdrIsSweep)view.tune(hz)}};sdrFrequencyField=freq
+        ui.labeled(source,"Frecvență la pornire (MHz)",freq)
         val presets=row()
-        listOf("FM 100" to "100.0","VHF 145.5" to "145.5","UHF 439.075" to "439.075","HF 7.1" to "7.1").forEach{(n,f)->presets.addView(button(n){freq.setText(f);mode.setSelection(when(n){ "FM 100"->RxMode.WFM.ordinal;"HF 7.1"->RxMode.LSB.ordinal;else->RxMode.NFM.ordinal })},LinearLayout.LayoutParams(0,-2,1f))}
-        put(c,presets)
-        val gain=edit("Gain dB (gol = automat)",sdrGain).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(gain){sdrGain=it};put(c,gain)
-        val ppm=edit("Corecție PPM",sdrPpm).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(ppm){sdrPpm=it};put(c,ppm)
-        put(c,CheckBox(this).apply{text="Direct sampling Q (RTL-SDR V3 HF, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
-        put(c,text("Rată de eșantionare (MS/s)",13f,muted))
+        listOf("FM 100" to "100.0","VHF 145.5" to "145.5","UHF 439.075" to "439.075","HF 7.1" to "7.1").forEach{(n,f)->presets.addView(ui.chip(n){freq.setText(f);setMode(when(n){ "FM 100"->RxMode.WFM;"HF 7.1"->RxMode.LSB;else->RxMode.NFM })},LinearLayout.LayoutParams(0,-1,1f))}
+        put(source,presets)
+        put(source,ui.button("HackRF • driver USB nativ",ButtonKind.PRIMARY){launchSdrUsb()},4)
+        if(RtlNativeRx.available)put(source,ui.button("RTL-SDR V3 / V4 • driver USB integrat (test)",ButtonKind.PRIMARY){launchRtlNative()},4)
+        put(source,button("RTL-SDR V3 / V4 • driver extern") {launchRtlDriver(false)},4)
+        put(source,button("HackRF / RTL • driver Android alternativ") {launchRtlDriver(true)},4)
+        put(source,button("DEMO"){startSdr(true)},4)
+        put(source,button("Test audio 1 kHz (fără receptor)"){playSdrTone()})
+        sdrActionStatus=text("Oprit",14f,accent);put(source,sdrActionStatus!!)
+
+        val c=card(body,"Recepție")
+        control(c,"Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
+        control(c,"Squelch",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat();SdrPlayback.squelch=rxSquelch;prefs.edit().putFloat("sdrSquelch",rxSquelch).apply()}
+        put(c,text("Rată de eșantionare (MS/s)",13f,muted),0)
         val rate=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048","2.400","8.000 (HackRF)","10.000 (HackRF)","20.000 (HackRF)"));setSelection(sdrRate)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
@@ -1142,43 +1206,50 @@ class MainActivity : Activity() {
                 override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){sdrRate=position}
             }
         };put(c,rate)
+        val gain=edit("automat",sdrGain).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(gain){sdrGain=it};ui.labeled(c,"Gain RTL-SDR (dB, gol = automat)",gain)
+        val ppm=edit("0",sdrPpm).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(ppm){sdrPpm=it};ui.labeled(c,"Corecție PPM",ppm)
+        control(c,"HackRF LNA",0,5,hackLna/8,{"${it*8} dB"}){hackLna=it*8}
+        control(c,"HackRF VGA",0,31,hackVga/2,{"${it*2} dB"}){hackVga=it*2}
+        put(c,CheckBox(this).apply{text="Direct sampling Q (RTL-SDR V3 HF, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
         put(c,CheckBox(this).apply{text="Acord WFM pe pas de 100 kHz (atingere spectru)";isChecked=snapWfm;setOnCheckedChangeListener{_,v->snapWfm=v;prefs.edit().putBoolean("sdrSnapWfm",v).apply()}})
-        put(c,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}})
-        put(c,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}})
-        val aisButtons=row();listOf("AIS 1" to "161.975","AIS 2" to "162.025").forEach{(n,f)->aisButtons.addView(button(n){freq.setText(f);mode.setSelection(RxMode.NFM.ordinal);rxMode=RxMode.NFM;decodeAis=true;decodeAprs=false;decodeAdsb=false;decodeOok=false;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(c,aisButtons)
-        put(c,text("Decodor live • experimental",13f,muted))
+
+        val dec=card(body,"Decodoare")
+        put(dec,text("Decodor live • experimental",13f,muted),0)
         val livePicker=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,LiveMode.values().map{it.label})
             setSelection(liveMode.ordinal)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
                 override fun onNothingSelected(parent:AdapterView<*>?){}
-                override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){liveMode=LiveMode.values()[position];liveMode.required?.let{mode.setSelection(it.ordinal);rxMode=it}}
+                override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){
+                    val chosen=LiveMode.values()[position];if(chosen==liveMode)return
+                    liveMode=chosen;chosen.required?.let{setMode(it)}
+                }
             }
-        };put(c,livePicker)
-        put(c,text("FT8/FT4: sincronizare aproximativă UTC din ceasul telefonului. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
-        put(c,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}})
-        put(c,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}})
-        put(c,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}})
-        put(c,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
-        put(c,button("Preset OOK 433.92"){freq.setText("433.92");rxMode=RxMode.SPECTRUM;sdrRate=0;decodeAprs=false;decodeAdsb=false;decodeOok=true;draw()})
-        put(c,button("Preset APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;decodeOok=false;draw()})
-        put(c,button("Preset ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;decodeOok=false;draw()})
-        val r=row()
-        r.addView(button("RTL-TCP"){startSdr(false)},LinearLayout.LayoutParams(0,-2,1.4f))
-        r.addView(button("DEMO"){startSdr(true)},LinearLayout.LayoutParams(0,-2,1f))
-        r.addView(button("Stop"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
-        put(c,r,0)
-        control("HackRF LNA",0,5,hackLna/8,{"${it*8} dB"}){hackLna=it*8}
-        control("HackRF VGA",0,31,hackVga/2,{"${it*2} dB"}){hackVga=it*2}
-        sdrActionStatus=text("Oprit",14f,accent);put(c,sdrActionStatus!!)
-        put(c,button("HackRF • driver USB nativ"){launchSdrUsb()})
+        };put(dec,livePicker)
+        put(dec,text("FT8/FT4: sincronizare aproximativă UTC din ceasul telefonului. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        put(dec,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}},2)
+        put(dec,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}},2)
+        put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
+        put(dec,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}},2)
+        put(dec,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}},2)
+        put(dec,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
+        put(dec,text("Presetări: frecvență, mod și decodor",13f,muted),2)
+        ui.rows(dec,listOf(
+            ui.chip("APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;decodeOok=false;draw()},
+            ui.chip("ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;decodeOok=false;draw()},
+            ui.chip("OOK 433.92"){freq.setText("433.92");rxMode=RxMode.SPECTRUM;sdrRate=0;decodeAprs=false;decodeAdsb=false;decodeOok=true;draw()})+
+            listOf("AIS 1" to "161.975","AIS 2" to "162.025").map{(n,f)->ui.chip(n){freq.setText(f);rxMode=RxMode.NFM;decodeAis=true;decodeAprs=false;decodeAdsb=false;decodeOok=false;draw()}},3,2)
+        put(dec,text("Rezultate decodare",15f,fg,true),4);decoderLog=text("",13f,accent).apply{setTextIsSelectable(true)};put(dec,decoderLog!!)
+
+        val tcp=ui.foldCard(body,"RTL-TCP și driver extern","sdr:tcp")
+        val host=edit("IP sau hostname",sdrHost);watch(host){sdrHost=it}
+        val port=edit("1234",sdrPort).apply{inputType=InputType.TYPE_CLASS_NUMBER};watch(port){sdrPort=it}
+        ui.labeled(tcp,"Server RTL-TCP (IP sau hostname)",host);ui.labeled(tcp,"Port",port)
+        put(tcp,button("Conectează RTL-TCP"){startSdr(false)})
         val rtlVersion=runCatching{packageManager.getPackageInfo("marto.rtl_tcp_andro",0).versionName}.getOrNull()
-        put(c,text(if(rtlVersion!=null)"SDR Driver instalat: $rtlVersion • V4 necesită o versiune actualizată" else "SDR Driver nu este detectat; instalează-l pentru RTL-SDR",12f,muted))
-        if(RtlNativeRx.available)put(c,button("RTL-SDR V3 / V4 • driver USB integrat (test)"){launchRtlNative()})
-        put(c,button("RTL-SDR V3 / V4 • driver extern") {launchRtlDriver(false)})
-        put(c,button("HackRF / RTL • driver Android alternativ") {launchRtlDriver(true)})
-        put(c,button("Test audio 1 kHz (fără receptor)"){playSdrTone()})
-        val sweep=card(body,"Analizor RF • scanare HackRF","Scanare pe ferestre suprapuse, maxim relativ dBFS; nu dBm calibrat și nu recepție audio în timpul scanării.")
+        put(tcp,text(if(rtlVersion!=null)"SDR Driver instalat: $rtlVersion • V4 necesită o versiune actualizată" else "SDR Driver nu este detectat; instalează-l pentru RTL-SDR",12f,muted))
+        put(tcp,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
+        val sweep=ui.foldCard(body,"Analizor RF • scanare HackRF","sdr:sweep","Scanare pe ferestre suprapuse, maxim relativ dBFS; nu dBm calibrat și nu recepție audio în timpul scanării.")
         val sweepStart=edit("De la MHz", "430");val sweepEnd=edit("Până la MHz", "440");put(sweep,sweepStart);put(sweep,sweepEnd)
         put(sweep,button("Scanează intervalul HackRF"){
             val a=sweepStart.text.toString().replace(',','.').toDoubleOrNull();val b=sweepEnd.text.toString().replace(',','.').toDoubleOrNull()
@@ -1186,8 +1257,7 @@ class MainActivity : Activity() {
             stopSdr();requestHackRf{device->startSweep(device,(a*1e6).toLong(),(b*1e6).toLong())}
         })
         put(sweep,button("Oprește scanarea / recepția"){stopSdr()})
-        put(c,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
-        val tx=card(body,"HackRF • test TX pe banc (experimental)","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
+        val tx=ui.foldCard(body,"HackRF • test TX pe banc (experimental)","sdr:tx","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
         val txFreq=edit("MHz în banda autorizată","");put(tx,txFreq)
         val txOk=CheckBox(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
         put(tx,button("Test TX 0,5 s • confirmare"){if(!txOk.isChecked||SdrPlayback.snapshot.active||sdrIsSweep||txActive){sdrMessage("Oprește RX și confirmă sarcina artificială.");return@button}
@@ -1204,15 +1274,16 @@ class MainActivity : Activity() {
             }.show()
         })
         put(tx,button("Oprește test TX"){txToken++;txActive=false;sdrMessage("Oprire TX solicitată")})
-        val rec=card(body,"Înregistrare pentru decodoare","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
+        val rec=ui.foldCard(body,"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
         put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Toast.makeText(this,"Înregistrare audio pornită",Toast.LENGTH_SHORT).show()}})
         put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Toast.makeText(this,"Înregistrare I/Q pornită",Toast.LENGTH_SHORT).show()}})
         put(rec,button("Oprește înregistrarea și exportă"){val r=SdrPlayback.capture;if(r==null||r.size()==0){sdrMessage("Nicio înregistrare");return@button};r.stop();exportCapture=r;startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply{type=if(r.iq)"application/octet-stream" else "audio/wav";addCategory(android.content.Intent.CATEGORY_OPENABLE);putExtra(android.content.Intent.EXTRA_TITLE,r.name())},7861)})
-        val ext=card(body,"Decodoare externe / stație de recepție","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
+        val ext=ui.foldCard(body,"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
         listOf("SSTV • Robot36 (WAV)" to "https://f-droid.org/packages/xdsopl.robot36/","AIS • AIS-catcher" to "https://github.com/jvde-github/AIS-catcher","ACARS • acarsdec" to "https://github.com/TLeconte/acarsdec","DMR/P25/NXDN • DSD-FME" to "https://github.com/lwvmobile/dsd-fme","FT8/WSPR • WSJT-X" to "https://wsjt.sourceforge.io/","SSTV / NAVTEX / PSK • fldigi" to "https://sourceforge.net/projects/fldigi/").forEach{(n,u)->put(ext,button(n){startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
         put(body,button("Deschide Receptoare / Decodoare • SSTV"){navigate("Receptoare / Decodoare")})
-        val journal=card(body,"Decodare digitală • experimental");decoderLog=text("",13f,accent).apply{setTextIsSelectable(true)};put(journal,decoderLog!!)
         put(body,text("Acordul prin atingerea graficului este digital, în banda capturată. Pentru schimbarea modului, ratei sau frecvenței în casetă, reconectează. dBFS relativ, nu dBm calibrat. WFM mono; RDS experimental opțional. DMR Color Code și LC în decodor live sau captură; fără voce digitală C4FM/DMR sau DAB. Telefonul nu expune I/Q brut din modemul intern.",13f,muted))
+        showFrequency(if(SdrPlayback.snapshot.active)SdrPlayback.tuned else SdrTuning.parse(sdrFrequency)?:439075000L)
+        if(!SdrPlayback.snapshot.active)view.tune(sdrShown)
         refreshSdr();startSdrPoll()
     }
     private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)

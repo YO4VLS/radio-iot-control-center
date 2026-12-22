@@ -62,6 +62,41 @@ class PanelUi(private val a: Activity) {
         setPadding(dp(13), dp(12), dp(13), dp(12)); stateListAnimator = null
         setOnClickListener { this@PanelUi.action("Acțiune modul", action) }
     }
+    /** Compact choice button; [mark] shows whether it is selected. */
+    fun chip(s: String, selected: Boolean = false, action: () -> Unit) = button(s, ButtonKind.NORMAL, action).apply {
+        minHeight = dp(44); minimumHeight = dp(44); setPadding(dp(8), dp(8), dp(8), dp(8)); mark(this, selected)
+    }
+    fun mark(b: Button, selected: Boolean) {
+        val l = b.paddingLeft; val t = b.paddingTop
+        b.isSelected = selected; b.setTextColor(if (selected) p.accent else p.fg)
+        b.background = InsetDrawable(ripple(if (selected) p.accentSoft else p.surface2, 14, if (selected) p.accent else null), dp(3), dp(2), dp(3), dp(2))
+        b.setPadding(l, t, l, t)
+    }
+    /** Equal-width buttons, [columns] per row. */
+    fun rows(p: LinearLayout, views: List<View>, columns: Int, gap: Int = 6) = views.chunked(columns).forEach { part ->
+        val r = LinearLayout(a)
+        part.forEach { r.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+        repeat(columns - part.size) { r.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f)) }
+        put(p, r, gap)
+    }
+    /** Field with a permanent caption: hints disappear once a value is present. */
+    fun labeled(p: LinearLayout, caption: String, v: View) { put(p, text(caption, 12f), 0); put(p, v, 8) }
+    /** Card whose content is folded until requested; the state is remembered per [key]. */
+    fun foldCard(parent: LinearLayout, title: String, key: String, detail: String? = null, open: Boolean = false): LinearLayout {
+        val prefs = a.getSharedPreferences(AppTheme.PREFS, android.content.Context.MODE_PRIVATE)
+        val box = CardLayout(a).apply { background = shape(surface, 20, stroke); setPadding(dp(16), dp(6), dp(16), dp(6)) }
+        val content = col()
+        val arrow = text("", 18f, true)
+        val head = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); isClickable = true; isFocusable = true; tag = "fold:$key"; background = ripple(Color.TRANSPARENT, 12) }
+        head.addView(text(title, 17f, true), LinearLayout.LayoutParams(0, -2, 1f)); head.addView(arrow)
+        fun show(v: Boolean) {
+            content.visibility = if (v) View.VISIBLE else View.GONE; arrow.text = if (v) "−" else "+"
+            head.contentDescription = title + if (v) ", deschis" else ", restrâns"
+        }
+        head.setOnClickListener { val v = content.visibility != View.VISIBLE; prefs.edit().putBoolean("fold:$key", v).apply(); show(v) }
+        put(box, head, 2); put(box, content, 0); if (detail != null) put(content, text(detail, 13f), 8)
+        show(runCatching { prefs.getBoolean("fold:$key", open) }.getOrDefault(open)); put(parent, box, 14); return content
+    }
     fun card(p: LinearLayout, title: String): LinearLayout {
         val c = CardLayout(a).apply {
             background = shape(surface, 20, stroke); setPadding(dp(16), dp(16), dp(16), dp(12))
