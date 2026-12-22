@@ -178,8 +178,11 @@ def check(root, base=None):
         if path and sensitive(path):
             raise ValueError(f"sensitive filename tracked by Git: {path}")
     certificate = (root / "docs/preview-signing-cert.sha256").read_text().strip()
-    if not re.fullmatch(r"[a-f0-9]{64}", certificate):
+    legacy_certificate = (root / "docs/legacy-preview-v0.22-cert.sha256").read_text().strip()
+    if not re.fullmatch(r"[a-f0-9]{64}", certificate) or not re.fullmatch(r"[a-f0-9]{64}", legacy_certificate):
         raise ValueError("invalid public preview certificate fingerprint")
+    if certificate == legacy_certificate:
+        raise ValueError("permanent and legacy preview certificates must remain distinct")
     records = archive_check(root)
     change_check(root, base, info, records)
     print(f"PASS: v{info['version']} (build {info['version_code']}), {len(records)} archived files, lists and checksum/inventory checks.")

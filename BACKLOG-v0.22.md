@@ -268,5 +268,7 @@ Rămân punctele nefinalizate documentate în versiunile precedente. Acest build
 ## 22 decembrie 2026 — colaborare și automatizare (fără schimbări ale aplicației)
 - Configurare reguli comune AGENTS.md/CLAUDE.md, CHANGELOG și verificare a versiunilor, integrității arhivei și actualizărilor listei. Compilarea CI produce APK-uri și metadate cu versiune/commit; suitele JVM sunt integrate în verificare.
 - [ ] Investigare regresie SDR foreground/background pe emulator (rularea GitHub Actions #15, 21 decembrie: build reușit, ambele smoke teste API 35/37 eșuate cu Failed requirement). Nu se declară rezolvată prin modificarea infrastructurii.
-- [ ] Configurare privată a cheii originale preview pentru upgrade-uri semnate prin CI, numai dacă proprietarul are cheia și aprobă. APK-urile de test cu cheia CI nu sunt garantate ca update.
+- [x] Configurare cheie permanentă nouă de semnare autorizată de proprietar: patru GitHub Environment Secrets, acces doar de pe main, certificat public fixat în docs/preview-signing-cert.sha256, certificat istoric păstrat separat. Cheia originală v0.22 nu a fost recuperată.
+- [ ] Validare end-to-end a APK-ului semnat permanent după rezolvarea regresiei SDR; prima instalare cu noua cheie necesită backup și reinstalare explicit autorizată. Buildul/debug și suitele JVM din rularea #21 au trecut, ambele smoke teste au eșuat.
+- [ ] Backup offline al cheii și parolei într-un seif administrat de proprietar; GitHub Secrets nu permit citirea valorilor după salvare.
 - [ ] Validare fizică pe telefon/DeX și echipamente: toate restanțele de mai sus rămân deschise.

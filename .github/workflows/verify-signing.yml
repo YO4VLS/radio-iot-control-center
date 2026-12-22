@@ -1,0 +1,52 @@
+name: Verify permanent signing key
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: preview-signing
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify configured permanent certificate and prove possession of private key
+        shell: bash
+        env:
+          RADIO_IOT_KEYSTORE_BASE64: ${{ secrets.RADIO_IOT_KEYSTORE_BASE64 }}
+          RADIO_IOT_KS_PASS: ${{ secrets.RADIO_IOT_KS_PASS }}
+          RADIO_IOT_KEY_PASS: ${{ secrets.RADIO_IOT_KEY_PASS }}
+          RADIO_IOT_KEY_ALIAS: ${{ secrets.RADIO_IOT_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${RADIO_IOT_KEYSTORE_BASE64:?Missing encrypted keystore secret}"
+          : "${RADIO_IOT_KS_PASS:?Missing store password}"
+          : "${RADIO_IOT_KEY_PASS:?Missing key password}"
+          : "${RADIO_IOT_KEY_ALIAS:?Missing alias}"
+          umask 077
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          printf '%s' "$RADIO_IOT_KEYSTORE_BASE64" | base64 --decode > "$TMP/release.p12"
+          unset RADIO_IOT_KEYSTORE_BASE64
+          keytool -exportcert -storetype PKCS12 -keystore "$TMP/release.p12" \
+            -storepass:env RADIO_IOT_KS_PASS -alias "$RADIO_IOT_KEY_ALIAS" -file "$TMP/cert.der"
+          ACTUAL="$(sha256sum "$TMP/cert.der" | cut -d' ' -f1)"
+          EXPECTED="$(tr -d '[:space:]' < docs/preview-signing-cert.sha256)"
+          test "$ACTUAL" = "$EXPECTED"
+          keytool -certreq -storetype PKCS12 -keystore "$TMP/release.p12" \
+            -storepass:env RADIO_IOT_KS_PASS -keypass:env RADIO_IOT_KEY_PASS \
+            -alias "$RADIO_IOT_KEY_ALIAS" -file "$TMP/proof.csr"
+          openssl req -in "$TMP/proof.csr" -verify -noout
+          openssl x509 -inform DER -in "$TMP/cert.der" -pubkey -noout > "$TMP/cert.pub"
+          openssl req -in "$TMP/proof.csr" -pubkey -noout > "$TMP/csr.pub"
+          cmp "$TMP/cert.pub" "$TMP/csr.pub"
+          unset RADIO_IOT_KS_PASS RADIO_IOT_KEY_PASS RADIO_IOT_KEY_ALIAS
+          echo "Permanent signing key verified; public certificate SHA-256: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
+          echo "PASS: configured key matches the pinned public certificate and can sign."

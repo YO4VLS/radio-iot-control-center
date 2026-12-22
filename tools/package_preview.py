@@ -33,8 +33,9 @@ def bundle(apk, out, build_tools, kind):
     verification = command(str(build_tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk))
     cert = signer(verification)
     expected_cert = (ROOT / "docs/preview-signing-cert.sha256").read_text().strip()
+    legacy_cert = (ROOT / "docs/legacy-preview-v0.22-cert.sha256").read_text().strip()
     if kind == "signed-preview" and cert != expected_cert:
-        raise ValueError("Signer does not match the archived v0.22 preview certificate; no upgrade APK generated")
+        raise ValueError("Signer does not match the permanent preview certificate; no signed APK generated")
     commit = command("git", "rev-parse", "HEAD").strip()
     label = f"Radio-IoT-Control-Center-v{info['version']}-build{info['version_code']}-{commit[:10]}"
     out.mkdir(parents=True, exist_ok=False)
@@ -52,7 +53,9 @@ def bundle(apk, out, build_tools, kind):
     (out / "APK-BADGING.txt").write_text(badging)
     (out / "BUILD-INFO.json").write_text(json.dumps({
         **info, "commit": commit, "build_kind": kind,
-        "certificate_sha256": cert, "matches_archived_preview_certificate": cert == expected_cert,
+        "certificate_sha256": cert, "matches_permanent_preview_certificate": cert == expected_cert,
+        "matches_archived_v0_22_certificate": cert == legacy_cert,
+        "migration_required_from_legacy_v0_22": kind == "signed-preview" and cert != legacy_cert,
         "apk": target.name, "source": source.name,
         "verification_scope": "signature and package/version validated; see originating CI run for JVM, emulator and hardware limitations"
     }, indent=2) + "\n")

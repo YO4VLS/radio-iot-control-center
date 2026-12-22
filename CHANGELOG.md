@@ -4,7 +4,7 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
-- CI signing option is manual, gated on successful verification and requires the original private preview key supplied securely by the owner. It remains unconfigured until then.
+- Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - Existing SDR background emulator regression (v0.22) remains open. See BACKLOG-v0.22.md. Do not mark as fixed on the basis of CI setup.
 
 ## [0.22.0] — 2026-12-21 (build 23)

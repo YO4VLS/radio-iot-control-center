@@ -22,6 +22,6 @@ Lista de dezvoltare separă funcțiile implementate, parțiale, experimentale ș
 
 JDK 17, Android SDK 35, Gradle 8.9: gradle :app:assemblePreview. Pentru sursele native și licențe, consultă [NATIVE-LICENSE-AND-BUILD.md](NATIVE-LICENSE-AND-BUILD.md). Distribuția nativă combinată este GPL-3.0; codul original are licența Apache-2.0, sub rezerva licențelor componentelor.
 
-GitHub Actions compilează APK-uri de dezvoltare. Cheia privată originală nu este publicată. Un APK recompilat cu alt certificat nu se instalează ca actualizare peste un APK semnat cu cheia anterioară. Exportă configurațiile înainte de schimbarea pachetului sau dezinstalare.
+GitHub Actions compilează APK-uri de dezvoltare. Cheia permanentă nouă pentru versiunile viitoare este configurată în secretele criptate ale mediului preview-signing; nu se publică în Git. Prima instalare a unui APK cu noul certificat nu poate actualiza APK-ul istoric v0.22: exportă configurațiile și autorizează reinstalarea. Actualizările ulterioare semnate cu certificatul permanent vor păstra compatibilitatea dacă package ID și versionCode permit. APK-urile temporare de CI nu sunt echivalente cu cele semnate permanent.
 
 [Documentație în engleză și istoricul funcțional](README.md).

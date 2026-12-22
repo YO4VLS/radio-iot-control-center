@@ -7,7 +7,7 @@ name: Build Android APK
   workflow_dispatch:
     inputs:
       signed_preview:
-        description: 'Sign an upgrade-compatible preview with the original private key after all checks pass'
+        description: 'Sign with the permanent release key after all checks pass (first install requires migration from legacy v0.22)'
         type: boolean
         default: false
         required: true
@@ -203,7 +203,7 @@ jobs:
           if-no-files-found: warn
 
   signed_preview:
-    name: Manual original-certificate signed preview
+    name: Manual permanent-certificate signed preview
     needs: [repository_check, build, host_tests, smoke]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.signed_preview
     runs-on: ubuntu-latest
@@ -226,7 +226,7 @@ jobs:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'build-tools;35.0.0'
-      - name: Re-sign with owner-provided original key, then verify certificate
+      - name: Re-sign with the permanent key, then verify public certificate
         shell: bash
         env:
           RADIO_IOT_KEYSTORE_BASE64: ${{ secrets.RADIO_IOT_KEYSTORE_BASE64 }}
@@ -235,19 +235,19 @@ jobs:
           RADIO_IOT_KEY_ALIAS: ${{ secrets.RADIO_IOT_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          : "${RADIO_IOT_KEYSTORE_BASE64:?Configure original preview key in preview-signing environment}"
+          : "${RADIO_IOT_KEYSTORE_BASE64:?Configure permanent preview key in preview-signing environment}"
           : "${RADIO_IOT_KS_PASS:?Missing keystore password}"
           : "${RADIO_IOT_KEY_PASS:?Missing key password}"
           : "${RADIO_IOT_KEY_ALIAS:?Missing alias}"
           umask 077
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          printf '%s' "$RADIO_IOT_KEYSTORE_BASE64" | base64 --decode > "$TMP/original.jks"
+          printf '%s' "$RADIO_IOT_KEYSTORE_BASE64" | base64 --decode > "$TMP/release.p12"
           unset RADIO_IOT_KEYSTORE_BASE64
           mapfile -t APKS < <(find input -type f -name '*.apk')
           test "${#APKS[@]}" -eq 1
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks "$TMP/original.jks" --ks-key-alias "$RADIO_IOT_KEY_ALIAS" \
+            --ks "$TMP/release.p12" --ks-type PKCS12 --ks-key-alias "$RADIO_IOT_KEY_ALIAS" \
             --ks-pass env:RADIO_IOT_KS_PASS --key-pass env:RADIO_IOT_KEY_PASS \
             --out "$TMP/preview.apk" "${APKS[0]}"
           unset RADIO_IOT_KS_PASS RADIO_IOT_KEY_PASS RADIO_IOT_KEY_ALIAS
