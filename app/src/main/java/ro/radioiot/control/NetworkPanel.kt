@@ -19,6 +19,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     private val ui=PanelUi(activity)
     private var pool:ExecutorService?=null
     private var mdns:MdnsDiscovery?=null
+    private var mdnsThread:Thread?=null
     private var generation=0
     companion object { const val IMPORT_REQUEST=7945 }
     private var scanScope=""
@@ -45,7 +46,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     private var watched:String?=null
     private val tick=object:Runnable{override fun run(){watched?.let{refreshHost(it,false);handler.postDelayed(this,30000)}}}
     private var detailPool=Executors.newFixedThreadPool(3)
-    fun close(){watched=null;handler.removeCallbacks(tick);refreshing.clear();generation++;pool?.shutdownNow();pool=null;mdns?.close();mdns=null;detailPool.shutdownNow()}
+    fun close(){watched=null;handler.removeCallbacks(tick);refreshing.clear();generation++;pool?.shutdownNow();pool=null;mdns?.close();mdns=null;mdnsThread?.interrupt();mdnsThread=null;detailPool.shutdownNow()}
     fun render(){
         ui.put(root,ui.text("Network Scanner",26f,true))
         ui.put(root,ui.button("Actualizează interfețele"){close();cards.clear();root.removeAllViews();render();hosts.keys.toList().forEach{showHost(it)}})
@@ -134,9 +135,11 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             addEvidence(ServiceEvidence(gateway,"Gateway","Ruta implicită IPv4", "Gateway indicat de Android"));showHost(gateway)
         }
         var completed=0;val exe=Executors.newFixedThreadPool(20);pool=exe
+        val found=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         val webSeen=java.util.Collections.synchronizedSet(mutableSetOf<String>())
         fun web(ip:String,port:Int)=if(webSeen.add("$ip:$port"))DeviceDiscovery.httpInfo(ip,port) else null
         detailPool.execute{
+            ModelNames.load(activity)
             val db=runCatching{IdentityDatabases.oui(activity)}.getOrNull()
             activity.runOnUiThread{if(gen==generation){vendorDb=db;hosts.keys.toList().forEach{enrichVendor(it);showHost(it)}}}
         }
@@ -145,7 +148,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         }.getOrDefault(emptyList())else emptyList()
         if(discover){
             val descriptions=hashSetOf<String>()
-            val emit:(ServiceEvidence)->Unit={ev->activity.runOnUiThread{if(gen==generation){
+            val emit:(ServiceEvidence)->Unit={ev->found.add(ev.ip);activity.runOnUiThread{if(gen==generation){
                 addEvidence(ev);showHost(ev.ip)
                 if(ev.source=="SSDP"&&ev.url.isNotBlank()&&descriptions.size<24&&descriptions.add(ev.url)&&!detailPool.isShutdown)detailPool.execute{
                     val info=DeviceDiscovery.description(ev)
@@ -168,12 +171,15 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             }}}
             mdns=MdnsDiscovery(activity,allowed,emit).also{runCatching{it.start()}}
             exe.execute{runCatching{DeviceDiscovery.multicast(allowed,own.firstOrNull{it in allowed},emit)}}
+            Thread{runCatching{MdnsWire.discover(allowed,own.firstOrNull{it in allowed},{found.toList()},emit)}}.apply{isDaemon=true;name="mdns-scan"}.also{mdnsThread=it}.start()
             exe.execute{runCatching{IoTIdentity.discover(allowed,own.firstOrNull{it in allowed},emit)}}
             exe.execute{arp().forEach{emit(it)}}
         }
-        val quickSet=setOf(22,80,443,445,554,3389,1234,4532,1883,8123,8080,6053,631)
+        val quickSet=setOf(22,53,80,135,443,445,554,3389,1234,4532,1883,8123,8080,8008,8009,6053,631,9100,7000,62078)
         val quick=ports.filter{it in quickSet}.toIntArray()
-        for(target in targets)exe.execute{
+        var phase=1;var expected=targets.size
+        // Phones and battery devices often sleep through the first attempt, so silent addresses get a slower second one.
+        fun submit(target:String,patient:Boolean){exe.execute{
             var result:FoundHost?=null
             val evs=mutableListOf<ServiceEvidence>()
             try{
@@ -181,11 +187,12 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                     result=FoundHost(target,"Telefonul meu",emptyList())
                     evs.add(ServiceEvidence(target,"Telefon local",Build.MODEL,"Android "+Build.VERSION.RELEASE,manufacturer=Build.MANUFACTURER,model=Build.MODEL,hostName=Build.MODEL))
                 }else if(!Thread.currentThread().isInterrupted){
-                    val first=LanDiscovery.probe(target,quick,160)
+                    val first=LanDiscovery.probe(target,quick,if(patient)1000 else 350)
                     if(discover)NetworkIdentity.netbios(target)?.let{evs.add(it)}
                     if(first!=null||evs.isNotEmpty()){
+                        found.add(target)
                         val rest=ports.filter{it !in quickSet}.toIntArray()
-                        val extra=if(rest.isNotEmpty())LanDiscovery.probe(target,rest,180)else null
+                        val extra=if(rest.isNotEmpty())LanDiscovery.probe(target,rest,if(patient)900 else 500)else null
                         result=FoundHost(target,first?.reachability?:extra?.reachability?:"NetBIOS activ",((first?.ports.orEmpty())+extra?.ports.orEmpty()).distinct().sorted())
                         if(discover)NetworkIdentity.reverse(target,resolvers)?.let{evs.add(it)}
                         if(22 in result.ports)NetworkIdentity.ssh(target)?.let{evs.add(it)}
@@ -193,6 +200,10 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                             when(port){in DeviceDiscovery.webPorts->web(target,port);554,8554->DeviceDiscovery.rtsp(target,port);else->null}?.let{evs.add(it)}
                         }}
                         if(80 in result.ports)IoTIdentity.shelly(target)?.let{evs.add(it)}
+                        if(discover&&ports.isNotEmpty()){
+                            WebIdentity.read(target,result.ports).forEach{evs.add(it)}
+                            result.ports.filter{it in setOf(443,8443,8006)}.take(2).forEach{port->WebIdentity.tls(target,port)?.let{evs.add(it)}}
+                        }
                     }
                 }
             }catch(_:Exception){}
@@ -205,15 +216,22 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                 }
                 evs.forEach{addEvidence(it)}
                 if(target in hosts)showHost(target)
-                if(done==targets.size&&discover&&!detailPool.isShutdown)detailPool.execute{
+                if(done==expected&&phase==1){
+                    val silent=if(ports.isEmpty())emptyList() else targets.filter{it !in hosts||(hosts[it]?.ports.isNullOrEmpty()&&it !in own)}
+                    phase=2
+                    if(silent.isNotEmpty()&&!exe.isShutdown){completed=0;expected=silent.size;silent.forEach{submit(it,true)};exe.shutdown();status?.text="Verific din nou ${silent.size} adrese fără răspuns • ${hosts.size} găsite";return@runOnUiThread}
+                    exe.shutdown()
+                }
+                if(done==expected&&discover&&!detailPool.isShutdown)detailPool.execute{
                     val entries=arp()
                     activity.runOnUiThread{if(gen==generation){entries.forEach{addEvidence(it);showHost(it.ip)}}}
                 }
-                if(done==targets.size)scanCompleted=true
-                status?.text="${if(done==targets.size)"Gata TCP / identificare" else "Scanare"} $done/${targets.size} • ${hosts.size} găsite"
+                if(done==expected)scanCompleted=true
+                val known=hosts.count{(ip,h)->DeviceDiscovery.profile(h,evidence[ip].orEmpty()).confidence !in setOf("Necunoscută","Scăzută")}
+                status?.text=if(done==expected)"Gata • ${hosts.size} găsite • $known identificate" else "${if(phase==1)"Scanare" else "A doua verificare"} $done/$expected • ${hosts.size} găsite"
             }
-        }
-        exe.shutdown()
+        }}
+        targets.forEach{submit(it,false)}
     }
     private fun historyDialog(){
         if(scanSite.isBlank()||scanScope.isBlank()){AlertDialog.Builder(activity).setTitle("Istoric pe locație").setMessage("Introdu un nume de locație și pornește scanarea, pentru a nu amesteca rețele cu același interval IP.").setPositiveButton("OK",null).show();return}
@@ -297,6 +315,8 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         }
     }
     private fun refilter(){for((ip,c) in cards){val host=hosts[ip]?:continue;c.visibility=if(filterMatches(ip,DeviceDiscovery.profile(host,evidence[ip].orEmpty())))View.VISIBLE else View.GONE}}
+    /** What the host offers, in plain words. */
+    private fun services(ev:List<ServiceEvidence>,host:FoundHost)=(ev.filter{it.source=="mDNS"}.mapNotNull{Regex("_([a-z0-9-]+)\\._(?:tcp|udp)").find(it.detail)?.groupValues?.get(1)}.map{DeviceDiscovery.serviceNames[it]?:it}+host.ports.mapNotNull{DeviceDiscovery.portNames[it]}).distinct().take(14).joinToString()
     private fun showHost(ip:String){
         val host=hosts[ip]?:return;onCount(hosts.size,scanScope);val ev=evidence[ip].orEmpty();val profile=DeviceDiscovery.profile(host,ev)
         val c=cards[ip]?:run{
@@ -371,6 +391,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         ui.put(c,actions,5)
         if(ip in expanded){
             line("MAC",profile.mac);line("Furnizor MAC",profile.macVendor);line("Sistem",profile.os);line("TCP",host.ports.joinToString().ifBlank{"neconfirmate"})
+            line("Servicii",services(ev,host))
             if(profile.radioApps.isNotEmpty())line("Aplicații",profile.radioApps.joinToString())
             if(profile.peripherals.isNotEmpty())line("USB",profile.peripherals.take(6).joinToString())
             profile.reasons.firstOrNull()?.let{ui.put(c,ui.text(it,12f),4)}
@@ -402,12 +423,13 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             val rows=mutableListOf<ServiceEvidence>()
             found?.ports?.filter{it in DeviceDiscovery.webPorts}?.forEach{port->DeviceDiscovery.httpInfo(ip,port)?.let{rows.add(it)}}
             if(found?.ports?.contains(80)==true)IoTIdentity.shelly(ip)?.let{rows.add(it)}
+            if(found!=null)rows.addAll(WebIdentity.read(ip,found.ports))
             activity.runOnUiThread{
                 if(gen!=generation)return@runOnUiThread
                 refreshing.remove(ip)
                 hosts[ip]=found?:host.copy(reachability="Fără răspuns la ultima verificare")
                 // Replace observations only after a new successful fetch; remove stale live metrics when unavailable.
-                val keep=old.filter{it.source!="HTTP"&&it.source!="Shelly"&&it.source!="Shelly Status"}
+                val keep=old.filter{it.source!="HTTP"&&it.source!="Shelly"&&it.source!="Shelly Status"&&it.source!="Identitate web"}
                 val identity=if(rows.none{it.source=="HTTP"})old.filter{it.source=="HTTP"}.map{it.copy(metrics=emptyMap())} else emptyList()
                 evidence[ip]=(keep+identity+rows).distinct().toMutableList()
                 refreshTimes[ip]=System.currentTimeMillis();enrichVendor(ip);showHost(ip)

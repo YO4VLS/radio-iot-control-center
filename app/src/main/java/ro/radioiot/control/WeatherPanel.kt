@@ -58,6 +58,8 @@ object WeatherData {
         while(history.size>4000)history.removeFirst();schedule()
     }
     @Synchronized fun latest()=rows.values.toList()
+    /** Newest temperature reading of the last hour, from a station or sensor that the user connected. */
+    fun outdoor(now:Long):String=latest().filter{it.time>now-3600000L&&it.unit.contains("°C")}.maxByOrNull{it.time}?.let{String.format(Locale.forLanguageTag("ro-RO"),"%.1f °C",it.value)+(if(it.id.isBlank())"" else " "+it.id.take(18))}.orEmpty()
     @Synchronized fun samples()=history.toList()
     @Synchronized fun clear(){rows.clear();history.clear();flush()}
     fun normalize(source:String,id:String,key:String,raw:Double,unit:String,time:Long):WeatherReading?{

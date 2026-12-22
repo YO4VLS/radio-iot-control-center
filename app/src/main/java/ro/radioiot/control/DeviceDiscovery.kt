@@ -11,8 +11,13 @@ import org.w3c.dom.Element
 data class ServiceEvidence(val ip:String,val source:String,val name:String,val detail:String="",val port:Int=0,val url:String="",val manufacturer:String="",val model:String="",val deviceType:String="",val hostName:String="",val mac:String="",val metrics:Map<String,String> = emptyMap())
 data class DeviceProfile(val kind:String,val evidence:List<String>,val actions:List<String>,val manufacturer:String="",val model:String="",val confidence:String="Necunoscută",val reasons:List<String> = emptyList(),val name:String="",val mac:String="",val macVendor:String="",val os:String="",val peripherals:List<String> = emptyList(),val radioApps:List<String> = emptyList())
 object DeviceDiscovery {
-    val ports=intArrayOf(21,22,23,53,80,81,135,139,443,445,554,631,1234,1880,1883,2049,3389,4531,4532,4533,5000,5001,5555,6053,6668,8000,8006,8008,8009,8073,8080,8081,8123,8443,8554,8883,9000,9100,12345,32400)
-    val webPorts=setOf(80,81,443,1880,5000,8000,8006,8008,8073,8080,8081,8123,8443,9000,32400)
+    val ports=intArrayOf(21,22,23,53,80,81,135,139,443,445,502,515,548,554,631,1400,1234,1880,1883,2049,3000,3389,4531,4532,4533,5000,5001,5555,5357,6053,6668,7000,7125,8000,8001,8006,8008,8009,8060,8073,8080,8081,8096,8123,8291,8443,8554,8883,9000,9100,12345,32400,62078)
+    val webPorts=setOf(80,81,443,1880,3000,5000,8000,8006,8008,8073,8080,8081,8096,8123,8443,9000,32400)
+    val portNames=mapOf(21 to "FTP",22 to "SSH",23 to "Telnet",53 to "DNS",80 to "web",135 to "Windows RPC",443 to "web securizat",445 to "partajare fișiere",502 to "Modbus",515 to "imprimare",548 to "partajare Apple",554 to "video RTSP",631 to "imprimare IPP",1234 to "RTL-TCP",1400 to "Sonos",1883 to "MQTT",3389 to "desktop la distanță",5357 to "servicii Windows",6053 to "ESPHome",7000 to "AirPlay",8001 to "Samsung TV",8009 to "Google Cast",8060 to "Roku",8123 to "Home Assistant",8291 to "MikroTik WinBox",8883 to "MQTT securizat",9100 to "imprimare directă",32400 to "Plex",62078 to "sincronizare iPhone/iPad")
+    val serviceNames=mapOf("http" to "web","https" to "web securizat","ssh" to "SSH","sftp-ssh" to "SSH","smb" to "partajare fișiere","ipp" to "imprimare IPP","googlecast" to "Google Cast","airplay" to "AirPlay","raop" to "AirPlay audio","hap" to "HomeKit","matter" to "Matter","mqtt" to "MQTT","spotify-connect" to "Spotify Connect","esphomelib" to "ESPHome","device-info" to "informații model","companion-link" to "Apple Companion","workstation" to "calculator Linux","uscan" to "scanare documente","home-assistant" to "Home Assistant")
+    private val mdnsKinds=listOf(Triple("_androidtvremote2.","Televizor / box Android TV",90),Triple("_amzn-wplay.","Amazon Fire TV",90),Triple("_viziocast.","Televizor Vizio",92),Triple("_sonos.","Boxă Sonos",96),Triple("_soundtouch.","Boxă Bose SoundTouch",95),Triple("_heos-audio.","Echipament audio Denon / Marantz",92),Triple("_hue.","Hub de iluminat Philips Hue",97),Triple("_elg.","Lampă Elgato",92),Triple("_wled.","Iluminat inteligent WLED",97),Triple("_kiwisdr.","Receptor SDR / KiwiSDR",96),Triple("_axis-video.","Cameră IP Axis",96),
+        Triple("_plexmediasvr.","Server multimedia Plex",90),Triple("_octoprint.","Server imprimantă 3D OctoPrint",92),Triple("_miio.","Dispozitiv Xiaomi / Mijia",84),Triple("_nvstream.","Calculator cu streaming de jocuri",80),Triple("_apple-mobdev2.","iPhone / iPad",82),Triple("_adb-tls-connect.","Dispozitiv Android",78),Triple("_workstation.","Calculator Linux",72),Triple("_companion-link.","Dispozitiv Apple",62),Triple("_rdlink.","Dispozitiv Apple",62),Triple("_spotify-connect.","Echipament audio cu Spotify",60),Triple("_scanner.","Scanner / imprimantă",84),Triple("_uscan.","Scanner / imprimantă",84))
+    private val appleKinds=listOf("iPhone" to "Telefon Apple iPhone","iPad" to "Tabletă Apple iPad","AppleTV" to "Apple TV","AudioAccessory" to "Boxă Apple HomePod","AirPort" to "Router Apple AirPort","Watch" to "Apple Watch","MacBook" to "Laptop Apple Mac","iMac" to "Calculator Apple Mac","Macmini" to "Calculator Apple Mac","MacPro" to "Calculator Apple Mac","Mac" to "Calculator Apple Mac")
     fun sameHostUrl(raw:String,ip:String):URL?=runCatching{
         val u=URL(raw);require(u.protocol in listOf("http","https")&&u.host==ip&&u.userInfo==null&&u.port in -1..65535);u
     }.getOrNull()
@@ -143,7 +148,7 @@ object DeviceDiscovery {
                     piStarEvidence(ip,port,raw,html)?.let{return it}
                     val title=Regex("<title[^>]*>([^<]{1,200})</title>",RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.trim().orEmpty()
                     val name=title.ifBlank{c.getHeaderField("Server")?.take(100)?:"HTTP"}
-                    return ServiceEvidence(ip,"HTTP",name,"HTTP $code • $mime"+if(code==401)" • Autentificare necesară" else "",port,raw)
+                    return ServiceEvidence(ip,"HTTP",name,"HTTP $code • $mime"+(if(code==401)" • Autentificare necesară" else "")+(c.getHeaderField("Server")?.take(60)?.let{" • Server: "+it}?:"")+(WebIdentity.signature("","",html)?.let{" • "+it.product}?:""),port,raw)
                 }finally{c.disconnect()}
             }
             null
@@ -230,7 +235,7 @@ object DeviceDiscovery {
         val candidates=mutableListOf<Candidate>()
         fun match(kind:String,score:Int,reason:String){candidates.add(Candidate(kind,score,reason))}
         val actions=linkedSetOf<String>()
-        val protocols=ev.filter{it.source in setOf("SSDP","UPnP XML","mDNS","TP-Link","Shelly","ONVIF","ONVIF Info")}
+        val protocols=ev.filter{it.source in setOf("SSDP","UPnP XML","mDNS","TP-Link","Shelly","ONVIF","ONVIF Info","Identitate web")}
         val protocolText=protocols.joinToString(" "){text(it)}
         val manufacturers=linkedMapOf("mercusys" to "MERCUSYS","tp-link" to "TP-Link","tapo" to "TP-Link (Tapo)","kasa" to "TP-Link (Kasa)","shelly" to "Shelly","synology" to "Synology","qnap" to "QNAP","hikvision" to "Hikvision","dahua" to "Dahua","reolink" to "Reolink","ubiquiti" to "Ubiquiti","mikrotik" to "MikroTik","asus" to "ASUS","d-link" to "D-Link","netgear" to "NETGEAR","brother" to "Brother","canon" to "Canon","epson" to "Epson","samsung" to "Samsung","sonos" to "Sonos","apple" to "Apple","google" to "Google")
         var manufacturer=ev.firstOrNull{it.manufacturer.isNotBlank()}?.manufacturer?:manufacturers.entries.firstOrNull{(k,_)->Regex("""(?<![a-z0-9])"""+Regex.escape(k)+"""(?![a-z0-9])""").containsMatchIn(protocolText)}?.value.orEmpty()
@@ -362,6 +367,24 @@ object DeviceDiscovery {
             if("tapo" in n)IdentityHints.tapo(n)?.let{hint->if(model.isBlank())model=hint.model;if(manufacturer.isBlank())manufacturer="TP-Link (Tapo)";match(hint.kind,80,"Titlu HTTP: "+hint.reason)}
             if("shelly" in n)IdentityHints.shelly(n)?.let{if(manufacturer.isBlank())manufacturer="Shelly";match(it.kind,80,"Titlu HTTP: "+it.reason)}
         }
+        for(e in ev){
+            when(e.source){
+                "Identitate web"->{val hub=norm(e.model);match(when{e.deviceType!="Dispozitiv Google Cast"->e.deviceType;"hub" in hub->"Ecran inteligent Google";Regex("mini|home|audio").containsMatchIn(hub)->"Boxă inteligentă Google";else->"Dispozitiv Google Cast"},99,"Identitate publică citită din dispozitiv: "+e.detail)}
+                "HTTP"->WebIdentity.signature(e.name,e.detail)?.let{match(it.kind,84,"Pagina web se prezintă ca „"+e.name.take(60)+"”");if(model.isBlank())model=it.product}
+                "Certificat TLS"->if(e.deviceType.isNotBlank())match(e.deviceType,82,"Certificat emis pentru "+e.name)
+                "mDNS"->{
+                    val t=norm(e.deviceType+" "+e.detail)
+                    mdnsKinds.filter{it.first in t}.forEach{match(it.second,it.third,"Serviciu anunțat "+it.first.trim('.','_'))}
+                    if("_googlecast." in t){val m=norm(e.model);if("hub" in m)match("Ecran inteligent Google",94,"Model Google Cast") else if(Regex("mini|nest audio|google home").containsMatchIn(m))match("Boxă inteligentă Google",94,"Model Google Cast")}
+                    appleKinds.firstOrNull{(k,_)->Regex("^"+k+"[A-Za-z]*[0-9]+,[0-9]+$").matches(e.model)}?.let{match(it.second,97,"Model Apple anunțat: "+e.model);if(manufacturer.isBlank())manufacturer="Apple"}
+                }
+            }
+        }
+        if(62078 in host.ports)match("iPhone / iPad",80,"Port de sincronizare Apple 62078 deschis")
+        if(8291 in host.ports)match("Router MikroTik",78,"Port WinBox 8291 deschis")
+        if(5357 in host.ports||(135 in host.ports&&445 in host.ports))match("Calculator Windows (probabil)",72,"Servicii Windows deschise")
+        if(9100 in host.ports||515 in host.ports)match("Imprimantă (probabil)",70,"Port de imprimare deschis")
+        if(502 in host.ports)match("Invertor / controler Modbus (posibil)",45,"Port Modbus TCP; nu este citit")
         if("home assistant" in all||"_home-assistant._tcp" in all){match("Home Assistant",90,"Identitate / serviciu Home Assistant");actions+="Deschide interfața HA sau clientul HA din aplicație."}
         if(ev.any{it.source=="ONVIF"&&(it.detail.contains("NetworkVideoTransmitter",true)||it.detail.contains("/type/video_encoder",true))}||ev.any{it.source=="ONVIF Stream"})match("Cameră / encoder ONVIF",96,"Anunț ONVIF video")
         if(ev.any{it.source=="RTSP video"})match("Server video / cameră IP",93,"Flux video confirmat prin SDP")
@@ -394,7 +417,10 @@ object DeviceDiscovery {
         val primary=candidates.maxByOrNull{it.score}
         val chosenHint=identityHints.filter{it.kind==primary?.kind}.maxByOrNull{it.score}
         if(model.isBlank()&&chosenHint!=null)model=chosenHint.model
-        val name=ev.firstOrNull{it.hostName.isNotBlank()}?.hostName
+        ModelNames.table?.friendly(model)?.let{n->if(manufacturer.isBlank())manufacturer=if(ModelNames.table?.apple(model)!=null)"Apple" else n.substringBefore(' ');
+            if(candidates.none{it.score>=80}&&ModelNames.table?.phone(model)!=null)match("Telefon / tabletă Android",80,"Model anunțat: "+model);model="$n ($model)"}
+        val opaque=Regex("[0-9a-fA-F-]{20,}")
+        val name=ev.firstOrNull{it.hostName.isNotBlank()&&!opaque.matches(it.hostName)}?.hostName
             ?:ev.firstOrNull{it.source in setOf("DNS PTR","NetBIOS","mDNS","UPnP XML")&&it.name.isNotBlank()}?.name.orEmpty()
         val macs=ev.filter{it.source!="MAC/OUI"}.mapNotNull{NetworkIdentity.mac(it.mac)}.distinct()
         val mac=macs.singleOrNull().orEmpty()
