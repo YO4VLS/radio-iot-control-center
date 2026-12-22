@@ -40,7 +40,13 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         status=ui.text("Prognoză neîncărcată • apasă Actualizează",12f);ui.put(header,status,2)
         output=ui.col();ui.put(root,output,4)
         showCache()
-        if(prefs.getBoolean("accepted",false))root.post{if(root.isAttachedToWindow&&!loading&&MetClient.cached(a,lat,lon)?.expires?.let{it<=System.currentTimeMillis()}!=false)load()}
+        // Checked every minute; a download happens only after the time announced by MET.
+        val auto=object:Runnable{override fun run(){
+            if(!root.isAttachedToWindow)return
+            if(!loading&&root.windowVisibility==View.VISIBLE&&prefs.getBoolean("accepted",false)&&MetClient.cached(a,lat,lon)?.expires?.let{it<=System.currentTimeMillis()}!=false)load()
+            root.postDelayed(this,60000)
+        }}
+        root.post(auto)
     }
     private fun reset(){output.removeAllViews();location.text=name;status.text="Prognoză neîncărcată"}
     private fun showCache(){val saved=MetClient.cached(a,lat,lon);if(saved!=null)draw(saved)else reset()}
@@ -58,7 +64,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
             }
         }
         ui.put(content,preset);ui.put(content,field);ui.put(content,latitude);ui.put(content,longitude)
-        ui.put(content,ui.text("Coordonatele sunt rotunjite la două zecimale (~1 km). Sunt trimise numai la actualizare către MET, împreună cu IP-ul conexiunii. Nu se folosește GPS automat și nu rulează actualizări în fundal."))
+        ui.put(content,ui.text("Coordonatele sunt rotunjite la două zecimale (~1 km). Sunt trimise numai la actualizare către MET, împreună cu IP-ul conexiunii. Nu se folosește GPS automat. Cât timp aplicația este deschisă pe Acasă sau Meteo, prognoza se reîmprospătează singură când expiră; cu aplicația închisă nu rulează nimic."))
         ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
         ui.put(content,ui.button("Retrage acordul și șterge cache-ul"){prefs.edit().remove("accepted").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};reset();Toast.makeText(a,"Cache și acord șterse",Toast.LENGTH_SHORT).show()})
         AlertDialog.Builder(a).setTitle("Locație prognoză").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
@@ -72,7 +78,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         if(loading)return
         if(prefs.getBoolean("accepted",false)){load();return}
         AlertDialog.Builder(a).setTitle("Prognoză MET Norway")
-            .setMessage("Serviciul primește IP-ul și coordonatele aproximative selectate. Datele sunt prognozate, nu măsurători la stația ta. Consultă condițiile MET înainte de a activa accesul. Aplicația va păstra răspunsul local și nu va actualiza în fundal.")
+            .setMessage("Serviciul primește IP-ul și coordonatele aproximative selectate. Datele sunt prognozate, nu măsurători la stația ta. Consultă condițiile MET înainte de a activa accesul. Aplicația păstrează răspunsul local și îl reîmprospătează singură cât timp este deschisă pe Acasă sau Meteo.")
             .setNeutralButton("Citește condițiile"){_,_->external("https://docs.api.met.no/doc/TermsOfService.html")}
             .setNegativeButton("Renunță",null)
             .setPositiveButton("Accept și actualizez"){_,_->prefs.edit().putBoolean("accepted",true).apply();load()}.show()
@@ -157,7 +163,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     }
 }
 
-private class MetWeatherGlyph(c:Context,private val symbol:String):View(c){
+internal class MetWeatherGlyph(c:Context,private val symbol:String):View(c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     init{contentDescription=MetMath.label(symbol)}
     override fun onDraw(canvas:Canvas){

@@ -237,6 +237,10 @@ class SmokeInstrumentation : Instrumentation() {
                 check(find(viewRoot()){it is TextView && it.text.toString()=="Panou de control"}!=null){"Launch dashboard missing"}
                 val first=find(viewRoot()){it.tag?.toString()?.startsWith("module:")==true}
                 check(first?.tag=="module:SDR"&&first?.isLongClickable==true){"Reordered dashboard did not load or long press is unavailable"}
+                // Module cards come before the session card and carry their live line.
+                val order=ArrayList<String>();fun walk(v:View){v.tag?.toString()?.let{order.add(it)};if(v is ViewGroup)for(i in 0 until v.childCount)walk(v.getChildAt(i))};walk(viewRoot())
+                check(order.indexOf("module:SDR") in 0 until order.indexOf("status:wifi")){"Session card precedes the module cards"}
+                for(id in listOf("Meteo","RoLink Live","SDR","Rețea"))check("live:$id" in order){"Missing live line: $id"}
             }
             // The dashboard exposes actual shortcuts, not decorative indicators.
             runOnMainSync{
@@ -256,6 +260,7 @@ class SmokeInstrumentation : Instrumentation() {
             }
             for(m in modules) {
                 click("module:$m")
+                if(m=="SDR Online")runOnMainSync{check(find(viewRoot()){it.tag=="sdr:list"}!=null){"Receiver list missing"}}
                 click("nav:Acasă")
             }
             // Navigation through the compact category pages (wide layouts open modules directly).

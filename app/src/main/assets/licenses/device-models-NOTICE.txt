@@ -1,0 +1,8 @@
+device_models.tsv.gz contains names only, no images or logos.
+- Phone models: Google Play supported devices list, https://storage.googleapis.com/play_public/supported_devices.csv (selected brands).
+- MiBeacon product identifiers: https://github.com/Bluetooth-Devices/xiaomi-ble (Apache License 2.0, see native_licenses/Apache-2.0.txt).
+Bluetooth message formats were re-implemented from public documentation:
+- Apple Continuity: https://github.com/furiousMAC/continuity
+- Find My device type bits: https://github.com/seemoo-lab/AirGuard
+- SwitchBot model letters: https://github.com/sblibs/pySwitchbot
+- Apple TV / HomePod identifiers: https://github.com/postlund/pyatv (MIT)

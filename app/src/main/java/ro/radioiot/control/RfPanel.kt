@@ -33,17 +33,24 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     private var wifiRows:List<ScanResult> = emptyList()
     private var band=2
     private var wifiPage=0
-    private val bleResults=linkedMapOf<String,android.bluetooth.le.ScanResult>()
+    private val bleSeen=linkedMapOf<String,BleSeen>()
+    private val bleDevices=hashMapOf<String,android.bluetooth.BluetoothDevice>()
+    private val bleOpen=hashSetOf<String>()
+    private var bleReader:BleInfoReader?=null
+    private var hideUnknown=false
+    @Volatile private var vendors:MacVendorTable?=null
     private val wifi get()=activity.applicationContext.getSystemService(WifiManager::class.java)
     fun close(){generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
     fun pause(){generation++;stopOperations();handler.removeCallbacksAndMessages(null);status?.text="Scanare oprită"}
     private fun stopOperations(){
         receiver?.let{runCatching{activity.unregisterReceiver(it)}};receiver=null
+        bleReader?.close();bleReader=null
         callback?.let{cb->runCatching{scanner?.stopScan(cb)}};callback=null;scanner=null
     }
     fun render(initialTab:Int=0){
         ui.put(root,ui.text("RF Analyzer",26f,true))
         ui.put(root,ui.text("Date raportate de radiourile interne Android. Nu sunt eșantioane RF/IQ.",13f))
+        Thread{ModelNames.load(activity);val db=runCatching{IdentityDatabases.oui(activity)}.getOrNull();activity.runOnUiThread{vendors=db;if(tab==0)showWifi() else if(tab==1)showBle()}}.start()
         val row=LinearLayout(activity)
         listOf("Wi-Fi","BLE","4G / 5G").forEachIndexed{i,name->row.addView(ui.button(name){switch(i)},LinearLayout.LayoutParams(0,-2,1f))}
         ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(initialTab.coerceIn(0,2))
@@ -52,11 +59,11 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         close();tab=i;val c=content?:return;c.removeAllViews()
         ui.put(c,ui.text(when(i){0->"Rețele Wi-Fi • canale și RSSI";1->"Bluetooth LE • advertising";else->"Celule mobile • semnal și benzi"},18f,true))
         status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
-        ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (15 s)";else->"Actualizează celule"}){authorize()})
-        if(i==1)ui.put(c,ui.button("Oprește"){pause()})
+        ui.put(c,ui.button(when(i){0->"Scanează Wi-Fi";1->"Scanează BLE (30 s)";else->"Actualizează celule"}){authorize()})
+        if(i==1){ui.put(c,ui.button("Oprește"){pause()});ui.put(c,CheckBox(activity).apply{text="Ascunde dispozitivele neidentificate";setTextColor(ui.fg);isChecked=hideUnknown;setOnCheckedChangeListener{_,v->hideUnknown=v;showBle()}})}
         if(i==0){val bands=LinearLayout(activity);listOf(2,5,6).forEach{b->bands.addView(ui.button("$b GHz"){band=b;wifiPage=0;showWifi()},LinearLayout.LayoutParams(0,-2,1f))};ui.put(c,bands)}
         results=ui.col();ui.put(c,results!!)
-        ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Afișează numai pachetele BLE advertising recepționate. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
+        ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Identifică după numele, producătorul și serviciile anunțate. „Citește modelul” se conectează o singură dată, doar la apăsare, și citește informațiile publice. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
         if(i==0)showWifi()
     }
     private fun permissions():Array<String> = if(tab==1&&Build.VERSION.SDK_INT>=31)arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -112,68 +119,100 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
             ui.put(c,ui.text("${r.level} dBm • canal ${channel(r.frequency)} • ${r.frequency} MHz • ${width(r)} MHz • ⓘ").apply{setOnClickListener{
                 android.app.AlertDialog.Builder(activity).setTitle("Parametri Wi-Fi").setMessage("RSSI: nivel recepționat în dBm; mai aproape de 0 = mai puternic.\nCanal: indexul frecvenței primare.\nMHz: frecvență centrală a canalului primar.\nLățime canal: spectrul nominal ocupat, nu debitul real.\nBSSID: adresa punctului de acces.\nCapabilități: autentificare și protocoale anunțate; nu audit de securitate.").setPositiveButton("Închide",null).show()
             }})
+            val wps=if(Build.VERSION.SDK_INT>=30)r.informationElements.filter{it.id==221}.firstNotNullOfOrNull{e->runCatching{val b=e.getBytes();WifiIdentity.wps(ByteArray(b.remaining()).also{x->b.get(x)})}.getOrNull()?.takeIf{it.isNotEmpty()}}.orEmpty() else emptyMap()
+            val vendor=if(NetworkIdentity.localMac(r.BSSID))"" else vendors?.lookup(r.BSSID).orEmpty()
+            val what=listOf(WifiIdentity.product(wps),wps["nume"].orEmpty(),vendor).filter{it.isNotBlank()}.distinct()
+            ui.put(c,ui.text(what.firstOrNull()?.let{WifiIdentity.kind(r.SSID,r.BSSID)+" • "+it}?:WifiIdentity.kind(r.SSID,r.BSSID),15f,true))
+            val standard=if(Build.VERSION.SDK_INT>=30)when(r.wifiStandard){ScanResult.WIFI_STANDARD_11N->"Wi-Fi 4";ScanResult.WIFI_STANDARD_11AC->"Wi-Fi 5";ScanResult.WIFI_STANDARD_11AX->"Wi-Fi 6";8->"Wi-Fi 7";1->"Wi-Fi vechi (a/b/g)";else->""} else ""
+            ui.put(c,ui.text(listOf(standard,"Securitate: "+WifiIdentity.security(r.capabilities),BleAds.near(r.level)).filter{it.isNotBlank()}.joinToString(" • ")+if(what.size>1)"\n"+what.drop(1).joinToString(" • ") else "",13f))
             val seconds=((SystemClock.elapsedRealtimeNanos()/1000-r.timestamp)/1000000).coerceAtLeast(0)
             ui.put(c,ui.text("${r.BSSID} • acum ${seconds}s\n${r.capabilities}",12f))
         }
     }
     private fun scanBle(){
-        val gen=generation;bleResults.clear();showBle();val adapter=activity.getSystemService(BluetoothManager::class.java)?.adapter
+        val gen=generation;bleSeen.clear();bleDevices.clear();bleOpen.clear();showBle();val adapter=activity.getSystemService(BluetoothManager::class.java)?.adapter
         if(adapter==null||!adapter.isEnabled){status?.text="Bluetooth este oprit sau indisponibil";return}
         scanner=adapter.bluetoothLeScanner?:throw IllegalStateException("Scanner BLE indisponibil")
         var dirty=false
         val refresh=Runnable{dirty=false;if(gen==generation)showBle()}
         callback=object:ScanCallback(){
             override fun onScanResult(type:Int,r:android.bluetooth.le.ScanResult){if(gen!=generation)return
-                val addr=r.device.address;if(bleResults.size<100||addr in bleResults)bleResults[addr]=r
-                onBleCount(bleResults.size)
-                if(!dirty){dirty=true;handler.postDelayed(refresh,500)}
+                val addr=r.device.address;if(bleSeen.size>=300&&addr !in bleSeen)return
+                merge(bleSeen.getOrPut(addr){BleSeen(addr)},r);bleDevices[addr]=r.device
+                onBleCount(bleSeen.size)
+                if(!dirty){dirty=true;handler.postDelayed(refresh,1200)}
             }
             override fun onScanFailed(errorCode:Int){if(gen==generation){status?.text="Scanare BLE eșuată: $errorCode";generation++;stopOperations();handler.removeCallbacksAndMessages(null)}}
         }
-        scanner!!.startScan(null,ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),callback!!)
-        status?.text="Scanez BLE timp de 15 secunde…"
-        handler.postDelayed({if(gen==generation){stopOperations();showBle();onBleCount(bleResults.size);status?.text="Gata • ${bleResults.size} dispozitive (maximum 100)"}},15000)
+        val settings=ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        // Bluetooth 5 devices may use only extended advertising, which the default settings hide.
+        if(adapter.isLeExtendedAdvertisingSupported)settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+        scanner!!.startScan(null,settings.build(),callback!!)
+        status?.text="Scanez BLE timp de 30 de secunde…"
+        handler.postDelayed({if(gen==generation){stopOperations();showBle();onBleCount(bleSeen.size);status?.text="Gata • ${bleSeen.size} dispozitive • ${bleSeen.values.count{BleAds.identify(it).confidence!="Necunoscută"}} identificate"}},30000)
+    }
+    private fun merge(s:BleSeen,r:android.bluetooth.le.ScanResult){
+        s.rssi=r.rssi;s.best=max(s.best,r.rssi);s.packets++;s.connectable=s.connectable||r.isConnectable
+        s.at=System.currentTimeMillis()-((SystemClock.elapsedRealtimeNanos()-r.timestampNanos)/1000000).coerceAtLeast(0)
+        val rec=r.scanRecord;(rec?.deviceName?:runCatching{r.device.name}.getOrNull())?.filter{!it.isISOControl()}?.takeIf{it.isNotBlank()}?.let{s.name=it.take(60)}
+        if(rec==null)return
+        s.raw=rec.bytes?:ByteArray(0)
+        rec.serviceUuids?.forEach{val u=it.toString();s.uuids.add(u);BleIdentity.shortUuid(u)?.let{n->s.services.add(n)}}
+        rec.serviceData.forEach{(k,v)->s.uuids.add(k.toString());BleIdentity.shortUuid(k.toString())?.let{n->s.services.add(n);s.data[n]=v}}
+        val md=rec.manufacturerSpecificData;for(i in 0 until md.size()){
+            // Apple devices alternate short messages; keep the one that identifies best.
+            val id=md.keyAt(i);val v=md.valueAt(i);val old=s.company[id]
+            if(id==0x004c&&old!=null&&BleAds.apple(old)?.confidence=="Ridicată"&&BleAds.apple(v)?.confidence!="Ridicată")continue
+            s.company[id]=v
+        }
     }
     private fun hex(b:ByteArray)=b.take(128).joinToString(" "){ "%02X".format(it.toInt() and 255) }
+    private fun readModel(addr:String,button:Button){
+        val device=bleDevices[addr]?:return
+        if(callback!=null)pause()
+        bleReader?.close();button.isEnabled=false;button.text="Citesc…"
+        bleReader=BleInfoReader(activity,device){info,error->
+            bleReader=null
+            if(error==null){bleSeen[addr]?.details=info;showBle()}else{button.isEnabled=true;button.text="Citește modelul";Toast.makeText(activity,error,Toast.LENGTH_LONG).show()}
+        }.also{it.start()}
+    }
     private fun showBle(){
+        if(tab!=1)return
         val out=results?:return;out.removeAllViews()
-        for((addr,r) in bleResults.toList().sortedByDescending{it.second.rssi}){
-            val rec=r.scanRecord;val name=rec?.deviceName?:runCatching{r.device.name}.getOrNull().orEmpty()
-            val c=ui.card(out,name.ifBlank{"BLE fără nume"})
-            val services=linkedSetOf<Int>();val companies=linkedSetOf<Int>();var bthome:ByteArray?=null;var ibeacon=false
-            if(rec!=null){
-                rec.serviceUuids?.forEach{BleIdentity.shortUuid(it.toString())?.let{u->services.add(u)}}
-                for(entry in rec.serviceData.entries){
-                    BleIdentity.shortUuid(entry.key.toString())?.let{u->services.add(u);if(u==0xfcd2)bthome=entry.value}
-                }
-                val md=rec.manufacturerSpecificData
-                for(i in 0 until md.size()){
-                    val id=md.keyAt(i);val data=md.valueAt(i);companies.add(id)
-                    if(id==0x004c&&data.size>=23&&data[0]==2.toByte()&&data[1]==0x15.toByte())ibeacon=true
-                }
-            }
-            bthome?.let{WeatherData.bthome(name.ifBlank{addr},it,System.currentTimeMillis()-((SystemClock.elapsedRealtimeNanos()-r.timestampNanos)/1000000).coerceAtLeast(0))}
-            val hint=BleIdentity.classify(name,rec?.bytes?:byteArrayOf(),services,companies,bthome,ibeacon)
-            ui.put(c,ui.text(hint.kind,17f,true))
+        val rows=bleSeen.values.map{it to BleAds.identify(it)}
+        if(rows.isEmpty())return
+        val groups=rows.groupingBy{it.second.kind}.eachCount().entries.sortedByDescending{it.value}
+        ui.put(out,ui.text(groups.take(8).joinToString(" • "){"${it.value} × ${it.key}"},13f))
+        val order=mapOf("Ridicată" to 0,"Medie" to 1,"Scăzută" to 2)
+        for((s,hint) in rows.filter{!hideUnknown||it.second.confidence!="Necunoscută"||it.first.details.isNotEmpty()}.sortedWith(compareBy<Pair<BleSeen,TypeHint>>{order[it.second.confidence]?:3}.thenByDescending{it.first.best}).take(120)){
+            val addr=s.address
+            s.data[0xfcd2]?.let{WeatherData.bthome(s.name.ifBlank{addr},it,s.at)}
+            val read=listOf(s.details["Producător"].orEmpty(),s.details["Model"].orEmpty()).filter{it.isNotBlank()}.joinToString(" ")
+            val title=s.name.ifBlank{s.details["Nume"].orEmpty()}.ifBlank{read}.ifBlank{hint.model}.ifBlank{hint.kind}
+            val c=ui.card(out,title)
+            if(title!=hint.kind)ui.put(c,ui.text(hint.kind,16f,true))
+            listOf(hint.model,read).filter{it.isNotBlank()&&it!=title}.distinct().forEach{ui.put(c,ui.text("Model: $it",15f))}
+            val manufacturers=s.company.keys.mapNotNull{IdentityDatabases.companies(activity)[it]}.distinct()
+            if(manufacturers.isNotEmpty())ui.put(c,ui.text("Producător anunțat: "+manufacturers.joinToString(),13f))
+            s.company[0x004c]?.let{BleAds.podsBattery(it)}?.let{ui.put(c,ui.text("Baterie: $it",13f))}
+            val more=s.details.filterKeys{it !in setOf("Producător","Model","Nume")}
+            if(more.isNotEmpty())ui.put(c,ui.text(more.entries.joinToString(" • "){it.key+": "+it.value},13f))
             ui.put(c,ui.text("Încredere: "+hint.confidence+" • "+hint.reason,13f))
-            val manufacturers=companies.mapNotNull{IdentityDatabases.companies(activity)[it]}.distinct()
-            if(manufacturers.isNotEmpty())ui.put(c,ui.text("Companie advertising: "+manufacturers.joinToString()+" • nu confirmă modelul",13f))
-            ui.put(c,ui.text("$addr • ${r.rssi} dBm"))
-            if(rec==null)continue
-            val technical=ui.col().apply{visibility=View.GONE}
-            ui.put(c,ui.button("Detalii advertising"){technical.visibility=if(technical.visibility==View.VISIBLE)View.GONE else View.VISIBLE},5)
+            ui.put(c,ui.text("${s.rssi} dBm • ${BleAds.near(s.rssi)} • $addr",13f))
+            if(s.connectable&&s.details.isEmpty())ui.put(c,ui.button("Citește modelul"){}.also{b->b.setOnClickListener{readModel(addr,b)}},5)
+            val technical=ui.col().apply{visibility=if(addr in bleOpen)View.VISIBLE else View.GONE}
+            ui.put(c,ui.button("Detalii advertising"){if(!bleOpen.add(addr))bleOpen.remove(addr);technical.visibility=if(addr in bleOpen)View.VISIBLE else View.GONE},5)
             ui.put(c,technical)
-            val md=rec.manufacturerSpecificData
-            for(i in 0 until md.size()){
-                val id=md.keyAt(i);val data=md.valueAt(i);ui.put(technical,ui.text("Manufacturer 0x%04X: %s".format(id,hex(data)),12f))
+            for((id,data) in s.company){
+                ui.put(technical,ui.text("Manufacturer 0x%04X: %s".format(id,hex(data)),12f))
                 if(id==0x004c&&data.size>=23&&data[0]==2.toByte()&&data[1]==0x15.toByte()){
                     val b=ByteBuffer.wrap(data,2,21);val uuid=UUID(b.long,b.long);val major=b.short.toInt() and 65535;val minor=b.short.toInt() and 65535
                     ui.put(technical,ui.text("iBeacon: $uuid • major $major • minor $minor • Tx ${b.get()} dBm",13f))
                 }
             }
-            rec.serviceData.forEach{(uuid,data)->
-                ui.put(technical,ui.text("Service $uuid: ${hex(data)}",12f))
-                if(uuid.toString().startsWith("0000feaa")&&data.isNotEmpty()){
+            for((id,data) in s.data){
+                ui.put(technical,ui.text("Service 0x%04X: %s".format(id,hex(data)),12f))
+                if(id==0xfeaa&&data.isNotEmpty()){
                     when(data[0].toInt() and 255){
                         0->if(data.size>=18)ui.put(technical,ui.text("Eddystone UID • namespace ${hex(data.copyOfRange(2,12))} • ID ${hex(data.copyOfRange(12,18))}",12f))
                         0x20->if(data.size>=14&&data[1]==0.toByte()){
@@ -182,8 +221,8 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
                     }
                 }
             }
-            rec.serviceUuids?.let{uuids->ui.put(technical,ui.text("Servicii UUID: "+uuids.joinToString("\n"){u->u.toString()+ (IdentityDatabases.service(activity,u.toString())?.let{" • "+it}?:"")},12f))}
-            ui.put(technical,ui.text("HEX: "+hex(rec.bytes),12f))
+            if(s.uuids.isNotEmpty())ui.put(technical,ui.text("Servicii UUID: "+s.uuids.joinToString("\n"){u->u+(IdentityDatabases.service(activity,u)?.let{" • "+it}?:"")},12f))
+            ui.put(technical,ui.text("Pachete: ${s.packets} • HEX: "+hex(s.raw),12f))
         }
     }
     @Suppress("DEPRECATION")
@@ -202,7 +241,9 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         val out=results?:return;out.removeAllViews()
         if(cells.isEmpty())ui.put(out,ui.text("Nicio celulă disponibilă. Verifică locația, SIM-ul și permisiunile."))
         for(cell in cells.sortedByDescending{it.isRegistered}){
-            val c=ui.card(out,"${if(cell.isRegistered)"Activă" else "Vecină"} • ${cell.javaClass.simpleName.removePrefix("CellInfo")}")
+            val tech=when{cell is CellInfoLte->"4G LTE";cell is CellInfoGsm->"2G GSM";cell is CellInfoWcdma->"3G UMTS";Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->"5G NR";else->cell.javaClass.simpleName.removePrefix("CellInfo")}
+            val operator=if(Build.VERSION.SDK_INT<28)null else when{cell is CellInfoLte->cell.cellIdentity.operatorAlphaLong;cell is CellInfoGsm->cell.cellIdentity.operatorAlphaLong;cell is CellInfoWcdma->cell.cellIdentity.operatorAlphaLong;Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->cell.cellIdentity.operatorAlphaLong;else->null}?.toString()?.takeIf{it.isNotBlank()}
+            val c=ui.card(out,"${if(cell.isRegistered)"Activă" else "Vecină"} • $tech"+(operator?.let{" • $it"}?:""))
             val info=when{
                 cell is CellInfoLte->{val id=cell.cellIdentity;val s=cell.cellSignalStrength
                     "CID ${metric(id.ci)} • PCI ${metric(id.pci)} • TAC ${metric(id.tac)}\nEARFCN ${metric(id.earfcn)} • benzi ${if(Build.VERSION.SDK_INT>=30)id.bands.joinToString().ifBlank{"—"} else "—"}\nRSRP ${metric(s.rsrp)} dBm • RSRQ ${metric(s.rsrq)} dB • RSSNR ${metric(s.rssnr)} dB\nSemnal ${metric(s.dbm)} dBm"}

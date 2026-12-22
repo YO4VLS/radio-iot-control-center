@@ -6,6 +6,17 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.27.0] — 2026-12-22 (build 29)
+- Home: module cards first, each with a live line where data exists; "Starea sesiunii" is a separate card below. New default card order; a saved order is kept.
+- Weather refreshes by itself while Home or Weather is open, after the one-time MET agreement and never before the expiry time announced by MET. No refresh while the app is closed.
+- RoLink card: node transmitting now, or the last one with its time, from the event stream of the official page (one connection, only while Home is visible).
+- Network scan: ports probed in parallel, second slower pass for silent addresses, own DNS-SD type enumeration and reverse mDNS names, public identity pages (Samsung TV, Google Cast, Roku, Sonos, Hue, WLED), TLS certificate names, more web signatures, services in plain words. No logins are attempted.
+- Bundled model table: about 12,000 phone, Apple and Xiaomi sensor identifiers to product names.
+- BLE scan: 30 s, extended advertising, merged packets, Apple Continuity, AirTag/Find My, SmartTag, Tile, Find Hub, MiBeacon, SwitchBot, Microsoft, Meshtastic; summary by type; optional one-time read of the public model name.
+- Wi-Fi: access point maker and model (WPS element or address block), generation, security in plain words. Cells: technology and operator.
+- SDR Online: searchable receiver list from receiverbook.de with area, coverage, type, distance, favorites and start frequency.
+- Not verified on physical devices. See BACKLOG-v0.27.md.
+
 ## [0.26.0] — 2026-12-22 (build 28)
 - New HackRF transmitter module, requested by the owner for antenna use: microphone voice (FM with CTCSS, USB, LSB, AM), CW, APRS, SSTV (9 modes), FT8, FT4, WSPR, RTTY, PSK31, WAV, DTMF, tone and tuning carrier; TX gain 0–47 dB, internal RF amplifier, hold or latched PTT.
 - TX safeguards: amateur bands only including occupied bandwidth, beacon frequencies excluded, callsign required, confirmation valid for 10 minutes, time limit, stop on leaving the screen, every start logged. No jamming, replay or simulation of other services.

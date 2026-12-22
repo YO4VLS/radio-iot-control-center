@@ -149,6 +149,7 @@ class MainActivity : Activity() {
     private var rfInitialTab=0
     private data class MetricViews(val container:LinearLayout,val label:String,val value:TextView,val detail:TextView)
     private val dashboardMetrics=mutableMapOf<String,MetricViews>()
+    private var homeLive:HomeLive?=null
     private val dashboardHandler=Handler(Looper.getMainLooper())
     private var dashboardResumed=false
     private val dashboardTicker=object:Runnable{
@@ -329,6 +330,7 @@ class MainActivity : Activity() {
         safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
         safeClose("MeshCore"){meshPanel?.close()};meshPanel=null
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
+        safeClose("Acasă"){homeLive?.close()};homeLive=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
         safeClose("HA discovery"){haDiscovery?.close()};haDiscovery=null
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
@@ -357,7 +359,7 @@ class MainActivity : Activity() {
     }
     override fun onStop() {
         WeatherData.flush()
-        dashboardResumed=false
+        dashboardResumed=false;homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
         safeClose("MeshCore — pauză"){meshPanel?.pause()}
         dashboardHandler.removeCallbacks(dashboardTicker)
@@ -644,16 +646,18 @@ class MainActivity : Activity() {
         put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
     }
-    private fun moduleTile(m:Module,dest:String=m.name):LinearLayout {
+    private fun moduleTile(m:Module,dest:String=m.name,live:HomeLive?=null):LinearLayout {
         val c=col().apply {
             background=ui.ripple(panel,20,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
             minimumHeight=dp(if(wide)118 else 136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
             setOnClickListener{navigate(dest)}
         }
         val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(ui.accentSoft,11);setPadding(dp(8),dp(8),dp(8),dp(8))}
-        c.addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)).apply{bottomMargin=dp(10)})
+        val icon=row().apply{addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)))}
+        c.addView(icon,LinearLayout.LayoutParams(-2,-2).apply{bottomMargin=dp(10)})
         put(c,text(m.name,17f,fg,true),4)
         put(c,text(m.description,13f,muted),0)
+        live?.attach(m.name,c,icon)
         return c
     }
     private fun tiles(modules:List<Module>) {
@@ -672,13 +676,14 @@ class MainActivity : Activity() {
         tiles(g.modules)
     }
     private fun homeIds():List<String> {
-        val defaults=groups.flatMap{it.modules}.map{it.name}
+        // Cards with live information come first until the user arranges them.
+        val defaults=(listOf("Meteo","RoLink Live","SDR","APRS","Rețea","RF Analyzer","SDR Online","Home Assistant","Sateliți și QO-100","HF și propagare")+groups.flatMap{it.modules}.map{it.name}).distinct()
         val saved=runCatching{val j=JSONArray(prefString("homeOrder","[]"));(0 until j.length()).map{j.optString(it)}}.getOrDefault(emptyList())
         return HomeOrder.normalize(defaults,saved)
     }
     private fun saveHomeIds(ids:List<String>){prefs.edit().putString("homeOrder",JSONArray(ids).toString()).apply()}
     private fun homeTiles(grid:LinearLayout){
-        grid.removeAllViews()
+        grid.removeAllViews();homeLive?.clear()
         val byId=groups.flatMap{it.modules}.associateBy{it.name}
         val ids=homeIds()
         val columns=DesktopLayout.tiles(contentDp,wide)
@@ -718,7 +723,7 @@ class MainActivity : Activity() {
         ids.mapNotNull{byId[it]}.chunked(columns).forEach{entries->
             val row=row().apply{gravity=Gravity.TOP}
             entries.forEachIndexed{i,m->
-                val tile=moduleTile(m)
+                val tile=moduleTile(m,live=homeLive)
                 tile.contentDescription=m.name+"; ține apăsat pentru mutare"
                 tile.setOnLongClickListener{v->
                     val started=runCatching{v.startDragAndDrop(ClipData.newPlainText("Card",m.name),View.DragShadowBuilder(v),m.name,0)}.getOrDefault(false)
@@ -767,7 +772,7 @@ class MainActivity : Activity() {
     private fun checkedTime(at:Long)=SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(Date(at))
     private fun startDashboardTicker(){
         dashboardHandler.removeCallbacks(dashboardTicker)
-        if(screen=="Acasă"&&dashboardResumed)dashboardHandler.post(dashboardTicker)
+        if(screen=="Acasă"&&dashboardResumed){dashboardHandler.post(dashboardTicker);homeLive?.resume()}
     }
     @Suppress("DEPRECATION")
     private fun refreshDashboard(){
@@ -828,11 +833,43 @@ class MainActivity : Activity() {
         else metric("meshcore","Neverificat","Acces prin MQTT / terminal")
         val usbCount=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.size?:0}.getOrNull()
         metric("usb",usbCount?.let{"$it disp."}?:"Indisponibil","USB OTG")
+        refreshCards(usbCount?:0)
+    }
+    /** The same facts as in the session card, shortened for the module cards. */
+    private fun refreshCards(usbCount:Int){
+        val live=homeLive?:return
+        fun v(id:String):String=dashboardMetrics[id]?.value?.text?.toString().orEmpty()
+        fun d(id:String):String=dashboardMetrics[id]?.detail?.text?.toString().orEmpty()
+        val ss=SdrPlayback.snapshot
+        live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
+        val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
+        live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} BLE"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
+        live.show("Rețea",listOf(v("ip"),lanSummary?.let{"${it.count} dispozitive"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
+        val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(haData[i]?.let{"${it.length()} entități"}?:if(haCheckedAt[i]>0)"citire eșuată" else "neverificat")}
+        live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else accent)
+        live.show("Consolă TCP",v("tcp"),if(v("tcp")=="Conectat")goodStatus else muted)
+        live.show("MeshCore Companion",if(meshcoreMessageAt>0)"Ultimul mesaj ${checkedTime(meshcoreMessageAt)}" else "")
+        live.show("Echipamente","${records.length()} în inventar");live.show("USB diagnostic",if(usbCount==0)"Nimic conectat" else "$usbCount conectate",if(usbCount==0)muted else goodStatus)
+        val hack=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.values?.any{HackRfRx.matches(it)}==true}.getOrDefault(false)
+        live.show("Emisie HackRF",if(hack)"HackRF conectat" else "HackRF neconectat",if(hack)goodStatus else muted)
     }
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     private fun home(){
         put(body,text("Panou de control",30f,fg,true),10)
+        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
+        homeLive=HomeLive(this,ui)
+        val grid=col();put(body,grid,4);homeTiles(grid)
+        put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
+        put(body,button("Aranjează cardurile"){
+            val ids=homeIds()
+            AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
+                val from=ids[which]
+                AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
+                    saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
+                }.setNegativeButton("Renunță",null).show()
+            }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
+        },10)
         val state=card(body,"Starea sesiunii")
         val metrics=listOf(
             dashboardMetric("Wi-Fi","wifi"){openRf(0)},
@@ -860,19 +897,6 @@ class MainActivity : Activity() {
             put(state,row,7)
         }
         refreshDashboard();startDashboardTicker()
-        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
-        put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
-        val grid=col()
-        put(body,button("Aranjează cardurile"){
-            val ids=homeIds()
-            AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
-                val from=ids[which]
-                AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
-                    saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
-                }.setNegativeButton("Renunță",null).show()
-            }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
-        },10)
-        put(body,grid,10);homeTiles(grid)
         val favorites=card(body,"Favorite IP");ManagedDevices(this).render(favorites,true)
         val live=card(body,"RoLink • status live","Pagina oficială afișează ultimele transmisii.")
         put(live,button("Încarcă informațiile live aici"){

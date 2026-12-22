@@ -4,8 +4,10 @@ import java.net.InetAddress
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.ConnectException
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
+import java.nio.channels.SocketChannel
 
 data class LocalAddress(val name:String,val address:String,val prefix:Int)
 data class FoundHost(val address:String,val reachability:String,val ports:List<Int>)
@@ -41,17 +43,33 @@ object LanDiscovery {
         val n=ipValue(a.address)?:return null;if(!privateIp(n)||a.prefix !in 1..30)return null
         val p=maxOf(24,a.prefix);return "${ipString(n and mask(p))}/$p"
     }
-    /** Normal TCP connection attempts; no authentication, service requests or payloads. */
+    /** Normal TCP connection attempts, several ports at once; no authentication, service requests or payloads.
+     * A refused connection also proves that the host is there. */
     fun probe(address:String,ports:IntArray,timeout:Int=250):FoundHost?{
         val ip=InetAddress.getByName(address)
         val reachable=runCatching{ip.isReachable(timeout)}.getOrDefault(false)
-        var refused=false;val open=ArrayList<Int>()
-        for(port in ports){
+        var refused=false;val open=java.util.TreeSet<Int>()
+        fun failed(e:Exception){val m=e.message.orEmpty();if(e is ConnectException&&(m.contains("refused",true)||m.contains("ECONNREFUSED",true)))refused=true}
+        for(part in ports.toList().chunked(16)){
             if(Thread.currentThread().isInterrupted)return null
-            try{Socket().use{it.connect(InetSocketAddress(ip,port),timeout);open.add(port)}}
-            catch(e:ConnectException){if(e.message?.contains("refused",ignoreCase=true)==true||e.message?.contains("ECONNREFUSED",ignoreCase=true)==true)refused=true}
-            catch(_:Exception){}
+            val channels=ArrayList<SocketChannel>()
+            try{Selector.open().use{sel->
+                for(port in part){
+                    val ch=runCatching{SocketChannel.open()}.getOrNull()?:continue
+                    channels.add(ch)
+                    try{ch.configureBlocking(false);if(ch.connect(InetSocketAddress(ip,port)))open.add(port) else ch.register(sel,SelectionKey.OP_CONNECT,port)}catch(e:Exception){failed(e);runCatching{ch.close()}}
+                }
+                val end=System.nanoTime()+timeout*1_000_000L
+                while(sel.keys().any{it.isValid}){
+                    val left=(end-System.nanoTime())/1_000_000;if(left<=0||Thread.currentThread().isInterrupted)break
+                    sel.select(left);val it=sel.selectedKeys().iterator()
+                    while(it.hasNext()){val k=it.next();it.remove();val ch=k.channel() as SocketChannel
+                        try{if(ch.finishConnect())open.add(k.attachment() as Int)}catch(e:Exception){failed(e)}
+                        k.cancel();runCatching{ch.close()}
+                    }
+                }
+            }}catch(_:java.io.IOException){}finally{channels.forEach{runCatching{it.close()}}}
         }
-        return if(reachable||open.isNotEmpty()||refused)FoundHost(address,if(reachable)"reachability" else if(open.isNotEmpty())"TCP activ" else "TCP refuzat",open) else null
+        return if(reachable||open.isNotEmpty()||refused)FoundHost(address,if(reachable)"reachability" else if(open.isNotEmpty())"TCP activ" else "TCP refuzat",open.toList()) else null
     }
 }
