@@ -212,7 +212,8 @@ class SmokeInstrumentation : Instrumentation() {
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
-                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager")
+                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
+                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA")
             fun viewRoot()=a.window.decorView
             fun assertHealthy(){
                 check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
@@ -282,6 +283,21 @@ class SmokeInstrumentation : Instrumentation() {
             check(QsoStore(java.io.File(qsoDir,"log.adi")).load().single().call=="N0CALL"){"QSO not saved"}
             for(k in listOf("power","antenna","link"))click("fold:ham:$k")
             qsoDir.deleteRecursively()
+            // Transmitter: every guard answers before USB is touched; the emulator has no HackRF.
+            fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
+            fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
+            for(k in TxKind.entries){TxPanel.draft=TxDraft(145_500_000,k);click("nav:Acasă");click("module:Emisie HackRF")}
+            TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
+            click("tx:start");shows("tx:status","Bifează")
+            click("tx:arm");set("tx:call","");click("tx:start");shows("tx:status","indicativul")
+            set("tx:call","N0CALL");set("tx:freq","100.0");click("tx:start");shows("tx:status","benzile de radioamatori")
+            set("tx:freq","145.5");click("tx:start");shows("tx:status","HackRF nedetectat");click("tx:stop")
+            homePrefs.edit().remove("hamCall").remove("txFreq").commit()
+            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");shows("sat:qo100","elevație");click("sat:qo:calc")
+            set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")
+            val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
+            click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
+            check(EmStore(java.io.File(emDir,"log.json")).load().second.single().call=="N0CALL"){"Net entry not saved"};emDir.deleteRecursively()
             click("nav:Acasă");click("module:APRS")
             for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
             click("aprs:settings");click("aprs:settings")
@@ -312,7 +328,7 @@ class SmokeInstrumentation : Instrumentation() {
             testAprsMapAndTracker(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 20 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

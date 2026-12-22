@@ -287,6 +287,8 @@ class SdrPlaybackService:Service(){
                 var demod=newDemod()
                 var aprs=if(config.aprs)AfskAprs(emit)else null
                 var dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
+                fun newCtcss()=if(config.dtmf&&mode==RxMode.NFM)CtcssDetector(emit)else null
+                var ctcss=newCtcss()
                 var adsb=if(config.adsb)AdsbDecoder(emit)else null
                 var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
                 val fft=SdrFft();var frame:FloatArray?=null
@@ -300,14 +302,14 @@ class SdrPlaybackService:Service(){
                         val newTune=SdrPlayback.tuned;val newMode=SdrPlayback.mode
                         if(newTune!=tuned||newMode!=mode||lastSeq!=0L&&block.seq!=lastSeq+1){
                             tuned=newTune;mode=newMode;rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
-                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
+                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
                             live?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
                         }
                         lastSeq=block.seq
                         SdrPlayback.capture?.iq(bytes)
                         if(demod!=null){
-                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit)}
+                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);ctcss?.feed(pcm);RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit)}
                             if(SdrPlayback.playing){
                                 try{if(audio==null)audio=SdrAudio();val v=SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}

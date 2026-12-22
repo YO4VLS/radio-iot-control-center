@@ -67,7 +67,11 @@ class MainActivity : Activity() {
             Module("RoLink Live","Ultimele transmisii • status oficial","radio"),
             Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
             Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","radio"),
-            Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","inventory")
+            Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","inventory"),
+            Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","radio"),
+            Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","wave"),
+            Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
+            Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","mesh")
         )),
         Group("Rețea", "network", listOf(
             Module("Rețea","Descoperă IP-uri, servicii și camere LAN","network"),
@@ -101,6 +105,11 @@ class MainActivity : Activity() {
     private var identityDbPanel:IdentityDatabasePanel?=null
     private var remotePanel2:RemoteRadioPanel?=null
     private var hamPanel:HamToolsPanel?=null
+    private var txPanel:TxPanel?=null
+    private var satPanel:SatPanel?=null
+    private var hfPanel:HfPanel?=null
+    private var emPanel:EmPanel?=null
+    private var backupPanel:BackupPanel?=null
     private val LOG_OUT=7963
     private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
@@ -327,6 +336,10 @@ class MainActivity : Activity() {
         safeClose("SDR online"){onlinePanel?.close()};onlinePanel=null
         safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
         safeClose("Unelte radioamator"){hamPanel?.close()};hamPanel=null;txStatus=null
+        safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
+        safeClose("Sateliți"){satPanel?.close()};satPanel=null
+        safeClose("HF"){hfPanel?.close()};hfPanel=null
+        safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
         safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
@@ -350,6 +363,7 @@ class MainActivity : Activity() {
         dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
+        safeClose("Emisie HackRF — pauză"){txPanel?.pause()}
         safeClose("RF — pauză"){rfPanel?.pause()}
         safeClose("Rețea — pauză"){networkPanel?.close()}
         safeClose("SDR — pauză"){sdrPollHandler.removeCallbacks(sdrPoll);if(!usbPending && sdrUsbPending==null)stopLocalSdr()}
@@ -393,6 +407,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
+        ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
@@ -545,6 +560,10 @@ class MainActivity : Activity() {
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body);hamPanel?.render()}
+                "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
+                "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,::listenOn,::prepareTx);satPanel?.render()}
+                "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
+                "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
@@ -566,6 +585,7 @@ class MainActivity : Activity() {
                         draw()
                         (body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
                     }.render()
+                    backupPanel=BackupPanel(this,body){recreate()};backupPanel?.render()
                 }
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
@@ -1268,7 +1288,7 @@ class MainActivity : Activity() {
         put(dec,text("FT8/FT4: sincronizare aproximativă UTC din ceasul telefonului. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
         put(dec,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}},2)
         put(dec,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}},2)
-        put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
+        put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM) și ton CTCSS (NFM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}},2)
         put(dec,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
@@ -1336,25 +1356,33 @@ class MainActivity : Activity() {
         if(!SdrPlayback.snapshot.active)view.tune(sdrShown)
         refreshSdr();startSdrPoll()
     }
+    /** Opens the receiver with a prepared frequency; reception still starts from its own button. */
+    private fun listenOn(hz:Long,mode:RxMode){
+        if(hz !in 1_000_000L..6_000_000_000L){Toast.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Toast.LENGTH_LONG).show();return}
+        if(SdrPlayback.snapshot.active)stopSdr()
+        sdrFrequency=SdrTuning.mhz(hz);rxMode=mode;prefs.edit().putString("sdrFrequency",sdrFrequency).putString("rxMode",mode.name).apply();navigate("SDR")
+    }
+    private fun prepareTx(d:TxDraft){TxPanel.draft=d;navigate("Emisie HackRF")}
+    private fun usbNotice(s:String){sdrMessage(s);txPanel?.notice(s)}
     private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)
     private fun requestSdrUsb(rtl:Boolean,next:(android.hardware.usb.UsbDevice)->Unit){
         val manager=getSystemService(USB_SERVICE) as UsbManager
         val devices=manager.deviceList.values.filter{if(rtl)RtlNativeRx.matches(it)else HackRfRx.matches(it)}
         val label=if(rtl)"RTL-SDR" else "HackRF"
-        if(devices.size!=1){sdrMessage(if(devices.isEmpty()&&!rtl&&manager.deviceList.values.any{it.vendorId==0x1d50&&it.productId==0x6018})"Dispozitiv 1D50:6018 detectat. Dacă este PortaPack, alege HackRF în meniul lui, apoi încearcă din nou." else if(devices.isEmpty())"Conectează $label prin USB OTG" else "Conectează un singur $label");return}
-        val d=devices.first()
+        if(devices.size!=1){usbNotice(if(devices.isEmpty()&&!rtl&&manager.deviceList.values.any{it.vendorId==0x1d50&&it.productId==0x6018})"Dispozitiv 1D50:6018 detectat. Dacă este PortaPack, alege HackRF în meniul lui, apoi încearcă din nou." else if(devices.isEmpty())"Conectează $label prin USB OTG" else "Conectează un singur $label");return}
+        val d=devices.first();val origin=screen
         if(manager.hasPermission(d)){next(d);return}
         val action=packageName+".SDR_USB"
         sdrUsbReceiver?.let{runCatching{unregisterReceiver(it)}}
         val receiver=object:android.content.BroadcastReceiver(){override fun onReceive(c:android.content.Context?,i:android.content.Intent?){
             if(i?.action!=action || sdrUsbPending!=d)return
             sdrUsbPending=null;val f=sweepPending;sweepPending=null
-            if(manager.hasPermission(d)&&screen=="SDR")f?.invoke(d)else{sdrMessage("Acces USB $label refuzat");txStatus?.text="Acces USB $label refuzat"}
+            if(manager.hasPermission(d)&&screen==origin)f?.invoke(d)else{usbNotice("Acces USB $label refuzat");txStatus?.text="Acces USB $label refuzat"}
         }}
         sdrUsbReceiver=receiver
         if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(receiver,android.content.IntentFilter(action),android.content.Context.RECEIVER_NOT_EXPORTED)else registerReceiver(receiver,android.content.IntentFilter(action))
-        sweepPending=next;sdrUsbPending=d;sdrMessage("Aștept permisiunea USB $label…")
-        try{manager.requestPermission(d,android.app.PendingIntent.getBroadcast(this,7135,android.content.Intent(action).setPackage(packageName),android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if(android.os.Build.VERSION.SDK_INT>=31)android.app.PendingIntent.FLAG_MUTABLE else 0)))}catch(e:Exception){sdrUsbPending=null;sweepPending=null;sdrMessage("USB: ${e.message}")}
+        sweepPending=next;sdrUsbPending=d;usbNotice("Aștept permisiunea USB $label…")
+        try{manager.requestPermission(d,android.app.PendingIntent.getBroadcast(this,7135,android.content.Intent(action).setPackage(packageName),android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if(android.os.Build.VERSION.SDK_INT>=31)android.app.PendingIntent.FLAG_MUTABLE else 0)))}catch(e:Exception){sdrUsbPending=null;sweepPending=null;usbNotice("USB: ${e.message}")}
     }
     private fun launchSdrUsb(){
         stopLocalSdr()
@@ -1415,6 +1443,10 @@ class MainActivity : Activity() {
             val r=runCatching{contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
             runOnUiThread{Toast.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Toast.LENGTH_LONG).show()}}};return}
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==EmPanel.NET_OUT){ui.action("Export EmComm"){emPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==BackupPanel.OUT||requestCode==BackupPanel.IN){ui.action("Copie de siguranță"){backupPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==IdentityDatabasePanel.IMPORT){identityDbPanel?.fileResult(resultCode,data);return}
         if(requestCode==AudioDecoderPanel.WAV||requestCode==AudioDecoderPanel.PNG){audioDecoder?.fileResult(requestCode,resultCode,data);return}
         if(requestCode in RadioManagerPanel.CSV_IN..RadioManagerPanel.FLASH_IN){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}
@@ -1478,10 +1510,11 @@ class MainActivity : Activity() {
         title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
+          "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: calibrare PPM, SDP4, Doppler continuu la emisie, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. RF APRS tracker background și iGate bidirecțional rămân.",
-          "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control remote TX/PTT nu este activat.",
+          "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
           "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."
         ).forEach{card(body,it.first,it.second)}

@@ -1,12 +1,12 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.25.0 (build 27)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.26.0 (build 28)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.25.0 (build 27)
+## Current source — v0.26.0 (build 28)
 
-Adds amateur radio tools (QSO log with ADIF, locator, RF calculators), SDR memories and complete log export. Includes the rebuilt SDR and APRS screens. Includes selectable themes, an interface optimized for Samsung DeX and monitors, and module search. Includes v0.22.1, which fixes the v0.22 SDR receiver regression and adds a local, redacted event log. No APK is archived for it yet; use the CI artifact for testing. Lists: [BACKLOG-v0.25.md](BACKLOG-v0.25.md), [CHANGELOG.md](CHANGELOG.md). **Do not rely on the archived v0.22.0 APK for SDR reception.**
+Adds a HackRF transmitter for the amateur bands (voice, CW, APRS, SSTV, FT8/FT4, WSPR, RTTY, PSK31), satellite passes with Doppler and QO-100, HF tools, EmComm messages with a VARA network client, and backup/restore. **The transmitter has not been tested on hardware; HackRF has no harmonic filters.** Includes amateur radio tools (QSO log with ADIF, locator, RF calculators), SDR memories and complete log export. Includes the rebuilt SDR and APRS screens. Includes selectable themes, an interface optimized for Samsung DeX and monitors, and module search. Includes v0.22.1, which fixes the v0.22 SDR receiver regression and adds a local, redacted event log. No APK is archived for it yet; use the CI artifact for testing. Lists: [BACKLOG-v0.26.md](BACKLOG-v0.26.md), [CHANGELOG.md](CHANGELOG.md). **Do not rely on the archived v0.22.0 APK for SDR reception.**
 
 ## Latest archived APK — v0.22.0 (21 December 2026)
 
