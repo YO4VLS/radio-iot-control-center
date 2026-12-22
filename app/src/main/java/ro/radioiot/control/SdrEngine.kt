@@ -6,15 +6,26 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.math.*
 
+/**
+ * Pool of [blocks] reusable IQ buffers, each exactly [blockBytes] long.
+ * Do not fill it inside ArrayBlockingQueue.apply: there `size` is the queue's element count (v0.22 regression).
+ */
+internal fun iqBlockPool(blocks:Int,blockBytes:Int):java.util.concurrent.ArrayBlockingQueue<ByteArray>{
+    require(blocks>0&&blockBytes>0&&blockBytes%2==0) { "Rezervor IQ invalid: $blocks blocuri de $blockBytes octeți" }
+    val pool=java.util.concurrent.ArrayBlockingQueue<ByteArray>(blocks)
+    repeat(blocks){pool.offer(ByteArray(blockBytes))}
+    return pool
+}
+
 /** FFT of unsigned, interleaved I/Q, normalized to complex amplitude full scale. */
 class SdrFft(val size: Int = 1024) {
-    init { require(size > 1 && size and (size-1) == 0) }
+    init { require(size > 1 && size and (size-1) == 0) { "Dimensiunea FFT trebuie să fie putere a lui 2" } }
     private val window = DoubleArray(size) { .5 - .5 * cos(2 * PI * it / (size - 1)) }
     private val norm = window.sum()
     private val real = DoubleArray(size)
     private val imag = DoubleArray(size)
     fun spectrum(iq: ByteArray, offset: Int = 0): FloatArray {
-        require(offset >= 0 && iq.size - offset >= size * 2)
+        require(offset >= 0 && iq.size - offset >= size * 2) { "Buffer IQ prea mic pentru FFT: ${iq.size} octeți, offset $offset, dimensiune $size" }
         for (i in 0 until size) {
             real[i] = (((iq[offset+2*i].toInt() and 255) - 127.5) / 127.5) * window[i]
             imag[i] = (((iq[offset+2*i+1].toInt() and 255) - 127.5) / 127.5) * window[i]
@@ -50,7 +61,7 @@ class SdrFft(val size: Int = 1024) {
 /** Conventional RTL0 protocol: binary command 1 byte + big-endian uint32. */
 object RtlTcp {
     fun connect(socket:Socket, host:String, port:Int, frequency:Long, rate:Int, gainTenths:Int?=null, ppm:Int=0, directSampling:Int?=null): DataInputStream {
-        require(port in 1..65535 && frequency in 1..4294967295L && rate>0)
+        require(port in 1..65535 && frequency in 1..4294967295L && rate>0) { "Parametri RTL-TCP invalizi: port $port, frecvență $frequency, rată $rate" }
         socket.connect(InetSocketAddress(host,port),5000)
         socket.soTimeout=5000
         val input=DataInputStream(socket.getInputStream().buffered(65536))

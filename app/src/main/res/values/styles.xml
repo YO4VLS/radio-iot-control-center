@@ -1,8 +1,22 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:fontFamily">sans</item><item name="android:windowBackground">#0D131E</item>
-        <item name="android:colorAccent">#5EE9D3</item><item name="android:statusBarColor">#0D131E</item>
-        <item name="android:navigationBarColor">#0D131E</item><item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item><item name="android:windowBackground">#0F1012</item>
+        <item name="android:colorAccent">#5EE9D3</item><item name="android:statusBarColor">#0F1012</item>
+        <item name="android:navigationBarColor">#0F1012</item><item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item><item name="android:windowSoftInputMode">adjustResize</item>
     </style>
+    <!-- Applied from AppTheme.kt; every attribute set above is repeated because setTheme overlays it. -->
+    <style name="AppTheme.Light" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item><item name="android:windowBackground">#F1F3F5</item>
+        <item name="android:colorAccent">#006B5F</item><item name="android:statusBarColor">#F1F3F5</item>
+        <item name="android:navigationBarColor">#F1F3F5</item><item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item><item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+    <!-- parent="" keeps these as pure overlays: they change the accent only. -->
+    <style name="Accent.Mint" parent=""><item name="android:colorAccent">#5EE9D3</item></style>
+    <style name="Accent.Amber" parent=""><item name="android:colorAccent">#FFB547</item></style>
+    <style name="Accent.Blue" parent=""><item name="android:colorAccent">#6BA6FF</item></style>
+    <style name="Accent.MintLight" parent=""><item name="android:colorAccent">#006B5F</item></style>
+    <style name="Accent.AmberLight" parent=""><item name="android:colorAccent">#855000</item></style>
+    <style name="Accent.BlueLight" parent=""><item name="android:colorAccent">#1457B8</item></style>
 </resources>

@@ -258,6 +258,21 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
             }
+            // Every theme, accent and size must apply immediately, persist and keep modules reachable.
+            click("nav:Setări")
+            for(x in ThemeAccent.entries.reversed())click("accent:${x.id}")
+            for(x in ThemeMode.entries.reversed()){
+                click("theme:${x.id}")
+                check(homePrefs.getString("themeMode",null)==x.id){"Theme not saved: ${x.id}"}
+                if(!AppTheme.desktop&&x!=ThemeMode.AUTO)check(AppTheme.palette==AppTheme.resolve(x,ThemeAccent.MINT,true,false,true)){"Theme not applied: ${x.id}"}
+                click("nav:Acasă");click("module:SDR");click("nav:Setări")
+            }
+            for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");click("nav:Setări")}
+            homePrefs.edit().remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
+            click("nav:Acasă")
+            if(a.resources.configuration.screenWidthDp>=760){
+                click("action:sidebar");click("nav:MQTT");click("action:sidebar");click("nav:Acasă")
+            }
             click("status:aprs")
             runOnMainSync {
                 check(find(viewRoot()){it.tag=="aprs:map"}?.isClickable==true){"APRS map action missing"}
@@ -266,7 +281,7 @@ class SmokeInstrumentation : Instrumentation() {
             testAprsMapAndTracker(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 19 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

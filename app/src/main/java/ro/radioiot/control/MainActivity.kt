@@ -20,6 +20,7 @@ import android.text.InputType
 import android.view.View
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.KeyEvent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowInsets
@@ -58,7 +59,7 @@ class MainActivity : Activity() {
     private val groups = listOf(
         Group("Radio", "radio", listOf(
             Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
-            Module("MeshCore Companion","BLE, USB și TCP • contacte / mesaje","radio"),
+            Module("MeshCore Companion","BLE, USB și TCP • contacte / mesaje","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
             Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","wave"),
             Module("RF Analyzer","Wi-Fi, Bluetooth LE și celule mobile","radio"),
@@ -74,7 +75,7 @@ class MainActivity : Activity() {
         Group("IoT", "iot", listOf(
             Module("Home Assistant","Două locații · entități și stări","home"),
             Module("MQTT","Broker, rtl_433 și topicuri MeshCore","iot"),
-            Module("Meteo","Prognoză MET Norway, stații și senzori","iot"),
+            Module("Meteo","Prognoză MET Norway, stații și senzori","sun"),
             Module("IoT utilitare","ADS-B și ESPHome","iot")
         )),
         Group("Instrumente", "more", listOf(
@@ -90,7 +91,10 @@ class MainActivity : Activity() {
             Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
         ))
     )
-    private val wide get() = resources.configuration.screenWidthDp >= 760
+    private val widthDp get() = resources.configuration.screenWidthDp * 100 / AppTheme.scale
+    private val wide get() = DesktopLayout.wide(widthDp)
+    private val sidebarCollapsed get() = runCatching{prefs.getBoolean("sidebarCollapsed",false)}.getOrDefault(false)
+    private val contentDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
     private fun groupPage(group:Group) = "group:" + group.name
     private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
     private var identityDbPanel:IdentityDatabasePanel?=null
@@ -141,8 +145,8 @@ class MainActivity : Activity() {
             dashboardHandler.postDelayed(this,3000)
         }
     }
-    private val goodStatus=Color.rgb(103,218,163)
-    private val attentionStatus=Color.rgb(245,189,106)
+    private val goodStatus get()=AppTheme.palette.good
+    private val attentionStatus get()=AppTheme.palette.warn
     @Volatile private var socket: Socket? = null
     private var generation = 0
     private var tcpStatus = "Neconectat"
@@ -242,11 +246,27 @@ class MainActivity : Activity() {
     private var sdrStatus: TextView? = null
     private val rates = intArrayOf(250000,1024000,2048000,2400000,8000000,10000000,20000000)
     private val sdrHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private fun dp(n:Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+    private fun dp(n:Int) = ui.dp(n)
     private fun prefString(key:String, fallback:String):String =
         runCatching { prefs.getString(key,fallback) ?: fallback }.getOrDefault(fallback)
+    private val usbEvents = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            @Suppress("DEPRECATION")
+            val dev = intent?.getParcelableExtra<android.hardware.usb.UsbDevice>(UsbManager.EXTRA_DEVICE) ?: return
+            val kind = if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) "conectat" else "deconectat"
+            AppLog.event(this@MainActivity, "USB", "$kind vid=%04x pid=%04x clasă=%d interfețe=%d nume=%s".format(
+                dev.vendorId, dev.productId, dev.deviceClass, dev.interfaceCount, dev.deviceName))
+        }
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
+        runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
+        AppLog.deviceHeader(this)
+        val usbFilter = android.content.IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(usbEvents, usbFilter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(usbEvents, usbFilter)
         try {
             WeatherData.initialize(this)
             records = runCatching { JSONArray(prefString("devices","[]")) }.getOrDefault(JSONArray())
@@ -325,6 +345,7 @@ class MainActivity : Activity() {
         super.onStop()
     }
     override fun onDestroy() {
+        runCatching{unregisterReceiver(usbEvents)}
         closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
         super.onDestroy()
     }
@@ -334,28 +355,28 @@ class MainActivity : Activity() {
         else if(screen.startsWith("group:")) navigate("Acasă")
         else navigate(currentGroup()?.let{groupPage(it)} ?: "Acasă")
     }
-    private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
     private fun text(value:String, size:Float=15f, color:Int=fg, bold:Boolean=false) = TextView(this).apply {
-        this.text=value; textSize=size; setTextColor(color); if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setLineSpacing(dp(2).toFloat(),1f)
+        this.text=value; textSize=size*AppTheme.scale/100f; setTextColor(color); if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setLineSpacing(dp(2).toFloat(),1f)
     }
     private fun put(parent:LinearLayout, view:View, gap:Int=10) {
-        parent.addView(view, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(gap) })
+        ui.put(parent,view,gap)
     }
     private fun button(value:String, onTap:()->Unit) = ui.button(value,onTap)
     private fun edit(hintValue:String, value:String="", secret:Boolean=false) = EditText(this).apply {
-        hint=hintValue; setText(value); setTextColor(fg); setHintTextColor(muted); textSize=15f; setSingleLine(true)
+        hint=hintValue; setText(value); setTextColor(fg); setHintTextColor(muted); textSize=15f*AppTheme.scale/100f; setSingleLine(true)
         inputType=if(secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     }
     private fun card(parent:LinearLayout, title:String, detail:String?=null):LinearLayout {
-        val c=col().apply { background=ui.shape(panel,18,ui.stroke); setPadding(dp(16),dp(16),dp(16),dp(12)) }
+        val c=CardLayout(this).apply { background=ui.shape(panel,20,ui.stroke); setPadding(dp(16),dp(16),dp(16),dp(12)) }
         put(c,text(title,18f,fg,true),6)
         if(detail!=null) put(c,text(detail,14f,muted),8)
-        put(parent,c,12); return c
+        put(parent,c,14); return c
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
-    private fun navigate(name:String) { if(screen!=name){screen=name;draw()} }
+    private fun navigate(name:String) { if(screen!=name){AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
@@ -368,10 +389,10 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = if(horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
-            background = ui.ripple(if(active) Color.rgb(32,64,70) else Color.TRANSPARENT,14)
-            setPadding(dp(if(horizontal)12 else 3),dp(9),dp(if(horizontal)12 else 3),dp(9))
+            background = ui.ripple(if(active) ui.accentSoft else Color.TRANSPARENT,14)
+            setPadding(dp(if(horizontal)12 else 1),dp(9),dp(if(horizontal)12 else 1),dp(9))
             minimumHeight=dp(54);isClickable=true;isFocusable=true
-            contentDescription=label;tag="nav:$destination";isSelected=active
+            contentDescription=label;tag="nav:$destination";isSelected=active;tooltipText=label
             setOnClickListener{navigate(destination)}
         }
         val iconView=ModuleIcon(this,icon,if(active)accent else muted)
@@ -381,12 +402,51 @@ class MainActivity : Activity() {
         c.addView(text(label,if(horizontal)14f else 11f,if(active)accent else muted,active).apply {
             gravity=if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
             maxLines=2
+            // Five labels must fit side by side on a phone at any interface size.
+            if(!horizontal)textSize=11f
         },LinearLayout.LayoutParams(if(horizontal)0 else -1,-2,if(horizontal)1f else 0f))
         return c
+    }
+    private fun iconButton(label:String,icon:String,tag:String,active:Boolean=false,showLabel:Boolean=false,tap:()->Unit)=LinearLayout(this).apply{
+        gravity=Gravity.CENTER;background=ui.ripple(if(active)ui.accentSoft else if(showLabel)panel else Color.TRANSPARENT,14,if(showLabel)ui.stroke else null)
+        isClickable=true;isFocusable=true;contentDescription=label;tooltipText=label;this.tag=tag;isSelected=active
+        val color=if(active)accent else muted
+        addView(ModuleIcon(this@MainActivity,icon,color),LinearLayout.LayoutParams(dp(22),dp(22)))
+        if(showLabel){setPadding(dp(14),0,dp(16),0);addView(text(label,14f,if(active)accent else fg).apply{setPadding(dp(8),0,0,0)})}
+        setOnClickListener{ui.action(label,tap)}
+    }
+    private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
+    private fun searchModules(){
+        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"}+("Setări" to "temă culoare aspect DeX mărime")
+        fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
+        var shown=all.map{it.first}
+        val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
+        val field=edit("Nume sau funcție, de exemplu: hartă");val list=ListView(this).apply{adapter=names}
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(field);addView(list,LinearLayout.LayoutParams(-1,dp(320)))}
+        val dialog=AlertDialog.Builder(this).setTitle("Caută un modul").setView(box).setNegativeButton("Închide",null).create()
+        fun open(i:Int){shown.getOrNull(i)?.let{dialog.dismiss();navigate(it)}}
+        list.setOnItemClickListener{_,_,i,_->open(i)}
+        watch(field){q->shown=all.filter{(n,d)->plain(q).trim() in plain("$n $d")}.map{it.first};names.clear();names.addAll(shown)}
+        field.setOnEditorActionListener{_,_,_->open(0);true}
+        dialog.show();field.requestFocus()
+    }
+    /** Ctrl shortcuts for DeX and tablets with a keyboard; focused text fields keep their own shortcuts. */
+    override fun onKeyShortcut(keyCode:Int,event:KeyEvent):Boolean {
+        if(event.isCtrlPressed&&!event.isAltPressed){
+            when(keyCode){
+                KeyEvent.KEYCODE_F->{searchModules();return true}
+                KeyEvent.KEYCODE_H->{navigate("Acasă");return true}
+                KeyEvent.KEYCODE_COMMA->{navigate("Setări");return true}
+                KeyEvent.KEYCODE_B->if(wide){toggleSidebar();return true}
+                in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4->{navigate(groupPage(groups[keyCode-KeyEvent.KEYCODE_1]));return true}
+            }
+        }
+        return super.onKeyShortcut(keyCode,event)
     }
     private fun draw() {
         closePanels()
         try {
+            AppTheme.apply(this);AppTheme.window(this)
             drawShell()
         } catch(e:Exception) {
             CrashJournal.record(this,"Interfață",e)
@@ -394,7 +454,7 @@ class MainActivity : Activity() {
         }
     }
     private fun drawShell() {
-        val root=col().apply { setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
         if(android.os.Build.VERSION.SDK_INT>=30) {
             window.setDecorFitsSystemWindows(false)
             root.setOnApplyWindowInsetsListener { v,i ->
@@ -404,26 +464,36 @@ class MainActivity : Activity() {
         }
         val header=row().apply{gravity=Gravity.CENTER_VERTICAL}
         val logo=ModuleIcon(this,"radio",accent).apply {
-            background=shape(Color.rgb(26,60,65),13);setPadding(dp(9),dp(9),dp(9),dp(9))
+            background=shape(ui.accentSoft,13);setPadding(dp(9),dp(9),dp(9),dp(9))
         }
-        header.addView(logo,LinearLayout.LayoutParams(dp(46),dp(46)).apply{rightMargin=dp(12)})
+        // The phone header keeps its size so that the name always fits next to the tools.
+        val logoSize=if(wide)dp(46) else (46*resources.displayMetrics.density).toInt()
+        header.addView(logo,LinearLayout.LayoutParams(logoSize,logoSize).apply{rightMargin=logoSize/4})
         val brand=col()
-        put(brand,text("Radio & IoT",22f,fg,true),0)
-        put(brand,text("CONTROL CENTER",10f,muted,true).apply{letterSpacing=.12f},0)
+        put(brand,text("Radio & IoT",if(wide)22f else 20f,fg,true).apply{maxLines=1;if(!wide)textSize=20f},0)
+        put(brand,text("CONTROL CENTER",10f,muted,true).apply{maxLines=1;if(!wide)textSize=10f;letterSpacing=.12f},0)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        val diag=navItem("Jurnal","diagnostic",screen=="Diagnostice",false,"Diagnostice")
-        header.addView(diag,LinearLayout.LayoutParams(dp(60),-2))
+        if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
+        fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
+            header.addView(iconButton(label,icon,tag,active,wide,tap),LinearLayout.LayoutParams(if(wide)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
+        }
+        tool("Caută","search","action:search",false){searchModules()}
+        tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
+        tool("Setări","gear","nav:Setări",screen=="Setări"){navigate("Setări")}
         put(root,header,12)
-        val frame=if(wide)row() else col()
+        val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
-            val nav=col().apply{background=ui.shape(panel,18,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
-            put(nav,navItem("Acasă","home",screen=="Acasă",true,"Acasă"),4)
+            val collapsed=sidebarCollapsed
+            fun side(label:String,icon:String,active:Boolean,destination:String)=navItem(if(collapsed)"" else label,icon,active,true,destination).apply{contentDescription=label;tooltipText=label;minimumHeight=dp(44)}
+            val nav=col().apply{background=ui.shape(panel,20,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
+            put(nav,side("Acasă","home",screen=="Acasă","Acasă"),4)
             groups.forEach { group ->
-                put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f},2)
-                group.modules.forEach { m -> put(nav,navItem(m.name,m.icon,screen==m.name,true,m.name),2) }
+                if(collapsed)put(nav,View(this).apply{setBackgroundColor(ui.stroke);minimumHeight=dp(1)},6)
+                else put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f},2)
+                group.modules.forEach { m -> put(nav,side(m.name,m.icon,screen==m.name,m.name),2) }
             }
             val sidebar=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false;addView(nav)}
-            frame.addView(sidebar,LinearLayout.LayoutParams(dp(218),-1).apply{rightMargin=dp(18)})
+            frame.addView(sidebar,LinearLayout.LayoutParams(dp(if(collapsed)66 else 232),-1).apply{rightMargin=dp(18)})
         }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
@@ -474,6 +544,14 @@ class MainActivity : Activity() {
                 "Diagnostic telefon" -> {diagnosticPhone=PhoneDiagnosticsPanel(this,body,{openRf(0)},{openRf(1)});diagnosticPhone?.render()}
                 "Baze de date" -> {identityDbPanel=IdentityDatabasePanel(this,body);identityDbPanel?.render()}
                 "Diagnostice" -> diagnostics()
+                "Setări" -> {
+                    title("Setări","Aspectul aplicației. Schimbările se aplică imediat și se păstrează.")
+                    ThemeSettingsPanel(this,body){
+                        val y=(body.parent as? ScrollView)?.scrollY?:0
+                        draw()
+                        (body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
+                    }.render()
+                }
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
@@ -495,43 +573,56 @@ class MainActivity : Activity() {
         put(r,button("Reîncearcă"){screen="Acasă";draw()})
         setContentView(r)
     }
+    private fun shareDiagnostics() {
+        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
+        val text = "Radio & IoT ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+        startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }, "Trimite jurnalul"))
+    }
     private fun copyDiagnostics() {
         val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
+        val events = AppLog.tail(this).ifBlank{"Jurnal de evenimente gol."}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
-            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune 0.22.0 / Android SDK ${android.os.Build.VERSION.SDK_INT}\n$value"))
+            ClipData.newPlainText("Radio & IoT — diagnostice", "Versiune ${appVersion(this)} / Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"))
         Toast.makeText(this,"Jurnal copiat",Toast.LENGTH_SHORT).show()
     }
     private fun diagnostics() {
-        title("Diagnostice","Versiune 0.22.0 · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
+        title("Diagnostice","Versiune ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
         val c=card(body,"Jurnal de erori")
         val value=CrashJournal.read(this)
         put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
             typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
         })
+        val events=card(body,"Evenimente (USB, SDR, rețea, navigare)")
+        put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
+        put(events,button("Șterge evenimentele"){AppLog.clear(this);draw()})
         put(c,button("Copiază jurnal"){copyDiagnostics()})
+        put(c,button("Trimite jurnalul"){shareDiagnostics()})
         put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
     }
     private fun moduleTile(m:Module,dest:String=m.name):LinearLayout {
         val c=col().apply {
-            background=ui.ripple(panel,18,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
-            minimumHeight=dp(136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
+            background=ui.ripple(panel,20,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
+            minimumHeight=dp(if(wide)118 else 136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
             setOnClickListener{navigate(dest)}
         }
-        val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(Color.rgb(29,60,66),11)}
+        val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(ui.accentSoft,11);setPadding(dp(8),dp(8),dp(8),dp(8))}
         c.addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)).apply{bottomMargin=dp(10)})
         put(c,text(m.name,17f,fg,true),4)
         put(c,text(m.description,13f,muted),0)
         return c
     }
     private fun tiles(modules:List<Module>) {
-        val columns=if(wide && resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        val columns=DesktopLayout.tiles(contentDp,wide)
         modules.chunked(columns).forEach { entries ->
             val r=row().apply{gravity=Gravity.TOP}
             entries.forEachIndexed{i,m->
-                r.addView(moduleTile(m),LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+                r.addView(moduleTile(m),LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
             }
-            repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(it!=columns-entries.size-1)rightMargin=dp(10)})}
             put(body,r,10)
         }
     }
@@ -549,7 +640,7 @@ class MainActivity : Activity() {
         grid.removeAllViews()
         val byId=groups.flatMap{it.modules}.associateBy{it.name}
         val ids=homeIds()
-        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        val columns=DesktopLayout.tiles(contentDp,wide)
         val scroll=body.parent as? ScrollView
         var direction=0
         val autoScroll=object:Runnable{
@@ -604,21 +695,21 @@ class MainActivity : Activity() {
                         else->true
                     }
                 }
-                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+                row.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
             }
-            repeat(columns-entries.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            repeat(columns-entries.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(it!=columns-entries.size-1)rightMargin=dp(10)})}
             put(grid,row,10)
         }
     }
     private fun dashboardMetric(label:String,id:String,tap:()->Unit):LinearLayout {
         val c=col().apply{
-            background=ui.ripple(panel,12,ui.stroke)
+            background=ui.ripple(ui.surface2,14)
             setPadding(dp(11),dp(10),dp(11),dp(10))
             minimumHeight=dp(90);isClickable=true;isFocusable=true;tag="status:$id"
             setOnClickListener{tap()}
         }
         put(c,text(label,12f,muted,true),4)
-        val value=text("—",16f,fg,true);val detail=text("",12f,muted)
+        val value=text("—",17f,fg,true).apply{fontFeatureSettings="tnum"};val detail=text("",12f,muted)
         put(c,value,3);put(c,detail,0)
         dashboardMetrics[id]=MetricViews(c,label,value,detail)
         return c
@@ -720,10 +811,10 @@ class MainActivity : Activity() {
             dashboardMetric("USB OTG","usb"){navigate("USB diagnostic")},
             dashboardMetric("Inventar","inventory"){navigate("Echipamente")}
         )
-        val columns=if(wide&&resources.configuration.screenWidthDp>=1040)3 else if(resources.configuration.screenWidthDp>=350)2 else 1
+        val columns=DesktopLayout.tiles(contentDp,wide)
         metrics.chunked(columns).forEach{items->
             val row=row().apply{gravity=Gravity.TOP}
-            items.forEachIndexed{i,v->row.addView(v,LinearLayout.LayoutParams(0,-2,1f).apply{if(i!=columns-1)rightMargin=dp(7)})}
+            items.forEachIndexed{i,v->row.addView(v,LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(7)})}
             repeat(columns-items.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
             put(state,row,7)
         }
@@ -747,7 +838,7 @@ class MainActivity : Activity() {
             live.removeAllViews()
             onlinePanel?.close();onlinePanel=OnlineRadioPanel(this,live);onlinePanel?.render(true,true)
         })
-        put(body,text("v0.22.0 · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
+        put(body,text("v${appVersion(this)} · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun offerInventory(name:String,type:String,address:String,notes:String){
         AlertDialog.Builder(this).setTitle("Adaugă în inventar").setMessage("$name\n$type • $address")
@@ -989,6 +1080,8 @@ class MainActivity : Activity() {
     }
     private fun sdr(){
         title("SDR Receiver","Spectru, waterfall și audio analogic • RTL-TCP / RTL-SDR OTG / HackRF RX.")
+        // On a monitor the spectrum gets the wide column and the receiver controls sit next to it.
+        (body as? ResponsiveColumn)?.apply{lead=1.6f;maxColumns=2}
         val chart=card(body,"Spectru RF")
         val view=SdrSpectrumView(this);sdrView=view
         view.onTune={chosen->
@@ -999,10 +1092,10 @@ class MainActivity : Activity() {
             sdrFrequencyField?.setText(String.format(Locale.US,"%.6f",desired/1e6))
             if(!SdrPlayback.snapshot.active)sdrMessage("Frecvență selectată: %.6f MHz · oprește scanarea și pornește RX".format(desired/1e6))
         }
-        chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.screenWidthDp>=760) 420 else 310)))
+        chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(wide) 420 else 310)))
         val zoom=row();zoom.addView(button("Zoom +"){view.zoom(2f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Zoom −"){view.zoom(.5f)},LinearLayout.LayoutParams(0,-2,1f));zoom.addView(button("Reset"){view.resetZoom()},LinearLayout.LayoutParams(0,-2,1f));put(chart,zoom,0)
         val analysis=row()
-        analysis.addView(button("Peak hold"){view.peakHold=!view.peakHold;Toast.makeText(this,if(view.peakHold)"Peak hold activ (galben)" else "Peak hold oprit",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
+        analysis.addView(button("Peak hold"){view.peakHold=!view.peakHold;Toast.makeText(this,if(view.peakHold)"Peak hold activ" else "Peak hold oprit",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
         analysis.addView(button("Medie"){view.average=!view.average;Toast.makeText(this,if(view.average)"Medie putere activă" else "Medie oprită",Toast.LENGTH_SHORT).show()},LinearLayout.LayoutParams(0,-2,1f))
         analysis.addView(button("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Toast.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Toast.LENGTH_SHORT).show()}},LinearLayout.LayoutParams(0,-2,1f));put(chart,analysis,0)
         val controls=row()
@@ -1011,7 +1104,7 @@ class MainActivity : Activity() {
         controls.addView(button("■ Stop RX"){stopSdr()},LinearLayout.LayoutParams(0,-2,1f))
         put(chart,controls,4)
         rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
-        put(chart,text("Apasă pe semnal pentru acord digital; glisează după zoom. Linia galbenă = frecvența audio. Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted))
+        put(chart,text("Apasă pe semnal pentru acord digital; glisează după zoom. Linia verticală = frecvența audio. Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted))
         sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,0)
         val c=card(body,"Receptor","HackRF RX nativ USB. RTL-SDR V3/V4: driver USB integrat când este disponibil, sau SDR Driver / RTL-TCP.")
         val mode=Spinner(this).apply{
@@ -1257,7 +1350,7 @@ class MainActivity : Activity() {
         startSdrPoll()
     }
     private fun roadmap(){
-        title("Plan dezvoltare","v0.22 • vezi ce este disponibil, experimental și încă lipsă.")
+        title("Plan dezvoltare","v${appVersion(this)} • vezi ce este disponibil, experimental și încă lipsă.")
         listOf(
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",

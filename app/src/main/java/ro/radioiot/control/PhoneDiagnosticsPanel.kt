@@ -105,7 +105,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
     private fun select(i:Int){
         stopPage();tab=i;generation++;data.clear();labels.clear();recent.clear();graph=null;graphKey="";graphTitle=null;cellsCard=null;cellsSignature="";lastCellTime=Long.MIN_VALUE;fix=null;gnss=null;environmentAuto=false;autoFields=emptyList()
         page.removeAllViews()
-        tabButtons.forEachIndexed{j,b->b.isSelected=j==i;b.setTextColor(if(j==i)ui.fg else ui.accent);b.background=ui.ripple(if(j==i)0xff24565a.toInt() else 0xff1e303e.toInt(),12,ui.stroke)}
+        tabButtons.forEachIndexed{j,b->b.isSelected=j==i;b.setTextColor(if(j==i)ui.accent else ui.fg);b.background=ui.ripple(if(j==i)ui.accentSoft else ui.surface2,12,ui.stroke)}
         when(i){0->cellPage();1->wifiPage();2->gpsPage();3->sensorPage();4->batteryPage();5->devicePage();6->humidityPage();7->noisePage();8->networkPage()}
         ui.put(page,ui.button("Copiază raportul acestei pagini"){val report=report();(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(tabs[tab],report));Toast.makeText(a,"Raport copiat",Toast.LENGTH_SHORT).show()})
         ui.put(page,ui.button("Partajează raportul"){a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report()),"Raport diagnostic"))})
@@ -595,22 +595,22 @@ private class DiagnosticTrend(context:Context,private var lo:Double?,private var
     override fun onDraw(c:Canvas){
         val d=resources.displayMetrics.density;val left=52*d;val right=width-10*d;val top=16*d;val bottom=height-25*d
         if(right<=left||bottom<=top)return
-        c.drawColor(0xff0d131e.toInt());val vs=points.mapNotNull{it.v}
+        c.drawColor(AppTheme.palette.surface);val vs=points.mapNotNull{it.v}
         var low=lo?:vs.minOrNull()?:0.0;var high=hi?:vs.maxOrNull()?:1.0
         if(high-low<.0001){val pad=max(abs(high)*.1,1.0);low-=pad;high+=pad}
-        p.textSize=10*d;p.strokeWidth=d;p.color=0xffa8b7c9.toInt()
+        p.textSize=10*d;p.strokeWidth=d;p.color=AppTheme.palette.muted
         c.drawText(unit,4*d,12*d,p)
-        for(i in 0..4){val y=top+(bottom-top)*i/4;p.color=0xff303e50.toInt();c.drawLine(left,y,right,y,p);p.color=0xffa8b7c9.toInt()
+        for(i in 0..4){val y=top+(bottom-top)*i/4;p.color=AppTheme.palette.stroke;c.drawLine(left,y,right,y,p);p.color=AppTheme.palette.muted
             val n=high-(high-low)*i/4;c.drawText(String.format(Locale.getDefault(),"%.1f",n),3*d,y+3*d,p)}
         val end=SystemClock.elapsedRealtime();val start=end-180000
-        for(i in 0..3){val x=left+(right-left)*i/3;p.color=0xff303e50.toInt();c.drawLine(x,top,x,bottom,p);p.color=0xffa8b7c9.toInt();c.drawText("${180-i*60}s",x.coerceAtMost(right-20*d),height-6*d,p)}
-        val path=Path();var open=false;p.color=0xff5ee9d3.toInt();p.strokeWidth=2*d
+        for(i in 0..3){val x=left+(right-left)*i/3;p.color=AppTheme.palette.stroke;c.drawLine(x,top,x,bottom,p);p.color=AppTheme.palette.muted;c.drawText("${180-i*60}s",x.coerceAtMost(right-20*d),height-6*d,p)}
+        val path=Path();var open=false;p.color=AppTheme.palette.accent;p.strokeWidth=2*d
         for(pt in points){val v=pt.v
             if(v==null||pt.time<start){open=false;continue}
             val x=(left+(right-left)*(pt.time-start)/180000f).coerceIn(left,right);val y=(bottom-(bottom-top)*((v-low)/(high-low)).toFloat()).coerceIn(top,bottom)
             if(!open){path.moveTo(x,y);c.drawCircle(x,y,2*d,p);open=true}else path.lineTo(x,y)
         }
         p.style=Paint.Style.STROKE;c.drawPath(path,p);p.style=Paint.Style.FILL
-        if(vs.isEmpty()){p.color=0xffa8b7c9.toInt();p.textSize=13*d;c.drawText("Aștept date reale",left+8*d,top+(bottom-top)/2,p)}
+        if(vs.isEmpty()){p.color=AppTheme.palette.muted;p.textSize=13*d;c.drawText("Aștept date reale",left+8*d,top+(bottom-top)/2,p)}
     }
 }

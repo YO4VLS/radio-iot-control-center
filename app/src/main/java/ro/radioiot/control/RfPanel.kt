@@ -222,7 +222,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
 }
 object WifiPalette {
     private val colors=longArrayOf(0xff65dfc4,0xffe7b65b,0xff72a9eb,0xffdc83c0,0xffaed66f,0xffff8c69,0xffb799ff,0xff58ccef,0xffffdd70,0xfff38ea3,0xff90df88,0xffc7c7ff,0xffefac75,0xff41b6a6,0xfff9bbeb,0xff9bc3ff,0xffd5ec83,0xffff776f,0xff9bdbff,0xffdfb8a0)
-    fun color(index:Int)=colors[index.coerceIn(0,colors.lastIndex)].toInt()
+    fun color(index:Int)=AppTheme.series(colors[index.coerceIn(0,colors.lastIndex)].toInt())
 }
 private class WifiGraph(context:Context,private val rows:List<android.net.wifi.ScanResult>,private val band:Int):View(context){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -231,9 +231,9 @@ private class WifiGraph(context:Context,private val rows:List<android.net.wifi.S
         val lo=when(band){2->2400f;5->4900f;else->5925f};val hi=when(band){2->2500f;5->5925f;else->7125f}
         fun x(f:Float)=left+(f-lo)/(hi-lo)*(right-left)
         fun y(db:Float)=bottom-((db+100f)/80f).coerceIn(0f,1f)*(bottom-top)
-        p.color=0xff25394a.toInt();c.drawRect(left,top,right,bottom,p)
+        p.color=AppTheme.palette.surface2;c.drawRect(left,top,right,bottom,p)
         p.textSize=21f
-        for(db in -100..-20 step 20){p.color=0xff536879.toInt();c.drawLine(left,y(db.toFloat()),right,y(db.toFloat()),p);p.color=Color.LTGRAY;c.drawText("$db",0f,y(db.toFloat()),p)}
+        for(db in -100..-20 step 20){p.color=AppTheme.palette.stroke;c.drawLine(left,y(db.toFloat()),right,y(db.toFloat()),p);p.color=AppTheme.palette.muted;c.drawText("$db",0f,y(db.toFloat()),p)}
         c.save();c.clipRect(left,top,right,bottom)
         rows.forEachIndexed{i,r->
             val mid=if(r.centerFreq0>0)r.centerFreq0 else r.frequency
@@ -244,7 +244,7 @@ private class WifiGraph(context:Context,private val rows:List<android.net.wifi.S
                 p.color=WifiPalette.color(i);p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawPath(path,p);p.style=Paint.Style.FILL
                 if(m==mid){val label=(i+1).toString();p.textSize=18f;c.drawText(label,(x(m.toFloat())-p.measureText(label)/2+(i%3-1)*7).coerceIn(left,right-p.measureText(label)),(peak-4).coerceAtLeast(top+18),p)}
             }
-        };c.restore();p.textSize=21f;p.color=Color.LTGRAY;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
+        };c.restore();p.textSize=21f;p.color=AppTheme.palette.muted;c.drawText("${lo.toInt()} MHz",left,bottom+23,p);val end="${hi.toInt()} MHz";c.drawText(end,right-p.measureText(end),bottom+23,p)
     }
 }
 

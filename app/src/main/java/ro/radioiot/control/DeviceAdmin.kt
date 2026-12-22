@@ -155,7 +155,9 @@ class DeviceAdminActivity:Activity(){
     private var credentials:AlertDialog?=null
     private var destroyed=false
     override fun onCreate(state:Bundle?){
+        AppTheme.apply(this)
         super.onCreate(state)
+        AppTheme.window(this)
         val target=DeviceCards.safeEndpoint(intent.getStringExtra("url").orEmpty())?:run{finish();return}
         allowedOrigin=DeviceCards.origin(target)?:run{finish();return}
         val ui=PanelUi(this);val secret=AdminSecrets(this)

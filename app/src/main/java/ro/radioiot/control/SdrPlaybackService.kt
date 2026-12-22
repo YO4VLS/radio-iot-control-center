@@ -41,7 +41,7 @@ object SdrPlayback {
     private val ids=AtomicLong()
     internal fun id()=ids.incrementAndGet()
     fun start(context:Context,c:SdrConfig){
-        require(c.rate in 250000..20000000&&c.hz>0&&c.center>0)
+        require(c.rate in 250000..20000000&&c.hz>0&&c.center>0) { "Configurație SDR invalidă: rată ${c.rate}, frecvență ${c.hz}, centru ${c.center}" }
         context.startForegroundService(Intent(context,SdrPlaybackService::class.java).setAction(SdrPlaybackService.START).putExtra("config",c))
     }
     fun stop(context:Context){
@@ -59,6 +59,13 @@ object SdrPlayback {
         if(!s.active||(!iq&&c.mode==RxMode.SPECTRUM))return false
         capture?.stop();capture=SdrCapture(iq,c.center,c.rate);return true
     }
+}
+
+/** Status text: exception type, message and up to three ro.radioiot frames, innermost first. */
+internal fun sdrErrorText(e:Throwable):String{
+    val frames=e.stackTrace.filter{it.className.startsWith("ro.radioiot.control")}.take(3)
+    val where=frames.joinToString(" <- "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"}
+    return "${e::class.java.simpleName}: ${e.message?:"sem detalii"} [$where]"
 }
 
 /** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
@@ -116,6 +123,7 @@ class SdrPlaybackService:Service(){
             @Suppress("DEPRECATION") val c=intent.getSerializableExtra("config") as? SdrConfig?:error("Configurație absentă")
             current?.cancel();SdrPlayback.capture?.stop()
             releaseFocus()
+            AppLog.event(this,"SDR","pornire ${c.title} · ${c.mode.name} · ${c.hz} Hz · rată ${c.rate} · centru ${c.center} Hz")
             val r=Receiver(SdrPlayback.id(),c);current=r
             SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.playing=false
             SdrPlayback.snapshot=SdrSnapshot(r.id,c,true,false,c.hz,"Pornesc receptorul…")
@@ -131,7 +139,7 @@ class SdrPlaybackService:Service(){
             if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA)setPlayer(true)
             executor.execute{r.run()}
             main.removeCallbacks(tick);main.post(tick)
-        }catch(e:Exception){stopReceiver("Serviciu SDR: ${e.message}")}
+        }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Pornire receptor eșuată",e);stopReceiver("Serviciu SDR: ${sdrErrorText(e)}")}
         return START_NOT_STICKY
     }
     private fun releaseFocus(){focus?.let{audioManager.abandonAudioFocusRequest(it)};focus=null}
@@ -174,6 +182,7 @@ class SdrPlaybackService:Service(){
         val r=current;current=null;r?.cancel()
         SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
         SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
+        AppLog.event(this,"SDR","oprit: $message")
         main.removeCallbacks(tick)
         if(wake?.isHeld==true)wake?.release();wake=null
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false}
@@ -206,7 +215,7 @@ class SdrPlaybackService:Service(){
         private val total=AtomicLong();private val dropped=AtomicLong();private val reconnects=AtomicLong()
         private val size=if(config.rate>=8000000)65536 else 16384
         private val queue=ArrayBlockingQueue<Block>(48)
-        private val pool=ArrayBlockingQueue<ByteArray>(50).apply{repeat(50){offer(ByteArray(size))}}
+        private val pool=iqBlockPool(50,size)
         private val started=System.nanoTime()
         fun cancel(){canceled=true;runCatching{socket?.close()}}
         private fun read(){
@@ -296,8 +305,10 @@ class SdrPlaybackService:Service(){
                         // Plot at 6 Hz, even when running offscreen; avoid an unbounded UI queue.
                         if(now-lastDraw>=160_000_000L){
                             lastDraw=now;val powers=DoubleArray(1024)
-                            for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
-                            frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                            if(bytes.size>=8192+2048){
+                                for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
+                                frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                            }else android.util.Log.w("RadioIoT-SDR","Bloc IQ scurt ignorat pentru spectru: ${bytes.size} octeți din ${size}, seq ${block.seq}")
                         }
                         if(now>=nextStats){
                             nextStats=now+160_000_000L
@@ -311,7 +322,7 @@ class SdrPlaybackService:Service(){
                         }
                     }finally{pool.offer(block.data)}
                 }
-            }catch(e:Exception){if(!canceled)ended="SDR: ${e.message}"}
+            }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Bucla DSP a eșuat",e);if(!canceled)ended="SDR: ${sdrErrorText(e)}"}
             finally{live?.close();canceled=true;runCatching{socket?.close()};reader.interrupt();runCatching{reader.join(3500)};runCatching{audio?.close()}
                 val reason=ended?:"Recepție oprită"
                 main.post{if(current===this)stopReceiver(reason)}

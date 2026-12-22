@@ -33,15 +33,15 @@ class InstrumentPlot(a:Activity):View(a){
     var data:InstrumentTrace.Data?=null;set(v){field=v;invalidate()}
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c:Canvas){
-        c.drawColor(Color.rgb(13,19,30));val x=data?:return
+        c.drawColor(AppTheme.palette.surface);val x=data?:return
         val d=resources.displayMetrics.density;val l=56*d;val r=width-12*d;val t=35*d;val b=height-36*d
         if(r<=l||b<=t)return
         val lo=x.values.minOrNull()?:return;val hi=x.values.maxOrNull()?:return;val minY=if(hi-lo<.001)lo-1 else lo;val maxY=if(hi-lo<.001)hi+1 else hi
-        fun txt(s:String,x:Float,y:Float){p.style=Paint.Style.FILL;p.color=Color.rgb(168,183,201);p.textSize=11*d;c.drawText(s,x,y,p)}
+        fun txt(s:String,x:Float,y:Float){p.style=Paint.Style.FILL;p.color=AppTheme.palette.muted;p.textSize=11*d;c.drawText(s,x,y,p)}
         txt(x.label,l,18*d)
-        for(i in 0..4){val y=t+(b-t)*i/4;p.color=Color.rgb(48,62,80);c.drawLine(l,y,r,y,p);txt("%.1f".format(maxY-(maxY-minY)*i/4),3*d,y+4*d)}
+        for(i in 0..4){val y=t+(b-t)*i/4;p.color=AppTheme.palette.stroke;c.drawLine(l,y,r,y,p);txt("%.1f".format(maxY-(maxY-minY)*i/4),3*d,y+4*d)}
         val path=Path();x.values.forEachIndexed{i,v->val cx=l+(r-l)*((x.hz[i]-x.hz.first())/(x.hz.last()-x.hz.first())).toFloat();val cy=b-(b-t)*((v-minY)/(maxY-minY)).toFloat();if(i==0)path.moveTo(cx,cy)else path.lineTo(cx,cy)}
-        p.style=Paint.Style.STROKE;p.strokeWidth=2*d;p.color=Color.rgb(94,233,211);c.drawPath(path,p)
+        p.style=Paint.Style.STROKE;p.strokeWidth=2*d;p.color=AppTheme.palette.accent;c.drawPath(path,p)
         txt("%.3f MHz".format(x.hz.first()/1e6),l,height-9*d);val last="%.3f MHz".format(x.hz.last()/1e6);txt(last,r-p.measureText(last),height-9*d)
     }
 }

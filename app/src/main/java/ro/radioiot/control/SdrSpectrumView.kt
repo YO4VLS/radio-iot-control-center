@@ -10,7 +10,7 @@ import kotlin.math.*
 
 class SdrSpectrumView(context: Context): View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply {style=Paint.Style.STROKE;strokeWidth=1.7f;color=Color.rgb(101,223,196)}
+    private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply {style=Paint.Style.STROKE;strokeWidth=1.7f;color=AppTheme.palette.accent}
     private val count=1024
     private val depth=120
     private val pixels=IntArray(count*depth){Color.rgb(8,13,28)}
@@ -76,22 +76,22 @@ class SdrSpectrumView(context: Context): View(context) {
         return Color.rgb(mix(Color.red(stops[a]),Color.red(stops[a+1])),mix(Color.green(stops[a]),Color.green(stops[a+1])),mix(Color.blue(stops[a]),Color.blue(stops[a+1])))
     }
     override fun onDraw(canvas:Canvas) {
-        super.onDraw(canvas);canvas.drawColor(Color.rgb(10,17,28))
+        super.onDraw(canvas);canvas.drawColor(AppTheme.palette.surface)
         val d=resources.displayMetrics.density
         val l=43*d;val r=width-10*d;val top=34*d;val bottom=height*0.49f;val wfTop=bottom+37*d;val wfBottom=height-10*d
         if(r<=l||bottom<=top||wfBottom<=wfTop)return
-        fun label(s:String,x:Float,y:Float,col:Int=Color.rgb(157,176,190),size:Float=11f){paint.color=col;paint.style=Paint.Style.FILL;paint.textSize=size*d;canvas.drawText(s,x,y,paint)}
-        label(source,l,19*d,Color.rgb(101,223,196),11f)
+        fun label(s:String,x:Float,y:Float,col:Int=AppTheme.palette.muted,size:Float=11f){paint.color=col;paint.style=Paint.Style.FILL;paint.textSize=size*d;canvas.drawText(s,x,y,paint)}
+        label(source,l,19*d,AppTheme.palette.accent,11f)
         val data=spectrum
         for(k in 0..4){
-            val y=top+(bottom-top)*k/4;paint.color=Color.rgb(37,51,68);canvas.drawLine(l,y,r,y,paint)
+            val y=top+(bottom-top)*k/4;paint.color=AppTheme.palette.stroke;canvas.drawLine(l,y,r,y,paint)
             label((maxDb-(maxDb-minDb)*k/4).toInt().toString(),3*d,y+4*d)
         }
-        for(k in 0..4){val x=l+(r-l)*k/4;paint.color=Color.rgb(37,51,68);canvas.drawLine(x,top,x,bottom,paint)
+        for(k in 0..4){val x=l+(r-l)*k/4;paint.color=AppTheme.palette.stroke;canvas.drawLine(x,top,x,bottom,paint)
             if(k%2==0){val hz=center-rate/2.0+rate*(from+span*k/4.0);val f=String.format(Locale.US,"%.3f",hz/1e6);paint.textSize=10*d;val tw=paint.measureText(f);label(f,(x-tw/2).coerceIn(l,r-tw),bottom+16*d,size=10f)}
         }
         val target=(selected-(center-rate/2.0))/rate
-        if(target>=from&&target<=from+span){val mid=l+(r-l)*((target-from)/span).toFloat();paint.color=Color.rgb(255,199,92);canvas.drawLine(mid,top,mid,bottom,paint)}
+        if(target>=from&&target<=from+span){val mid=l+(r-l)*((target-from)/span).toFloat();paint.color=AppTheme.palette.warn;canvas.drawLine(mid,top,mid,bottom,paint)}
         if(data!=null) {
             val path=Path()
             val first=(from*(data.size-1)).roundToInt();val last=((from+span)*(data.size-1)).roundToInt().coerceAtMost(data.lastIndex)
@@ -103,7 +103,7 @@ class SdrSpectrumView(context: Context): View(context) {
             maxTrace?.let{hold->
                 val p=Path();for(i in first..last){val x=l+(r-l)*(i-first)/(last-first).coerceAtLeast(1);val y=bottom-(bottom-top)*((hold[i]-minDb)/(maxDb-minDb)).coerceIn(0f,1f)
                     if(i==first)p.moveTo(x,y)else p.lineTo(x,y)}
-                val old=line.color;line.color=Color.rgb(255,199,92);canvas.drawPath(p,line);line.color=old
+                val old=line.color;line.color=AppTheme.palette.warn;canvas.drawPath(p,line);line.color=old
             }
             val k=((selected-(center-rate/2.0))*count/rate).roundToInt().coerceIn(0,count-1)
             label("%.1f dBFS • FFT Δ %.0f Hz".format(data[k],rate/count.toDouble()),l,top-5*d,size=10f)
@@ -111,6 +111,6 @@ class SdrSpectrumView(context: Context): View(context) {
         label("WATERFALL  ·  timp ↓",l,wfTop-6*d)
         paint.isFilterBitmap=false
         canvas.drawBitmap(waterfall,Rect((from*count).toInt(),0,((from+span)*count).toInt().coerceIn(1,count),depth),RectF(l,wfTop,r,wfBottom),paint)
-        paint.color=Color.rgb(37,51,68);paint.style=Paint.Style.STROKE;canvas.drawRect(l,wfTop,r,wfBottom,paint);paint.style=Paint.Style.FILL
+        paint.color=AppTheme.palette.stroke;paint.style=Paint.Style.STROKE;canvas.drawRect(l,wfTop,r,wfBottom,paint);paint.style=Paint.Style.FILL
     }
 }

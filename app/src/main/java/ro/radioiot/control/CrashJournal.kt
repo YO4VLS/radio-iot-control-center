@@ -20,6 +20,7 @@ object CrashJournal {
                     cause.javaClass.name + "\n" + cause.stackTrace.take(32).joinToString("\n") { "  at $it" }
                 }
             val entry = "$stamp  |  $area  |  Android SDK ${Build.VERSION.SDK_INT}\n$trace\n\n"
+            AppLog.error(context, area, error)
             val old = if (file.exists() && file.length() <= 65536) file.readText() else ""
             file.writeText((old + entry).takeLast(48000))
         } catch (_: Exception) { /* avoid masking the original exception */ }

@@ -5,7 +5,19 @@ This is the live changelog; archived version notes and files are unchanged.
 ## [Unreleased]
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
-- Existing SDR background emulator regression (v0.22) remains open. See BACKLOG-v0.22.md. Do not mark as fixed on the basis of CI setup.
+
+## [0.23.0] — 2026-12-22 (build 25)
+- New Settings screen: three accents (mint default, amber, electric blue), five themes (dark, light, OLED, automatic, DeX/monitor) and interface size stored separately for phone and monitor.
+- DeX theme is selected automatically on a monitor. Wide windows use multi-column cards, a collapsible side menu, denser dashboard and Ctrl shortcuts.
+- Module search, clearer button hierarchy, theme-aware charts and spectrum. No feature removed.
+- JVM contrast/layout tests and an extended emulator smoke test. Not verified on a physical DeX setup. See BACKLOG-v0.23.md.
+
+## [0.22.1] — 2026-12-22 (build 24)
+- Fixed the v0.22 SDR regression: the IQ block pool was sized by queue length (0–49 bytes) instead of the receiver block size, which stopped reception with "Failed requirement". Regression test added.
+- Receiver errors now name the failed value and code location.
+- Added a local event log (USB, SDR, MQTT, APRS-IS, navigation, errors) in Diagnostics with copy, on-demand share and clear. Credentials are redacted before writing. Nothing is sent automatically.
+- Version text in the app is read from the installed package.
+- Not verified on physical SDR hardware. See BACKLOG-v0.22.1.md.
 
 ## [0.22.0] — 2026-12-21 (build 23)
 - Persistent editable device profile (name/type/URL/location/favorite), migration from v0.21, MAC conflict guard and RoLink/SVXLink recognition improvements.

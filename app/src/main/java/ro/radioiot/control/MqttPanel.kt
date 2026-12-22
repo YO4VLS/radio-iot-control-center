@@ -21,7 +21,7 @@ class MqttPanel(private val a:Activity,private val root:LinearLayout,private val
             val h=host.text.toString().trim();val p=port.text.toString().toIntOrNull();val u=user.text.toString();val pw=pass.text.toString();val secure=tls.isChecked;val auto=retry.isChecked
             if(h.isBlank()||p==null||p !in 1..65535){state.text="Host/port invalid";return@button}
             fun connect(){generation++;val gen=generation;client?.close()
-                val m=MqttClient({s->a.runOnUiThread{if(gen==generation)state.text=s}},{topic,msg->a.runOnUiThread{if(gen==generation){WeatherData.mqtt(topic,msg);if(topic.startsWith("meshcore/",ignoreCase=true))onMeshcoreMessage();log.text=(log.text.toString()+"\n$topic\n$msg\n").takeLast(30000)}}})
+                val m=MqttClient({s->AppLog.event(a,"MQTT",s);a.runOnUiThread{if(gen==generation)state.text=s}},{topic,msg->a.runOnUiThread{if(gen==generation){WeatherData.mqtt(topic,msg);if(topic.startsWith("meshcore/",ignoreCase=true))onMeshcoreMessage();log.text=(log.text.toString()+"\n$topic\n$msg\n").takeLast(30000)}}})
                 client=m;pool.execute{m.run(h,p,secure,u,pw,auto)}
             }
             if(!secure)AlertDialog.Builder(a).setTitle("MQTT fără TLS").setMessage("Datele pot fi vizibile în rețea. Continuă doar într-o rețea de încredere.").setNegativeButton("Renunță",null).setPositiveButton("Conectează"){_,_->connect()}.show()else connect()

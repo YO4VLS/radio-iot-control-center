@@ -89,7 +89,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         }.start()
     }
     private fun metric(label:String,value:String)=ui.col().apply{
-        background=ui.shape(Color.argb(120,12,25,41),12);setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(10))
+        background=ui.shape(ui.surface2,12);setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(10))
         ui.put(this,ui.text(label,12f),3);ui.put(this,ui.text(value,18f,true),0)
     }
     private fun metricRow(parent:LinearLayout,a:String,b:String,c:String,d:String){
@@ -103,7 +103,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         status.text=cache.label+(if(stale)" • expirat" else "")+" · model "+time(cache.data.updated)+" · citit "+time(cache.retrieved)+(if(cache.deprecated)" · API învechit (203)" else "")
         val points=cache.data.points;val p=MetMath.nearest(points,now)
         val current=ui.card(output,if(p!=null&&abs(p.time-now)<=3*3600000L)"Condiții estimate acum" else "Ultima prognoză disponibilă")
-        current.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(25,60,78),Color.rgb(19,31,49),Color.rgb(23,33,48))).apply{cornerRadius=ui.dp(20).toFloat();setStroke(ui.dp(1),Color.rgb(65,100,111))}
+        current.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(ui.accentSoft,ui.surface,ui.surface)).apply{cornerRadius=ui.dp(20).toFloat();if(AppTheme.palette.outlines)setStroke(ui.dp(1),ui.stroke)}
         if(p==null){ui.put(current,ui.text("Date indisponibile"));return}
         val hero=LinearLayout(a).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val temps=ui.col();temps.addView(ui.text(format(p.temp,"°C"),48f,true));ui.put(temps,ui.text(MetMath.label(p.symbol),17f,true),3);ui.put(temps,ui.text("Valabil la "+time(p.time),12f),0)
@@ -121,7 +121,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
             val scroll=HorizontalScrollView(a).apply{isHorizontalScrollBarEnabled=false;setFillViewport(false)}
             val row=LinearLayout(a).apply{orientation=LinearLayout.HORIZONTAL}
             for(t in hours.take(24)){
-                val card=ui.col().apply{gravity=Gravity.CENTER_HORIZONTAL;background=ui.shape(Color.rgb(25,43,59),12);setPadding(ui.dp(8),ui.dp(9),ui.dp(8),ui.dp(9))}
+                val card=ui.col().apply{gravity=Gravity.CENTER_HORIZONTAL;background=ui.shape(ui.surface2,12);setPadding(ui.dp(8),ui.dp(9),ui.dp(8),ui.dp(9))}
                 val hour=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(t.time).atZone(zone))
                 card.addView(ui.text(hour,12f,true))
                 card.addView(MetWeatherGlyph(a,t.symbol),LinearLayout.LayoutParams(ui.dp(38),ui.dp(36)))
@@ -162,14 +162,14 @@ private class MetWeatherGlyph(c:Context,private val symbol:String):View(c){
     init{contentDescription=MetMath.label(symbol)}
     override fun onDraw(canvas:Canvas){
         val k=min(width,height)/100f;if(k<=0)return;canvas.save();canvas.translate((width-100*k)/2,(height-100*k)/2);canvas.scale(k,k)
-        val sun=Color.rgb(255,199,88);val cloud=Color.rgb(199,224,237);val rain=Color.rgb(92,197,245)
+        val sun=if(AppTheme.palette.light)Color.rgb(224,142,0) else Color.rgb(255,199,88);val cloud=if(AppTheme.palette.light)Color.rgb(116,140,158) else Color.rgb(199,224,237);val rain=AppTheme.series(Color.rgb(92,197,245))
         fun circle(x:Float,y:Float,r:Float,color:Int){p.style=Paint.Style.FILL;p.color=color;canvas.drawCircle(x,y,r,p)}
         fun line(x:Float,y:Float,xx:Float,yy:Float,color:Int,thick:Float){p.style=Paint.Style.STROKE;p.strokeWidth=thick;p.strokeCap=Paint.Cap.ROUND;p.color=color;canvas.drawLine(x,y,xx,yy,p)}
         val clear=symbol.startsWith("clearsky")||symbol.startsWith("fair")||symbol.startsWith("partlycloudy")
         if(symbol.isBlank()){line(26f,50f,74f,50f,cloud,5f);canvas.restore();return}
         if(clear){
             if(symbol.contains("night")){
-                circle(41f,36f,22f,Color.rgb(237,230,184));circle(54f,26f,20f,Color.rgb(24,43,63))
+                val moon=Path().apply{addCircle(41f,36f,22f,Path.Direction.CW);op(Path().apply{addCircle(54f,26f,20f,Path.Direction.CW)},Path.Op.DIFFERENCE)};p.style=Paint.Style.FILL;p.color=if(AppTheme.palette.light)Color.rgb(122,110,40) else Color.rgb(237,230,184);canvas.drawPath(moon,p)
             }else{
                 circle(38f,33f,17f,sun)
                 for(i in 0..7){val angle=i*PI/4;line(38+23*cos(angle).toFloat(),33+23*sin(angle).toFloat(),38+30*cos(angle).toFloat(),33+30*sin(angle).toFloat(),sun,3f)}
@@ -188,7 +188,7 @@ private class MetWeatherGlyph(c:Context,private val symbol:String):View(c){
 private class MetRange(c:Context,private val min:Double,private val max:Double,private val lo:Double?,private val hi:Double?):View(c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c:Canvas){
-        val y=height/2f;p.strokeWidth=maxOf(2f,height*.6f);p.strokeCap=Paint.Cap.ROUND;p.color=Color.rgb(59,76,93);c.drawLine(4f,y,width-4f,y,p)
+        val y=height/2f;p.strokeWidth=maxOf(2f,height*.6f);p.strokeCap=Paint.Cap.ROUND;p.color=AppTheme.palette.stroke;c.drawLine(4f,y,width-4f,y,p)
         if(lo==null||hi==null)return
         val x1=(4+(width-8)*(lo-min)/(max-min)).toFloat().coerceIn(4f,maxOf(4f,width-4f));val x2=(4+(width-8)*(hi-min)/(max-min)).toFloat().coerceIn(4f,maxOf(4f,width-4f))
         p.shader=LinearGradient(4f,0f,maxOf(5f,width-4f),0f,intArrayOf(Color.rgb(85,170,255),Color.rgb(94,233,211),Color.rgb(255,185,93)),null,Shader.TileMode.CLAMP)
@@ -208,14 +208,14 @@ private class MetTemperatureGraph(c:Context,private val points:List<MetPoint>,pr
         fun x(t:Long)=l+(r-l)*(t-start).toFloat()/(end-start)
         fun y(t:Double)=bottom-(bottom-top)*((t-min)/(max-min)).toFloat()
         p.textSize=10*density;p.strokeWidth=1f;p.style=Paint.Style.FILL
-        for(i in 0..3){val v=min+(max-min)*i/3;val yy=y(v);p.color=Color.rgb(56,74,93);c.drawLine(l,yy,r,yy,p);p.color=Color.rgb(169,184,199);c.drawText("${v.roundToInt()}°",2*density,yy+3*density,p)}
+        for(i in 0..3){val v=min+(max-min)*i/3;val yy=y(v);p.color=AppTheme.palette.stroke;c.drawLine(l,yy,r,yy,p);p.color=AppTheme.palette.muted;c.drawText("${v.roundToInt()}°",2*density,yy+3*density,p)}
         val rainMax=points.mapNotNull{it.precipitation}.maxOrNull()?:0.0
         for(t in points){val amount=t.precipitation?:continue;if(amount<=0)continue;val xx=x(t.time);val bar=(bottom-top)*.34f*(amount/rainMax.coerceAtLeast(.1)).toFloat()
             p.color=Color.argb(105,65,161,255);c.drawRoundRect(xx-3*density,bottom-bar,xx+3*density,bottom,2f,2f,p)}
         val path=Path();var started=false
         for(t in points){if(t.temp==null){started=false;continue};if(!started){path.moveTo(x(t.time),y(t.temp));started=true}else path.lineTo(x(t.time),y(t.temp))}
-        p.style=Paint.Style.STROKE;p.color=Color.rgb(94,233,211);p.strokeWidth=2.5f*density;p.strokeJoin=Paint.Join.ROUND;c.drawPath(path,p);p.style=Paint.Style.FILL
-        for(i in 0..4){val stamp=start+(end-start)*i/4;val xx=x(stamp);val time=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(stamp).atZone(zone));p.color=Color.rgb(169,184,199);val w=p.measureText(time);c.drawText(time,(xx-w/2).coerceIn(0f,maxOf(0f,width-w)),height-17*density,p)}
-        p.textSize=10*density;p.color=Color.rgb(94,233,211);c.drawText("— °C",l,height-3*density,p);p.color=Color.rgb(92,197,245);c.drawText("▮ precipitații (max %.1f mm)".format(rainMax),l+42*density,height-3*density,p)
+        p.style=Paint.Style.STROKE;p.color=AppTheme.palette.accent;p.strokeWidth=2.5f*density;p.strokeJoin=Paint.Join.ROUND;c.drawPath(path,p);p.style=Paint.Style.FILL
+        for(i in 0..4){val stamp=start+(end-start)*i/4;val xx=x(stamp);val time=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(stamp).atZone(zone));p.color=AppTheme.palette.muted;val w=p.measureText(time);c.drawText(time,(xx-w/2).coerceIn(0f,maxOf(0f,width-w)),height-17*density,p)}
+        p.textSize=10*density;p.color=AppTheme.palette.accent;c.drawText("— °C",l,height-3*density,p);p.color=AppTheme.series(Color.rgb(92,197,245));c.drawText("▮ precipitații (max %.1f mm)".format(rainMax),l+42*density,height-3*density,p)
     }
 }
