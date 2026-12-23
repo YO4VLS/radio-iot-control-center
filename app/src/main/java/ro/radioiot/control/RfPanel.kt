@@ -18,7 +18,10 @@ import java.util.UUID
 import java.nio.ByteBuffer
 import kotlin.math.*
 
-class RfPanel(private val activity:Activity,private val root:LinearLayout,private val onBleCount:(Int)->Unit={}){
+class RfPanel(private val activity:Activity,private val root:LinearLayout,private val onBleCount:(Int)->Unit={},private val inventory:OwnInventory=OwnInventory.None){
+    private var survey:SignalSurveyCard?=null
+    fun fileResult(result:Int,data:Intent?){survey?.fileResult(result,data)}
+    private var bleKnown=SeenDevices()
     private val ui=PanelUi(activity)
     private val handler=Handler(Looper.getMainLooper())
     private var tab=0
@@ -45,6 +48,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     private val wifi get()=activity.applicationContext.getSystemService(WifiManager::class.java)
     /** Signal reading continues when the screen comes back; other scans wait for the button. */
     fun resume(){if(cellLive&&tab==2&&status!=null)start()}
+    fun shutdown(){close();survey?.close();survey=null}
     fun close(){cellLive=false;generation++;pending=false;stopOperations();handler.removeCallbacksAndMessages(null)}
     fun pause(){generation++;stopOperations();handler.removeCallbacksAndMessages(null);status?.text="Scanare oprită"}
     private fun stopOperations(){
@@ -61,7 +65,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         ui.put(root,row);content=ui.col();ui.put(root,content!!);switch(initialTab.coerceIn(0,2))
     }
     private fun switch(i:Int){
-        close();tab=i;tabs.forEachIndexed{n,b->ui.mark(b,n==i)};cellGauge=null;cellShown=null;val c=content?:return;c.removeAllViews()
+        close();survey?.close();survey=null;tab=i;tabs.forEachIndexed{n,b->ui.mark(b,n==i)};cellGauge=null;cellShown=null;val c=content?:return;c.removeAllViews()
         ui.put(c,ui.text(when(i){0->"Rețele Wi-Fi din jur";1->"Bluetooth LE • advertising";else->"Semnal mobil 4G / 5G"},18f,true))
         status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
         val scanNow=ui.button(when(i){0->"Scanează Wi-Fi";1->"Caută (30 s)";else->"Citește semnalul"},ButtonKind.PRIMARY){authorize()}
@@ -69,6 +73,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         if(i==1){ui.put(c,CheckBox(activity).apply{text="Ascunde dispozitivele neidentificate";setTextColor(ui.fg);isChecked=hideUnknown;setOnCheckedChangeListener{_,v->hideUnknown=v;showBle()}})}
         linkBox=null;if(i==0){linkBox=ui.col();ui.put(c,linkBox!!,0);showLink();follow()}
         results=ui.col();ui.put(c,results!!)
+        if(i==2)survey=SignalSurveyCard(activity,ui,c)
         ui.put(c,ui.text(when(i){0->"Grafic estimativ din frecvențele și lățimile canalelor Wi-Fi, nu analizor de spectru brut. Android limitează rata scanărilor; pornește locația.";1->"Identifică după numele, producătorul și serviciile anunțate. „Citește modelul” se conectează o singură dată, doar la apăsare, și citește informațiile publice. Adresele pot fi aleatorii; nu citește comunicații Bluetooth clasice sau criptate.";else->"Informațiile depind de modem, operator și Android. Nu permite demodulare GSM/LTE/NR sau acces la conversații."},13f))
         if(i==0)showWifi()
         if(i==2){if(permissions().all{activity.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED})start()
@@ -165,7 +170,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         }
     }
     private fun scanBle(){
-        val gen=generation;bleSeen.clear();bleDevices.clear();bleOpen.clear();showBle();val adapter=activity.getSystemService(BluetoothManager::class.java)?.adapter
+        val gen=generation;bleSeen.clear();bleDevices.clear();bleOpen.clear();bleKnown=SeenDevices.load(activity,"ble");showBle();val adapter=activity.getSystemService(BluetoothManager::class.java)?.adapter
         if(adapter==null||!adapter.isEnabled){status?.text="Bluetooth este oprit sau indisponibil";return}
         scanner=adapter.bluetoothLeScanner?:throw IllegalStateException("Scanner BLE indisponibil")
         var dirty=false
@@ -184,7 +189,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         if(adapter.isLeExtendedAdvertisingSupported)settings.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
         scanner!!.startScan(null,settings.build(),callback!!)
         status?.text="Scanez BLE timp de 30 de secunde…"
-        handler.postDelayed({if(gen==generation){stopOperations();showBle();onBleCount(bleSeen.size);status?.text="Gata • ${bleSeen.size} dispozitive • ${bleSeen.values.count{BleAds.identify(it).confidence!="Necunoscută"}} identificate"}},30000)
+        handler.postDelayed({if(gen==generation){stopOperations();learnBle();showBle();onBleCount(bleSeen.size);status?.text="Gata • ${bleSeen.size} dispozitive • ${bleSeen.values.count{BleAds.identify(it).confidence!="Necunoscută"}} identificate"}},30000)
     }
     private fun merge(s:BleSeen,r:android.bluetooth.le.ScanResult){
         s.rssi=r.rssi;s.best=max(s.best,r.rssi);s.packets++;s.connectable=s.connectable||r.isConnectable
@@ -211,6 +216,9 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
             if(error==null){bleSeen[addr]?.details=info;showBle()}else{button.isEnabled=true;button.text="Citește modelul";Toast.makeText(activity,error,Toast.LENGTH_LONG).show()}
         }.also{it.start()}
     }
+    private fun fixed(s:BleSeen)=SeenDevices.lasting(s.address,!NetworkIdentity.localMac(s.address)&&!vendors?.lookup(s.address).isNullOrBlank())
+    private fun seen(s:BleSeen)=SeenDevices.Item("","",s.address)
+    private fun learnBle(){bleKnown.learn(bleSeen.values.filter(::fixed).map(::seen),System.currentTimeMillis());SeenDevices.save(activity,"ble",bleKnown)}
     private fun bleIcon(kind:String):String{val k=kind.lowercase();return when{
         listOf("telefon","iphone","tablet","ceas","brățar").any{it in k}->"phone";listOf("stație radio","tnc","lora","meshtastic","meshcore").any{it in k}->"radio";listOf("calculator","laptop","mac").any{it in k}->"server"
         listOf("temperatur","mediu","co₂","aer","ritm","umiditate").any{it in k}->"wave";listOf("etichet","airtag","baliz").any{it in k}->"pin";"camer" in k||"video" in k->"camera";"priz" in k||"energie" in k||"baterie" in k->"plug";"imprimant" in k->"printer";else->"iot"}}
@@ -220,11 +228,13 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         val rows=bleSeen.values.map{it to BleAds.identify(it)}
         if(rows.isEmpty())return
         val known=rows.count{it.second.confidence!="Necunoscută"};val close=rows.count{it.first.rssi>=-70}
-        look.tiles(out,listOf("${rows.size}" to "Găsite","$known" to "Identificate","$close" to "Aproape"))
+        val now=System.currentTimeMillis();val mine=rows.mapNotNull{r->inventory.name(r.first.address)?.let{r.first.address to it}}.toMap();val fresh=rows.filter{fixed(it.first)&&it.first.address !in mine&&bleKnown.fresh(seen(it.first),now)}.map{it.first.address}.toSet()
+        look.tiles(out,listOf("${rows.size}" to "Găsite","$known" to "Identificate","${mine.size}" to "Ale mele",(if(fresh.isEmpty())"$close" else "${fresh.size}") to if(fresh.isEmpty())"Aproape" else "Noi"))
+        look.note(out,"Întâi dispozitivele mele, apoi cele mai apropiate. Distanța este estimată din puterea semnalului.")
         val groups=rows.filter{it.second.confidence!="Necunoscută"}.groupingBy{it.second.kind}.eachCount().entries.sortedByDescending{it.value}
         if(groups.isNotEmpty())look.note(out,groups.take(6).joinToString(" • "){"${it.value} × ${it.key}"})
-        val order=mapOf("Ridicată" to 0,"Medie" to 1,"Scăzută" to 2);val sure=mapOf("Ridicată" to "sigur","Medie" to "probabil","Scăzută" to "posibil")
-        for((s,hint) in rows.filter{!hideUnknown||it.second.confidence!="Necunoscută"||it.first.details.isNotEmpty()}.sortedWith(compareBy<Pair<BleSeen,TypeHint>>{order[it.second.confidence]?:3}.thenByDescending{it.first.best}).take(120)){
+        val sure=mapOf("Ridicată" to "sigur","Medie" to "probabil","Scăzută" to "posibil")
+        for((s,hint) in rows.filter{!hideUnknown||it.second.confidence!="Necunoscută"||it.first.details.isNotEmpty()||it.first.address in mine}.sortedWith(compareBy<Pair<BleSeen,TypeHint>>{it.first.address !in mine}.thenByDescending{it.first.best}.thenBy{it.first.address}).take(120)){
             val addr=s.address
             s.data[0xfcd2]?.let{WeatherData.bthome(s.name.ifBlank{addr},it,s.at)}
             val read=listOf(s.details["Producător"].orEmpty(),s.details["Model"].orEmpty()).filter{it.isNotBlank()}.joinToString(" ")
@@ -234,12 +244,15 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
             val service=if(unknown)s.uuids.firstNotNullOfOrNull{IdentityDatabases.service(activity,it)}.orEmpty() else ""
             val maker=manufacturers.firstOrNull()?:chip
             val kind=if(!unknown)hint.kind else if(maker.isNotBlank())"Dispozitiv $maker" else if(service.isNotBlank())"Dispozitiv cu serviciul $service" else "Dispozitiv necunoscut"
-            val title=s.name.ifBlank{s.details["Nume"].orEmpty()}.ifBlank{read}.ifBlank{hint.model}.ifBlank{kind}
+            val title=mine[addr]?:s.name.ifBlank{s.details["Nume"].orEmpty()}.ifBlank{read}.ifBlank{hint.model}.ifBlank{kind}
             val open=addr in bleOpen;val values=BleValues.read(s);val c=ui.card(out,title);c.removeAllViews()
             val level=when{s.rssi>= -55->4;s.rssi>= -70->3;s.rssi>= -85->2;else->1}
-            look.row(c,bleIcon(kind),title,kind,(if(values.isEmpty())(sure[hint.confidence]?.let{"Identificat: $it"}?:"Tip nedeclarat") else values.entries.take(2).joinToString(" • "){it.value}),look.signal(level,BleAds.near(s.rssi).removePrefix("la ")),open){if(!bleOpen.add(addr))bleOpen.remove(addr);showBle()}
+            look.row(c,bleIcon(kind),(if(addr in mine)"✓ " else "")+title,kind,(if(addr in mine)"Al meu • " else if(addr in fresh)"NOU • " else "")+(if(values.isEmpty())(sure[hint.confidence]?.let{"Identificat: $it"}?:"Tip nedeclarat") else values.entries.take(2).joinToString(" • "){it.value}),look.signal(level,BleAds.near(s.rssi).removePrefix("la ")),open){if(!bleOpen.add(addr))bleOpen.remove(addr);showBle()}
             if(!open)continue
             if(values.isNotEmpty())look.values(c,values)
+            ui.put(c,ui.button(if(addr in mine)"Redenumește sau scoate din ale mele" else "Este al meu • dă-i un nume"){OwnDialog.show(activity,inventory,"Dispozitivul meu Bluetooth",title,kind,addr,listOf(hint.model,maker).filter{it.isNotBlank()}.distinct().joinToString(" • "),
+                if(fixed(s))"" else "Adresa pare să se schimbe periodic. Dacă dispozitivul nu mai este recunoscut mai târziu, adaugă-l din nou."){showBle()}}.apply{tag="ble:own"},5)
+            bleKnown.since(seen(s))?.let{look.fact(c,"Văzut prima dată",java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.ROOT).format(java.util.Date(it)))}
             if(unknown)look.note(c,"Nu spune ce este."+(if(s.connectable)" Poți încerca „Citește modelul” dacă este al tău." else "")+" Multe telefoane și accesorii ascund intenționat tipul și își schimbă adresa la câteva minute.")
             look.fact(c,"Model",listOf(hint.model,read).filter{it.isNotBlank()}.distinct().joinToString("\n"))
             look.fact(c,"Producător anunțat",manufacturers.joinToString());look.fact(c,"Producătorul cipului",chip)
@@ -289,6 +302,22 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     private fun known(v:Int)=v.takeIf{it!=Int.MAX_VALUE}
     /** Neighbour cells have no identity in the modem; Android then gives 0 or "unavailable", which are not values. */
     private fun reading(cell:CellInfo):CellReading?{
+        val r=basic(cell)?:return null;val x=linkedMapOf<String,String>();var plmn=""
+        fun code(a:String?,b:String?)=if(a.isNullOrBlank()||b.isNullOrBlank())"" else "$a-$b"
+        when{
+            cell is CellInfoLte->{val i=cell.cellIdentity;val s=cell.cellSignalStrength
+                if(Build.VERSION.SDK_INT>=28){plmn=code(i.mccString,i.mncString);known(i.bandwidth)?.takeIf{it>0}?.let{x["Lățime canal"]="${it/1000.0} MHz".replace(".0 "," ")}}
+                if(Build.VERSION.SDK_INT>=29)known(s.rssi)?.takeIf{it in -113..-51}?.let{x["Putere totală (RSSI)"]="$it dBm"}
+                if(r.active)known(s.cqi)?.takeIf{it in 1..15}?.let{x["Calitate raportată antenei (CQI)"]="$it din 15"}
+                if(Build.VERSION.SDK_INT>=30)i.additionalPlmns.takeIf{it.isNotEmpty()}?.let{l->x["Rețele pe aceeași antenă"]=l.map{CellExplain.network(CellExplain.plmn(it))}.filter{it.isNotBlank()}.joinToString()}}
+            Build.VERSION.SDK_INT>=29&&cell is CellInfoNr->{val i=cell.cellIdentity as CellIdentityNr;plmn=code(i.mccString,i.mncString)
+                if(Build.VERSION.SDK_INT>=30)i.additionalPlmns.takeIf{it.isNotEmpty()}?.let{l->x["Rețele pe aceeași antenă"]=l.map{CellExplain.network(CellExplain.plmn(it))}.filter{it.isNotBlank()}.joinToString()}}
+            cell is CellInfoGsm->{if(Build.VERSION.SDK_INT>=28)plmn=code(cell.cellIdentity.mccString,cell.cellIdentity.mncString);known(cell.cellIdentity.bsic)?.let{x["BSIC"]="$it"}}
+            cell is CellInfoWcdma->{if(Build.VERSION.SDK_INT>=28)plmn=code(cell.cellIdentity.mccString,cell.cellIdentity.mncString);if(Build.VERSION.SDK_INT>=30)known(cell.cellSignalStrength.ecNo)?.takeIf{it in -24..1}?.let{x["Calitate (Ec/No)"]="$it dB"}}
+        }
+        return r.copy(plmn=plmn,extra=x.filterValues{it.isNotBlank()})
+    }
+    private fun basic(cell:CellInfo):CellReading?{
         val on=cell.isRegistered;val at=if(Build.VERSION.SDK_INT>=30)cell.timestampMillis else @Suppress("DEPRECATION") (cell.timeStamp/1000000)
         fun op(i:CellIdentity)=if(Build.VERSION.SDK_INT<28)"" else i.operatorAlphaLong?.toString().orEmpty().trim()
         return when{
@@ -306,6 +335,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     private fun showCells(cells:List<CellInfo>)=showReadings(cells.mapNotNull(::reading),SystemClock.elapsedRealtime())
     internal fun showReadings(rows:List<CellReading>,now:Long){
         val out=results?:return;if(tab!=2)return
+        survey?.feed(rows)
         val p=CellExplain.primary(rows)
         if(p==null){out.removeAllViews();cellGauge=null;cellShown=null;cellTrail.clear()
             ui.put(out,ui.text(if(rows.isEmpty())"Nicio celulă disponibilă. Verifică locația, SIM-ul și permisiunile." else "Modemul nu raportează o celulă activă cu semnal măsurat."));return}
@@ -323,24 +353,36 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         val level=CellExplain.level(p.tech,p.dbm!!)
         cellWords?.text=listOfNotNull(CellExplain.meaning(level),CellExplain.quality(p)?.let{(if(p.sinr!=null)"Semnal: " else "Calitate: ")+it},
             CellExplain.band(p).takeIf{it.isNotBlank()}?.let{"Banda: $it"+(CellExplain.bandMeaning(p)?.let{m->" — $m"}?:"")},
-            CellExplain.distance(p)?.let{"Distanța până la antenă: $it (estimare)"},CellExplain.site(p)?.let{"Antena: $it"}).joinToString("\n")
+            CellExplain.distance(p)?.let{"Distanța până la antenă: $it (estimare)"},inventory.name(CellExplain.key(p))?.let{"Antena: $it"}?:CellExplain.site(p)?.let{"Antena: $it"}).joinToString("\n")
         val same=rows.map{it.copy(at=0)};if(same==cellShown)return;cellShown=same
         val list=cellList?:return;list.removeAllViews()
-        val near=ui.card(list,"Alte celule în jur");ui.put(near,ui.text(CellExplain.neighbours(p,rows),14f),8)
-        for(c in rows.filter{it!==p&&it.dbm!=null}.sortedWith(compareByDescending<CellReading>{it.active}.thenByDescending{it.dbm}).take(12)){
-            ui.put(near,ui.text(listOf(if(c.active)"Conectat și aici" else "",c.tech,c.operator,CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
-            ui.put(near,CellBar(activity,ui,c.tech,c.dbm!!),2);ui.put(near,ui.text("${c.dbm} dBm • ${CellExplain.word(CellExplain.level(c.tech,c.dbm))}",13f),10)
+        networkCard(list,p)
+        val near=ui.card(list,"Antene și celule în jur");ui.put(near,ui.text(CellExplain.counts(rows),15f,true).apply{tag="cell:counts"},4);ui.put(near,ui.text(CellExplain.neighbours(p,rows),14f),8)
+        ui.explained(near,"De ce nu văd toate rețelele 2G, 3G și 4G","Modemul raportează celulele pe care le urmărește pentru SIM-ul tău, din orice generație. Android nu lasă o aplicație obișnuită să pornească o căutare completă sau să treacă telefonul pe 2G ori 3G.\n\nPoți face asta din setările Android: alege „doar 2G” sau „3G/2G” la modul rețelei și revino aici, ori folosește „Selectare manuală” ca să vezi toți operatorii. Revino apoi la modul automat.")
+        ui.put(near,ui.button("Deschide setările rețelei mobile"){val s=listOf(android.provider.Settings.ACTION_NETWORK_OPERATOR_SETTINGS,android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,android.provider.Settings.ACTION_WIRELESS_SETTINGS);if(s.none{runCatching{activity.startActivity(Intent(it))}.isSuccess})Toast.makeText(activity,"Caută „Rețele mobile” în setările Android",Toast.LENGTH_LONG).show()})
+        for(c in rows.filter{it!==p&&it.dbm!=null}.sortedWith(compareByDescending<CellReading>{it.active}.thenByDescending{it.dbm}).take(30)){
+            ui.put(near,ui.text(listOf(inventory.name(CellExplain.key(c))?.let{"✓ $it"}.orEmpty(),if(c.active)"Conectat și aici" else "",c.tech,c.operator.ifBlank{CellExplain.network(c.plmn)},CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
+            ui.put(near,CellBar(activity,ui,c.tech,c.dbm!!),2);ui.put(near,ui.text("${c.dbm} dBm • ${CellExplain.word(CellExplain.level(c.tech,c.dbm))} • atinge pentru nume",13f).apply{minHeight=ui.dp(40);isClickable=true;isFocusable=true;setOnClickListener{nameCell(c)}},6)
         }
         val help=ui.foldCard(list,"Ce înseamnă valorile","cell-help")
         ui.put(help,ui.text("Puterea (dBm): cu cât este mai aproape de zero, cu atât semnalul este mai puternic; -80 este mult mai bun decât -110.\nCalitatea: cât de curat este semnalul. Un semnal puternic, dar cu zgomot, poate da internet lent.\nBanda: frecvențele joase ajung mai departe, cele înalte pot duce mai multe date.\nViteza reală depinde și de câți utilizatori sunt pe aceeași antenă; telefonul nu poate măsura asta.\nPragurile „bun” sau „slab” sunt orientative și diferă între producători și operatori.",13f))
         val tech=ui.foldCard(list,"Date tehnice","cell-tech")
         for(c in rows)ui.put(tech,ui.text((if(c.active)"Activă" else "Vecină")+" • ${c.tech}\n"+details(c),12f).apply{setTextIsSelectable(true)})
     }
+    private fun nameCell(c:CellReading)=OwnDialog.show(activity,inventory,"Dă un nume antenei",CellExplain.site(c)?.let{"Antena $it"}?:"Celula ${c.pci?:"?"}","Celulă ${c.tech}",CellExplain.key(c),listOf(c.operator,CellExplain.band(c),CellExplain.identity(c)).filter{it.isNotBlank()}.joinToString(" • "),
+        if(c.id==null)"Celula vecină nu își spune identitatea; numele se leagă de canal și de numărul PCI, care se pot repeta în altă zonă." else ""){cellShown=null}
+    private fun networkCard(list:LinearLayout,p:CellReading){
+        val tm=activity.getSystemService(TelephonyManager::class.java);val n=ui.card(list,"Rețeaua și antena ta");val sim=tm?.simOperatorName.orEmpty()
+        look.fact(n,"SIM",sim);look.fact(n,"Telefonul este înregistrat în",listOf(tm?.networkOperatorName.orEmpty(),CellExplain.plmn(tm?.networkOperator.orEmpty())).filter{it.isNotBlank()}.joinToString(" • "));look.fact(n,"Celula se anunță",listOf(p.operator,CellExplain.network(p.plmn)).filter{it.isNotBlank()}.distinct().joinToString(" • "))
+        look.fact(n,"Roaming",if(tm?.isNetworkRoaming==true)"da" else "nu");look.fact(n,"Frecvență",CellExplain.frequency(p.tech,p.channel)?.let{"%.1f MHz".format(java.util.Locale.ROOT,it)}.orEmpty());p.extra.forEach{(k,v)->look.fact(n,k,v)}
+        CellExplain.mismatch(sim,p.operator.ifBlank{CellExplain.network(p.plmn)},tm?.isNetworkRoaming==true,if(tm==null)1 else if(Build.VERSION.SDK_INT>=30)tm.activeModemCount else @Suppress("DEPRECATION") tm.phoneCount,p.extra["Rețele pe aceeași antenă"].orEmpty())?.let{look.note(n,it,AppTheme.palette.warn).tag="cell:mismatch"}
+        ui.put(n,ui.button("Dă un nume acestei antene"){nameCell(p)}.apply{tag="cell:name"},2)
+    }
     private fun details(c:CellReading):String{val lte=c.tech.startsWith("4G");val nr=c.tech.startsWith("5G")
         fun v(name:String,x:Any?,unit:String="")=x?.let{"$name $it$unit"}
         return listOfNotNull(v(if(nr)"SS-RSRP" else if(lte)"RSRP" else "Semnal",c.dbm," dBm"),v(if(nr)"SS-RSRQ" else "RSRQ",c.rsrq," dB"),v(if(nr)"SS-SINR" else "RSSNR",c.sinr," dB"),
             v(if(nr)"NRARFCN" else if(lte)"EARFCN" else if(c.tech.startsWith("3G"))"UARFCN" else "ARFCN",c.channel),CellExplain.frequency(c.tech,c.channel)?.let{"%.1f MHz".format(java.util.Locale.ROOT,it)},v("bandă",c.band),
-            v(if(c.tech.startsWith("3G"))"PSC" else "PCI",c.pci),v(if(nr)"NCI" else "CID",c.id),v(if(lte||nr)"TAC" else "LAC",c.tac),v("TA",c.ta)).joinToString(" • ")}
+            v(if(c.tech.startsWith("3G"))"PSC" else "PCI",c.pci),v(if(nr)"NCI" else "CID",c.id),v(if(lte||nr)"TAC" else "LAC",c.tac),v("TA",c.ta),v("PLMN",c.plmn.ifBlank{null}),c.extra.entries.joinToString(" • "){"${it.key} ${it.value}"}.ifBlank{null}).joinToString(" • ")}
     companion object{
         fun channel(f:Int)=when(f){2484->14;5935->2;in 2412..2472->(f-2407)/5;in 4900..4999->(f-4000)/5;in 5000..5924->(f-5000)/5;in 5955..7115->(f-5950)/5;else->0}
         fun width(r:android.net.wifi.ScanResult)=when(r.channelWidth){1->40;2->80;3->160;4->160;5->320;else->20}

@@ -17,7 +17,6 @@ data class SatAlert(val id: Int, val name: String, val pass: SatPass, val at: Lo
 /** Notification before a pass of the chosen satellites. Everything is calculated on the phone, from the stored list and locator. */
 object SatAlerts {
     const val ACTION = "ro.radioiot.control.SAT_ALERT"; const val MAX = 10; const val HOURS = 36
-    private const val CHANNEL = "sat_pass"
     private val io = Executors.newSingleThreadExecutor()
     /** Alerts still to be shown, earliest first. A pass already in progress is not announced any more. */
     fun plan(orbits: List<Orbit>, r: SatAlertRules, lat: Double, lon: Double, now: Long, zone: TimeZone): List<SatAlert> =
@@ -60,16 +59,14 @@ object SatAlerts {
         return next
     }
     fun post(c: Context, x: SatAlert, now: Long) {
-        val m = c.getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel(CHANNEL, "Treceri de sateliți", NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(c, 7981 + x.id, Intent(c, MainActivity::class.java).putExtra("open_sat", x.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val text = text(x, now, TimeZone.getDefault())
-        m.notify("sat", x.id, Notification.Builder(c, CHANNEL).setSmallIcon(c.applicationInfo.icon).setContentTitle(title(x, now)).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).setTimeoutAfter(maxOf(60_000L, x.pass.end - now)).build())
+        AlertCenter.post(c, AlertKind.SAT, "sat", x.id, title(x, now), text(x, now, TimeZone.getDefault()), Intent(c, MainActivity::class.java).putExtra("open_sat", x.id), maxOf(60_000L, x.pass.end - now))
     }
 }
 /** Own alarm, restart of the phone, permission change, update of the app or a clock change: all lead to the same recalculation. */
 class SatAlertReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         if (i?.action !in setOf(SatAlerts.ACTION, Intent.ACTION_BOOT_COMPLETED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED", Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.TIME_SET")) return
+        if (i?.action == Intent.ACTION_MY_PACKAGE_REPLACED && WeatherAlerts.enabled(c)) WeatherAlerts.enable(c, true)
         val wait = goAsync(); SatAlerts.refresh(c) { wait.finish() }
     }
 }

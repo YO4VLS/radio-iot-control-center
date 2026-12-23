@@ -398,6 +398,20 @@ class SmokeInstrumentation : Instrumentation() {
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
             check(EmStore(java.io.File(emDir,"log.json")).load().second.single().call=="N0CALL"){"Net entry not saved"};emDir.deleteRecursively()
+            // v0.35: group pages carry live lines; the decoder proposes a time; alerts have a silent and a sounding channel.
+            click("nav:group:Radio");runOnMainSync{for(id in listOf("RoLink Live","HF și propagare","SDR"))check(find(viewRoot()){it.tag=="live:$id"}!=null){"Radio page lacks the live line of $id"}};shows("live:HF și propagare","14,100")
+            click("module:Receptoare / Decodoare");Thread.sleep(400);shows("dec:seconds","150");shows("dec:import","Importă audio")
+            runOnMainSync{val sp=find(viewRoot()){it.tag=="dec:source"} as android.widget.Spinner;val names=(0 until sp.count).map{sp.getItemAtPosition(it).toString()};check(names.any{"SDR" in it}&&names.none{"tip " in it}){"Audio sources: $names"};(find(viewRoot()){it.tag=="dec:kind"} as android.widget.Spinner).setSelection(11)};Thread.sleep(400);shows("dec:seconds","130")
+            click("dec:time:60");shows("dec:seconds","60")
+            val tone=ShortArray(48000){(9000*kotlin.math.sin(2*Math.PI*1000*it/48000)).toInt().toShort()};val m4a=java.io.File(a.cacheDir,"smoke.m4a");encodeM4a(tone,m4a);val back=AudioImport.read(a,android.net.Uri.fromFile(m4a));m4a.delete()
+            check(back.size in 40000..56000&&back.copyOfRange(16000,32000).let{x->(1 until x.size).count{x[it-1]<0&&x[it]>=0}} in 330..337){"Compressed audio: ${back.size} samples"}
+            click("nav:Acasă");click("nav:Setări");click("alert:wx_wind:1");check(AlertCenter.mode(a,AlertKind.WIND)==1);check(AlertCenter.post(a,AlertKind.WIND,"smoke",1,"Probă","Probă"));click("alert:wx_wind:0");check(!AlertCenter.post(a,AlertKind.WIND,"smoke",2,"Probă","Probă"))
+            check(notes.getNotificationChannel("wx_wind_silent")?.importance==android.app.NotificationManager.IMPORTANCE_LOW){"Silent channel"};notes.cancel("smoke",1);click("alert:wx_wind:2")
+            check(notes.getNotificationChannel(AlertCenter.channel(a,AlertKind.WIND,2))?.importance==android.app.NotificationManager.IMPORTANCE_HIGH){"Sound channel"}
+            val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);WeatherAlerts.enable(a,true);check(jobs.getPendingJob(WeatherAlerts.JOB)?.isPersisted==true){"Weather job"};WeatherAlerts.enable(a,false);check(jobs.getPendingJob(WeatherAlerts.JOB)==null){"Weather job still active"}
+            val sample=SignalSample(System.currentTimeMillis(),"Pod","4G LTE","Exemplu","B3 • 1800 MHz",-90,-10,12,"celula 1",null,null);val pdf=SignalSurvey.pdf(SignalSurvey.report(List(400){sample.copy(place="Loc ${it%60}")},SignalSurvey.Header("Telefon","SIM","Rețea","","",false),System.currentTimeMillis()));check(String(pdf,0,5,Charsets.US_ASCII)=="%PDF-"&&pdf.size>3000){"PDF ${pdf.size}"}
+            click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
+            a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
             for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
             click("aprs:settings");click("aprs:settings")
@@ -456,6 +470,17 @@ class SmokeInstrumentation : Instrumentation() {
         } finally {
             activity?.let{a->runCatching{runOnMainSync{a.finish()}}}
         }
+    }
+    /** AAC in an MP4 container made on the device, to prove that import is not limited to WAV. */
+    private fun encodeM4a(pcm:ShortArray,out:java.io.File){
+        val f=android.media.MediaFormat.createAudioFormat("audio/mp4a-latm",48000,1).apply{setInteger(android.media.MediaFormat.KEY_BIT_RATE,128000);setInteger(android.media.MediaFormat.KEY_AAC_PROFILE,2)}
+        val c=android.media.MediaCodec.createEncoderByType("audio/mp4a-latm");c.configure(f,null,null,android.media.MediaCodec.CONFIGURE_FLAG_ENCODE);c.start();val m=android.media.MediaMuxer(out.path,0);var track=-1;var pos=0;var fed=false;val info=android.media.MediaCodec.BufferInfo()
+        while(true){
+            if(!fed){val i=c.dequeueInputBuffer(5000);if(i>=0){val b=c.getInputBuffer(i)!!.order(java.nio.ByteOrder.LITTLE_ENDIAN);val n=minOf(b.capacity()/2,pcm.size-pos);for(k in 0 until n)b.putShort(pcm[pos+k]);c.queueInputBuffer(i,0,n*2,pos*1_000_000L/48000,if(n==0)android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0);pos+=n;fed=n==0}}
+            val o=c.dequeueOutputBuffer(info,5000)
+            if(o==android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){track=m.addTrack(c.outputFormat);m.start()} else if(o>=0){if(info.size>0&&info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG==0)m.writeSampleData(track,c.getOutputBuffer(o)!!,info);c.releaseOutputBuffer(o,false);if(info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM!=0)break}
+        }
+        c.stop();c.release();m.stop();m.release()
     }
 }
 

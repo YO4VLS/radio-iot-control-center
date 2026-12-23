@@ -123,6 +123,7 @@ class WeatherPanel(private val a:Activity,private val root:LinearLayout,private 
     fun render(){
         ui.put(root,ui.text("Meteo și mediu",26f,true))
         MetForecastPanel(a,root).render()
+        AlertsCard(a,root,AlertKind.entries.filter{it.id.startsWith("wx_")},true).render()
         val sources=ui.card(root,"Surse")
         ui.put(sources,ui.text("Date din HA L1/L2 (ultimele citiri), cadre MQTT rtl_433 și BLE BTHome și APRS WX. Istoric local (max. 4.000 citiri; 30 zile la redeschidere). Fără încărcare automată. Datele cu timp necunoscut sunt marcate."))
         ui.put(sources,ui.button("Citește din ambele locații HA"){ha()})

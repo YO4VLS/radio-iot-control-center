@@ -16,8 +16,31 @@ class HfPanel(private val a: Activity, private val root: LinearLayout, private v
     private val tick = object : Runnable { override fun run() { if (closed) return; val now = System.currentTimeMillis(); clock.text = "UTC ${utc.format(Date(now))} • schimbare în ${10 - now / 1000 % 10} s"
         rows.forEachIndexed { i, t -> val (c, p) = HfBeacons.station(now, i); t.text = "${HamBands.mhz(HfBeacons.bands[i])} MHz   $c • $p" }; main.postDelayed(this, 1000 - now % 1000) } }
     fun close() { closed = true; main.removeCallbacksAndMessages(null); io.shutdownNow() }
+    private lateinit var live: LinearLayout; private var liveError: String? = null; private var liveBusy = false
+    private val again = Runnable { if (!closed) refreshLive() }
+    private fun refreshLive() { main.removeCallbacks(again); if (!HfLive.accepted(a) || HfLive.locator(a) == null || liveBusy) return; liveBusy = true; showLive()
+        io.execute { val r = runCatching { HfLive.refresh(a.applicationContext) }; main.post { if (!closed) { liveBusy = false; liveError = r.exceptionOrNull()?.let { it.message ?: "fără răspuns" }; showLive(); main.postDelayed(again, 610_000) } } } }
+    private fun showLive() {
+        live.removeAllViews(); ui.put(live, ui.text("Ce bandă merge acum", 18f, true), 6); val l = HfLive.locator(a); val ok = HfLive.accepted(a); val r = if (ok) HfLive.cached(a) else null
+        if (l == null) { ui.put(live, ui.text("Îmi trebuie locatorul tău, ca să caut recepții din zona ta.", 14f), 4); val f = form.field("", caps = true); ui.labeled(live, "Locatorul meu (de exemplu KN34)", f)
+            ui.put(live, ui.button("Salvează locatorul") { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) { prefs.edit().putString("hamLocator", v).apply(); showLive(); refreshLive() } else form.toast("Locator invalid. Exemplu: KN34 sau KN34AB") }); return }
+        if (!ok) { ui.put(live, ui.text("Pot arăta recepțiile reale din ultimele ${HfLive.MINUTES} de minute: stații din zona ta care aud sau sunt auzite, din rețeaua mondială WSPR. Nu este un calcul.\n\nSe trimite către wspr.live numai pătratul aproximativ $l și adresa IP a conexiunii. Indicativul nu se trimite.", 14f), 6)
+            ui.put(live, ui.button("Pornește căutarea automată", ButtonKind.PRIMARY) { HfLive.accept(a, true); refreshLive() }.apply { tag = "hf:live:on" }); return }
+        if (r == null) { ui.put(live, ui.text(if (liveBusy) "Caut recepții în jurul lui $l…" else "Datele nu pot fi citite acum: ${liveError ?: "aștept"}. Reîncerc automat.", 14f).apply { tag = "hf:live" }) }
+        else { val old = System.currentTimeMillis() - r.at > 3_600_000L
+            ui.put(live, ui.text(if (old) "Datele sunt vechi. Reîncerc automat." else HfLive.answer(r.rows), 16f, true).apply { tag = "hf:live"; if (old) setTextColor(AppTheme.palette.warn) }, 8)
+            for (b in HfLive.rank(r.rows)) { val n = HfLive.level(b); val c = if (n >= 4) AppTheme.palette.good else if (n == 3) ui.accent else if (n == 2) AppTheme.palette.warn else ui.muted
+                val row = LinearLayout(a).apply { gravity = android.view.Gravity.CENTER_VERTICAL }; row.addView(ui.text(b.name, 17f, true), LinearLayout.LayoutParams(ui.dp(64), -2))
+                val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; t.addView(ui.text(HfLive.word(b).replaceFirstChar(Char::uppercase), 15f, true).apply { setTextColor(c) })
+                t.addView(ui.text((if (b.links == 1) "o legătură" else "${b.links} legături") + (if (b.far > 0) " • ${b.far} peste 3000 km" else "") + " • cel mai departe ${b.best} km" + if (b.toward.isBlank()) "" else " spre ${b.toward}", 12f)); row.addView(t, LinearLayout.LayoutParams(0, -2, 1f)); ui.put(live, row, 8) }
+            val missing = HfLive.bands.values - r.rows.map { it.name }.toSet(); if (missing.isNotEmpty()) ui.put(live, ui.text("Nicio recepție: ${missing.joinToString()}.", 13f), 4)
+            ui.put(live, ui.text("Zona $l, raza ${HfLive.RADIUS} km • verificat la ${local.format(Date(r.at))} • se reîmprospătează singur la 10 minute" + (liveError?.let { "\nUltima încercare: $it" } ?: ""), 12f), 4) }
+        ui.explained(live, "Cum citesc rezultatul", "WSPR folosește semnale foarte slabe, de obicei sub 5 W. „Deschisă” înseamnă multe legături sau multe distanțe mari; FT8 va merge aproape sigur, iar vocea cere semnal mai puternic.\n\nO bandă fără recepții poate fi închisă sau pur și simplu puțin folosită acum. Direcțiile sunt din centrul pătratului tău.")
+        ui.put(live, ui.button("Oprește căutarea și șterge datele") { HfLive.accept(a, false); main.removeCallbacks(again); showLive() }, 0)
+    }
     fun render() {
         ui.put(root, ui.text("HF și propagare", 26f, true), 12)
+        live = ui.card(root, "Ce bandă merge acum"); showLive(); refreshLive()
         val b = ui.card(root, "Balize internaționale • ce emite acum"); clock = ui.text("", 14f).apply { tag = "hf:clock" }; ui.put(b, clock)
         HfBeacons.bands.forEachIndexed { i, hz -> val t = ui.text("", 15f, true).apply { fontFeatureSettings = "tnum"; minHeight = ui.dp(48); gravity = android.view.Gravity.CENTER_VERTICAL; isClickable = true; isFocusable = true; background = ui.ripple(ui.surface2, 14); setPadding(ui.dp(12), 0, ui.dp(12), 0); setOnClickListener { ui.action("Baliză HF") { listen(hz - 700, RxMode.USB) } } }; rows.add(t); ui.put(b, t, 6); if (i == 4) Unit }
         ui.put(b, ui.text("Atinge un rând ca să asculți baliza în CW. Programul este cel nominal; unele balize pot fi oprite. Ora telefonului trebuie să fie exactă.", 12f), 0)

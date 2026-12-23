@@ -80,7 +80,15 @@ class PanelUi(private val a: Activity) {
         put(p, r, gap)
     }
     /** Field with a permanent caption: hints disappear once a value is present. */
-    fun labeled(p: LinearLayout, caption: String, v: View) { put(p, text(caption, 12f), 0); put(p, v, 8) }
+    fun labeled(p: LinearLayout, caption: String, v: View, help: String? = null) { if (help == null) put(p, text(caption, 12f), 0) else explained(p, caption, help); put(p, v, 8) }
+    /** Caption with an ⓘ that opens a plain explanation right under it. */
+    fun explained(p: LinearLayout, caption: String, help: String, size: Float = 12f) {
+        val note = text(help, 13f).apply { visibility = View.GONE; background = shape(accentSoft, 10); setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val r = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(36); isClickable = true; isFocusable = true; background = ripple(Color.TRANSPARENT, 10); contentDescription = "$caption, explicație"; tag = "help:$caption"
+            setOnClickListener { note.visibility = if (note.visibility == View.VISIBLE) View.GONE else View.VISIBLE } }
+        r.addView(text(caption, size, size > 13f), LinearLayout.LayoutParams(0, -2, 1f)); r.addView(text("ⓘ", 17f).apply { setTextColor(accent); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+        put(p, r, 0); put(p, note, 4)
+    }
     /** Card whose content is folded until requested; the state is remembered per [key]. */
     fun foldCard(parent: LinearLayout, title: String, key: String, detail: String? = null, open: Boolean = false): LinearLayout {
         val prefs = a.getSharedPreferences(AppTheme.PREFS, android.content.Context.MODE_PRIVATE)

@@ -24,7 +24,8 @@ class SignalBars(c: Context, private val ui: PanelUi, private val level: Int) : 
 /** The common look of the network, Bluetooth and Wi-Fi scans: summary, compact rows, details on demand. */
 class ScanViews(private val a: Activity, private val ui: PanelUi) {
     fun progress() = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progressTintList = ColorStateList.valueOf(ui.accent); progressBackgroundTintList = ColorStateList.valueOf(ui.stroke); visibility = View.GONE }
-    fun tiles(parent: LinearLayout, values: List<Pair<String, String>>) = LinearLayout(a).also { r ->
+    fun tiles(parent: LinearLayout, values: List<Pair<String, String>>) { if (values.size > 3 && a.resources.configuration.screenWidthDp < 480) values.chunked(2).forEach { tileRow(parent, it) } else tileRow(parent, values) }
+    private fun tileRow(parent: LinearLayout, values: List<Pair<String, String>>) = LinearLayout(a).also { r ->
         values.forEachIndexed { i, (v, l) -> val t = ui.col().apply { background = ui.shape(ui.surface2, 14); setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8)); contentDescription = "$l: $v" }
             ui.put(t, ui.text(v, 22f, true), 0); ui.put(t, ui.text(l, 12f), 0); r.addView(t, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) leftMargin = ui.dp(8) }) }
         ui.put(parent, r, 10) }
