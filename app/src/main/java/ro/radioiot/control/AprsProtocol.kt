@@ -121,7 +121,7 @@ object AprsProtocol{
         val ack=Regex("^(ack|rej)([A-Za-z0-9]{1,5})(?:\\}.*)?$").matchEntire(content)
         if(ack!=null)return AprsMessage(to,content,ack=ack.groupValues[2],rejection=ack.groupValues[1]=="rej")
         val id=Regex("\\{([A-Za-z0-9]{1,5})(?:\\}.*)?$").find(content)
-        return AprsMessage(to,if(id==null)content else content.substring(0,id.range.first),id?.groupValues?.get(1))
+        return AprsMessage(to,AprsText.show(if(id==null)content else content.substring(0,id.range.first)),id?.groupValues?.get(1))
     }
     fun gate(p:AprsPacket,igate:String):String?{
         if(!validCall(igate)||p.source==normalize(igate)||p.info.isEmpty()||p.info[0] in "?}"||p.info.any{it=='\r'||it=='\n'})return null

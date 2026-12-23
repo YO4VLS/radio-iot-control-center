@@ -12,13 +12,13 @@ import android.os.*
 class StationLocator(private val c: Context, private val found: (Location, Boolean) -> Unit, private val ended: (String) -> Unit) {
     private val m = c.getSystemService(LocationManager::class.java); private val main = Handler(Looper.getMainLooper()); private var listener: LocationListener? = null
     private val timeout = Runnable { stop(); ended("Nu a sosit o poziție nouă în ${WAIT / 1000} s. Încearcă afară sau completează manual.") }
-    fun start() {
+    fun start(fresh: Boolean = false) {
         stop(); if (!allowed(c)) { ended("Locația nu este permisă."); return }
         val now = System.currentTimeMillis()
         val providers = runCatching { m.getProviders(true) }.getOrDefault(emptyList()).filter { it != LocationManager.PASSIVE_PROVIDER }
         val last = AprsTrackerState.freshFix() ?: runCatching { m.getProviders(true).mapNotNull { m.getLastKnownLocation(it) } }.getOrDefault(emptyList()).filter { usable(it.time, it.accuracy, now) }.maxByOrNull { it.time }
         if (last != null) found(last, false)
-        if (last != null && now - last.time in 0..RECENT) return
+        if (!fresh && last != null && now - last.time in 0..RECENT) return
         if (providers.isEmpty()) { ended("Locația telefonului este oprită."); return }
         val l = object : LocationListener {
             override fun onLocationChanged(loc: Location) { if (listener !== this || !loc.hasAccuracy() || loc.accuracy > 3000) return; stop(); found(loc, true) }

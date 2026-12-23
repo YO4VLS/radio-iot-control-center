@@ -39,7 +39,7 @@ object AprsMercator{
 }
 /** Only the visible viewport is requested, using HTTPS, identifying UA and a bounded
  * cache respecting response freshness/conditional revalidation. No offline downloads. */
-class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},online:Boolean=true):View(context){
+class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},online:Boolean=true,private val limit:Int=200):View(context){
     /** When false no request leaves the phone and a plain grid is drawn. */
     var online=online;set(value){field=value;invalidate()}
     private data class Tile(val z:Int,val x:Int,val y:Int){val name get()="${z}_${x}_${y}"}
@@ -92,7 +92,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         return true
     }
     fun setPoints(values:List<AprsMapPoint>){
-        points=values.filter{it.pos.lat.isFinite()&&it.pos.lon.isFinite()&&it.pos.lat in -90.0..90.0&&it.pos.lon in -180.0..180.0}.takeLast(201)
+        points=values.filter{it.pos.lat.isFinite()&&it.pos.lon.isFinite()&&it.pos.lat in -90.0..90.0&&it.pos.lon in -180.0..180.0}.takeLast(limit+1)
         if(!fitted&&points.isNotEmpty()&&width>0)fit()
         invalidate()
     }
@@ -123,7 +123,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     }
     fun centerOwn():Boolean{
         val p=points.lastOrNull{it.own}?:return false
-        cx=AprsMercator.wrap(AprsMercator.x(p.pos.lon));cy=AprsMercator.y(p.pos.lat);zoom=12;fitted=true;invalidate();return true
+        cx=AprsMercator.wrap(AprsMercator.x(p.pos.lon));cy=AprsMercator.y(p.pos.lat);zoom=max(zoom,13);fitted=true;invalidate();return true
     }
     fun zoomBy(delta:Int)=zoomAt(delta,width/2f,height/2f)
     private fun zoomAt(delta:Int,px:Float,py:Float){

@@ -15,7 +15,8 @@ object SmartBeacon{
     }
 }
 object AprsWx{
-    data class Data(val temperatureC:Double?,val humidity:Double?,val pressureHpa:Double?,val windMps:Double?,val gustMps:Double?,val rainHourMm:Double?,val rain24Mm:Double?)
+    data class Data(val temperatureC:Double?,val humidity:Double?,val pressureHpa:Double?,val windMps:Double?,val gustMps:Double?,val rainHourMm:Double?,val rain24Mm:Double?,
+        /** Where the wind comes from; null when the station does not report it. */ val windDirection:Int?=null,val rainMidnightMm:Double?=null,val sunWm2:Int?=null,val note:String="")
     fun parse(p:AprsPacket):Data?{
         val pos=AprsProtocol.position(p)
         val payload=when{
@@ -24,9 +25,9 @@ object AprsWx{
             else->return null
         }
         // Only a weather data prefix, not arbitrary comment numbers. Fields may be absent.
-        var s=payload;var wind:Double?=null
+        var s=payload;var wind:Double?=null;var from:Int?=null
         val course=Regex("^([0-9.]{3})/([0-9.]{3})").find(s)
-        if(course!=null){wind=course.groupValues[2].toIntOrNull()?.times(.44704);s=s.drop(7)}
+        if(course!=null){wind=course.groupValues[2].toIntOrNull()?.times(.44704);from=course.groupValues[1].toIntOrNull();s=s.drop(7)}
         val fields=mutableMapOf<Char,Int>()
         val width=mapOf('c' to 3,'s' to 3,'g' to 3,'t' to 3,'r' to 3,'p' to 3,'P' to 3,'h' to 2,'b' to 5,'L' to 3,'l' to 3)
         while(s.isNotEmpty()){
@@ -36,25 +37,28 @@ object AprsWx{
             if(v.any{!it.isDigit()&&it!='.'&&it!='-'})break
             v.toIntOrNull()?.let{fields[tag]=it};s=s.drop(w+1)
         }
-        if(wind==null)wind=fields['s']?.takeIf{it in 0..999}?.times(.44704)
+        // Without a position c and s are the wind; after a position s means snow.
+        if(pos==null){from=fields['c'];wind=fields['s']?.takeIf{it in 0..999}?.times(.44704)}
         val result=Data(fields['t']?.let{(it-32)*5/9.0}?.takeIf{it in -100.0..100.0},
             fields['h']?.takeIf{it in 0..99}?.let{if(it==0)100.0 else it.toDouble()},
             fields['b']?.div(10.0)?.takeIf{it in 100.0..1200.0},wind,fields['g']?.takeIf{it>=0}?.times(.44704),
-            fields['r']?.takeIf{it>=0}?.times(.254),fields['p']?.takeIf{it>=0}?.times(.254))
-        return result.takeIf{it.temperatureC!=null||it.humidity!=null||it.pressureHpa!=null||it.windMps!=null||it.gustMps!=null||it.rainHourMm!=null||it.rain24Mm!=null}
+            fields['r']?.takeIf{it>=0}?.times(.254),fields['p']?.takeIf{it>=0}?.times(.254),
+            from?.takeIf{it in 1..360},fields['P']?.takeIf{it>=0}?.times(.254),fields['L']?.takeIf{it>=0}?:fields['l']?.takeIf{it>=0}?.plus(1000),AprsText.show(s).trim())
+        return result.takeIf{it.windDirection!=null||it.temperatureC!=null||it.humidity!=null||it.pressureHpa!=null||it.windMps!=null||it.gustMps!=null||it.rainHourMm!=null||it.rain24Mm!=null}
     }
     fun readings(p:AprsPacket,at:Long):List<WeatherReading>{
         val d=parse(p)?:return emptyList()
         // Local reception time, not guaranteed sensor measurement time.
+        val who=AprsMapPoint.label(p)
         val src="APRS WX (timp RX)"
         return listOfNotNull(
-            d.temperatureC?.let{WeatherReading(src,p.source,"Temperatură",it,"°C",at)},
-            d.humidity?.let{WeatherReading(src,p.source,"Umiditate",it,"%",at)},
-            d.pressureHpa?.let{WeatherReading(src,p.source+" • nivelul mării","Presiune",it,"hPa",at)},
-            d.windMps?.let{WeatherReading(src,p.source+" • mediu","Vânt",it,"m/s",at)},
-            d.gustMps?.let{WeatherReading(src,p.source+" • rafală","Vânt",it,"m/s",at)},
-            d.rainHourMm?.let{WeatherReading(src,p.source+" • 1h","Precipitații",it,"mm",at)},
-            d.rain24Mm?.let{WeatherReading(src,p.source+" • 24h","Precipitații",it,"mm",at)}
+            d.temperatureC?.let{WeatherReading(src,who,"Temperatură",it,"°C",at)},
+            d.humidity?.let{WeatherReading(src,who,"Umiditate",it,"%",at)},
+            d.pressureHpa?.let{WeatherReading(src,who+" • nivelul mării","Presiune",it,"hPa",at)},
+            d.windMps?.let{WeatherReading(src,who+" • mediu","Vânt",it,"m/s",at)},
+            d.gustMps?.let{WeatherReading(src,who+" • rafală","Vânt",it,"m/s",at)},
+            d.rainHourMm?.let{WeatherReading(src,who+" • 1h","Precipitații",it,"mm",at)},
+            d.rain24Mm?.let{WeatherReading(src,who+" • 24h","Precipitații",it,"mm",at)}
         )
     }
     fun telemetry(info:String):String?{

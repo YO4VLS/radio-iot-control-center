@@ -24,7 +24,7 @@ object MeshCoreProtocol {
     }
     fun contact(b:ByteArray):Contact?{
         if(b.size<148||(b[0].toInt() and 255) !in listOf(3,0x8a))return null
-        return Contact(hex(b.copyOfRange(1,33)),b[33].toInt() and 255,str(b,100,132),b[35].toInt(),u32(b,132),i32(b,136)/1e6,i32(b,140)/1e6)
+        return Contact(hex(b.copyOfRange(1,33)),b[33].toInt() and 255,str(b,100,132),(b[35].toInt() and 255).let{if(it==255)-1 else it and 63},u32(b,132),i32(b,136)/1e6,i32(b,140)/1e6)
     }
     fun received(b:ByteArray):String?{
         if(b.isEmpty())return null
@@ -34,7 +34,7 @@ object MeshCoreProtocol {
         val n=if(direct)6 else 1;val off=o+n
         if(b.size<off+6)return null
         val who=if(direct)"Contact "+hex(b.copyOfRange(o,o+n)) else "Canal "+(b[o].toInt() and 255)
-        val hops=b[off].toInt() and 255;val time=u32(b,off+2)
+        val hops=(b[off].toInt() and 255).let{if(it==255)it else it and 63};val time=u32(b,off+2)
         return "$who • "+(if(hops==255)"direct" else "$hops hop-uri")+(if(v3)" • SNR "+b[1].toInt()/4.0+" dB" else "")+" • "+java.time.Instant.ofEpochSecond(time)+"\n"+str(b,off+6)
     }
 }

@@ -3,6 +3,11 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- APRS: UTF-8 text is read correctly, the packet bytes stay unchanged for the iGate; station sheet with weather (wind direction included), airport names (OurAirports, public domain) and plain facts; round button that centres the map on a fresh GPS position.
+- APRS weather readings of objects are kept per object, not per sender; snow is no longer read as wind.
+- MeshCore: protocol layer for the new companion (node state, channels, conversations, position, telemetry), not yet connected to the screen; hop count fixed for longer path hashes.
+
+## [Unreleased]
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
