@@ -399,7 +399,10 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
             check(EmStore(java.io.File(emDir,"log.json")).load().second.single().call=="N0CALL"){"Net entry not saved"};emDir.deleteRecursively()
             // v0.35: group pages carry live lines; the decoder proposes a time; alerts have a silent and a sounding channel.
-            click("nav:group:Radio");runOnMainSync{for(id in listOf("RoLink Live","HF și propagare","SDR"))check(find(viewRoot()){it.tag=="live:$id"}!=null){"Radio page lacks the live line of $id"}};shows("live:HF și propagare","14,100")
+            // A wide window has the side menu instead of the bottom buttons; there the page opens with Ctrl+1.
+            var bottom=false;runOnMainSync{bottom=find(viewRoot()){it.tag=="nav:group:Radio"}!=null}
+            if(bottom)click("nav:group:Radio") else{runOnMainSync{check(a.onKeyShortcut(android.view.KeyEvent.KEYCODE_1,android.view.KeyEvent(0,0,android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_1,0,android.view.KeyEvent.META_CTRL_ON))){"Ctrl+1 not handled"};assertHealthy()};waitForIdleSync()}
+            runOnMainSync{for(id in listOf("RoLink Live","HF și propagare","SDR"))check(find(viewRoot()){it.tag=="live:$id"}!=null){"Radio page lacks the live line of $id"}};shows("live:HF și propagare","14,100")
             click("module:Receptoare / Decodoare");Thread.sleep(400);shows("dec:seconds","150");shows("dec:import","Importă audio")
             runOnMainSync{val sp=find(viewRoot()){it.tag=="dec:source"} as android.widget.Spinner;val names=(0 until sp.count).map{sp.getItemAtPosition(it).toString()};check(names.any{"SDR" in it}&&names.none{"tip " in it}){"Audio sources: $names"};(find(viewRoot()){it.tag=="dec:kind"} as android.widget.Spinner).setSelection(11)};Thread.sleep(400);shows("dec:seconds","130")
             click("dec:time:60");shows("dec:seconds","60")
