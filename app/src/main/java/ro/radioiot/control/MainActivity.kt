@@ -153,7 +153,7 @@ class MainActivity : Activity() {
     private var dashboardResumed=false
     private val dashboardTicker=object:Runnable{
         override fun run(){
-            if(!dashboardResumed||screen!="Acasă")return
+            if(!dashboardResumed||homeLive==null)return
             refreshDashboard()
             dashboardHandler.postDelayed(this,3000)
         }
@@ -305,6 +305,7 @@ class MainActivity : Activity() {
             if(SdrPlayback.snapshot.active){sdrFrequency=String.format(Locale.US,"%.6f",SdrPlayback.tuned/1e6);rxVolume=SdrPlayback.volume;rxSquelch=SdrPlayback.squelch}
             // Start on the dashboard unless the user opened the APRS tracker notification.
             if(intent?.getBooleanExtra("open_aprs",false)==true)screen="APRS"
+            alertTarget(intent)?.let{screen=it}
             if(intent?.hasExtra("open_sat")==true){openSat(intent);screen="Sateliți și QO-100"}
             if(intent?.data?.host=="ha-auth"){screen="Home Assistant";haStatus[haSlot]="Sesiune OAuth absentă. Reia autentificarea.";intent.data=null}
             draw()
@@ -313,11 +314,14 @@ class MainActivity : Activity() {
             showRecovery()
         }
     }
+    /** Only screens that alerts really use may be opened from a notification. */
+    private fun alertTarget(i:android.content.Intent?):String?{val t=i?.getStringExtra("open_module")?:return null;i.removeExtra("open_module");return t.takeIf{n->AlertKind.entries.any{it.open==n}}}
     private fun openSat(i:android.content.Intent){val id=i.getIntExtra("open_sat",0);if(id>0)prefs.edit().putInt("satId",id).apply();i.removeExtra("open_sat")}
     override fun onNewIntent(intent:android.content.Intent){
         super.onNewIntent(intent);setIntent(intent)
         if(intent.getBooleanExtra("open_aprs",false))navigate("APRS")
         if(intent.getBooleanExtra("open_sdr",false))navigate("SDR")
+        alertTarget(intent)?.let{navigate(it)}
         if(intent.hasExtra("open_sat")){openSat(intent);navigate("Sateliți și QO-100")}
         if(intent.data?.host=="ha-auth")handleHaCallback(intent.data!!)
     }
@@ -347,7 +351,7 @@ class MainActivity : Activity() {
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
-        safeClose("RF — închidere"){rfPanel?.close()};rfPanel=null
+        safeClose("RF — închidere"){rfPanel?.shutdown()};rfPanel=null
         safeClose("Rețea — închidere"){networkPanel?.close()};networkPanel=null
         safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
@@ -551,7 +555,7 @@ class MainActivity : Activity() {
                 "SDR" -> sdr()
                 "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body);audioDecoder?.render()}
                 "RF Analyzer" -> {
-                    rfPanel=RfPanel(this,body){count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())}
+                    rfPanel=RfPanel(this,body,{count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())},ownInventory)
                     rfPanel?.render(rfInitialTab);rfInitialTab=0
                 }
                 "Rețea" -> {
@@ -591,6 +595,7 @@ class MainActivity : Activity() {
                         draw()
                         (body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
                     }.render()
+                    AlertsCard(this,body,AlertKind.entries,false).render()
                     backupPanel=BackupPanel(this,body){recreate()};backupPanel?.render()
                 }
                 "Plan dezvoltare" -> roadmap()
@@ -669,7 +674,7 @@ class MainActivity : Activity() {
         modules.chunked(columns).forEach { entries ->
             val r=row().apply{gravity=Gravity.TOP}
             entries.forEachIndexed{i,m->
-                r.addView(moduleTile(m),LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+                r.addView(moduleTile(m,live=homeLive),LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
             }
             repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(it!=columns-entries.size-1)rightMargin=dp(10)})}
             put(body,r,10)
@@ -677,7 +682,9 @@ class MainActivity : Activity() {
     }
     private fun groupOverview(g:Group) {
         title(g.name,when(g.name){"Radio"->"Receptoare, TNC și diagnostic RF";"Rețea"->"Descoperire și identificare în rețeaua locală";"IoT"->"Senzori, automatizări și servicii";else->"Administrare și configurație"})
+        homeLive=HomeLive(this,ui)
         tiles(g.modules)
+        refreshDashboard();startDashboardTicker()
     }
     private fun homeIds():List<String> {
         // Cards with live information come first until the user arranges them.
@@ -764,7 +771,9 @@ class MainActivity : Activity() {
         dashboardMetrics[id]=MetricViews(c,label,value,detail)
         return c
     }
+    private val metricValues=HashMap<String,Pair<String,String>>()
     private fun metric(id:String,value:String,detail:String="",color:Int=fg){
+        metricValues[id]=value to detail
         dashboardMetrics[id]?.let{v->
             if(v.value.text.toString()!=value)v.value.text=value
             if(v.value.currentTextColor!=color)v.value.setTextColor(color)
@@ -777,11 +786,11 @@ class MainActivity : Activity() {
     private var phoneAddress:PhoneAddress?=null
     private fun startDashboardTicker(){
         dashboardHandler.removeCallbacks(dashboardTicker)
-        if(screen=="Acasă"&&dashboardResumed){dashboardHandler.post(dashboardTicker);homeLive?.resume()}
+        if(homeLive!=null&&dashboardResumed){dashboardHandler.post(dashboardTicker);homeLive?.resume()}
     }
     @Suppress("DEPRECATION")
     private fun refreshDashboard(){
-        if(screen!="Acasă"||dashboardMetrics.isEmpty())return
+        if(homeLive==null)return
         // Read OS-reported network and USB state only; no automatic LAN or BLE scans.
         runCatching {
             val cm=getSystemService(ConnectivityManager::class.java)
@@ -840,8 +849,8 @@ class MainActivity : Activity() {
     /** The same facts as in the session card, shortened for the module cards. */
     private fun refreshCards(usbCount:Int){
         val live=homeLive?:return
-        fun v(id:String):String=dashboardMetrics[id]?.value?.text?.toString().orEmpty()
-        fun d(id:String):String=dashboardMetrics[id]?.detail?.text?.toString().orEmpty()
+        fun v(id:String):String=metricValues[id]?.first.orEmpty()
+        fun d(id:String):String=metricValues[id]?.second.orEmpty()
         val ss=SdrPlayback.snapshot
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
@@ -908,12 +917,13 @@ class MainActivity : Activity() {
         put(body,text("v${appVersion(this)} · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }
     private fun offerInventory(name:String,type:String,address:String,notes:String){
-        AlertDialog.Builder(this).setTitle("Adaugă în inventar").setMessage("$name\n$type • $address")
-            .setNegativeButton("Renunță",null).setPositiveButton("Adaugă"){_,_->
-                if((0 until records.length()).any{records.optJSONObject(it)?.optString("address")==address}){
-                    Toast.makeText(this,"Dispozitiv deja în inventar",Toast.LENGTH_SHORT).show()
-                }else{records.put(JSONObject().put("name",name).put("type",type).put("address",address).put("notes",notes).put("location","Neatribuit"));saveDevices();Toast.makeText(this,"Adăugat în inventar",Toast.LENGTH_SHORT).show()}
-            }.show()
+        OwnDialog.show(this,ownInventory,"Adaugă la dispozitivele mele",name,type,address,notes){}
+    }
+    private val ownInventory=object:OwnInventory{
+        private fun at(address:String)=(0 until records.length()).firstOrNull{records.optJSONObject(it)?.optString("address").equals(address,true)}
+        override fun name(address:String)=at(address)?.let{records.optJSONObject(it)?.optString("name")}?.takeIf{it.isNotBlank()}
+        override fun save(name:String,type:String,address:String,notes:String){val i=at(address);val d=(if(i==null)JSONObject().put("location","Neatribuit").put("notes",notes) else records.getJSONObject(i)).put("name",name).put("type",type).put("address",address);if(i==null)records.put(d);saveDevices();Toast.makeText(this@MainActivity,"Salvat în dispozitivele mele",Toast.LENGTH_SHORT).show()}
+        override fun remove(address:String){at(address)?.let{records.remove(it);saveDevices()}}
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
@@ -1472,6 +1482,7 @@ class MainActivity : Activity() {
             runOnUiThread{Toast.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Toast.LENGTH_LONG).show()}}};return}
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
         if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}
         if(requestCode==EmPanel.NET_OUT){ui.action("Export EmComm"){emPanel?.fileResult(resultCode,data)};return}

@@ -6,6 +6,17 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.35.0] — 2026-12-23 (build 37)
+- Decoders: the list of audio inputs has readable names, updates when a device is connected or removed and recommends USB. New sources: the SDR receiver, a Bluetooth radio, sound from the local network (UDP) and an audio address. The two phone microphones can be compared.
+- Decoders: "Importă audio" accepts any format the phone can read. The recording time has a permanent label in seconds, quick buttons and a value proposed for the chosen signal; the other fields keep their labels too.
+- Alerts: weather warnings (storm, wind, frost, rain, heat) checked in the background about every hour, and APRS message alerts. Each alert can sound, only be shown, or be off; night hours can be silent.
+- Network and Bluetooth: devices not seen before are marked "NOU"; own devices come first, Bluetooth then by estimated distance. A device can be named and kept after a scan. The network to scan is chosen by name, with the phone's own hotspot marked. Devices behind a computer can be listed from a pasted ARP table.
+- Mobile: explains why another operator's name can appear, lists nearby 2G/3G/4G/5G cells, shows more values, compares places and networks for an LTE router and exports a report (PDF, CSV). The position is included only if chosen.
+- APRS: the first choice on the screen is phone only, Radtel radio or another radio/TNC, with a line saying whether radio is used. Buttons use plain words and settings have explanations. Choosing never starts a transmission.
+- Radio page: cards show live information. HF: bands that are open now, from WSPR reports at wspr.live, only after consent; only the four-character locator square is sent.
+- New normal Android permission: MODIFY_AUDIO_SETTINGS, for sound from a Bluetooth radio.
+- Not verified on a physical phone, radio or mobile network. The wspr.live query was not checked against the real server at the time of this entry. See BACKLOG-v0.35.md.
+
 ## [0.34.0] — 2026-12-22 (build 36)
 - Fixed, from the owner's log: the application closed whenever an APRS message was received, because Android rejects a pattern that desktop Java accepts. Present since v0.6. A test now checks every pattern in the source for this mistake.
 - Network: new address sweep. In a simulated network with 254 addresses the search took 7 s in two rounds, against 43 s for the previous method, and also showed a device that ignores every connection. Identification continues while the search runs. Times on a real phone were not measured.

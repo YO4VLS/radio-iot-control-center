@@ -43,9 +43,18 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         if (now - satAt > 60_000) { satAt = now; satellites() }
         if (now - countsAt > 20_000) { countsAt = now; counts() }
         showTalks(now)
-        show("HF și propagare", "Acum pe 14,100 MHz: " + HfBeacons.station(now, 0).let { "${it.first}, ${it.second}" })
+        hf(now)
         main.postDelayed(this, 5000)
     } }
+    private var hfAt = 0L
+    /** Real reports when the user allowed them, otherwise the beacon that transmits now. */
+    private fun hf(now: Long) {
+        fun beacon() = "Acum pe 14,100 MHz: " + HfBeacons.station(System.currentTimeMillis(), 0).let { "${it.first}, ${it.second}" }
+        if (!HfLive.accepted(a) || HfLive.locator(a) == null) { show("HF și propagare", beacon()); return }
+        if (now - hfAt < 60_000) return; hfAt = now
+        work { val r = runCatching { HfLive.refresh(a.applicationContext) }.getOrNull() ?: HfLive.cached(a); val fresh = r != null && System.currentTimeMillis() - r.at < 3_600_000L
+            ui { show("HF și propagare", if (fresh) HfLive.short(r!!.rows) + "\nVerificat la " + java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(java.util.Date(r.at)) else beacon()) } }
+    }
     private fun weather() {
         val p = a.getSharedPreferences("met-forecast", Activity.MODE_PRIVATE)
         val lat = p.getString("lat", "44.48")!!; val lon = p.getString("lon", "28.65")!!; val accepted = p.getBoolean("accepted", false)

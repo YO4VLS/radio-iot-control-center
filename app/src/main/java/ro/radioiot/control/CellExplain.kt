@@ -6,7 +6,9 @@ import kotlin.math.roundToInt
 
 /** One cell as the modem reports it; a value the modem does not give is null, never zero. */
 data class CellReading(val tech: String, val active: Boolean, val operator: String, val dbm: Int?, val rsrq: Int?, val sinr: Int?,
-    val band: Int?, val channel: Int?, val pci: Int?, val id: Long?, val tac: Int?, val ta: Int?, val at: Long = 0)
+    val band: Int?, val channel: Int?, val pci: Int?, val id: Long?, val tac: Int?, val ta: Int?, val at: Long = 0,
+    /** Country and network code sent by the cell, for example 226-10; [extra] holds rarer values, already named. */
+    val plmn: String = "", val extra: Map<String, String> = emptyMap())
 
 /** Turns modem numbers into words. The limits are common guidance, not a standard: they differ between makers and operators. */
 object CellExplain {
@@ -54,6 +56,18 @@ object CellExplain {
         return if (m < 100) "sub 100 m" else if (m < 1000) "aprox. ${(m / 50).roundToInt() * 50} m" else String.format(ro, "aprox. %.1f km", m / 1000) }
     /** LTE cell identity holds the base station number and, in the last 8 bits, the sector. */
     fun site(c: CellReading): String? = c.id?.takeIf { c.tech.startsWith("4G") && it > 0 }?.let { "stația ${it shr 8}, sectorul ${it and 255}" }
+    // Mobile codes of the Romanian networks; others are shown as numbers.
+    private val romanian = mapOf("226-01" to "Vodafone", "226-03" to "Telekom", "226-05" to "Digi", "226-06" to "Telekom", "226-10" to "Orange")
+    fun plmn(code: String) = if (code.length in 5..6 && code.all(Char::isDigit)) code.take(3) + "-" + code.drop(3) else ""
+    fun network(plmn: String) = romanian[plmn]?.let { "$it ($plmn)" } ?: plmn
+    /** A stable name for one cell; neighbours without identity are known only by channel and physical number. */
+    fun identity(c: CellReading) = listOfNotNull(c.plmn.ifBlank { null }, c.id?.let { "celula $it" }, c.channel?.let { "canal $it" }, c.pci?.let { "PCI $it" }).joinToString(" ")
+    fun key(c: CellReading) = if (c.id != null) "cell:${c.tech.take(2)}:${c.plmn}:${c.id}" else "cell:${c.tech.take(2)}:${c.channel ?: 0}:${c.pci ?: 0}"
+    fun counts(l: List<CellReading>) = listOf("5G", "4G", "3G", "2G").joinToString(" • ") { g -> "$g: ${l.count { it.tech.startsWith(g) }}" }
+    /** Why the name on the cell can differ from the name on the SIM. */
+    fun mismatch(sim: String, cell: String, roaming: Boolean, modems: Int, shared: String = ""): String? {
+        val a = sim.trim().lowercase(); val b = cell.trim().lowercase(); if (a.isBlank() || b.isBlank() || a in b || b in a) return null
+        return "SIM-ul este $sim, dar celula se anunță $cell. Numele vine din rețea, nu îl alege aplicația. " + (if (shared.isNotBlank() && shared.split(",").any { val n = it.substringBefore(" (").trim().lowercase(); n.length > 2 && n in a }) "Aceeași antenă anunță și rețeaua SIM-ului tău, deci este folosită în comun de operatori." else if (roaming) "Android raportează roaming." else "Cauze posibile: " + (if (modems > 1) "al doilea SIM, " else "") + "antenă folosită în comun de mai mulți operatori sau roaming național.") }
     fun primary(l: List<CellReading>) = l.filter { it.active && it.dbm != null }.let { a -> a.firstOrNull { it.tech.startsWith("5G") } ?: a.firstOrNull() }
     /** Only cells of the same technology and channel are comparable. */
     fun neighbours(p: CellReading, l: List<CellReading>): String { val n = l.filter { !it.active && it.dbm != null }; if (n.isEmpty()) return "Modemul nu raportează alte celule în jur."

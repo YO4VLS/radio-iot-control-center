@@ -48,6 +48,7 @@ object AprsTrackerState {
     internal var service:AprsTrackerService?=null
     private var seq=0L
     private val recent=ArrayDeque<TrackerEvent>()
+    private val announced=linkedSetOf<String>()
     private val messages=ArrayDeque<TrackerEvent>()
     private val positions=linkedMapOf<String,TrackerEvent>()
     internal fun begin(c:TrackerConfig){
@@ -67,7 +68,9 @@ object AprsTrackerState {
         }
         AprsProtocol.readMessage(p.info)?.takeIf{AprsProtocol.normalize(it.to)==call}?.let{m->
             messages.addLast(e);while(messages.size>60)messages.removeFirst()
-            if(m.ack==null)receivedMessages++
+            if(m.ack==null){receivedMessages++
+                // A station repeats a message until it is confirmed; the same text is announced once.
+                service?.let{s->if(announced.add(p.source+"|"+(m.id?:m.text))){if(announced.size>200)announced.remove(announced.first());AlertCenter.post(s,AlertKind.APRS,"aprs",p.source.hashCode(),"Mesaj APRS de la ${p.source}",m.text)}}}
         }
     }
     fun eventsAfter(after:Long):List<TrackerEvent> =
