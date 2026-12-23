@@ -58,7 +58,7 @@ class MainActivity : Activity() {
     private val groups = listOf(
         Group("Radio", "radio", listOf(
             Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
-            Module("MeshCore Companion","BLE, USB și TCP • contacte / mesaje","mesh"),
+            Module("MeshCore Companion","Mesaje, contacte, canale, hartă, locația mea","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
             Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","wave"),
             Module("RF Analyzer","Wi-Fi, Bluetooth LE și celule mobile","radio"),
@@ -362,7 +362,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         WeatherData.flush()
@@ -385,9 +385,11 @@ class MainActivity : Activity() {
     }
     @Deprecated("Back navigation")
     override fun onBackPressed() {
-        if(screen=="Acasă") super.onBackPressed()
-        else if(screen.startsWith("group:")) navigate("Acasă")
-        else navigate(currentGroup()?.let{groupPage(it)} ?: "Acasă")
+        // First inside the module, then along the path that led here, and only then out of the application.
+        if(aprsPanel?.back()==true||meshPanel?.back()==true)return
+        val last=path.back()
+        if(last==null){if(screen=="Acasă")super.onBackPressed() else navigate("Acasă")}
+        else{screen=last.first;AppLog.event(this,"NAV","înapoi: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,last.second)}}}
     }
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -410,7 +412,8 @@ class MainActivity : Activity() {
         put(parent,c,14); return c
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
-    private fun navigate(name:String) { if(screen!=name){AppLog.event(this,"NAV",name);screen=name;draw()} }
+    private val path=ScreenPath()
+    private fun navigate(name:String) { if(screen!=name){path.leave(screen,if(::body.isInitialized)(body.parent as? ScrollView)?.scrollY?:0 else 0,name);AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
@@ -562,7 +565,7 @@ class MainActivity : Activity() {
                     networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
                     networkPanel?.render()
                 }
-                "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body);meshPanel?.render()}
+                "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")});aprsPanel?.render()}
                 "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
                 "SDR Online" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render()}
@@ -1555,7 +1558,7 @@ class MainActivity : Activity() {
           "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
-          "MeshCore / APRS" to "BLE/USB/TCP Companion subset; bridge, Telegram, telemetrie/hartă și management nod rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
+          "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
           "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."

@@ -6,6 +6,18 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.36.0] — 2026-12-23 (build 39)
+- APRS map: round button that centres on you, at once on the known position and again when the GPS gives a new one. It does not change the coordinates of a fixed station.
+- APRS text in UTF-8 is read correctly ("°" no longer appears as "Â°"); packet bytes stay unchanged for the iGate.
+- APRS station sheet: temperature, wind with direction, gusts, pressure, humidity and rain in plain words; altitude, announced frequency, distance; the raw packet under "Detalii tehnice". Weather objects near an airport carry its name (OurAirports, public domain; Romania plus the larger airports of 15 other countries).
+- Fixed: weather readings of objects were stored under the sender, mixing different places; snow after a position was read as wind.
+- Back returns along the visited screens, with their scroll position, and first closes the APRS settings or MeshCore pages.
+- SDR online: the receiver opens on the whole screen with one row of small buttons (back, size, rotate, reload, list); the sound continues in the list.
+- MeshCore Companion rebuilt: conversations with delivery state, contacts, channels (topic and private), map, node settings, sensors, announcements. Conversations are kept in the phone. Two nodes at the same time are still possible.
+- MeshCore: the phone position can be written to a node without GPS and announced locally or in the whole network, sent as a message, or updated automatically while the screen is open. Precision is selectable; it can be hidden again.
+- Every MeshCore transmission is confirmed until the owner chooses otherwise for that connection. Connecting only reads.
+- MeshCore fixes: hop count with longer path hashes; the frequency was shown with the wrong unit.
+
 ## [0.35.1] — 2026-12-23 (build 38)
 - HF, "Ce bandă merge acum": the query and the band codes were checked against the real wspr.live server and work.
 - Fixed: the band advised for Europe was chosen by median distance, so a band with few links could win over the busiest one. It is now the band with most links under 3000 km.

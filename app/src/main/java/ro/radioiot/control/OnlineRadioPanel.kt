@@ -25,8 +25,11 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
     private var frequency="";private var mode="AM"
     private var list:LinearLayout?=null
     private var webCard:LinearLayout?=null
+    private var full:android.app.Dialog?=null
+    private var playing:LinearLayout?=null
+    private var pageWidth=0
     private val cache=java.io.File(a.filesDir,"sdr-directory.json")
-    fun close(){closed=true;io.shutdownNow();web?.let{it.stopLoading();it.onPause();(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};web=null}
+    fun close(){full?.dismiss();full=null;closed=true;io.shutdownNow();web?.let{it.stopLoading();it.onPause();(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};web=null}
     fun render(rolink:Boolean=false,compact:Boolean=false){
         if(!rolink)picker()
         val c=ui.card(root,if(rolink)"RoLink Live" else "Receptor deschis")
@@ -42,6 +45,8 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
             settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.mediaPlaybackRequiresUserGesture=true
             settings.setSupportZoom(true)
+            // Pages made for a monitor are first shown whole; pages made for phones keep their own layout.
+            settings.useWideViewPort=true;settings.loadWithOverviewMode=true
             settings.builtInZoomControls=true
             settings.displayZoomControls=false
             webViewClient=object:WebViewClient(){
@@ -49,7 +54,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
                     val url=r.url
                     return if(url.scheme in listOf("https","http"))false else true
                 }
-                override fun onPageFinished(v:WebView,url:String){current=url;if(rolink)status?.text="Pagină încărcată • date furnizate de operator"}
+                override fun onPageFinished(v:WebView,url:String){if(url!="about:blank"){current=url;fit()};if(rolink)status?.text="Pagină încărcată • date furnizate de operator"}
                 override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){if(r.isForMainFrame)status?.text="Eroare pagină: "+e.description}
             }
         }
@@ -59,14 +64,16 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
             c.addView(w,LinearLayout.LayoutParams(-1,ui.dp(if(compact)260 else 540)))
             load("https://admin.rolink-net.ro/status10/")
         }else{
-            c.addView(w,LinearLayout.LayoutParams(-1,ui.dp(560)))
+            val now=ui.col().apply{visibility=android.view.View.GONE;tag="sdr:playing"};playing=now;ui.put(c,now,0)
+            ui.put(now,ui.button("Deschide pe tot ecranul",ButtonKind.PRIMARY){fullScreen()},4)
+            ui.put(now,ui.button("Oprește receptorul",ButtonKind.DANGER){stopPage()},6)
+            now.addView(w,LinearLayout.LayoutParams(-1,ui.dp(220)))
             val catalogs=listOf("KiwiSDR • listă" to "https://rx.kiwisdr.com/","KiwiSDR • hartă" to "https://map.kiwisdr.com/","WebSDR" to "https://www.websdr.org/","OpenWebRX / Receiverbook" to "https://www.receiverbook.de/")
             catalogs.forEach{(n,u)->ui.put(c,ui.button(n){load(u)})}
             val address=EditText(a).apply{hint="URL receptor public";inputType=android.text.InputType.TYPE_TEXT_VARIATION_URI;setSingleLine(true);setText(prefs.getString("onlineFavorite",""))}
             ui.put(c,address)
-            ui.put(c,ui.button("Deschide URL"){load(address.text.toString())})
+            address.tag="sdr:url";ui.put(c,ui.button("Deschide URL"){load(address.text.toString())}.apply{tag="sdr:open"})
             ui.put(c,ui.button("Salvează receptor curent ca favorit"){if(valid(current)){prefs.edit().putString("onlineFavorite",current).apply();address.setText(current);val u=current;if(favorites.none{it.url==u}){favorites=favorites+(all.firstOrNull{it.url==u}?:WebReceiver(Uri.parse(u).host.orEmpty(),u,"",0.0,0.0));saveFavorites();show()};status?.text="Favorit salvat"}})
-            ui.put(c,ui.button("Înapoi în pagină"){if(w.canGoBack())w.goBack()})
         }
         ui.put(c,ui.button("Deschide în browser"){if(valid(current))a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(current)))})
     }
@@ -118,8 +125,38 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
     }
     private fun listen(r:WebReceiver){
         load(SdrDirectory.tuned(r,PanelForm.mhz(frequency),mode));status?.text=r.name+"\nDacă nu auzi nimic, atinge pagina: sunetul pornește la prima atingere."
-        val c=webCard?:return;c.post{var v:android.view.View=c;var y=0;while(v !is ScrollView){y+=v.top;v=v.parent as? android.view.View?:return@post};v.smoothScrollTo(0,y)}
+    }
+    private fun stopPage(){web?.loadUrl("about:blank");current="";playing?.visibility=android.view.View.GONE;status?.text="Receptor oprit."}
+    /** Width in CSS pixels the page is laid out for; 0 keeps the page's own choice. */
+    private fun fit(){if(pageWidth>0)web?.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=$pageWidth'})()",null)}
+    /** The receiver page alone, with one row of small controls at the bottom. Closing it keeps the sound. */
+    private fun fullScreen(){
+        val w=web?:return;if(full!=null)return
+        val home=w.parent as? android.view.ViewGroup?:return;val back=w.layoutParams;home.removeView(w)
+        val d=android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar);full=d;val turn=a.requestedOrientation
+        val page=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.BLACK);addView(w,LinearLayout.LayoutParams(-1,0,1f))}
+        val bar=LinearLayout(a).apply{gravity=android.view.Gravity.CENTER;setBackgroundColor(ui.bg);tag="sdr:bar"}
+        fun tool(label:String,name:String,op:()->Unit)=bar.addView(Button(a).apply{text=label;isAllCaps=false;textSize=12f*AppTheme.scale/100f;setTextColor(ui.fg);maxLines=1;contentDescription=name;tooltipText=name
+            background=ui.ripple(ui.surface,10);stateListAnimator=null;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;setPadding(0,0,0,0);setOnClickListener{ui.action("SDR online",op)}},LinearLayout.LayoutParams(0,ui.dp(44),1f).apply{setMargins(ui.dp(2),ui.dp(2),ui.dp(2),ui.dp(2))})
+        tool("‹ Înapoi","Pagina anterioară sau lista de receptoare"){if(w.canGoBack()&&w.copyBackForwardList().getItemAtIndex(w.copyBackForwardList().currentIndex-1)?.url!="about:blank")w.goBack() else d.dismiss()}
+        tool("Mărime","Schimbă cât din pagină se vede"){
+            pageWidth=when(pageWidth){0->600;600->900;900->1200;else->0};form.toast(if(pageWidth==0)"Mărimea aleasă de pagină" else "Pagină văzută ca pe un ecran de $pageWidth px")
+            if(pageWidth==0)w.reload() else fit()}
+        tool("Rotește","Rotește ecranul"){a.requestedOrientation=if(a.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE}
+        tool("Reia","Reîncarcă pagina"){w.reload()}
+        tool("Listă","Înapoi la lista de receptoare; sunetul continuă"){d.dismiss()}
+        page.addView(bar,LinearLayout.LayoutParams(-1,-2))
+        d.setContentView(page)
+        d.setOnDismissListener{full=null;a.requestedOrientation=turn;(w.parent as? android.view.ViewGroup)?.removeView(w);if(!closed){home.addView(w,back);playing?.visibility=if(current.isBlank())android.view.View.GONE else android.view.View.VISIBLE}}
+        d.window?.let{x->
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                x.setDecorFitsSystemWindows(false);x.attributes=x.attributes.apply{layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS}
+                page.setOnApplyWindowInsetsListener{v,i->val b=i.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,b.bottom);i}
+            }else x.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        d.show();d.window?.setLayout(-1,-1)
+        if(android.os.Build.VERSION.SDK_INT>=30)d.window?.insetsController?.let{it.systemBarsBehavior=android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;it.hide(android.view.WindowInsets.Type.statusBars())}
     }
     private fun valid(url:String):Boolean=runCatching{val u=Uri.parse(url);u.scheme in listOf("https","http") && !u.host.isNullOrBlank() && u.userInfo==null}.getOrDefault(false)
-    private fun load(url:String){val trimmed=url.trim();if(!valid(trimmed)){status?.text="URL HTTP/HTTPS invalid";return};current=trimmed;status?.text="Se încarcă…";web?.loadUrl(trimmed)}
+    private fun load(url:String){val trimmed=url.trim();if(!valid(trimmed)){status?.text="URL HTTP/HTTPS invalid";return};current=trimmed;status?.text="Se încarcă…";web?.loadUrl(trimmed);if(playing!=null){playing?.visibility=android.view.View.VISIBLE;fullScreen()}}
 }
