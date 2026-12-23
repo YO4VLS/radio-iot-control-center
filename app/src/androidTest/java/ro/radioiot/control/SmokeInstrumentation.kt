@@ -322,9 +322,30 @@ class SmokeInstrumentation : Instrumentation() {
             }
             for(m in modules) {
                 click("module:$m")
-                if(m=="SDR Online")runOnMainSync{check(find(viewRoot()){it.tag=="sdr:list"}!=null){"Receiver list missing"}}
+                if(m=="SDR Online")runOnMainSync{check(find(viewRoot()){it.tag=="sdr:list"}!=null){"Receiver list missing"}
+                    // The receiver page opens on the whole screen and returns to its card; nothing answers at this local address.
+                    (find(viewRoot()){it.tag=="sdr:url"} as android.widget.EditText).setText("http://127.0.0.1:9/");check(find(viewRoot()){it.tag=="sdr:open"}!!.performClick())
+                    fun part(o:Any,n:String)=o.javaClass.getDeclaredField(n).apply{isAccessible=true}.get(o);val p=part(a,"onlinePanel")!!
+                    val d=part(p,"full") as? android.app.Dialog?:error("Receiver did not open on the whole screen");val page=d.window!!.decorView
+                    check(d.isShowing&&find(page){it.tag=="sdr:bar"}!=null&&find(page){it is android.webkit.WebView}!=null){"Receiver page incomplete"}
+                    (find(page){it is android.widget.Button&&it.text.toString()=="Listă"}!!).performClick()}
+                if(m=="SDR Online"){waitForIdleSync();runOnMainSync{check(find(viewRoot()){it is android.webkit.WebView}!=null&&find(viewRoot()){it.tag=="sdr:playing"}?.visibility==View.VISIBLE){"Receiver page lost after closing"};assertHealthy()}}
+                if(m=="MeshCore Companion")runOnMainSync{for(i in 2 downTo 0)check((find(viewRoot()){it.tag=="mesh:link:$i"}?:error("MeshCore link $i missing")).performClick())
+                    assertHealthy();check((find(viewRoot()){it.tag=="mesh:status"} as? TextView)?.text?.contains("Neconectat")==true&&find(viewRoot()){it.tag=="mesh:scan"}?.isClickable==true){"MeshCore connection page"}}
                 click("nav:Acasă")
             }
+            // Back follows the way the user came, first inside the module and only then to the previous screen.
+            fun back(){runOnMainSync{@Suppress("DEPRECATION") a.onBackPressed();assertHealthy()};waitForIdleSync()}
+            click("nav:Setări");click("nav:Diagnostice");back()
+            runOnMainSync{check(find(viewRoot()){it.tag?.toString()?.startsWith("alert:")==true}!=null){"Back did not return to the settings"}}
+            back();runOnMainSync{check(find(viewRoot()){it.tag=="module:APRS"}!=null){"Back did not return home"}}
+            click("module:APRS");click("aprs:settings");back()
+            runOnMainSync{check(find(viewRoot()){it.tag=="aprs:map"}?.isShown==true){"Back left APRS instead of its settings"}}
+            click("nav:Acasă")
+            // A weather object of an airport is shown in words, with the right characters.
+            runOnMainSync{val p=AprsPacket("TEST1","APRS",emptyList(),";LRTC     *230630z4503.77N/02842.87E_171/010g...t036h00b10180T:2"+String("°C".toByteArray(),Charsets.ISO_8859_1))
+                val now=System.currentTimeMillis();val v=AprsStationSheet(a,PanelUi(a)).view(AprsStation(p,AprsProtocol.position(p),"IS",now,now),null,0)
+                check((find(v){it.tag=="aprs:sheet:title"} as TextView).text.contains("Tulcea")&&(find(v){it.tag=="aprs:sheet:words"} as TextView).text.toString()=="T:2°C"&&find(v){it.tag=="aprs:sheet:weather"}!=null){"Station sheet"}}
             // Navigation through the compact category pages (wide layouts open modules directly).
             if(a.resources.configuration.screenWidthDp<760){
                 click("nav:group:Radio");click("module:APRS");click("nav:Acasă")

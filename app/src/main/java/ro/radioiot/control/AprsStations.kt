@@ -52,7 +52,7 @@ object AprsGeo {
     fun age(at: Long, now: Long): String {
         if (at <= 0) return "—"
         val s = ((now - at) / 1000).coerceAtLeast(0)
-        return when { s < 60 -> "acum"; s < 3600 -> "${s / 60} min"; s < 86400 -> "${s / 3600} h ${s % 3600 / 60} min"; else -> "${s / 86400} zile" }
+        return when { s < 60 -> "acum"; s < 3600 -> "${s / 60} min"; s < 86400 -> "${s / 3600} h ${s % 3600 / 60} min"; s < 172800 -> "1 zi"; else -> "${s / 86400} zile" }
     }
 }
 

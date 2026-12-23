@@ -34,7 +34,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private lateinit var profile:Spinner;private lateinit var way:Spinner;private var setup:AprsSetupCard?=null;private var iss:AprsIssCard?=null;private var locator:StationLocator?=null
     private lateinit var identity:TextView;private lateinit var noCall:Button;private lateinit var cfgToggle:Button
     private val stateViews=mutableMapOf<String,TextView>()
-    private var openSettings:(Boolean)->Unit={};private var openTab:(Int)->Unit={};private var saveConnection:()->Unit={}
+    private var settingsOpen=false;private var openSettings:(Boolean)->Unit={};private var openTab:(Int)->Unit={};private var saveConnection:()->Unit={}
     private val wide get()=DesktopLayout.wide(a.resources.configuration.screenWidthDp*100/AppTheme.scale)
     private var inlineMap:AprsMapView?=null
     private var filter=AprsFilter()
@@ -71,6 +71,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(periodic)main.postDelayed(this,((interval.text.toString().toLongOrNull()?:5).coerceIn(2,60))*60000)
     }}
     fun close(){active=false;iss?.close();iss=null;setup=null;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
+    /** Back inside the module: closes the settings first. */
+    fun back():Boolean{if(settingsOpen){openSettings(false);return true};return false}
     fun pause(){locator?.stop();hereLocator?.stop();periodic=false;main.removeCallbacks(trackerPoll);main.removeCallbacks(ticker);stopScan();disconnectRf();disconnectIs();cancelGps();if(::tx.isInitialized)tx.isChecked=false;if(::retry.isInitialized)retry.isChecked=false;if(::igate.isInitialized)igate.isChecked=false;AprsStore.flush()}
     fun resume(){if(active){trackerResumeAt=System.currentTimeMillis();main.removeCallbacks(trackerPoll);main.post(trackerPoll)}}
     private fun cancelGps(){liveLocation?.let{runCatching{a.getSystemService(LocationManager::class.java).removeUpdates(it)}};liveLocation=null;locationListener?.let{runCatching{a.getSystemService(LocationManager::class.java).removeUpdates(it)}};locationListener=null}
@@ -95,6 +97,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         cfgToggle=ui.button("⚙ Setări și conexiuni"){openSettings(settings.visibility!=View.VISIBLE)}.apply{tag="aprs:settings"}
         top.addView(cfgToggle,LinearLayout.LayoutParams(-2,-2));ui.put(root,top,8)
         openSettings={v->
+            settingsOpen=v
             settings.visibility=if(v)View.VISIBLE else View.GONE;page.visibility=if(v)View.GONE else View.VISIBLE
             cfgToggle.text=if(v)"Înapoi la hartă" else "⚙ Setări și conexiuni"
             if(!v){save();saveConnection();showIdentity();updateMap()}
