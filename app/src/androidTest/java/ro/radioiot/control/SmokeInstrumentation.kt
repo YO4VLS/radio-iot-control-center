@@ -325,8 +325,9 @@ class SmokeInstrumentation : Instrumentation() {
                 if(m=="SDR Online")runOnMainSync{check(find(viewRoot()){it.tag=="sdr:list"}!=null){"Receiver list missing"}
                     // The receiver page opens on the whole screen and returns to its card; nothing answers at this local address.
                     (find(viewRoot()){it.tag=="sdr:url"} as android.widget.EditText).setText("http://127.0.0.1:9/");check(find(viewRoot()){it.tag=="sdr:open"}!!.performClick())
-                    fun part(o:Any,n:String)=o.javaClass.getDeclaredField(n).apply{isAccessible=true}.get(o);val p=part(a,"onlinePanel")!!
-                    val d=part(p,"full") as? android.app.Dialog?:error("Receiver did not open on the whole screen");val page=d.window!!.decorView
+                    fun part(o:Any,n:String)=o.javaClass.getDeclaredField(n).let{f->f.isAccessible=true;f.get(o)}
+                    val p=part(a,"onlinePanel")!!
+                    val d=(part(p,"full") as? android.app.Dialog)?:error("Receiver did not open on the whole screen");val page=d.window!!.decorView
                     check(d.isShowing&&find(page){it.tag=="sdr:bar"}!=null&&find(page){it is android.webkit.WebView}!=null){"Receiver page incomplete"}
                     (find(page){it is android.widget.Button&&it.text.toString()=="Listă"}!!).performClick()}
                 if(m=="SDR Online"){waitForIdleSync();runOnMainSync{check(find(viewRoot()){it is android.webkit.WebView}!=null&&find(viewRoot()){it.tag=="sdr:playing"}?.visibility==View.VISIBLE){"Receiver page lost after closing"};assertHealthy()}}
