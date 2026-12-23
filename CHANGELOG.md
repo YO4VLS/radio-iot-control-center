@@ -6,6 +6,12 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.35.1] — 2026-12-23 (build 38)
+- HF, "Ce bandă merge acum": the query and the band codes were checked against the real wspr.live server and work.
+- Fixed: the band advised for Europe was chosen by median distance, so a band with few links could win over the busiest one. It is now the band with most links under 3000 km.
+- Fixed: a single very weak reception could set the longest distance. Long distances now count only when heard twice or clearly (at least -20 dB).
+- Checked from the development environment, not on a physical phone. See BACKLOG-v0.35.1.md.
+
 ## [0.35.0] — 2026-12-23 (build 37)
 - Decoders: the list of audio inputs has readable names, updates when a device is connected or removed and recommends USB. New sources: the SDR receiver, a Bluetooth radio, sound from the local network (UDP) and an audio address. The two phone microphones can be compared.
 - Decoders: "Importă audio" accepts any format the phone can read. The recording time has a permanent label in seconds, quick buttons and a value proposed for the chosen signal; the other fields keep their labels too.

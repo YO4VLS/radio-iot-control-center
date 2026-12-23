@@ -94,6 +94,10 @@ object AlertsSignalV35Test {
         val json = """{"data":[{"band":7,"links":"80","far":"2","med":900,"best":5200,"place":"FN42"},{"band":14,"links":"60","far":"30","med":2500,"best":9900,"place":"PM95"},{"band":28,"links":"1","far":"0","med":800,"best":800,"place":"JN58"},{"band":999,"links":"9","far":"0","med":1,"best":1,"place":""}]}"""
         val b = HfLive.parse(json, y, x); same("bands", listOf("40 m", "20 m", "10 m"), b.map { it.name }); same("order", listOf("20 m", "40 m", "10 m"), HfLive.rank(b).map { it.name }); same("direction", "NE", b[1].toward)
         val a = HfLive.answer(b); check("cel mai bine 20 m" in a && "Pentru Europa: 40 m" in a) { a }; same("closed", "aproape închisă", HfLive.word(b[2])); same("card", "Acum merge: 20 m, 40 m", HfLive.short(b)); check("Nicio bandă" in HfLive.answer(emptyList()))
+        // Totals of a real answer: 40 m has most European links although its median distance is above 1500 km.
+        val real = HfLive.parse("""{"data":[{"band":1,"links":4,"far":0,"eu":4,"med":1562,"best":1366,"place":"JO22"},{"band":3,"links":42,"far":0,"eu":42,"med":1246,"best":2343,"place":"IN53"},{"band":5,"links":6,"far":0,"eu":6,"med":1750,"best":1757,"place":"IO90"},{"band":7,"links":217,"far":1,"eu":212,"med":1701,"best":3519,"place":"LL69"},{"band":10,"links":4,"far":1,"eu":1,"med":3416,"best":3302,"place":"LL69"},{"band":14,"links":3,"far":2,"eu":0,"med":8909,"best":8976,"place":"PM74"},{"band":21,"links":2,"far":0,"eu":0,"med":9991,"best":0,"place":""}]}""", y, x)
+        val said2 = HfLive.answer(real); check("cel mai bine 40 m" in said2 && "Pentru Europa: 40 m" in said2 && "80 m" !in said2 && "distanțe mari: 20 m, până la 8976 km" in said2) { said2 }; same("nothing confirmed", 0, real.last().best); same("no direction", "", real.last().toward)
+        check("sure" in q && "band IN (1, 3, 5, 7, 10, 14, 18, 21, 24, 28, 50)" in q)
         println("PASS: audio sources and times, imported and network audio, weather warnings, new devices, hidden devices, network names, mobile survey and report, propagation reports")
     }
 }
