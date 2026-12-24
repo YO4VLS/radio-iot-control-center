@@ -71,6 +71,14 @@ object AppLog {
     @Synchronized fun problems(c: Context): List<Problem> = runCatching { group(File(File(c.filesDir, "logs"), PROBLEMS).takeIf { it.exists() }?.readLines().orEmpty()) }.getOrDefault(emptyList())
     internal fun group(lines: List<String>): List<Problem> = lines.mapNotNull { l -> l.split(" | ", limit = 3).takeIf { it.size == 3 } }.groupBy { it[1] + it[2].replace(Regex("[0-9]+"), "#").take(120) }.values
         .map { g -> Problem(g.last()[1], g.last()[2], g.last()[0], g.size) }.sortedByDescending { it.last }
+    private fun same(area: String, text: String) = area + text.replace(Regex("[0-9]+"), "#").take(120)
+    internal fun without(lines: List<String>, p: Problem, events: Boolean) = lines.filterNot { l -> l.split(" | ", limit = 3).takeIf { it.size == 3 }?.let { (if (events) it[1].startsWith("! ") else true) && same(it[1].removePrefix("! "), it[2]) == same(p.area, p.text) } == true }
+    /** Deletes one problem or note, together with its lines in the event log. */
+    @Synchronized fun forget(c: Context, p: Problem) {
+        recent.remove(same(p.area, p.text)); val dir = File(c.filesDir, "logs")
+        dir.listFiles()?.filter { it.name == PROBLEMS || it.name.startsWith("events") }?.forEach { f -> runCatching { val old = f.readLines(); val left = without(old, p, f.name != PROBLEMS); if (left.size != old.size) f.writeText(left.joinToString("") { it + "\n" }) } }
+    }
+    const val MINE = "SEMNALAT DE TINE"
     /** Problems are counted per version; the event log keeps the older ones. */
     @Synchronized internal fun newVersion() { recent.clear(); app?.let { runCatching { File(File(it.filesDir, "logs"), PROBLEMS).delete() } } }
 

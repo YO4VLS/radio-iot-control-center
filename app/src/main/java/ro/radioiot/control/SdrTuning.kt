@@ -13,6 +13,12 @@ object SdrTuning {
     fun mhz(hz: Long): String = String.format(Locale.US, "%.6f", hz / 1e6)
     fun parse(mhz: String): Long? = mhz.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
         ?.let { Math.round(it * 1e6) }?.takeIf { it in MIN_HZ..MAX_HZ }
+    /** Part of the captured band, on each side of the centre, that is received without distortion. */
+    fun inBand(hz: Long, center: Long, rate: Int) = Math.abs(hz - center) <= (rate * .36).toLong()
+    /** Receiver centre for a wanted frequency; the offset keeps the signal away from the spike in the middle. */
+    fun center(hz: Long, rate: Int, offset: Boolean) = if (offset) (hz - rate / 8L).coerceAtLeast(MIN_HZ) else hz
+    /** Highest frequency of a source; the lowest is 1 MHz for HackRF. */
+    fun limits(source: String): LongRange = when (source) { "hack" -> 1_000_000L..MAX_HZ; "rtl-native" -> 500_000L..1_766_000_000L; else -> MIN_HZ..4_294_967_000L }
     /** Moves to the next multiple of the step, so that an off-channel frequency lands on the raster first. */
     fun move(hz: Long, step: Int, up: Boolean): Long {
         val next = if (up) Math.floorDiv(hz, step.toLong()) * step + step else -Math.floorDiv(-hz, step.toLong()) * step - step

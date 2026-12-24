@@ -201,7 +201,8 @@ class SmokeInstrumentation : Instrumentation() {
     private fun testSdrBackground(a:Activity){
         val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
         val mock=Thread({
-            runCatching{server.accept().use{sock->
+            // One client at a time: moving the band closes the first connection and opens another.
+            while(!server.isClosed)runCatching{server.accept().use{sock->
                 val out=sock.getOutputStream();out.write(byteArrayOf(82,84,76,48)+ByteArray(8));out.flush()
                 val block=ByteArray(16384){i->(128+if(i%2==0)60 else 0).toByte()}
                 while(!sock.isClosed){out.write(block);out.flush();Thread.sleep(33)}
@@ -216,6 +217,10 @@ class SmokeInstrumentation : Instrumentation() {
             }
             fun until(condition:()->Boolean){repeat(60){if(condition())return;Thread.sleep(100)};error("SDR condition timed out: "+SdrPlayback.snapshot.status)}
             until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.frame!=null}
+            val first=SdrPlayback.snapshot.id
+            runOnMainSync{repeat(2){find(a.window.decorView){it.tag=="sdr:band:+10"}!!.performClick()}}
+            until{SdrPlayback.snapshot.let{it.active&&it.id!=first&&it.frame!=null&&it.config?.center==118500000L}}
+            check(SdrTuning.inBand(SdrPlayback.tuned,118500000L,250000)){"Tuned outside the moved band: ${SdrPlayback.tuned}"}
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
             check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
@@ -259,6 +264,7 @@ class SmokeInstrumentation : Instrumentation() {
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
                 "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA")
             fun viewRoot()=a.window.decorView
+            fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
                 check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
             }
@@ -472,6 +478,17 @@ class SmokeInstrumentation : Instrumentation() {
             val noted=AppLog.problems(a);check(noted.any{it.area=="ECRAN"&&it.text.endsWith("*.*.*.23")}&&noted.any{it.area=="SEMNALAT DE TINE"}){"Problems are missing from the log"}
             click("nav:Acasă");click("nav:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("test automat")}!=null){"Problems are not shown"}}
+            // The note button works from any page, and one note can be deleted without the others.
+            click("nav:Acasă");click("action:note");waitFor("Note window did not open"){windows().any{w->find(w){it.tag=="log:words"}!=null}}
+            runOnMainSync{val w=windows().first{w->find(w){it.tag=="log:words"}!=null};(find(w){it.tag=="log:words"} as android.widget.EditText).setText("notă de șters");find(w){it.id==android.R.id.button1}!!.performClick()}
+            waitFor("Note was not saved"){AppLog.problems(a).any{it.text=="Acasă: notă de șters"}}
+            AppLog.forget(a,AppLog.problems(a).first{it.text=="Acasă: notă de șters"})
+            check(AppLog.problems(a).let{l->l.none{"notă de șters" in it.text}&&l.any{"test automat" in it.text}}&&"notă de șters" !in AppLog.all(a)){"Deleting one note"}
+            // Station data are entered once and reach the other modules.
+            click("nav:Setări");set("set:call","n1call");set("set:locator","kn34ab")
+            check(homePrefs.getString("hamCall","")=="N1CALL"&&homePrefs.getString("hamLocator","")=="KN34AB"&&aprsPrefs.getString("call","").orEmpty().startsWith("N1CALL")){"Station data"}
+            for(n in listOf("Permisiuni","Stația mea"))click("set:go:$n")
+            click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:path","WIDE1-1");shows("aprs:use:now","Neconectat");check(!AprsTrackerState.active);aprsPrefs.edit().clear().commit()
             click("nav:Acasă")
             // Every theme, accent and size must apply immediately, persist and keep modules reachable.
             click("nav:Setări")

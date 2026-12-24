@@ -28,6 +28,7 @@ class ModuleIcon(context: Context, private val kind: String, color: Int) : View(
         }
         when (kind) {
             "search" -> { circle(10.5f,10.5f,6.5f); line(15.5f,15.5f,21f,21f) }
+            "note" -> { path(4f,20f,5f,15.5f,16f,4.5f,19.5f,8f,8.5f,19f,4f,20f); line(13.5f,7f,17f,10.5f) }
             "gear" -> { line(4f,7f,13f,7f); circle(15f,7f,2f); line(17f,7f,20f,7f); line(4f,17f,7f,17f); circle(9f,17f,2f); line(11f,17f,20f,17f) }
             "menu" -> { line(4f,7f,20f,7f); line(4f,12f,20f,12f); line(4f,17f,20f,17f) }
             "sun" -> { circle(12f,12f,4f); for (n in 0..7) { val t = n * Math.PI / 4; val c = Math.cos(t).toFloat(); val s = Math.sin(t).toFloat(); line(12f+7f*c,12f+7f*s,12f+9.5f*c,12f+9.5f*s) } }

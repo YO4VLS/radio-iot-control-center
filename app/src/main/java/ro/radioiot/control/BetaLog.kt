@@ -116,7 +116,7 @@ object BetaWatch {
         m.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = say(describe(c))
             override fun onLost(n: Network) = say("fără conexiune")
-            override fun onBlockedStatusChanged(n: Network, blocked: Boolean) { if (blocked) say("Android blochează internetul aplicației (economisire date sau baterie)") }
+            override fun onBlockedStatusChanged(n: Network, blocked: Boolean) { if (blocked && visible) say("Android blochează internetul aplicației (economisire date sau baterie)") }
         })
     }
     fun describe(c: NetworkCapabilities): String = listOf(NetworkCapabilities.TRANSPORT_VPN to "VPN", NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi", NetworkCapabilities.TRANSPORT_CELLULAR to "date mobile", NetworkCapabilities.TRANSPORT_ETHERNET to "cablu")

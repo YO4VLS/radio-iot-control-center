@@ -50,7 +50,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
         modulation = d?.modulation ?: kind.fixed ?: runCatching { TxModulation.valueOf(prefs.getString("txMod", "FM")!!) }.getOrDefault(TxModulation.FM); tone = d?.tone
         vga = prefs.getInt("txVga", 0).coerceIn(0, 47); sat = d?.sat; main.removeCallbacks(follow); doppler = null; drift = null; linked = null
         val c = ui.card(root, "Stație și frecvență")
-        call = form.field(prefs.getString("hamCall", a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty().substringBefore('-')).orEmpty(), caps = true) { prefs.edit().putString("hamCall", it).apply() }.apply { tag = "tx:call" }
+        call = form.field(prefs.getString("hamCall", a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty().substringBefore('-')).orEmpty(), caps = true) { Station.setCall(a, it) }.apply { tag = "tx:call" }
         band = ui.text("", 13f)
         freq = form.field(d?.let { SdrTuning.mhz(it.hz) } ?: prefs.getString("txFreq", "145.500").orEmpty(), true) { prefs.edit().putString("txFreq", it).apply(); showBand() }.apply { tag = "tx:freq" }
         form.pair(c, "Indicativul meu", call, "Frecvență (MHz)", freq); ui.put(c, band, 6)

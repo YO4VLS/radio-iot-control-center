@@ -44,9 +44,9 @@ object SdrPlayback {
     @Volatile internal var playing=false
     private val ids=AtomicLong()
     internal fun id()=ids.incrementAndGet()
-    fun start(context:Context,c:SdrConfig){
+    fun start(context:Context,c:SdrConfig,quiet:Boolean=false){
         require(c.rate in 250000..20000000&&c.hz>0&&c.center>0) { "Configurație SDR invalidă: rată ${c.rate}, frecvență ${c.hz}, centru ${c.center}" }
-        context.startForegroundService(Intent(context,SdrPlaybackService::class.java).setAction(SdrPlaybackService.START).putExtra("config",c))
+        context.startForegroundService(Intent(context,SdrPlaybackService::class.java).setAction(SdrPlaybackService.START).putExtra("config",c).putExtra("quiet",quiet))
     }
     fun stop(context:Context){
         if(instance!=null)instance?.stopReceiver("Oprit") else context.stopService(Intent(context,SdrPlaybackService::class.java))
@@ -153,7 +153,7 @@ class SdrPlaybackService:Service(){
             }else startForeground(NOTE,notification)
             foreground=true
             if(wake?.isHeld!=true)wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:SDR").apply{setReferenceCounted(false);acquire()}
-            if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA)setPlayer(true)
+            if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA&&!intent.getBooleanExtra("quiet",false))setPlayer(true)
             executor.execute{r.run()}
             ticks=0;
             main.removeCallbacks(tick);main.post(tick)
