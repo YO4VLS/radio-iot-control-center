@@ -17,6 +17,9 @@ object SdrTuning {
     fun inBand(hz: Long, center: Long, rate: Int) = Math.abs(hz - center) <= (rate * .36).toLong()
     /** Receiver centre for a wanted frequency; the offset keeps the signal away from the spike in the middle. */
     fun center(hz: Long, rate: Int, offset: Boolean) = if (offset) (hz - rate / 8L).coerceAtLeast(MIN_HZ) else hz
+    /** Frequency to hear after the band moves: the same one while it is still inside, otherwise the same place in the new band. */
+    fun follow(tuned: Long, from: Long, to: Long, rate: Int, step: Long): Long =
+        if (inBand(tuned, to, rate)) tuned else (tuned + to - from).let { x -> if ((to - from) % step == 0L) x else Math.round(x / step.toDouble()) * step }
     /** Highest frequency of a source; the lowest is 1 MHz for HackRF. */
     fun limits(source: String): LongRange = when (source) { "hack" -> 1_000_000L..MAX_HZ; "rtl-native" -> 500_000L..1_766_000_000L; else -> MIN_HZ..4_294_967_000L }
     /** Moves to the next multiple of the step, so that an off-channel frequency lands on the raster first. */

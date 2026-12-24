@@ -484,6 +484,9 @@ class SmokeInstrumentation : Instrumentation() {
             waitFor("Note was not saved"){AppLog.problems(a).any{it.text=="Acasă: notă de șters"}}
             AppLog.forget(a,AppLog.problems(a).first{it.text=="Acasă: notă de șters"})
             check(AppLog.problems(a).let{l->l.none{"notă de șters" in it.text}&&l.any{"test automat" in it.text}}&&"notă de șters" !in AppLog.all(a)){"Deleting one note"}
+            // Closing completely asks first; cancelling keeps the screen. Confirming would end this test process.
+            click("nav:Acasă");click("action:exit");waitFor("Exit window did not open"){windows().any{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null}}
+            runOnMainSync{val w=windows().first{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!a.isFinishing){"Cancel closed the application"}}
             // Station data are entered once and reach the other modules.
             click("nav:Setări");set("set:call","n1call");set("set:locator","kn34ab")
             check(homePrefs.getString("hamCall","")=="N1CALL"&&homePrefs.getString("hamLocator","")=="KN34AB"&&aprsPrefs.getString("call","").orEmpty().startsWith("N1CALL")){"Station data"}

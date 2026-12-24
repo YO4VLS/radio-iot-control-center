@@ -14,6 +14,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR: the band moves by dragging the graph, with buttons (one band or 10 MHz) or by entering any frequency while receiving; the receiver restarts around the new centre. Not available with the external RTL driver.
 - Settings: sections for station, radio, appearance, alerts, permissions and backup. Callsign, SSID, locator, PPM corrections and APRS path are entered once and shared by the modules.
 - Notes: a button in the header of every page; each note or problem can be deleted separately.
+- "Închide" on the home page (in the header on wide screens) and in Settings ends the application completely: SDR, APRS tracker, connections and process. It asks first, warns about a transmission or write in progress, and says that weather and satellite alerts stay scheduled.
 - Fixed: the 2.4 GHz measurement stopped at the first rejected USB transfer; it now resumes, up to three restarts in a row.
 - Fixed: blocked internet is no longer logged while the application is in the background; the external SDR driver message names the working alternatives.
 

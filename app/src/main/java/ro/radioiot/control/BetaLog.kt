@@ -91,12 +91,12 @@ object BetaWatch {
         runCatching { network(app) }.onFailure { AppLog.error(app, "Urmărire rețea", it) }
     }
     private fun exits(app: Application, interrupted: Boolean) {
-        if (Build.VERSION.SDK_INT < 30) { if (interrupted) AppLog.problem("ÎNCHIDERE", "sesiunea trecută s-a întrerupt cât aplicația era pe ecran"); return }
+        if (Build.VERSION.SDK_INT < 30) { if (interrupted && !AppExit.byButton(app.getSharedPreferences("beta_log", 0).getLong("userExit", 0), System.currentTimeMillis())) AppLog.problem("ÎNCHIDERE", "sesiunea trecută s-a întrerupt cât aplicația era pe ecran"); return }
         val prefs = app.getSharedPreferences("beta_log", 0); val seen = prefs.getLong("exitSeen", 0)
         val list = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 12).filter { it.timestamp > seen }.sortedBy { it.timestamp }
         for (x in list) {
             val shown = x.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
-            val (why, bad) = ExitText.describe(x.reason, x.status, shown)
+            val (why, bad) = if (AppExit.byButton(prefs.getLong("userExit", 0), x.timestamp) && x.processName == app.packageName) "închisă de tine cu butonul Închide" to false else ExitText.describe(x.reason, x.status, shown)
             val detail = when (x.reason) {
                 ApplicationExitInfo.REASON_ANR -> runCatching { x.traceInputStream?.use { ExitText.mainThread(String(limited(it, 400_000))) } }.getOrNull()
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> runCatching { x.traceInputStream?.use { ExitText.readable(limited(it, 2_000_000)) } }.getOrNull()

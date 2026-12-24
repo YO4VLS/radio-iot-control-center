@@ -525,6 +525,7 @@ class MainActivity : Activity() {
         tool("Notează","note","action:note",false){reportProblem()}
         tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
         tool("Setări","gear","nav:Setări",screen=="Setări"){navigate("Setări")}
+        if(wide)tool("Închide","power","action:exit",false){exitApp()}
         put(root,header,12)
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
@@ -600,6 +601,7 @@ class MainActivity : Activity() {
                 "Setări" -> {
                     title("Setări","Pentru toată aplicația. Schimbările se păstrează imediat.")
                     val set=SettingsPanel(this,body);settingsPanel=set;set.header()
+                    put(body,button("Închide aplicația complet"){exitApp()}.apply{tag="set:exit"},8)
                     set.section("Stația mea"){set.station()};set.section("Radio"){set.radio()};set.section("Aspect"){}
                     ThemeSettingsPanel(this,body){
                         val y=(body.parent as? ScrollView)?.scrollY?:0
@@ -897,8 +899,12 @@ class MainActivity : Activity() {
     }
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
+    /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
+    private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true)
     private fun home(){
-        put(body,text("Panou de control",30f,fg,true),10)
+        put(body,row().apply{gravity=Gravity.CENTER_VERTICAL
+            addView(text("Panou de control",30f,fg,true),LinearLayout.LayoutParams(0,-2,1f))
+            if(!wide)addView(iconButton("Închide","power","action:exit",false,true){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},14)
         homeLive=HomeLive(this,ui)
         val grid=col();put(body,grid,4);homeTiles(grid)
@@ -1199,7 +1205,7 @@ class MainActivity : Activity() {
     private var bandTarget:Long?=null
     private val bandMove=Runnable{val to=bandTarget;bandTarget=null;if(to!=null)ui.action("Mutare bandă SDR"){
         val c=SdrPlayback.snapshot.config
-        if(c==null||!SdrPlayback.snapshot.active)tuneTo(to) else{val tuned=SdrPlayback.tuned;if(SdrTuning.inBand(tuned,to,c.rate))moveBand(tuned,to) else moveBand(SdrTuning.move(to,SdrTuning.defaultStep(c.mode),true),null)}
+        if(c==null||!SdrPlayback.snapshot.active)tuneTo(to) else{val l=SdrTuning.limits(c.source);moveBand(SdrTuning.follow(SdrPlayback.tuned,c.center,to,c.rate,SdrTuning.defaultStep(c.mode).toLong()).coerceIn(l.first,l.last),to)}
     }}
     /** Several presses in a row become one move of the receiver. */
     private fun shiftBand(center:Long){

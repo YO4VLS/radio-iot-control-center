@@ -28,12 +28,19 @@ object RadioV38Test {
         yes(SdrTuning.center(121_000_000, 2_400_000, false) == 121_000_000L && 5_900_000_000L in SdrTuning.limits("hack") && 5_900_000_000L !in SdrTuning.limits("rtl-native") && 500_000L !in SdrTuning.limits("hack"), "limits")
         for (rate in listOf(250_000, 1_024_000, 2_400_000, 20_000_000)) yes(SdrTuning.inBand(100_000_000, SdrTuning.center(100_000_000, rate, true), rate), "own centre $rate")
 
+        // Ten megahertz are exactly ten; a small move keeps the station; an uneven move lands on the channel raster.
+        yes(SdrTuning.follow(145_000_000, 144_700_000, 154_700_000, 2_400_000, 12_500) == 155_000_000L && SdrTuning.follow(145_000_000, 144_700_000, 145_200_000, 2_400_000, 12_500) == 145_000_000L, "follow")
+        yes(SdrTuning.follow(98_500_000, 98_500_000, 118_500_000, 250_000, 12_500) == 118_500_000L && SdrTuning.follow(145_000_000, 144_700_000, 121_003_100, 2_400_000, 12_500) % 12_500 == 0L, "follow raster")
         // Deleting one note leaves the others, in the problem list and in the event log.
         val p = AppLog.Problem(AppLog.MINE, "SDR: prima notă", "2026-01-01 10:00:00.000", 1)
         val problems = listOf("2026-01-01 10:00:00.000 | ${AppLog.MINE} | SDR: prima notă", "2026-01-01 10:01:00.000 | ${AppLog.MINE} | SDR: a doua notă", "2026-01-01 10:02:00.000 | SDR | SDR: prima notă")
         yes(AppLog.without(problems, p, false) == problems.drop(1), "note deleted")
         val events = listOf("2026-01-01 10:00:00.000 | ! ${AppLog.MINE} | SDR: prima notă", "2026-01-01 10:00:01.000 | NAV | SDR", "2026-01-01 10:01:00.000 | ! ${AppLog.MINE} | SDR: a doua notă")
         yes(AppLog.without(events, p, true) == events.drop(1), "event deleted")
+        // Closing: only what really runs is named, a write in progress is warned about, alerts are not hidden.
+        yes("recepția SDR și trackerul APRS" in AppExit.message(true, true, false, false) && "SDR" !in AppExit.message(false, false, false, false), "exit text")
+        yes(AppExit.message(false, false, true, false).startsWith("Atenție") && "Alertele" in AppExit.message(false, false, false, true), "exit warnings")
+        yes(AppExit.byButton(10_000, 12_000) && !AppExit.byButton(0, 12_000) && !AppExit.byButton(10_000, 60_000) && !AppExit.byButton(10_000, 9_000), "exit reason")
         println("PASS: one callsign, beacon needs, paths, radio search, SDR band shift and note deletion")
     }
 }

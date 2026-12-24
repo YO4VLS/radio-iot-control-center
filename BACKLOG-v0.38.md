@@ -529,11 +529,13 @@ Implementat, cu teste JVM și pași de smoke test:
 - Setări comune: indicativ, SSID, locator, PPM, cale APRS, permisiuni.
 - Notă din orice pagină; ștergerea unei singure note sau probleme.
 - Reluarea măsurării de 2,4 GHz după un transfer USB respins.
+- Buton „Închide”: oprește recepția, trackerul, conexiunile și procesul, după confirmare.
 
 De făcut sau de confirmat:
 - [ ] Radtel RT-950 Pro cu Ferrite v0.9.13: conectare, recepție și un beacon auzit de altă stație. Cauza exactă a eșecului din 0.37.0 nu apare în jurnal, pentru că pașii nu erau notați.
 - [ ] HackRF real: 2,4 GHz; cauza transferului respins nu este cunoscută, este tratată numai reluarea.
 - [ ] HackRF real: mutarea benzii 145 → 121 MHz în timpul recepției și durata întreruperii.
+- [ ] Telefon: „Închide” cu SDR și cu trackerul pornite; confirmarea finală nu este testată automat, pentru că ar opri și testul.
 - [ ] Limite: mutarea benzii încheie înregistrarea; cu driverul RTL extern este nevoie de repornire.
 - [ ] Passcode APRS păstrat permanent, criptat: numai cu acordul proprietarului.
 - [ ] Publicarea APK-urilor semnate în Releases: așteaptă acordul proprietarului.
