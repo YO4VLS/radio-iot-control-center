@@ -205,7 +205,7 @@ class MainActivity : Activity() {
         val state=SdrPlayback.snapshot;val c=state.config
         if(state.active&&c!=null){
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,"${c.title} · ${c.mode.name}");lastFrame=null;lastSdrId=state.id}
-            if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
+            if(bandTarget==null&&state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
             sdrView?.tune(SdrPlayback.tuned);showFrequency(SdrPlayback.tuned)
             sdrMessage(state.status);decoderLog?.text=state.journal
             rdsLabel?.text=state.rds.ifBlank{if(c.rds&&c.mode==RxMode.WFM)"RDS: caut date…" else ""}
@@ -1279,7 +1279,7 @@ class MainActivity : Activity() {
         // The graph gets the space that is left above the fixed controls, within usable limits.
         val screenDp=resources.configuration.screenHeightDp*100/AppTheme.scale
         chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(wide)(screenDp-400).coerceIn(300,900) else (screenDp-440).coerceIn(280,520))).apply{topMargin=dp(6);bottomMargin=dp(6)})
-        fun shift(by:Long)=shiftBand((bandTarget?:view.centerHz)+by)
+        fun shift(by:Long)=shiftBand((bandTarget?:SdrPlayback.snapshot.takeIf{it.active}?.config?.center?:view.centerHz)+by)
         fun width()=(SdrPlayback.snapshot.config?.takeIf{SdrPlayback.snapshot.active}?.rate?:rates[sdrRate])*7L/10
         ui.rows(chart,listOf(ui.chip("◀ 10 MHz"){shift(-10_000_000L)}.apply{tag="sdr:band:-10"},ui.chip("◀ Bandă"){shift(-width())}.apply{contentDescription="Mută spectrul spre frecvențe mai mici"},ui.chip("Bandă ▶"){shift(width())}.apply{contentDescription="Mută spectrul spre frecvențe mai mari";tag="sdr:band:+"},ui.chip("10 MHz ▶"){shift(10_000_000L)}.apply{tag="sdr:band:+10"}),4,2)
         lateinit var hold:Button;lateinit var average:Button
