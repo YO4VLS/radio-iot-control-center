@@ -490,6 +490,23 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="hw:text"}!=null};val t=(find(w){it.tag=="hw:text"} as TextView).text.toString()
                 for(x in listOf("--- senzori ---","--- porturi seriale interne ---","Nu am găsit"))check(x in t){"Hardware report without $x: ${t.take(1500)}"}
                 find(w){it.id==android.R.id.button2}!!.performClick()}
+            // The Blackview lab is usable even without the vendor package. No radio calls in this test.
+            click("nav:Acasă");click("module:Blackview Radio Lab")
+            runOnMainSync {
+                fun textView(label:String)=find(viewRoot()){it is TextView && it.text.toString()==label}
+                    ?: error("Blackview lab missing: $label")
+                check(textView("QuickChat • DMR și PTT") is TextView)
+                val hasQuickChat=runCatching{a.packageManager.getApplicationInfo("com.chamsion.quickchat",0)}.isSuccess
+                if(!hasQuickChat) {
+                    check(!textView("Salvează QuickChat.apk (base)").isEnabled)
+                    check(!textView("Salvează toate APK-urile + SHA-256 (ZIP)").isEnabled)
+                }
+                check(textView("Pornește monitor").performClick())
+                textView("Activ numai cât această fereastră are focus")
+                check(textView("Oprește monitor").performClick())
+                textView("Monitor oprit")
+                check(textView("Ecran secundar") is TextView)
+            }
             // Closing completely asks first; cancelling keeps the screen. Confirming would end this test process.
             click("nav:Acasă");click("action:exit");waitFor("Exit window did not open"){windows().any{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!a.isFinishing){"Cancel closed the application"}}
@@ -528,7 +545,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: Blackview Lab offline UI and monitor toggle\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
