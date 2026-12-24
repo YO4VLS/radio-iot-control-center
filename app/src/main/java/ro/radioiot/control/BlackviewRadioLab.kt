@@ -121,7 +121,7 @@ class BlackviewRadioLab(private val a: Activity, private val parent: LinearLayou
         "Diagnostic indisponibil: ${e.javaClass.simpleName}"
     }
 
-    private fun inputInventory() = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+    private fun inputInventory() = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
         .filter { !it.isVirtual }.joinToString("\n") { "${it.name} • surse 0x${it.sources.toString(16)}" }.ifBlank { "Nicio intrare raportată" }
 
     fun observe(event: KeyEvent) {
