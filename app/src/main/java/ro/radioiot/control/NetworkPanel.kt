@@ -77,10 +77,10 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         val chooser=ui.col();ui.put(scan,chooser,0);val where=ui.text("",14f,true).apply{tag="net:where"};ui.put(scan,where)
         fun showWhere(){val now=subnet.text.toString().trim();val pick=choices.firstOrNull{it.cidr==now}
             where.text=if(now.isBlank())"Nicio rețea Wi-Fi sau hotspot vizibilă. Pornește Wi-Fi sau hotspotul, ori scrie altă rețea." else "Scanez: "+(pick?.title?:"rețeaua scrisă de tine")+"\n$now"
-            chooser.removeAllViews();choices.forEachIndexed{i,x->ui.put(chooser,ui.chip((if(x.cidr==now)"● " else "○ ")+x.title+"\n"+x.detail,x.cidr==now){if(scanning)Toast.makeText(activity,"Oprește întâi scanarea",Toast.LENGTH_SHORT).show() else subnet.setText(x.cidr)}.apply{tag="net:choice:$i";maxLines=4;gravity=android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL},4)}
+            chooser.removeAllViews();choices.forEachIndexed{i,x->ui.put(chooser,ui.chip((if(x.cidr==now)"● " else "○ ")+x.title+"\n"+x.detail,x.cidr==now){if(scanning)Notice.makeText(activity,"Oprește întâi scanarea",Notice.LENGTH_SHORT).show() else subnet.setText(x.cidr)}.apply{tag="net:choice:$i";maxLines=4;gravity=android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL},4)}
             if(choices.any{it.rank==2}&&LanChoices.hotspot(activity).isBlank())ui.put(chooser,ui.button("Scrie numele hotspotului"){hotspotName()},4)
             if(choices.any{it.rank==0}&&LanChoices.ssid(activity).isBlank())ui.put(chooser,ui.text("Numele rețelei Wi-Fi apare după ce permiți locația, de exemplu din RF Analyzer → Wi-Fi.",12f),4)
-            ui.put(chooser,ui.button("Altă rețea…"){val e=EditText(activity).apply{hint="192.168.1.0/24";setSingleLine(true);setText(now)};AlertDialog.Builder(activity).setTitle("Altă rețea").setMessage("Scrie începutul rețelei și /24, de exemplu 192.168.0.0/24. Se scanează doar rețele private, câte 254 de adrese.").setView(e).setNegativeButton("Renunță",null).setPositiveButton("Folosește"){_,_->runCatching{LanDiscovery.targets(e.text.toString())}.onSuccess{subnet.setText(e.text.toString().trim())}.onFailure{Toast.makeText(activity,it.message,Toast.LENGTH_LONG).show()}}.show()},6)};showWhere()
+            ui.put(chooser,ui.button("Altă rețea…"){val e=EditText(activity).apply{hint="192.168.1.0/24";setSingleLine(true);setText(now)};AlertDialog.Builder(activity).setTitle("Altă rețea").setMessage("Scrie începutul rețelei și /24, de exemplu 192.168.0.0/24. Se scanează doar rețele private, câte 254 de adrese.").setView(e).setNegativeButton("Renunță",null).setPositiveButton("Folosește"){_,_->runCatching{LanDiscovery.targets(e.text.toString())}.onSuccess{subnet.setText(e.text.toString().trim())}.onFailure{Notice.makeText(activity,it.message,Notice.LENGTH_LONG).show()}}.show()},6)};showWhere()
         subnet.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
@@ -485,7 +485,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                 val identity=if(rows.none{it.source=="HTTP"})old.filter{it.source=="HTTP"}.map{it.copy(metrics=emptyMap())} else emptyList()
                 evidence[ip]=(keep+identity+rows).distinct().toMutableList()
                 refreshTimes[ip]=System.currentTimeMillis();enrichVendor(ip);showHost(ip);showSummary()
-                if(manual)Toast.makeText(activity,if(found==null)"Fără răspuns; nu dovedește deconectarea" else "Actualizat $ip",Toast.LENGTH_SHORT).show()
+                if(manual)Notice.makeText(activity,if(found==null)"Fără răspuns; nu dovedește deconectarea" else "Actualizat $ip",Notice.LENGTH_SHORT).show()
             }
         }
     }
@@ -515,7 +515,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         }.show()
     }
     private fun chooseInventory(){
-        if(scanScope.isBlank()){Toast.makeText(activity,"Scanează întâi subrețeaua dorită.",Toast.LENGTH_LONG).show();return}
+        if(scanScope.isBlank()){Notice.makeText(activity,"Scanează întâi subrețeaua dorită.",Notice.LENGTH_LONG).show();return}
         AlertDialog.Builder(activity).setTitle("Import inventar local")
             .setMessage("Inventar PC: rulează utilitarul Radio & IoT pe PC/Linux și importă radioiot-host.tsv. Listă router: CSV cu antet ip,mac,hostname. Se adaugă ca informații importate, NU ca răspuns live. Nu se transmit date în afara telefonului.")
             .setNegativeButton("Renunță",null).setPositiveButton("Selectează fișier"){_,_->
@@ -544,13 +544,13 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                         if(liveMacs.isNotEmpty()&&given.isNotEmpty()&&liveMacs.none{it in given}){conflicts++;continue}
                         items.forEach{addEvidence(it)};showHost(ip);added++
                     }
-                    Toast.makeText(activity,"Inventar importat: $added dispozitive"+if(conflicts>0)" • $conflicts IP-uri cu MAC nepotrivit, omise" else "",Toast.LENGTH_LONG).show()
-                }.onFailure{Toast.makeText(activity,"Import: "+it.message,Toast.LENGTH_LONG).show()}
+                    Notice.makeText(activity,"Inventar importat: $added dispozitive"+if(conflicts>0)" • $conflicts IP-uri cu MAC nepotrivit, omise" else "",Notice.LENGTH_LONG).show()
+                }.onFailure{Notice.makeText(activity,"Import: "+it.message,Notice.LENGTH_LONG).show()}
             }}
         }
     }
-    private fun launch(uri:String){runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))}.onFailure{Toast.makeText(activity,"Nu există aplicație pentru acest URL",Toast.LENGTH_LONG).show()}}
-    private fun copy(s:String){(activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RadioIoT",s));Toast.makeText(activity,"Copiat",Toast.LENGTH_SHORT).show()}
+    private fun launch(uri:String){runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))}.onFailure{Notice.makeText(activity,"Nu există aplicație pentru acest URL",Notice.LENGTH_LONG).show()}}
+    private fun copy(s:String){(activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RadioIoT",s));Notice.makeText(activity,"Copiat",Notice.LENGTH_SHORT).show()}
     private fun details(ip:String){
         val host=hosts[ip]?:return;val ev=evidence[ip].orEmpty().toList();val p=DeviceDiscovery.profile(host,ev)
         val content=ui.col().apply{setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8))}

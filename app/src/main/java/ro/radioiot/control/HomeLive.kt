@@ -83,11 +83,11 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         val q = QsoStore(File(a.filesDir, "qso/log.adi")).let { runCatching { it.load().size }.getOrDefault(0) }
         val b = a.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
         val level = b?.getIntExtra("level", -1) ?: -1; val scale = b?.getIntExtra("scale", 100) ?: 100; val temp = (b?.getIntExtra("temperature", 0) ?: 0) / 10.0
-        val errors = CrashJournal.read(a).isNotBlank()
+        val errors = CrashJournal.read(a).isNotBlank(); val problems = AppLog.problems(a).size
         ui {
             if (q > 0) show("Unelte radioamator", "$q QSO în jurnal")
             if (level >= 0) show("Diagnostic telefon", "Baterie ${level * 100 / scale}%" + if (temp > 0) String.format(Locale.forLanguageTag("ro-RO"), " • %.0f °C", temp) else "")
-            show("Diagnostice", if (errors) "Există erori în jurnal" else "Fără erori", if (errors) AppTheme.palette.warn else ui.accent)
+            show("Diagnostice", if (errors) "Există erori în jurnal" else if (problems > 0) "$problems feluri de probleme notate" else "Nicio problemă notată", if (errors || problems > 0) AppTheme.palette.warn else ui.accent)
         }
     }
     /** Red means on air, as on the official page. */

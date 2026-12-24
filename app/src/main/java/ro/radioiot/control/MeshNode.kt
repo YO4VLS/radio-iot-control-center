@@ -132,7 +132,9 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     fun contact(chat: String) = if (chat.startsWith("c:")) contacts.entries.firstOrNull { it.key.startsWith(chat.drop(2)) }?.value else null
     fun channel(chat: String) = if (chat.startsWith("h:")) channels.values.firstOrNull { it.name == chat.drop(2) } else null
     fun title(chat: String) = if (chat.startsWith("h:")) chat.drop(2) else contact(chat)?.name?.ifBlank { null } ?: ("Necunoscut " + chat.drop(2).take(6))
-    fun note(s: String) { log.addLast(s); while (log.size > 300) log.removeFirst() }
+    /** Receives technical notes for the application log; names and messages of other people never reach it. */
+    var trace: (String) -> Unit = {}
+    fun note(s: String, private: Boolean = false) { log.addLast(s); while (log.size > 300) log.removeFirst(); if (!private) trace(s) }
 
     fun begin() { send(MeshCoreProtocol.query()) { r -> device = r?.let(MeshFrames::device); refreshSelf { load() } } }
     fun refreshSelf(then: () -> Unit = {}) = send(MeshCoreProtocol.start()) { r -> val s = r?.let(MeshFrames::self); if (s != null && device != null) { self = s; changed(); then() } else note("Dispozitivul nu răspunde ca un nod MeshCore") }
@@ -173,7 +175,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     private fun push(code: Int, b: ByteArray) {
         when (code) {
             0x80 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
-            0x8a -> MeshCoreProtocol.contact(b)?.let { if (it.key !in contacts) { if ((self?.manualAdd ?: 0) and 1 != 0) discovered += it.key; note("Nod nou auzit: ${it.name}") }; contacts[it.key] = it }
+            0x8a -> MeshCoreProtocol.contact(b)?.let { if (it.key !in contacts) { if ((self?.manualAdd ?: 0) and 1 != 0) discovered += it.key; note("Nod nou auzit: ${it.name}", true) }; contacts[it.key] = it }
             0x81 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
             0x82 -> if (b.size >= 5) { val id = MeshCoreProtocol.hex(b.copyOfRange(1, 5)); chats.values.asSequence().flatten().lastOrNull { it.mine && it.ack == id }?.state = MeshMsg.DELIVERED }
             0x83 -> again()

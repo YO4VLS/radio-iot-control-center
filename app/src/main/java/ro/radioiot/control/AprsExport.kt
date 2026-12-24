@@ -3,7 +3,6 @@ package ro.radioiot.control
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,7 +40,7 @@ object AprsExport {
         val text = if (kind == GPX) gpx(b.ownTrack, "APRS $me".trim(), appVersion(a)) else csv(b, me, ZoneId.systemDefault()); val app = a.applicationContext
         val io = Executors.newSingleThreadExecutor(); io.execute {
             val r = runCatching { app.contentResolver.openOutputStream(to, "wt")?.use { it.write(text.toByteArray()) } ?: error("Fișier indisponibil") }
-            a.runOnUiThread { Toast.makeText(app, r.fold({ if (kind == GPX) "Traseu exportat" else "Mesaje exportate" }, { "Export nereușit: ${it.message}" }), Toast.LENGTH_LONG).show() }
+            a.runOnUiThread { Notice.makeText(app, r.fold({ if (kind == GPX) "Traseu exportat" else "Mesaje exportate" }, { "Export nereușit: ${it.message}" }), Notice.LENGTH_LONG).show() }
         }; io.shutdown()
     }
 }

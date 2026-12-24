@@ -6,6 +6,19 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.36.1] — 2026-12-24 (build 40)
+- Beta log: problems of the installed version are grouped at the top of the log screen, with their number and time; events and technical errors stay below.
+- After each start the log explains how the earlier process ended, as reported by Android 11+: crash, native crash, not responding, lack of memory, closed by the user, update.
+- A screen frozen for more than two seconds is noted with the place in the code; slow screens, foreground/background changes, internet changes, permission answers and low memory are noted too.
+- Failure messages shown on the screen or as a toast are noted automatically, except in MeshCore, where conversations may be shown and only connection states are logged.
+- MeshCore: connection steps, time to answer, model and firmware, Bluetooth codes, commands without an answer. No node names, keys, messages or positions.
+- Online SDR and RoLink pages: page, server and certificate errors, load time, page script errors. SDR: measured flow after 8 seconds and every five minutes, and the media volume.
+- Phone check (internet, storage, battery, notifications, location, Bluetooth, microphone, volume, WebView); it contacts nobody.
+- "Semnalează o problemă" puts the owner's words in the log; the report is shared, copied or saved only by the owner.
+- Positions, MAC, IP and e-mail addresses are shortened in the log, besides credentials.
+- Fixed: a web receiver page stopped by Android for lack of memory no longer closes the whole application.
+- The application is marked BETA under its name.
+
 ## [0.36.0] — 2026-12-23 (build 39)
 - APRS map: round button that centres on you, at once on the known position and again when the GPS gives a new one. It does not change the coordinates of a fixed station.
 - APRS text in UTF-8 is read correctly ("°" no longer appears as "Â°"); packet bytes stay unchanged for the iGate.

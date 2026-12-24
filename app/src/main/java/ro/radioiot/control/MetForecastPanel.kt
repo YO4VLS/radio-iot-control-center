@@ -66,7 +66,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(content,preset);ui.put(content,field);ui.put(content,latitude);ui.put(content,longitude)
         ui.put(content,ui.text("Coordonatele sunt rotunjite la două zecimale (~1 km). Sunt trimise numai la actualizare către MET, împreună cu IP-ul conexiunii. Nu se folosește GPS automat. Cât timp aplicația este deschisă pe Acasă sau Meteo, prognoza se reîmprospătează singură când expiră; cu aplicația închisă nu rulează nimic."))
         ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
-        ui.put(content,ui.button("Retrage acordul și șterge cache-ul"){prefs.edit().remove("accepted").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};reset();Toast.makeText(a,"Cache și acord șterse",Toast.LENGTH_SHORT).show()})
+        ui.put(content,ui.button("Retrage acordul și șterge cache-ul"){prefs.edit().remove("accepted").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};reset();Notice.makeText(a,"Cache și acord șterse",Notice.LENGTH_SHORT).show()})
         AlertDialog.Builder(a).setTitle("Locație prognoză").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
             runCatching{val coordinates=MetMath.coords(latitude.text.toString().replace(',','.').toDouble(),longitude.text.toString().replace(',','.').toDouble());lat=coordinates.first;lon=coordinates.second
                 name=field.text.toString().trim().take(80).ifBlank{"Locație selectată"}

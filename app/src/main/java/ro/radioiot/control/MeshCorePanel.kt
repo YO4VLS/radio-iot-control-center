@@ -33,12 +33,18 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private val scroll get() = root.parent as? ScrollView
 
     private inner class Slot(val index: Int) {
-        var link: MeshLink? = null; var status = "Neconectat"; var where = ""; var consent = false; var loaded = false; var generation = 0; var every = 0; var lastSent: Location? = null
+        var link: MeshLink? = null; private val started get() = "nodul ${index + 1}, ${listOf("Bluetooth", "USB", "TCP")[way]}: "
+        /** Every change of state is logged; the address of the node is not. */
+        var status = "Neconectat"; set(v) { if (v != field) { field = v; report(v) } }
+        private var began = 0L
+        fun report(s: String) { if (AppLog.soundsLikeFailure(s) || s.startsWith("Fără răspuns") || s.startsWith("Asociere") || s.startsWith("Dispozitivul nu")) AppLog.problem("MESHCORE", started + s) else AppLog.note("MESHCORE", started + s) }
+        fun took() = if (began == 0L) "" else " în ${(SystemClock.elapsedRealtime() - began) / 100 / 10.0} s"
+        var where = ""; var consent = false; var loaded = false; var generation = 0; var every = 0; var lastSent: Location? = null
         var node = fresh()
-        private fun fresh(): MeshNode { val g = ++generation; return MeshNode(System::currentTimeMillis, { b -> if (g == generation) link?.send(b) }) { if (g == generation) changed(this@Slot) } }
+        private fun fresh(): MeshNode { val g = ++generation; return MeshNode(System::currentTimeMillis, { b -> if (g == generation) link?.send(b) }) { if (g == generation) changed(this@Slot) }.also { it.trace = { s -> if (g == generation) report(s) } } }
         fun drop(why: String = "Neconectat") { store(this); link?.close(); link = null; node.closed(); generation++; node = fresh(); loaded = false; consent = false; every = 0; lastSent = null; where = ""; status = why }
         fun connect(place: String, make: (MeshEvents) -> MeshLink) {
-            drop(); where = place; status = "Mă conectez…"; val g = generation
+            drop(); where = place; began = SystemClock.elapsedRealtime(); status = "Mă conectez…"; val g = generation
             link = make(MeshEvents({ status = "Verific nodul…"; node.begin(); show() }, { node.frame(it) }, { status = it; changed(this) }, { if (g == generation) { drop(it); page = Page.CONNECT; show() } }))
             main.postDelayed({ if (g == generation && link != null && !node.ready) { drop("Nodul nu a răspuns. Poate nu este MeshCore Companion sau PIN-ul nu a fost confirmat."); show() } }, 60_000)
             show()
@@ -77,7 +83,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
 
     // ---- state ----
     private fun changed(s: Slot) { if (!active) return; if (s.node.chats.isNotEmpty()) { main.removeCallbacks(saver); main.postDelayed(saver, 3000) }; if (s === slot && !dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) refresh() }, 250) } }
-    private fun opened(s: Slot) { s.loaded = true; s.status = "Conectat"; val f = file(s); if (f != null && f.exists()) runCatching { s.node.restore(f.readText()) }.onFailure { s.node.note("Istoricul nu a putut fi citit") }
+    private fun opened(s: Slot) { s.loaded = true; s.status = "Conectat"; s.node.device?.let { d -> s.report("răspuns${s.took()}: ${d.model}, firmware ${d.version}, protocol ${d.protocol}") }; val f = file(s); if (f != null && f.exists()) runCatching { s.node.restore(f.readText()) }.onFailure { s.node.note("Istoricul nu a putut fi citit") }
         prefs.edit().putString("last", s.where).apply(); if (s === slot && page == Page.CONNECT) { page = Page.MAIN; tab = 0 }; show() }
     private fun file(s: Slot) = s.node.self?.let { File(a.filesDir, "meshcore-${it.key.take(12)}.json") }
     private fun store(s: Slot) { if (!s.loaded) return; val f = file(s) ?: return; runCatching { if (s.node.chats.isEmpty()) f.delete() else { val t = File(f.path + ".new"); t.writeText(s.node.save()); check(t.renameTo(f)) } } }
@@ -144,7 +150,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         stopScan(); found.clear(); scanner = a.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: run { scanNote = "Pornește Bluetooth"; refresh(); return }
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, r: ScanResult) { main.post { if (active && scan === this) { found[r.device.address] = r.device to r.rssi; scanNote = "Caut… ${found.size} găsite"; if (!dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) refresh() }, 500) } } } }
-            override fun onScanFailed(code: Int) { main.post { if (active) { scanNote = "Căutarea a eșuat (cod $code)"; refresh() } } }
+            override fun onScanFailed(code: Int) { main.post { if (active) { scanNote = "Căutarea a eșuat (cod $code)"; AppLog.problem("MESHCORE", scanNote); refresh() } } }
         }
         scan = cb; scanNote = "Caut…"; refresh()
         scanner?.startScan(listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(MeshBleLink.SERVICE)).build()), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)

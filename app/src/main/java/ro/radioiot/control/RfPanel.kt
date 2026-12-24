@@ -213,7 +213,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         bleReader?.close();button.isEnabled=false;button.text="Citesc…"
         bleReader=BleInfoReader(activity,device){info,error->
             bleReader=null
-            if(error==null){bleSeen[addr]?.details=info;showBle()}else{button.isEnabled=true;button.text="Citește modelul";Toast.makeText(activity,error,Toast.LENGTH_LONG).show()}
+            if(error==null){bleSeen[addr]?.details=info;showBle()}else{button.isEnabled=true;button.text="Citește modelul";Notice.makeText(activity,error,Notice.LENGTH_LONG).show()}
         }.also{it.start()}
     }
     private fun fixed(s:BleSeen)=SeenDevices.lasting(s.address,!NetworkIdentity.localMac(s.address)&&!vendors?.lookup(s.address).isNullOrBlank())
@@ -359,7 +359,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         networkCard(list,p)
         val near=ui.card(list,"Antene și celule în jur");ui.put(near,ui.text(CellExplain.counts(rows),15f,true).apply{tag="cell:counts"},4);ui.put(near,ui.text(CellExplain.neighbours(p,rows),14f),8)
         ui.explained(near,"De ce nu văd toate rețelele 2G, 3G și 4G","Modemul raportează celulele pe care le urmărește pentru SIM-ul tău, din orice generație. Android nu lasă o aplicație obișnuită să pornească o căutare completă sau să treacă telefonul pe 2G ori 3G.\n\nPoți face asta din setările Android: alege „doar 2G” sau „3G/2G” la modul rețelei și revino aici, ori folosește „Selectare manuală” ca să vezi toți operatorii. Revino apoi la modul automat.")
-        ui.put(near,ui.button("Deschide setările rețelei mobile"){val s=listOf(android.provider.Settings.ACTION_NETWORK_OPERATOR_SETTINGS,android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,android.provider.Settings.ACTION_WIRELESS_SETTINGS);if(s.none{runCatching{activity.startActivity(Intent(it))}.isSuccess})Toast.makeText(activity,"Caută „Rețele mobile” în setările Android",Toast.LENGTH_LONG).show()})
+        ui.put(near,ui.button("Deschide setările rețelei mobile"){val s=listOf(android.provider.Settings.ACTION_NETWORK_OPERATOR_SETTINGS,android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,android.provider.Settings.ACTION_WIRELESS_SETTINGS);if(s.none{runCatching{activity.startActivity(Intent(it))}.isSuccess})Notice.makeText(activity,"Caută „Rețele mobile” în setările Android",Notice.LENGTH_LONG).show()})
         for(c in rows.filter{it!==p&&it.dbm!=null}.sortedWith(compareByDescending<CellReading>{it.active}.thenByDescending{it.dbm}).take(30)){
             ui.put(near,ui.text(listOf(inventory.name(CellExplain.key(c))?.let{"✓ $it"}.orEmpty(),if(c.active)"Conectat și aici" else "",c.tech,c.operator.ifBlank{CellExplain.network(c.plmn)},CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
             ui.put(near,CellBar(activity,ui,c.tech,c.dbm!!),2);ui.put(near,ui.text("${c.dbm} dBm • ${CellExplain.word(CellExplain.level(c.tech,c.dbm))} • atinge pentru nume",13f).apply{minHeight=ui.dp(40);isClickable=true;isFocusable=true;setOnClickListener{nameCell(c)}},6)

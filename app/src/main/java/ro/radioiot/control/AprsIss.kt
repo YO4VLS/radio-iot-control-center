@@ -36,14 +36,14 @@ class AprsIssCard(private val a: Activity, private val ui: PanelUi, parent: Line
         ui.put(c, CheckBox(a).apply { text = "Anunță trecerile ISS"; tag = "aprs:iss:alert"; minHeight = ui.dp(48); isChecked = AprsIss.ID in SatAlerts.rules(a).ids; setOnCheckedChangeListener { b, on -> alert(b, on) } }, 0)
         ui.put(c, ui.text("Auzite prin ISS", 14f, true), 2); ui.put(c, heard, 6)
         ui.rows(c, listOf(ui.button("Profil 145,825") { profile(3) }.apply { tag = "aprs:iss:vhf" }, ui.button("Profil 437,825") { profile(4) }.apply { tag = "aprs:iss:uhf" }), 2, 4)
-        ui.put(c, ui.button("Starea stațiilor ISS • ariss.org") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AprsIss.STATUS))) }.onFailure { Toast.makeText(a, "Browser absent", Toast.LENGTH_SHORT).show() } }, 4)
+        ui.put(c, ui.button("Starea stațiilor ISS • ariss.org") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AprsIss.STATUS))) }.onFailure { Notice.makeText(a, "Browser absent", Notice.LENGTH_SHORT).show() } }, 4)
         ui.put(c, ui.text("O trecere nu înseamnă că APRS este pornit pe ISS. Frecvența activă s-a schimbat în 2026; verifică pagina ARISS și setează manual radioul. Profilul schimbă numai calea și intervalul.", 12f), 0); tick()
     }
     private fun alert(box: CompoundButton, on: Boolean) {
-        val r = SatAlerts.rules(a); if (on && r.ids.size >= SatAlerts.MAX && AprsIss.ID !in r.ids) { Toast.makeText(a, "Cel mult ${SatAlerts.MAX} sateliți cu alerte", Toast.LENGTH_LONG).show(); box.isChecked = false; return }
+        val r = SatAlerts.rules(a); if (on && r.ids.size >= SatAlerts.MAX && AprsIss.ID !in r.ids) { Notice.makeText(a, "Cel mult ${SatAlerts.MAX} sateliți cu alerte", Notice.LENGTH_LONG).show(); box.isChecked = false; return }
         a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE).edit().putString("satAlerts", (if (on) r.ids + AprsIss.ID else r.ids - AprsIss.ID).joinToString(",")).apply(); SatAlerts.refresh(a)
         if (on && android.os.Build.VERSION.SDK_INT >= 33 && !SatAlerts.allowed(a)) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), SatPanel.NOTIFY)
-        if (on) Toast.makeText(a, "Alertă de la ${r.minimum}° în sus, cu ${r.lead} min înainte. Se reglează în Sateliți.", Toast.LENGTH_LONG).show()
+        if (on) Notice.makeText(a, "Alertă de la ${r.minimum}° în sus, cu ${r.lead} min înainte. Se reglează în Sateliți.", Notice.LENGTH_LONG).show()
     }
     /** Called about every second and a half while the screen is open. */
     fun tick() {
