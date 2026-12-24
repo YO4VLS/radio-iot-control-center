@@ -108,7 +108,7 @@ class MainActivity : Activity() {
     private var satPanel:SatPanel?=null
     private var hfPanel:HfPanel?=null
     private var emPanel:EmPanel?=null
-    private var backupPanel:BackupPanel?=null
+    private var backupPanel:BackupPanel?=null;private var settingsPanel:SettingsPanel?=null
     private val LOG_OUT=7963
     private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
@@ -205,7 +205,7 @@ class MainActivity : Activity() {
         val state=SdrPlayback.snapshot;val c=state.config
         if(state.active&&c!=null){
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,"${c.title} · ${c.mode.name}");lastFrame=null;lastSdrId=state.id}
-            if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
+            if(bandTarget==null&&state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it)};lastFrame=state.frame}
             sdrView?.tune(SdrPlayback.tuned);showFrequency(SdrPlayback.tuned)
             sdrMessage(state.status);decoderLog?.text=state.journal
             rdsLabel?.text=state.rds.ifBlank{if(c.rds&&c.mode==RxMode.WFM)"RDS: caut date…" else ""}
@@ -281,7 +281,7 @@ class MainActivity : Activity() {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
         AppLog.deviceHeader(this)
-        SatAlerts.refresh(this)
+        SatAlerts.refresh(this);runCatching{Station.migrate(this)}
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
@@ -348,7 +348,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
-        safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null
+        safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
         safeClose("RF — închidere"){rfPanel?.shutdown()};rfPanel=null
@@ -423,6 +423,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
@@ -458,7 +459,7 @@ class MainActivity : Activity() {
     }
     private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
     private fun searchModules(){
-        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"}+("Setări" to "temă culoare aspect DeX mărime")
+        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"}+("Setări" to "temă culoare aspect DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
         fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
         var shown=all.map{it.first}
         val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
@@ -510,7 +511,7 @@ class MainActivity : Activity() {
             background=shape(ui.accentSoft,13);setPadding(dp(9),dp(9),dp(9),dp(9))
         }
         // The phone header keeps its size so that the name always fits next to the tools.
-        val logoSize=if(wide)dp(46) else (46*resources.displayMetrics.density).toInt()
+        val logoSize=if(wide)dp(46) else ((if(resources.configuration.screenWidthDp<400)34 else 42)*resources.displayMetrics.density).toInt()
         header.addView(logo,LinearLayout.LayoutParams(logoSize,logoSize).apply{rightMargin=logoSize/4})
         val brand=col()
         put(brand,text("Radio & IoT",if(wide)22f else 20f,fg,true).apply{maxLines=1;if(!wide)textSize=20f},0)
@@ -521,8 +522,10 @@ class MainActivity : Activity() {
             header.addView(iconButton(label,icon,tag,active,wide,tap),LinearLayout.LayoutParams(if(wide)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
         }
         tool("Caută","search","action:search",false){searchModules()}
+        tool("Notează","note","action:note",false){reportProblem()}
         tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
         tool("Setări","gear","nav:Setări",screen=="Setări"){navigate("Setări")}
+        if(wide)tool("Închide","power","action:exit",false){exitApp()}
         put(root,header,12)
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
@@ -596,14 +599,18 @@ class MainActivity : Activity() {
                 "Baze de date" -> {identityDbPanel=IdentityDatabasePanel(this,body);identityDbPanel?.render()}
                 "Diagnostice" -> diagnostics()
                 "Setări" -> {
-                    title("Setări","Aspectul aplicației. Schimbările se aplică imediat și se păstrează.")
+                    title("Setări","Pentru toată aplicația. Schimbările se păstrează imediat.")
+                    val set=SettingsPanel(this,body);settingsPanel=set;set.header()
+                    put(body,button("Închide aplicația complet"){exitApp()}.apply{tag="set:exit"},8)
+                    set.section("Stația mea"){set.station()};set.section("Radio"){set.radio()};set.section("Aspect"){}
                     ThemeSettingsPanel(this,body){
                         val y=(body.parent as? ScrollView)?.scrollY?:0
                         draw()
                         (body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
                     }.render()
-                    AlertsCard(this,body,AlertKind.entries,false).render()
-                    backupPanel=BackupPanel(this,body){recreate()};backupPanel?.render()
+                    set.section("Alerte"){AlertsCard(this,body,AlertKind.entries,false).render()}
+                    set.section("Permisiuni"){set.permissions()}
+                    set.section("Copii"){backupPanel=BackupPanel(this,body){recreate()};backupPanel?.render()}
                 }
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
@@ -641,8 +648,8 @@ class MainActivity : Activity() {
     /** What the owner saw, in their own words, placed in the log at the right moment. */
     private fun reportProblem() {
         val field=EditText(this).apply{hint="De exemplu: sunetul s-a oprit după un minut";minLines=3;gravity=Gravity.TOP;tag="log:words"}
-        AlertDialog.Builder(this).setTitle("Ce nu a mers?").setMessage("Scrie ce ai făcut și ce s-a întâmplat. Rămâne în jurnalul de pe telefon până îl trimiți tu.").setView(field).setNegativeButton("Renunță",null)
-            .setPositiveButton("Adaugă în jurnal"){_,_->val s=field.text.toString().trim();if(s.isNotEmpty()){AppLog.problem("SEMNALAT DE TINE",s.take(500));draw()}}.show()
+        AlertDialog.Builder(this).setTitle("Notează o problemă sau o idee").setMessage("Ecranul: $screen. Scrie ce ai făcut și ce s-a întâmplat sau ce ai vrea să fie altfel. Rămâne în jurnalul de pe telefon până îl trimiți tu.").setView(field).setNegativeButton("Renunță",null)
+            .setPositiveButton("Adaugă în jurnal"){_,_->val s=field.text.toString().trim();if(s.isNotEmpty()){AppLog.problem(AppLog.MINE,"$screen: "+s.take(500));if(screen=="Diagnostice")draw() else Notice.makeText(this,"Notat în jurnal",Notice.LENGTH_SHORT).show()}}.show()
     }
     private fun shareDiagnostics() = withDiagnostics{full->
         startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -660,9 +667,13 @@ class MainActivity : Activity() {
         title("Jurnal beta","Versiune ${appVersion(this)} beta. Jurnalul rămâne pe telefon; îl trimiți numai tu.")
         val problems=AppLog.problems(this);val errors=CrashJournal.read(this)
         val s=card(body,if(problems.isEmpty())"Nicio problemă notată în această versiune" else if(problems.size==1)"O problemă în această versiune" else "${problems.size} feluri de probleme în această versiune")
-        problems.take(8).forEach{p->put(s,text(p.area+(if(p.times>1)" • de ${p.times} ori" else "")+" • "+p.last.take(16),12f,AppTheme.palette.warn,true),2);put(s,text(p.text.substringBefore(" [").take(260),14f,fg).apply{setTextIsSelectable(true)},8)}
-        if(problems.size>8)put(s,text("Restul de ${problems.size-8} sunt în raport.",12f,muted),6)
-        put(s,button("Semnalează o problemă"){reportProblem()}.apply{tag="log:report"},4)
+        fun forget(p:AppLog.Problem)=AlertDialog.Builder(this).setTitle(if(p.area==AppLog.MINE)"Ștergi nota?" else "Ștergi problema?").setMessage(p.text.take(200)).setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->AppLog.forget(this,p);draw()}.show()
+        val (mine,found)=problems.partition{it.area==AppLog.MINE}
+        (mine+found.take(8)).forEachIndexed{i,p->val line=row().apply{gravity=Gravity.TOP};val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            line.addView(words,LinearLayout.LayoutParams(0,-2,1f));line.addView(ui.chip("✕"){forget(p)}.apply{contentDescription="Șterge";tag="log:forget:$i"},LinearLayout.LayoutParams(dp(48),dp(48)));put(s,line,2)
+            put(words,text(p.area+(if(p.times>1)" • de ${p.times} ori" else "")+" • "+p.last.take(16),12f,AppTheme.palette.warn,true),2);put(words,text(p.text.substringBefore(" [").take(260),14f,fg).apply{setTextIsSelectable(true)},8)}
+        if(found.size>8)put(s,text("Restul de ${found.size-8} sunt în raport.",12f,muted),6)
+        put(s,button("Notează o problemă"){reportProblem()}.apply{tag="log:report"},4)
         put(s,ui.button("Trimite raportul",ButtonKind.PRIMARY){shareDiagnostics()},4)
         put(s,button("Copiază tot jurnalul"){copyDiagnostics()}.apply{tag="log:copy"},4)
         put(s,ui.button("Salvează ca fișier",ButtonKind.NORMAL){saveDiagnostics()})
@@ -888,8 +899,12 @@ class MainActivity : Activity() {
     }
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
+    /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
+    private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true)
     private fun home(){
-        put(body,text("Panou de control",30f,fg,true),10)
+        put(body,row().apply{gravity=Gravity.CENTER_VERTICAL
+            addView(text("Panou de control",30f,fg,true),LinearLayout.LayoutParams(0,-2,1f))
+            if(!wide)addView(iconButton("Închide","power","action:exit",false,true){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},14)
         homeLive=HomeLive(this,ui)
         val grid=col();put(body,grid,4);homeTiles(grid)
@@ -1180,17 +1195,34 @@ class MainActivity : Activity() {
     /** Digital tuning inside the captured band while receiving; otherwise sets the start frequency. */
     private fun tuneTo(hz:Long){
         val state=SdrPlayback.snapshot
-        val band=state.config?.takeIf{state.active}?.let{(it.center-(it.rate*.36).toLong())..(it.center+(it.rate*.36).toLong())}
-        if(band!=null&&hz !in band){
-            // Keep the requested value for the next start instead of silently landing on the band edge.
-            sdrFrequencyField?.setText(SdrTuning.mhz(hz))
-            Notice.makeText(this,"${SdrTuning.mhz(hz)} MHz este în afara benzii captate. Oprește și pornește recepția ca să te muți acolo.",Notice.LENGTH_LONG).show()
-            return
-        }
+        val c=state.config
+        if(state.active&&c!=null&&!SdrTuning.inBand(hz,c.center,c.rate)){moveBand(hz,null);return}
         val desired=if(state.active)SdrPlayback.tune(hz) else hz
         sdrView?.tune(desired);showFrequency(desired)
         sdrFrequencyField?.setText(SdrTuning.mhz(desired))
         if(!state.active&&!sdrDemo)sdrMessage("Frecvență selectată: %.6f MHz · pornește recepția".format(desired/1e6))
+    }
+    private var bandTarget:Long?=null
+    private val bandMove=Runnable{val to=bandTarget;bandTarget=null;if(to!=null)ui.action("Mutare bandă SDR"){
+        val c=SdrPlayback.snapshot.config
+        if(c==null||!SdrPlayback.snapshot.active)tuneTo(to) else{val l=SdrTuning.limits(c.source);moveBand(SdrTuning.follow(SdrPlayback.tuned,c.center,to,c.rate,SdrTuning.defaultStep(c.mode).toLong()).coerceIn(l.first,l.last),to)}
+    }}
+    /** Several presses in a row become one move of the receiver. */
+    private fun shiftBand(center:Long){
+        if(sdrDemo||sdrIsSweep){Notice.makeText(this,"Banda se poate muta la recepție, nu în DEMO sau în timpul scanării.",Notice.LENGTH_LONG).show();return}
+        val range=SdrTuning.limits(SdrPlayback.snapshot.config?.takeIf{SdrPlayback.snapshot.active}?.source?:lastSdrSource.orEmpty())
+        val to=center.coerceIn(range.first,range.last);bandTarget=to;sdrView?.place(to);sdrHandler.removeCallbacks(bandMove);sdrHandler.postDelayed(bandMove,450)
+    }
+    /** Restarts the same receiver around another centre; the demodulator, volume and player state are kept. */
+    private fun moveBand(hz:Long,center:Long?){
+        val s=SdrPlayback.snapshot;val c=s.config?:return
+        if(hz !in SdrTuning.limits(c.source)){Notice.makeText(this,"${SdrTuning.mhz(hz)} MHz nu poate fi recepționat cu ${c.title}.",Notice.LENGTH_LONG).show();return}
+        if(c.source=="rtl"){sdrFrequencyField?.setText(SdrTuning.mhz(hz));Notice.makeText(this,"Driverul extern nu permite mutarea benzii. Oprește și pornește recepția pentru ${SdrTuning.mhz(hz)} MHz.",Notice.LENGTH_LONG).show();return}
+        val offset=c.mode!=RxMode.SPECTRUM&&!c.adsb&&!c.ook&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
+        val limits=SdrTuning.limits(c.source);val n=c.copy(hz=hz,center=(center?:SdrTuning.center(hz,c.rate,offset)).coerceIn(limits.first,limits.last),volume=rxVolume,squelch=rxSquelch)
+        if(SdrPlayback.capture?.stopped==false)Notice.makeText(this,"Înregistrarea s-a încheiat la mutarea benzii.",Notice.LENGTH_LONG).show()
+        SdrPlayback.start(this,n,quiet=!s.playing)
+        sdrView?.reset(n.center,n.rate,"${n.title} · ${n.mode.name}");sdrView?.tune(hz);showFrequency(hz);sdrFrequencyField?.setText(SdrTuning.mhz(hz))
     }
     private fun showFrequency(hz:Long){
         sdrShown=hz;val s=SdrTuning.display(hz)
@@ -1224,6 +1256,7 @@ class MainActivity : Activity() {
             val active=SdrPlayback.snapshot
             tuneTo(if(snapWfm&&(if(active.active)active.config?.mode else rxMode)==RxMode.WFM)((chosen+50000)/100000)*100000 else chosen)
         }
+        view.onShift={to->shiftBand(to)}
         view.onStep={up->tuneTo(SdrTuning.move(sdrShown,step,up))}
 
         lateinit var stepChip:Button
@@ -1246,6 +1279,9 @@ class MainActivity : Activity() {
         // The graph gets the space that is left above the fixed controls, within usable limits.
         val screenDp=resources.configuration.screenHeightDp*100/AppTheme.scale
         chart.addView(view,LinearLayout.LayoutParams(-1,dp(if(wide)(screenDp-400).coerceIn(300,900) else (screenDp-440).coerceIn(280,520))).apply{topMargin=dp(6);bottomMargin=dp(6)})
+        fun shift(by:Long)=shiftBand((bandTarget?:SdrPlayback.snapshot.takeIf{it.active}?.config?.center?:view.centerHz)+by)
+        fun width()=(SdrPlayback.snapshot.config?.takeIf{SdrPlayback.snapshot.active}?.rate?:rates[sdrRate])*7L/10
+        ui.rows(chart,listOf(ui.chip("◀ 10 MHz"){shift(-10_000_000L)}.apply{tag="sdr:band:-10"},ui.chip("◀ Bandă"){shift(-width())}.apply{contentDescription="Mută spectrul spre frecvențe mai mici"},ui.chip("Bandă ▶"){shift(width())}.apply{contentDescription="Mută spectrul spre frecvențe mai mari";tag="sdr:band:+"},ui.chip("10 MHz ▶"){shift(10_000_000L)}.apply{tag="sdr:band:+10"}),4,2)
         lateinit var hold:Button;lateinit var average:Button
         hold=ui.chip("Peak hold"){view.peakHold=!view.peakHold;ui.mark(hold,view.peakHold)}
         average=ui.chip("Medie"){view.average=!view.average;ui.mark(average,view.average)}
@@ -1253,7 +1289,7 @@ class MainActivity : Activity() {
             ui.chip("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Notice.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Notice.LENGTH_SHORT).show()}}),if(wide)6 else 3,2)
         sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,2)
         rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
-        put(chart,text("Apasă pe semnal pentru acord; glisează după zoom. "+(if(wide)"Rotița mouse-ului mărește, săgețile stânga/dreapta schimbă frecvența. " else "")+"Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted),2)
+        put(chart,text("Apasă pe semnal pentru acord. Glisează graficul stânga sau dreapta ca să muți banda; pentru un salt mare apasă pe frecvență și scrie-o. "+(if(wide)"Rotița mouse-ului mărește, săgețile stânga/dreapta schimbă frecvența. " else "")+"Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted),2)
 
         // Fixed at the bottom of the window, always within reach.
         val controls=row()
@@ -1519,7 +1555,7 @@ class MainActivity : Activity() {
         val pending=usbPending;usbPending=false
         if(!pending||screen!="SDR")return
         if(resultCode==RESULT_OK) startSdr(false,true)
-        else sdrMessage(data?.getStringExtra("detailed_exception_message") ?: "Driver USB anulat sau indisponibil")
+        else sdrMessage(data?.getStringExtra("detailed_exception_message") ?: "Driverul extern nu a pornit. Pentru HackRF folosește „HackRF • driver USB nativ”, pentru RTL-SDR „driver USB integrat”; nu au nevoie de altă aplicație.")
     }
     private fun startSdr(demo:Boolean,local:Boolean=false,native:android.hardware.usb.UsbDevice?=null){
         if(txActive){sdrMessage("Oprește testul TX mai întâi");return}
@@ -1537,7 +1573,7 @@ class MainActivity : Activity() {
         if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
         val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){sdrMessage("Mod incompatibil cu decodorul live: alege "+liveMode.required);return};val direct=if(sdrDirectQ)2 else null
         stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
-        val center=if(isHack&&mode!=RxMode.SPECTRUM&&!adsb&&!ook) (hz-sampleRate/8L).coerceIn(1000000L,6000000000L) else if(isRtl&&mode!=RxMode.SPECTRUM&&!adsb&&!ook&&hz>=25000000L)(hz-sampleRate/8L) else hz
+        val center=SdrTuning.center(hz,sampleRate,mode!=RxMode.SPECTRUM&&!adsb&&!ook&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(center,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(isHack)"HackRF USB · ${mode.name}" else if(isRtl)"RTL-SDR USB · ${mode.name}" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
         sdrView?.tune(hz)

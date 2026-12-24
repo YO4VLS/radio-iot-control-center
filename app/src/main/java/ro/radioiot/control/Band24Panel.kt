@@ -54,20 +54,23 @@ class Band24Panel(private val a: Activity, private val ui: PanelUi, private val 
     private fun begin() { stop(); device { d -> if (status != null) measure(d) } }
     private fun measure(d: UsbDevice) {
         val id = ++run; working = true; status?.text = "Pornesc HackRF…"; val lna = intArrayOf(8, 24, 32)[gain]; val vga = intArrayOf(10, 20, 30)[gain]; val manager = a.getSystemService(Context.USB_SERVICE) as UsbManager
-        Thread({ var rx: HackRfRx? = null; try {
+        Thread({ var rx: HackRfRx? = null; var failed = 0; var sweeps = 0; val band = Band24(); val began = android.os.SystemClock.elapsedRealtime(); var drawn = 0L
+            while (id == run) { try {
             // The SDR page may still be releasing the receiver.
             for (n in 1..6) { try { rx = HackRfRx.open(manager, d, Band24.centers[0], Band24.RATE, lna, vga); break } catch (e: Exception) { if (n == 6 || id != run) throw e; Thread.sleep(350) } }
-            val input = DataInputStream(rx!!); val bytes = ByteArray(131072); val fft = SdrFft(Band24.SIZE); val band = Band24(); var sweeps = 0; var drawn = 0L; val began = android.os.SystemClock.elapsedRealtime(); AppLog.note("2,4 GHZ", "Măsurare pornită • LNA $lna • VGA $vga")
+            val input = DataInputStream(rx!!); val bytes = ByteArray(131072); val fft = SdrFft(Band24.SIZE); AppLog.note("2,4 GHZ", if (failed == 0) "Măsurare pornită • LNA $lna • VGA $vga" else "Măsurare reluată")
             while (id == run) {
                 for ((i, hz) in Band24.centers.withIndex()) { if (id != run) break; rx.retune(hz); input.readFully(bytes); input.readFully(bytes)
                     var clipped = 0; for (b in bytes) if (b == 0.toByte() || b == (-1).toByte()) clipped++
                     band.add(i, List(bytes.size / (2 * Band24.SIZE)) { k -> fft.spectrum(bytes, k * 2 * Band24.SIZE) }, clipped / bytes.size.toDouble()) }
                 sweeps++; val now = android.os.SystemClock.elapsedRealtime()
-                if (sweeps == 20) AppLog.note("2,4 GHZ", "20 de treceri în ${now - began} ms")
+                failed = 0; if (sweeps == 1 || sweeps == 20) AppLog.note("2,4 GHZ", "$sweeps treceri în ${now - began} ms")
                 if (now - drawn >= 250 && id == run) { drawn = now; val latch = java.util.concurrent.CountDownLatch(1); main.post { if (id == run) show(band, (now - began) / 1000); latch.countDown() }; latch.await(1, java.util.concurrent.TimeUnit.SECONDS) }
             }
-        } catch (e: Exception) { if (id == run) { AppLog.problem("2,4 GHZ", e.message ?: e.javaClass.simpleName); main.post { if (id == run) { working = false; status?.text = "Măsurarea s-a oprit: ${e.message ?: e.javaClass.simpleName}" } } } }
-        finally { runCatching { rx?.close() } } }, "band24").apply { isDaemon = true }.start()
+        } catch (e: Exception) { if (id == run && ++failed <= 3) { AppLog.note("2,4 GHZ", "Reiau receptorul ($failed): ${e.message}"); runCatching { rx?.close() }; rx = null; main.post { if (id == run) status?.text = "Reiau legătura cu HackRF…" }; Thread.sleep(500L * failed); continue }
+            if (id == run) { AppLog.problem("2,4 GHZ", e.message ?: e.javaClass.simpleName); main.post { if (id == run) { working = false; status?.text = "Măsurarea s-a oprit: ${e.message ?: e.javaClass.simpleName}" } } } }
+            break
+            }; runCatching { rx?.close() } }, "band24").apply { isDaemon = true }.start()
     }
     /** Called on the main thread while the measuring thread waits. */
     fun show(b: Band24, seconds: Long) {

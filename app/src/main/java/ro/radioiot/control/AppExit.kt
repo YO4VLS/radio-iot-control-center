@@ -1,0 +1,50 @@
+package ro.radioiot.control
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.AlertDialog
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.WindowManager
+
+/** Closes the application completely: receiver, tracker, connections, screens and finally the process. */
+object AppExit {
+    private const val GRACE = 1_200L
+    private const val LIMIT = 4_000L
+
+    /** What the user should know before closing. */
+    fun message(sdr: Boolean, tracker: Boolean, busy: Boolean, alerts: Boolean): String {
+        val stops = listOfNotNull("recepția SDR".takeIf { sdr }, "trackerul APRS".takeIf { tracker })
+        return listOfNotNull(
+            "Atenție: este în curs o emisie sau o scriere. Dacă scrii firmware, așteaptă să se termine; întreruperea poate lăsa dispozitivul nefuncțional.".takeIf { busy },
+            (if (stops.isEmpty()) "Se opresc toate conexiunile." else "Se opresc ${stops.joinToString(" și ")}, împreună cu toate conexiunile.") + " Setările se păstrează.",
+            "Alertele meteo și de sateliți rămân active: Android pornește aplicația scurt pentru ele. Le poți opri din Setări și din Sateliți.".takeIf { alerts }
+        ).joinToString("\n\n")
+    }
+
+    /** True when Android's exit record belongs to the last use of the button. */
+    fun byButton(pressed: Long, ended: Long) = pressed > 0 && ended - pressed in 0..LIMIT + 6_000
+
+    fun ask(a: Activity, writing: Boolean) {
+        val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        val alerts = WeatherAlerts.enabled(a) || SatAlerts.rules(a).ids.isNotEmpty()
+        AlertDialog.Builder(a).setTitle("Închizi aplicația complet?")
+            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts))
+            .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()
+    }
+
+    private fun close(a: Activity) {
+        val app = a.applicationContext; AppLog.event(app, "APP", "închidere completă cerută din aplicație")
+        app.getSharedPreferences("beta_log", Context.MODE_PRIVATE).edit().putLong("userExit", System.currentTimeMillis()).commit()
+        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; AprsStore.flush()
+        runCatching { app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }; a.finishAndRemoveTask()
+        val main = Handler(Looper.getMainLooper()); val start = SystemClock.uptimeMillis()
+        // Services and USB receivers release their devices first; the process ends even if one does not answer.
+        main.postDelayed(object : Runnable { override fun run() {
+            if ((SdrPlayback.instance != null || AprsTrackerState.active) && SystemClock.uptimeMillis() - start < LIMIT) main.postDelayed(this, 200)
+            else android.os.Process.killProcess(android.os.Process.myPid())
+        } }, GRACE)
+    }
+}

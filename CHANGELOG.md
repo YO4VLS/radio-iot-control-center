@@ -6,6 +6,18 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.38.0] — 2026-12-24 (build 42)
+- APRS: radio search by name with likely radios first; up to three connection attempts; link steps and reasons in the beta log. Data for the RT-950 Pro is written without response, 20 bytes at a time with a pause, as the Ferrite tools do.
+- APRS: "Trimite beacon acum" on the first card. It says exactly what is missing, offers to solve it, then shows callsign, position and path before a single confirmation. Radio transmission still needs that confirmation in each session.
+- APRS: path chosen from a list with explanations, or written by the user. The route follows the choice phone / radio instead of returning to the internet. The passcode stays in memory until the application closes and is not stored.
+- APRS: a network TNC no longer defaults to a local address; a refused connection is explained.
+- SDR: the band moves by dragging the graph, with buttons (one band or 10 MHz) or by entering any frequency while receiving; the receiver restarts around the new centre. Not available with the external RTL driver.
+- Settings: sections for station, radio, appearance, alerts, permissions and backup. Callsign, SSID, locator, PPM corrections and APRS path are entered once and shared by the modules.
+- Notes: a button in the header of every page; each note or problem can be deleted separately.
+- "Închide" on the home page (in the header on wide screens) and in Settings ends the application completely: SDR, APRS tracker, connections and process. It asks first, warns about a transmission or write in progress, and says that weather and satellite alerts stay scheduled.
+- Fixed: the 2.4 GHz measurement stopped at the first rejected USB transfer; it now resumes, up to three restarts in a row.
+- Fixed: blocked internet is no longer logged while the application is in the background; the external SDR driver message names the working alternatives.
+
 ## [0.37.0] — 2026-12-24 (build 41)
 - Bluetooth page: Bluetooth Classic discovery beside BLE, with the announced class (headset, phone, keyboard…), and "Classic", "BLE" or both on every row.
 - "Ale mele": devices paired with this phone, marked connected, near, not answering or not checked. The check runs only on request, one device at a time; a radio link is the proof, not the cached service list.

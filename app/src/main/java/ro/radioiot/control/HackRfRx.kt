@@ -47,8 +47,15 @@ class HackRfRx private constructor(
     override fun read(b:ByteArray,off:Int,len:Int):Int{
         if(len==0)return 0
         if(closed)return -1
-        val n=connection.bulkTransfer(endpoint,b,off,minOf(len,if(android.os.Build.VERSION.SDK_INT>=28)131072 else 16384),1800)
-        if(n<=0) { if(closed)return -1; error("HackRF: flux IQ absent (USB timeout)") }
+        var n=0;var tries=0
+        while(true){
+            val at=System.nanoTime();n=connection.bulkTransfer(endpoint,b,off,minOf(len,if(android.os.Build.VERSION.SDK_INT>=28)131072 else 16384),1800)
+            // A transfer that fails at once is a hiccup of the USB host, not silence: the stream is started again.
+            if(n>0||closed||System.nanoTime()-at>1_000_000_000L||++tries>4)break
+            Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1)}
+        }
+        if(tries in 1..4&&n>0)AppLog.note("HACKRF","Flux reluat după $tries încercări")
+        if(n<=0) { if(closed)return -1; error(if(tries>4)"HackRF: transferul USB este respins" else "HackRF: flux IQ absent (USB timeout)") }
         for(i in off until off+n)b[i]=(b[i].toInt() xor 0x80).toByte()
         return n
     }

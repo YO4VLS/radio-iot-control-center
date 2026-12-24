@@ -18,6 +18,7 @@ class SdImagePanel(private val a:Activity,private val parent:LinearLayout){
     private val ui=PanelUi(a);private val pool=Executors.newSingleThreadExecutor();private val manager=a.getSystemService(UsbManager::class.java)
     @Volatile private var active=true;@Volatile private var cancelled=false;@Volatile private var writer:UsbSdWriter?=null
     private var receiver:BroadcastReceiver?=null;private var pending:(()->Unit)?=null;private var busy=false
+    val working get()=active&&busy
     private var selectedUri:Uri?=null;private var img:MassStorageBot.Image?=null;private var fileName=""
     private lateinit var status:TextView
     private val action=a.packageName+".SD_USB"

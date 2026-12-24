@@ -12,7 +12,8 @@ import java.util.concurrent.Executors
 class FirmwarePanel(private val a:Activity,private val root:LinearLayout){
     companion object{const val FILE_REQUEST=7611}
     private val ui=PanelUi(a);private val pool=Executors.newSingleThreadExecutor();private val manager=a.getSystemService(UsbManager::class.java)
-    private var active=true;private var busy=false;private var image:ByteArray?=null;private var receiver:BroadcastReceiver?=null
+    private var active=true;private var busy=false
+    val working get()=active&&busy;private var image:ByteArray?=null;private var receiver:BroadcastReceiver?=null
     private var pending:(()->Unit)?=null;@Volatile private var session:UsbBinaryPort?=null
     private lateinit var log:TextView;private lateinit var file:TextView
     private val action="ro.radioiot.control.ESP_USB"

@@ -72,7 +72,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
     private fun qsoForm() {
         val c = ui.card(root, "QSO nou")
         val aprsCall = a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty().substringBefore('-')
-        val own = field(prefs.getString("hamCall", aprsCall).orEmpty()) { prefs.edit().putString("hamCall", it).apply() }
+        val own = field(prefs.getString("hamCall", aprsCall).orEmpty()) { Station.setCall(a, it) }
         worked = ui.text("", 13f)
         val call = field { showWorked(it) }.apply { tag = "qso:call"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         val sdr = SdrPlayback.snapshot
