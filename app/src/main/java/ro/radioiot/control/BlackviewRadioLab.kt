@@ -102,9 +102,8 @@ class BlackviewRadioLab(private val a: Activity, private val parent: LinearLayou
         }
         val service = p.services.orEmpty().firstOrNull { it.name == "${HardwareReport.XPLORE}.service.DmrService" }
         val receiver = p.receivers.orEmpty().firstOrNull { it.name == "${HardwareReport.XPLORE}.KeyCodeReceiver" }
-        val permissions = p.requestedPermissions.orEmpty().mapIndexed { i, name ->
-            val flags = p.requestedPermissionsFlags?.getOrNull(i)
-            val target = if (flags == null) "necunoscut" else if (flags and PackageManager.REQUESTED_PERMISSION_GRANTED != 0) "acordat" else "neacordat"
+        val permissions = p.requestedPermissions.orEmpty().map { name ->
+            val target = if (pm.checkPermission(name, p.packageName) == PackageManager.PERMISSION_GRANTED) "acordat" else "neacordat"
             val ours = if (pm.checkPermission(name, a.packageName) == PackageManager.PERMISSION_GRANTED) "acordat" else "neacordat"
             val level = runCatching { pm.getPermissionInfo(name, 0).protectionLevel.toString() }.getOrDefault("necunoscut")
             "$name • QuickChat=$target • Radio & IoT=$ours • protectionLevel=$level"
