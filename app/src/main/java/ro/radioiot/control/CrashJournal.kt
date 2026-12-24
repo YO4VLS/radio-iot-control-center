@@ -35,6 +35,7 @@ object CrashJournal {
 class RadioApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        runCatching { BetaWatch.start(this); registerComponentCallbacks(BetaMemory()) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             CrashJournal.record(this, "Închidere neașteptată", error)

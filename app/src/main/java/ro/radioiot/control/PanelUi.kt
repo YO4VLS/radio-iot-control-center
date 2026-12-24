@@ -31,7 +31,7 @@ class PanelUi(private val a: Activity) {
     fun swatch(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(1), p.muted) }
     fun ripple(color: Int, radius: Int = 16, outline: Int? = null) =
         RippleDrawable(ColorStateList.valueOf((p.accent and 0xffffff) or 0x33000000), shape(color, radius, outline), shape(Color.WHITE, radius))
-    fun text(s: String, size: Float = 15f, bold: Boolean = false) = TextView(a).apply {
+    fun text(s: String, size: Float = 15f, bold: Boolean = false): TextView = StatusText(a).apply {
         text = s; textSize = size * AppTheme.scale / 100f; setTextColor(if (bold) fg else muted)
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setLineSpacing(dp(2).toFloat(), 1f)
@@ -45,7 +45,7 @@ class PanelUi(private val a: Activity) {
     fun action(area: String, action: () -> Unit) {
         try { action() } catch (e: Exception) {
             CrashJournal.record(a, area, e)
-            Toast.makeText(a, "Operația nu a reușit. Vezi Diagnostice.", Toast.LENGTH_LONG).show()
+            Notice.makeText(a, "Operația nu a reușit. Vezi Diagnostice.", Notice.LENGTH_LONG).show()
         }
     }
     fun button(s: String, action: () -> Unit): Button = button(s, ButtonKind.of(s), action)

@@ -29,21 +29,65 @@ object AppLog {
         Regex("""(?i)\b(pass(?:word|code|phrase)?["']?(?:\s*[:=]\s*|\s+))(?!\*\*\*)(?:"[^"]*"|'[^']*'|[^\s"',;&]+)""") to "$1***",
     )
 
+    /** The log is meant to be shared, so addresses and places are shortened: the maker part of a MAC and the last number of an IP stay useful. */
+    private val places = listOf(
+        Regex("""\b((?:[0-9A-Fa-f]{2}[:-]){3})(?:[0-9A-Fa-f]{2}[:-]){2}[0-9A-Fa-f]{2}\b""") to "$1**:**:**",
+        Regex("""\b[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{0,4}){3,7}\b""") to "[IPv6]",
+        Regex("""\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.([0-9]{1,3})\b""") to "*.*.*.$1",
+        Regex("""-?\b[0-9]{1,2}\.[0-9]{3,}\s*[,;/ ]\s*-?[0-9]{1,3}\.[0-9]{3,}\b""") to "[poziție]",
+        Regex("""\b([0-9A-Fa-f]{6})[0-9A-Fa-f]{26,}\b""") to "$1…",
+        Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\b""") to "[e-mail]",
+    )
+    /** Credentials only; used by the tests and wherever addresses must stay readable. */
     fun redact(text: String): String = credentials.fold(text) { acc, (rx, to) -> rx.replace(acc, to) }
+    fun anonymous(text: String): String = places.fold(redact(text)) { acc, (rx, to) -> rx.replace(acc, to) }
+
+    @Volatile internal var app: Context? = null
+    @Volatile var screen = "Acasă"
+    private const val PROBLEMS = "problems.log"
+    private class Seen(var at: Long, var skipped: Int)
+    private val recent = LinkedHashMap<String, Seen>()
+    private val failure = listOf("eroare", "eșuat", "eșuează", "nereuși", "nu a reușit", "nu a putut", "nu pot ", "nu poate fi", "nu a răspuns", "nu răspunde", "refuzat", "a respins", "s-a întrerupt", "indisponibil", "invalid", "expirat", "nu a fost permis", "nu a fost acordat", "nu s-a putut", "nesalvat", "timeout", "timed out", "unable to", "failed", "exception")
+    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT); return failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
+    fun time(at: Long): String = synchronized(this) { stamp.format(Date(at)).substring(0, 19) }
+
+    /** Message seen by the user. MeshCore reports its own states, and its texts may be private conversations. */
+    fun shown(s: CharSequence) { if (app != null && screen !in setOf("MeshCore Companion", "Diagnostice") && s.length < 600 && soundsLikeFailure(s.toString())) problem("ECRAN", "$screen: ${s.toString().replace('\n', ' ').take(220)}") }
+    /** Event without a context at hand. */
+    fun note(area: String, message: String) { app?.let { event(it, area, message) } }
+    /** Something that did not work. Repeats within five minutes are counted, not written again. */
+    @Synchronized fun problem(area: String, message: String) {
+        val c = app ?: return; val now = System.currentTimeMillis(); val key = area + message.replace(Regex("[0-9]+"), "#").take(120)
+        val old = recent[key]; if (old != null && now - old.at < 300_000L) { old.skipped++; return }
+        if (recent.values.count { now - it.at < 60_000L } >= 20) return
+        val text = message + if (old != null && old.skipped > 0) " (încă ${old.skipped} în minutele dinainte)" else ""
+        recent.remove(key); recent[key] = Seen(now, 0); while (recent.size > 200) recent.remove(recent.keys.first())
+        event(c, "! $area", text)
+        try { val f = File(File(c.filesDir, "logs").apply { mkdirs() }, PROBLEMS); if (f.length() > 96 * 1024L) f.writeText(f.readText().takeLast(48 * 1024).substringAfter('\n'))
+            f.appendText("${stamp.format(Date(now))} | $area | ${anonymous(text).replace('\n', ' ').take(600)}\n") } catch (_: Exception) {}
+    }
+    class Problem(val area: String, val text: String, val last: String, val times: Int)
+    /** Problems of this version, grouped, the newest first. */
+    @Synchronized fun problems(c: Context): List<Problem> = runCatching { group(File(File(c.filesDir, "logs"), PROBLEMS).takeIf { it.exists() }?.readLines().orEmpty()) }.getOrDefault(emptyList())
+    internal fun group(lines: List<String>): List<Problem> = lines.mapNotNull { l -> l.split(" | ", limit = 3).takeIf { it.size == 3 } }.groupBy { it[1] + it[2].replace(Regex("[0-9]+"), "#").take(120) }.values
+        .map { g -> Problem(g.last()[1], g.last()[2], g.last()[0], g.size) }.sortedByDescending { it.last }
+    /** Problems are counted per version; the event log keeps the older ones. */
+    @Synchronized internal fun newVersion() { recent.clear(); app?.let { runCatching { File(File(it.filesDir, "logs"), PROBLEMS).delete() } } }
 
     @Synchronized fun event(context: Context, area: String, message: String) {
         try {
             val dir = File(context.filesDir, "logs").apply { mkdirs() }
             val current = File(dir, "events.log")
             if (current.exists() && current.length() > MAX_BYTES) rotate(dir)
-            val line = "${stamp.format(Date())} | ${area.take(24)} | ${redact(message).replace('\n', ' ').take(600)}\n"
+            val line = "${stamp.format(Date())} | ${area.take(24)} | ${anonymous(message).replace('\n', ' ').take(600)}\n"
             current.appendText(line)
         } catch (_: Exception) { /* logging must never break the app */ }
     }
 
     @Synchronized fun error(context: Context, area: String, error: Throwable) {
         val top = error.stackTrace.take(6).joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-        event(context, "ERROR", "$area: ${error.javaClass.simpleName}: ${error.message ?: "sem detalii"} [$top]")
+        val text = "$area: ${error.javaClass.simpleName}: ${error.message ?: "fără detalii"} [$top]"
+        if (app == null) event(context, "ERROR", text) else problem("EROARE", text)
     }
 
     fun deviceHeader(context: Context) {

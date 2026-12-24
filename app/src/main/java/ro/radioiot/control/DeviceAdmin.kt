@@ -34,7 +34,7 @@ class ManagedDevices(private val a:Activity){
     }.getOrDefault(false)
     fun find(ip:String,network:String,site:String,mac:String)=ManagedDeviceRegistry.find(items(),ip,network,site,mac)
     fun open(d:ManagedDevice){
-        if(DeviceCards.safeEndpoint(d.url)==null){Toast.makeText(a,"Configurează întâi adresa de administrare",Toast.LENGTH_LONG).show();return}
+        if(DeviceCards.safeEndpoint(d.url)==null){Notice.makeText(a,"Configurează întâi adresa de administrare",Notice.LENGTH_LONG).show();return}
         a.startActivity(Intent(a,DeviceAdminActivity::class.java).putExtra("name",d.name.ifBlank{d.observedName})
             .putExtra("url",d.url).putExtra("recordId",d.id).putExtra("boundIp",d.boundIp)
             .putExtra("network",d.network).putExtra("site",d.site).putExtra("mac",d.mac))
@@ -86,9 +86,9 @@ class ManagedDevices(private val a:Activity){
                 observedAt=if(sameEndpoint)old?.observedAt?:0 else 0,observedFields=if(sameEndpoint)old?.observedFields.orEmpty() else emptyMap(),
                 observedHost=if(sameEndpoint)old?.observedHost.orEmpty() else "")
             if(!save(ManagedDeviceRegistry.upsert(list,renamed))){
-                Toast.makeText(a,"Salvarea nu a reușit. Datele nu au fost modificate.",Toast.LENGTH_LONG).show();return@setOnClickListener
+                Notice.makeText(a,"Salvarea nu a reușit. Datele nu au fost modificate.",Notice.LENGTH_LONG).show();return@setOnClickListener
             }
-            d.dismiss();Toast.makeText(a,"Profil salvat",Toast.LENGTH_SHORT).show();onChanged()
+            d.dismiss();Notice.makeText(a,"Profil salvat",Notice.LENGTH_SHORT).show();onChanged()
         }};d.show()
     }
     fun render(parent:LinearLayout,compact:Boolean=false,onChanged:(()->Unit)?=null){
@@ -171,13 +171,13 @@ class DeviceAdminActivity:Activity(){
         ui.put(root,ui.button("Opțiuni / browser extern"){
             AlertDialog.Builder(this).setItems(arrayOf("Deschide în browser extern","Șterge toate autentificările salvate","Șterge sesiuni și cookie-uri WebView")){_,n->
                 when(n){0->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(web.url?.takeIf{DeviceCards.origin(it)==allowedOrigin}?:target)))}
-                    1->{secret.clear();WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword();Toast.makeText(this,"Autentificări șterse",Toast.LENGTH_SHORT).show()}
+                    1->{secret.clear();WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword();Notice.makeText(this,"Autentificări șterse",Notice.LENGTH_SHORT).show()}
                     2->{CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();web.clearCache(true);web.reload()}}
             }.setNegativeButton("Renunță",null).show()
         },5)
         ui.put(root,ui.button("Identifică din pagina deschisă"){
             val current=web.url.orEmpty()
-            if(DeviceCards.origin(current)!=allowedOrigin){Toast.makeText(this,"Deschide mai întâi pagina dispozitivului",Toast.LENGTH_SHORT).show();return@button}
+            if(DeviceCards.origin(current)!=allowedOrigin){Notice.makeText(this,"Deschide mai întâi pagina dispozitivului",Notice.LENGTH_SHORT).show();return@button}
             // Read only visible text and title on explicit request; do not capture form values,
             // page source, cookies, passwords or tokens. Store only parsed radio fields.
             web.evaluateJavascript("(function(){return JSON.stringify({title:document.title||'',text:(document.body?document.body.innerText:'').slice(0,49152)});})()"){result->
@@ -185,7 +185,7 @@ class DeviceAdminActivity:Activity(){
                 val parsed=runCatching{val json=org.json.JSONTokener(result).nextValue() as String
                     val o=JSONObject(json);DeviceCards.radioRendered(o.optString("title"),o.optString("text"),current)}.getOrNull()
                 if(parsed==null){
-                    Toast.makeText(this,"Nu am găsit câmpuri RoLink / SvxLink suficiente. Verifică pagina Status; poți alege manual tipul.",Toast.LENGTH_LONG).show()
+                    Notice.makeText(this,"Nu am găsit câmpuri RoLink / SvxLink suficiente. Verifică pagina Status; poți alege manual tipul.",Notice.LENGTH_LONG).show()
                     return@evaluateJavascript
                 }
                 val record=ManagedDevice(intent.getStringExtra("recordId").orEmpty(),"","",target,intent.getStringExtra("site").orEmpty(),
@@ -195,7 +195,7 @@ class DeviceAdminActivity:Activity(){
                     .setMessage(details.ifBlank{"Pagina conține semnături de dashboard. Nu sunt disponibile valori suplimentare."}+"\n\nSalvez numai câmpurile afișate aici; datele sunt marcate cu ora citirii.")
                     .setNegativeButton("Renunță",null).setPositiveButton("Salvează pe card"){_,_->
                         val ok=ManagedDevices(this).rememberObservation(record,parsed)
-                        Toast.makeText(this,if(ok)"Date salvate pe card. Revino la Rețea." else "Salvarea nu a reușit",Toast.LENGTH_LONG).show()
+                        Notice.makeText(this,if(ok)"Date salvate pe card. Revino la Rețea." else "Salvarea nu a reușit",Notice.LENGTH_LONG).show()
                     }.show()
             }
         },5)
@@ -223,6 +223,7 @@ class DeviceAdminActivity:Activity(){
                     if(DeviceCards.origin(url)!=allowedOrigin){v.stopLoading();status.text="Origine neautorizată";return}
                     status.text=(if(url.startsWith("http://"))"HTTP necriptat • " else "HTTPS • ")+url
                 }
+                override fun onRenderProcessGone(v:WebView,d:RenderProcessGoneDetail):Boolean{AppLog.problem("WEB","administrare dispozitiv: pagina s-a oprit");finish();return true}
                 override fun onReceivedSslError(v:WebView,h:SslErrorHandler,e:android.net.http.SslError){h.cancel();status.text="Certificat HTTPS invalid • conexiune refuzată"}
                 override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){if(r.isForMainFrame)status.text="Pagina indisponibilă • "+e.description}
                 override fun onReceivedHttpAuthRequest(v:WebView,h:HttpAuthHandler,host:String,realm:String){
@@ -237,7 +238,7 @@ class DeviceAdminActivity:Activity(){
                     val dlg=AlertDialog.Builder(this@DeviceAdminActivity).setTitle("Autentificare • $host").setMessage(if(target.startsWith("http://"))"HTTP: parola circulă necriptată. Continuă numai în rețeaua proprie de încredere." else "Autentificare HTTP pentru această origine.").setView(form)
                         .setNegativeButton("Renunță"){_,_->h.cancel()}.setPositiveButton("Conectează"){_,_->
                             val user=u.text.toString();val pass=p.text.toString()
-                            if(remember.isChecked&&!secret.store(id,user,pass))Toast.makeText(this@DeviceAdminActivity,"Parola nu a putut fi salvată",Toast.LENGTH_LONG).show()
+                            if(remember.isChecked&&!secret.store(id,user,pass))Notice.makeText(this@DeviceAdminActivity,"Parola nu a putut fi salvată",Notice.LENGTH_LONG).show()
                             if(!remember.isChecked)secret.remove(id)
                             p.text.clear();h.proceed(user,pass)
                         }.setOnCancelListener{h.cancel()}.create()

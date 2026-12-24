@@ -54,7 +54,7 @@ class MeshWireLink(private val markers:Set<Int>,private val open:()->CompanionWi
     private val thread=Thread{
         try{val w=open();wire=w;if(closed){w.close();return@Thread};post(ev.up);val framer=MeshCoreFramer(markers)
             while(!closed){q.poll()?.let{w.write(MeshCoreFramer.frame(it))};framer.feed(w.read()){b->post{ev.frame(b)}}}
-        }catch(e:Exception){post{ev.down(e.message?:"Legătura s-a întrerupt")}}finally{runCatching{wire?.close()}}
+        }catch(e:Exception){if(!closed)AppLog.problem("MESHCORE","legătură prin cablu sau rețea: ${e.javaClass.simpleName} ${e.message.orEmpty()}");post{ev.down(e.message?:"Legătura s-a întrerupt")}}finally{runCatching{wire?.close()}}
     }.also{it.start()}
     override fun send(b:ByteArray){if(!q.offer(b))post{ev.status("Coada este plină")}}
     override fun close(){closed=true;q.clear();thread.interrupt();runCatching{wire?.close()}}
@@ -77,12 +77,12 @@ class MeshBleLink(a:Activity,device:BluetoothDevice,private val ev:MeshEvents):M
         override fun onConnectionStateChange(b:BluetoothGatt,s:Int,state:Int)=post{
             if(s!=BluetoothGatt.GATT_SUCCESS||state==BluetoothProfile.STATE_DISCONNECTED)fail("Legătura Bluetooth s-a întrerupt (cod $s)")
             else if(state==BluetoothProfile.STATE_CONNECTED){ev.status("Pregătesc legătura…");if(!b.requestMtu(247))b.discoverServices()}}
-        override fun onMtuChanged(b:BluetoothGatt,size:Int,s:Int)=post{if(s==0)mtu=size;b.discoverServices()}
+        override fun onMtuChanged(b:BluetoothGatt,size:Int,s:Int)=post{if(s==0)mtu=size;AppLog.note("MESHCORE","Bluetooth: MTU $mtu, cod $s");b.discoverServices()}
         override fun onServicesDiscovered(b:BluetoothGatt,s:Int)=post{
             val service=b.getService(SERVICE);incoming=service?.getCharacteristic(RX);val out=service?.getCharacteristic(TX);val desc=out?.getDescriptor(CCCD)
             if(s!=0||incoming==null||out==null||desc==null||!b.setCharacteristicNotification(out,true))fail("Dispozitivul nu are serviciul MeshCore")
             else{desc.value=BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;if(!b.writeDescriptor(desc))fail("Nu pot porni notificările")}}
-        override fun onDescriptorWrite(b:BluetoothGatt,desc:BluetoothGattDescriptor,s:Int)=post{if(s!=0)fail("Asociere refuzată. Verifică PIN-ul nodului.") else{ready=true;ev.up()}}
+        override fun onDescriptorWrite(b:BluetoothGatt,desc:BluetoothGattDescriptor,s:Int)=post{AppLog.note("MESHCORE","Bluetooth: pornire notificări, cod $s");if(s!=0)fail("Asociere refuzată. Verifică PIN-ul nodului.") else{ready=true;ev.up()}}
         override fun onCharacteristicWrite(b:BluetoothGatt,ch:BluetoothGattCharacteristic,s:Int)=post{writing=false;if(s!=0)fail("Scriere Bluetooth eșuată ($s)") else pump()}
         @Deprecated("Deprecated in Java") override fun onCharacteristicChanged(b:BluetoothGatt,ch:BluetoothGattCharacteristic){val data=ch.value?.copyOf()?:return;post{ev.frame(data)}}
     }

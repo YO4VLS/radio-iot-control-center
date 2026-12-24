@@ -185,7 +185,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             runCatching{val me=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=filter.text.toString()
                 require(AprsTrackerState.rf||!AprsTrackerState.active&&!AprsTrackerState.starting){"Trackerul rulează deja. Folosește conexiunea trackerului."};require(po in 1..65535&&h.isNotBlank())
                 save();saveInternet();route.setSelection(1);disconnectIs();val gen=isGen;val l=AprsIsLink({p->main.post{if(active&&gen==isGen)receive(p,false)}},{s->AppLog.event(a,"APRS-IS",s);main.post{if(active&&gen==isGen)isStatus.text=s}});isLink=l;l.connect(h,po,me,pw,f)
-            }.onFailure{isStatus.text=it.message;Toast.makeText(a,it.message?:"Conectare nereușită",Toast.LENGTH_LONG).show()}
+            }.onFailure{isStatus.text=it.message;Notice.makeText(a,it.message?:"Conectare nereușită",Notice.LENGTH_LONG).show()}
         }
         igate=check("Trimite pe internet ce aud prin radio (iGate, doar recepție)").apply{setOnCheckedChangeListener{_,checked->if(checked)AlertDialog.Builder(a).setTitle("Activezi iGate public?").setMessage("Pachetele RF recepționate pot fi vizibile pe internet. Necesită cont APRS-IS verificat. Nu retransmite Internet → RF.").setNegativeButton("Nu"){_,_->isChecked=false}.setPositiveButton("Da",null).setOnCancelListener{isChecked=false}.show()}}
         ui.put(internet,igate)
@@ -265,7 +265,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             val p=packet(AprsProtocol.message(dest,text.text.toString(),id),rf);require(send(p,rf)){"Conexiune absentă sau TX nepermis"}
             messages[id]=AprsOutgoing(p,dest,id,rf,"Predat conexiunii; ACK așteptat");updateMessages();if(retry.isChecked)scheduleRetry(id)
         }})
-        ui.put(chat,ui.button("Retrimite ultimul mesaj neconfirmat"){val m=messages.values.lastOrNull{it.open};if(m==null){Toast.makeText(a,"Niciun mesaj în așteptare",Toast.LENGTH_SHORT).show();return@button}
+        ui.put(chat,ui.button("Retrimite ultimul mesaj neconfirmat"){val m=messages.values.lastOrNull{it.open};if(m==null){Notice.makeText(a,"Niciun mesaj în așteptare",Notice.LENGTH_SHORT).show();return@button}
             confirm("Retrimiți către ${m.recipient}, din ${stamp.format(java.util.Date(m.at))}: „${said(m)}”?"){
             require(m.attempts<4){"Maximum 4 încercări"};require(send(m.packet,m.rf)){"Conexiune indisponibilă"};m.attempts++;updateMessages()
         }})
@@ -314,15 +314,15 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun export(kind:Int){
         val gpx=kind==AprsExport.GPX
-        if(if(gpx)book.ownTrack.isEmpty() else book.incoming.isEmpty()&&book.outgoing.isEmpty()){Toast.makeText(a,if(gpx)"Niciun traseu: se înregistrează cât timp trackerul rulează cu GPS" else "Niciun mesaj de exportat",Toast.LENGTH_LONG).show();return}
-        val go={runCatching{a.startActivityForResult(AprsExport.intent(kind),kind)}.onFailure{Toast.makeText(a,"Nu există aplicație pentru salvarea fișierelor",Toast.LENGTH_LONG).show()};Unit}
+        if(if(gpx)book.ownTrack.isEmpty() else book.incoming.isEmpty()&&book.outgoing.isEmpty()){Notice.makeText(a,if(gpx)"Niciun traseu: se înregistrează cât timp trackerul rulează cu GPS" else "Niciun mesaj de exportat",Notice.LENGTH_LONG).show();return}
+        val go={runCatching{a.startActivityForResult(AprsExport.intent(kind),kind)}.onFailure{Notice.makeText(a,"Nu există aplicație pentru salvarea fișierelor",Notice.LENGTH_LONG).show()};Unit}
         // Leaving the screen closes the connections opened here, as before; the background tracker is not affected.
         if(link==null&&isLink==null)go() else AlertDialog.Builder(a).setTitle("Exporți acum?").setMessage("Alegerea fișierului închide conexiunile deschise din acest ecran. Trackerul de fundal continuă.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->go()}.show()
     }
     private fun applyProfile(idx:Int){
         path.setText(AprsSetup.path(idx));interval.setText(if(idx==1)"15" else "5");route.setSelection(if(idx==2)1 else 0);tx.isChecked=false;save()
         prefs.edit().putInt("profile",idx).apply();showIdentity()
-        Toast.makeText(a,if(idx>=3)"ARISS: verifică frecvența activă și acordă manual stația; TX oprit." else "Profil selectat; acordul RF rămâne manual.",Toast.LENGTH_LONG).show()
+        Notice.makeText(a,if(idx>=3)"ARISS: verifică frecvența activă și acordă manual stația; TX oprit." else "Profil selectat; acordul RF rămâne manual.",Notice.LENGTH_LONG).show()
     }
     private fun startSetup(){
         val y=lat.text.toString().replace(',','.').toDoubleOrNull();val x=lon.text.toString().replace(',','.').toDoubleOrNull()
@@ -471,7 +471,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         val s=stations[key]?:return;val pos=s.position
         val b=AlertDialog.Builder(a).setView(AprsStationSheet(a,ui).view(s,ownMapPoint()?.pos,trails[key]?.size?:0)).setNegativeButton("Închide",null)
             .setPositiveButton("Scrie mesaj"){_,_->mapDialog?.dismiss();openSettings(false);openTab(1);to.setText(s.packet.source);to.requestFocus()}
-        if(pos!=null)b.setNeutralButton("Altă hartă"){_,_->runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:${pos.lat},${pos.lon}?q=${pos.lat},${pos.lon}(${Uri.encode(s.packet.source)})")))}.onFailure{Toast.makeText(a,"Aplicație de hărți absentă",Toast.LENGTH_SHORT).show()}}
+        if(pos!=null)b.setNeutralButton("Altă hartă"){_,_->runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:${pos.lat},${pos.lon}?q=${pos.lat},${pos.lon}(${Uri.encode(s.packet.source)})")))}.onFailure{Notice.makeText(a,"Aplicație de hărți absentă",Notice.LENGTH_SHORT).show()}}
         b.show()
     }
     private fun showIdentity(){
@@ -579,7 +579,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun updateMap(){val points=mapPoints();inlineMap?.setPoints(points);mapView?.setPoints(points)}
     /** Map with overlaid controls. Tiles are requested only after the user has asked for the online map. */
     private fun mapSurface(online:Boolean,full:Boolean):Pair<FrameLayout,AprsMapView>{
-        val map=AprsMapView(a,{p->if(p.own)Toast.makeText(a,"Poziția ta • ${p.source}",Toast.LENGTH_SHORT).show() else select(p.key,true)},online)
+        val map=AprsMapView(a,{p->if(p.own)Notice.makeText(a,"Poziția ta • ${p.source}",Notice.LENGTH_SHORT).show() else select(p.key,true)},online)
         val frame=MapFrame(a,ui,map,"Verde: internet • Portocaliu: RF • Albastru: eu","Hartă APRS",full,{prefs.edit().putBoolean("mapOnline",true).apply()}){locateMe(map,it)}
         return frame.view to map
     }
@@ -589,7 +589,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(button.busy)return
         authorizeLocation{
             button.busy=true;hereLocator?.stop()
-            hereLocator=StationLocator(a,{l,new->if(active){here=l;updateMap();map.centerOwn();if(new)button.busy=false}},{why->if(active){button.busy=false;Toast.makeText(a,if(known||here!=null)"Poziția afișată este ultima cunoscută. $why" else why,Toast.LENGTH_LONG).show()}}).also{it.start(true)}
+            hereLocator=StationLocator(a,{l,new->if(active){here=l;updateMap();map.centerOwn();if(new)button.busy=false}},{why->if(active){button.busy=false;Notice.makeText(a,if(known||here!=null)"Poziția afișată este ultima cunoscută. $why" else why,Notice.LENGTH_LONG).show()}}).also{it.start(true)}
         }
     }
     private fun showMap(){

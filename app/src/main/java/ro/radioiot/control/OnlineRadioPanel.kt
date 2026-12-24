@@ -36,28 +36,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
         webCard=c
         status=ui.text(if(rolink)"Sursa oficială • ultimele 10 transmisii" else "Alege un receptor din listă sau deschide un catalog.")
         ui.put(c,status!!)
-        val w=WebView(a).apply{
-            setBackgroundColor(Color.BLACK)
-            settings.javaScriptEnabled=true
-            settings.domStorageEnabled=true
-            settings.allowFileAccess=false
-            settings.allowContentAccess=false
-            settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.mediaPlaybackRequiresUserGesture=true
-            settings.setSupportZoom(true)
-            // Pages made for a monitor are first shown whole; pages made for phones keep their own layout.
-            settings.useWideViewPort=true;settings.loadWithOverviewMode=true
-            settings.builtInZoomControls=true
-            settings.displayZoomControls=false
-            webViewClient=object:WebViewClient(){
-                override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{
-                    val url=r.url
-                    return if(url.scheme in listOf("https","http"))false else true
-                }
-                override fun onPageFinished(v:WebView,url:String){if(url!="about:blank"){current=url;fit()};if(rolink)status?.text="Pagină încărcată • date furnizate de operator"}
-                override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){if(r.isForMainFrame)status?.text="Eroare pagină: "+e.description}
-            }
-        }
+        val w=newPage(rolink)
         web=w
         if(rolink){
             ui.put(c,ui.button("Reîncarcă RoLink"){load("https://admin.rolink-net.ro/status10/")})
@@ -76,6 +55,45 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
             ui.put(c,ui.button("Salvează receptor curent ca favorit"){if(valid(current)){prefs.edit().putString("onlineFavorite",current).apply();address.setText(current);val u=current;if(favorites.none{it.url==u}){favorites=favorites+(all.firstOrNull{it.url==u}?:WebReceiver(Uri.parse(u).host.orEmpty(),u,"",0.0,0.0));saveFavorites();show()};status?.text="Favorit salvat"}})
         }
         ui.put(c,ui.button("Deschide în browser"){if(valid(current))a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(current)))})
+    }
+    /** A receiver page; also used to replace one whose process Android has stopped. */
+    private fun newPage(rolink:Boolean)=WebView(a).apply{
+        setBackgroundColor(Color.BLACK)
+        settings.javaScriptEnabled=true
+        settings.domStorageEnabled=true
+        settings.allowFileAccess=false
+        settings.allowContentAccess=false
+        settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.mediaPlaybackRequiresUserGesture=true
+        settings.setSupportZoom(true)
+        // Pages made for a monitor are first shown whole; pages made for phones keep their own layout.
+        settings.useWideViewPort=true;settings.loadWithOverviewMode=true
+        settings.builtInZoomControls=true
+        settings.displayZoomControls=false
+        webViewClient=object:WebViewClient(){
+            override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{
+                val url=r.url
+                return if(url.scheme in listOf("https","http"))false else true
+            }
+            override fun onPageFinished(v:WebView,url:String){if(url!="about:blank"){current=url;fit();AppLog.note("WEB","încărcat ${Uri.parse(url).host} în ${android.os.SystemClock.elapsedRealtime()-opened} ms")};if(rolink)status?.text="Pagină încărcată • date furnizate de operator"}
+            override fun onPageStarted(v:WebView,url:String,icon:android.graphics.Bitmap?){if(url!="about:blank"){opened=android.os.SystemClock.elapsedRealtime();complaints=0;AppLog.note("WEB","deschid ${Uri.parse(url).host}")}}
+            override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){if(r.isForMainFrame){status?.text="Eroare pagină: "+e.description;trouble(r.url,"${e.description} (cod ${e.errorCode})")}}
+            override fun onReceivedHttpError(v:WebView,r:WebResourceRequest,e:WebResourceResponse){if(r.isForMainFrame){status?.text="Serverul receptorului a răspuns cu ${e.statusCode}";trouble(r.url,"serverul a răspuns cu ${e.statusCode}")}}
+            override fun onReceivedSslError(v:WebView,h:SslErrorHandler,e:android.net.http.SslError){h.cancel();status?.text="Certificat HTTPS invalid; pagina nu a fost deschisă";trouble(Uri.parse(e.url),"certificat HTTPS invalid (cod ${e.primaryError})")}
+            // Without this answer Android would also close the application when a heavy page runs out of memory.
+            override fun onRenderProcessGone(v:WebView,d:RenderProcessGoneDetail):Boolean{pageDied(v,rolink,d.didCrash());return true}
+        }
+        webChromeClient=object:WebChromeClient(){
+            override fun onConsoleMessage(m:ConsoleMessage):Boolean{if(m.messageLevel()==ConsoleMessage.MessageLevel.ERROR&&complaints++<3)AppLog.note("WEB","pagina ${Uri.parse(m.sourceId()).host}: ${m.message().take(160)}");return true}
+        }
+    }
+    private var opened=0L;private var complaints=0
+    private fun trouble(u:Uri,why:String)=AppLog.problem("WEB","${u.host}: $why")
+    private fun pageDied(v:WebView,rolink:Boolean,crashed:Boolean){
+        AppLog.problem("WEB","${Uri.parse(current).host}: pagina s-a oprit, "+if(crashed)"cădere în motorul web" else "memorie insuficientă")
+        val home=v.parent as? android.view.ViewGroup;val place=v.layoutParams;home?.removeView(v);v.destroy();if(closed){web=null;return}
+        web=newPage(rolink).also{home?.addView(it,0,place)};current="";playing?.visibility=android.view.View.GONE;full?.dismiss()
+        status?.text="Pagina receptorului s-a oprit. O poți deschide din nou; dacă se repetă, alege un receptor mai simplu."
     }
     private fun saveFavorites(){prefs.edit().putString("onlineFavorites",SdrDirectory.write(favorites)).apply()}
     private fun here()=runCatching{HamMath.center(prefs.getString("hamLocator","").orEmpty())}.getOrNull()
@@ -147,7 +165,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
         tool("Listă","Înapoi la lista de receptoare; sunetul continuă"){d.dismiss()}
         page.addView(bar,LinearLayout.LayoutParams(-1,-2))
         d.setContentView(page)
-        d.setOnDismissListener{full=null;a.requestedOrientation=turn;(w.parent as? android.view.ViewGroup)?.removeView(w);if(!closed){home.addView(w,back);playing?.visibility=if(current.isBlank())android.view.View.GONE else android.view.View.VISIBLE}}
+        d.setOnDismissListener{full=null;a.requestedOrientation=turn;val page=web?:w;(page.parent as? android.view.ViewGroup)?.removeView(page);if(!closed){home.addView(page,back);playing?.visibility=if(current.isBlank())android.view.View.GONE else android.view.View.VISIBLE}}
         d.window?.let{x->
             if(android.os.Build.VERSION.SDK_INT>=30){
                 x.setDecorFitsSystemWindows(false);x.attributes=x.attributes.apply{layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS}

@@ -91,7 +91,7 @@ class MainActivity : Activity() {
             Module("Instrumente RF","NanoVNA / tinySA • trase USB","wave"),
             Module("Baze de date","Import / verificare / rollback IEEE și BLE","inventory"),
             Module("Diagnostic telefon","4G/5G, Wi-Fi, GPS, senzori, baterie și rețea","diagnostic"),
-            Module("Diagnostice","Jurnal local de erori și versiune","diagnostic"),
+            Module("Diagnostice","Jurnal beta: probleme, verificări, raport","diagnostic"),
             Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
         ))
     )
@@ -361,10 +361,11 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
-        dashboardResumed=true
+        dashboardResumed=true;BetaWatch.foreground(this,true)
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
+        BetaWatch.foreground(this,false)
         WeatherData.flush()
         dashboardResumed=false;homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
@@ -394,7 +395,7 @@ class MainActivity : Activity() {
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
-    private fun text(value:String, size:Float=15f, color:Int=fg, bold:Boolean=false) = TextView(this).apply {
+    private fun text(value:String, size:Float=15f, color:Int=fg, bold:Boolean=false):TextView = StatusText(this).apply {
         this.text=value; textSize=size*AppTheme.scale/100f; setTextColor(color); if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL); setLineSpacing(dp(2).toFloat(),1f)
     }
     private fun put(parent:LinearLayout, view:View, gap:Int=10) {
@@ -416,6 +417,7 @@ class MainActivity : Activity() {
     private fun navigate(name:String) { if(screen!=name){path.leave(screen,if(::body.isInitialized)(body.parent as? ScrollView)?.scrollY?:0 else 0,name);AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        permissions.forEachIndexed{i,p->AppLog.event(this,"PERMISIUNE",p.substringAfterLast('.')+if(grantResults.getOrNull(i)==android.content.pm.PackageManager.PERMISSION_GRANTED)": acordată" else ": refuzată")}
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
@@ -483,10 +485,12 @@ class MainActivity : Activity() {
         return super.onKeyShortcut(keyCode,event)
     }
     private fun draw() {
+        AppLog.screen=screen;val start=android.os.SystemClock.elapsedRealtime()
         closePanels()
         try {
             AppTheme.apply(this);AppTheme.window(this)
             drawShell()
+            val ms=android.os.SystemClock.elapsedRealtime()-start;if(ms>700)AppLog.event(this,"LENT","$screen: desenat în $ms ms")
         } catch(e:Exception) {
             CrashJournal.record(this,"Interfață",e)
             showRecovery()
@@ -510,7 +514,7 @@ class MainActivity : Activity() {
         header.addView(logo,LinearLayout.LayoutParams(logoSize,logoSize).apply{rightMargin=logoSize/4})
         val brand=col()
         put(brand,text("Radio & IoT",if(wide)22f else 20f,fg,true).apply{maxLines=1;if(!wide)textSize=20f},0)
-        put(brand,text("CONTROL CENTER",10f,muted,true).apply{maxLines=1;if(!wide)textSize=10f;letterSpacing=.12f},0)
+        put(brand,text(if(wide)"CONTROL CENTER • BETA" else "BETA ${appVersion(this)}",10f,muted,true).apply{maxLines=1;if(!wide)textSize=10f;letterSpacing=.12f},0)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
@@ -585,7 +589,7 @@ class MainActivity : Activity() {
                     for(i in 0..1){val base=runCatching{HaOAuth.origin(prefString("haUrl$i",""))}.getOrNull()?:continue
                         val session=oauth[i]?.takeIf{it.base==base}
                         if(tokens[i].isNotBlank()||session!=null){fetchHa(i,base,tokens[i],session);n++}}
-                    Toast.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Toast.LENGTH_LONG).show()
+                    Notice.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Notice.LENGTH_LONG).show()
                 }.render()
                 "IoT utilitare" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
                 "Diagnostic telefon" -> {diagnosticPhone=PhoneDiagnosticsPanel(this,body,{openRf(0)},{openRf(1)});diagnosticPhone?.render()}
@@ -622,41 +626,56 @@ class MainActivity : Activity() {
         put(r,button("Reîncearcă"){screen="Acasă";draw()})
         setContentView(r)
     }
+    /** Reads and anonymizes about a megabyte, so it is never called on the main thread by the screens. */
     private fun diagnosticsText():String {
-        val value = CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."}
-        val events = AppLog.all(this).ifBlank{"Jurnal de evenimente gol."}
-        return "Radio & IoT ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}\n--- erori ---\n$value\n--- evenimente ---\n$events"
+        val problems=AppLog.problems(this)
+        return listOf("Radio & IoT ${appVersion(this)} beta · Android SDK ${android.os.Build.VERSION.SDK_INT} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · ecran ${resources.configuration.screenWidthDp}x${resources.configuration.screenHeightDp} dp",
+            "--- probleme în această versiune ---",problems.joinToString("\n"){p->"${p.last} | ${p.area} | ${p.text}"+if(p.times>1)" (×${p.times})" else ""}.ifBlank{"Nicio problemă notată."},
+            "--- verificarea telefonului ---",SelfCheck.run(this).joinToString("\n"){it.line},
+            "--- erori ---",CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."},
+            "--- evenimente ---",AppLog.anonymous(AppLog.all(this)).ifBlank{"Jurnal de evenimente gol."}).joinToString("\n")
     }
-    private fun shareDiagnostics() {
+    private fun withDiagnostics(use:(String)->Unit) {
+        Thread{val r=runCatching{diagnosticsText()};runOnUiThread{if(!isDestroyed)r.onSuccess(use).onFailure{CrashJournal.record(this,"Raport beta",it);Notice.makeText(this,"Raportul nu a putut fi creat",Notice.LENGTH_LONG).show()}}}.start()
+    }
+    /** What the owner saw, in their own words, placed in the log at the right moment. */
+    private fun reportProblem() {
+        val field=EditText(this).apply{hint="De exemplu: sunetul s-a oprit după un minut";minLines=3;gravity=Gravity.TOP;tag="log:words"}
+        AlertDialog.Builder(this).setTitle("Ce nu a mers?").setMessage("Scrie ce ai făcut și ce s-a întâmplat. Rămâne în jurnalul de pe telefon până îl trimiți tu.").setView(field).setNegativeButton("Renunță",null)
+            .setPositiveButton("Adaugă în jurnal"){_,_->val s=field.text.toString().trim();if(s.isNotEmpty()){AppLog.problem("SEMNALAT DE TINE",s.take(500));draw()}}.show()
+    }
+    private fun shareDiagnostics() = withDiagnostics{full->
         startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, AppLog.forClipboard(diagnosticsText()))
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Jurnal Radio & IoT ${appVersion(this@MainActivity)}"); putExtra(android.content.Intent.EXTRA_TEXT, AppLog.forClipboard(full))
         }, "Trimite jurnalul"))
     }
-    private fun copyDiagnostics() {
-        val full=diagnosticsText();val text=AppLog.forClipboard(full)
+    private fun copyDiagnostics() = withDiagnostics{full->
+        val text=AppLog.forClipboard(full)
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Radio & IoT — diagnostice",text))
-        Toast.makeText(this,if(text==full)"Tot jurnalul a fost copiat (${full.lines().size} linii)" else "Jurnal prea mare: copiate cele mai noi linii. Salvează-l ca fișier pentru tot.",Toast.LENGTH_LONG).show()
+        Notice.makeText(this,if(text==full)"Tot jurnalul a fost copiat (${full.lines().size} linii)" else "Jurnal prea mare: copiate cele mai noi linii. Salvează-l ca fișier pentru tot.",Notice.LENGTH_LONG).show()
     }
     private fun saveDiagnostics() = startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("text/plain")
         .putExtra(android.content.Intent.EXTRA_TITLE,"jurnal-radio-iot-${java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.ROOT).format(java.util.Date())}.txt"),LOG_OUT)
     private fun diagnostics() {
-        title("Diagnostice","Versiune ${appVersion(this)} · Android SDK ${android.os.Build.VERSION.SDK_INT}. Jurnal local, fără trimitere automată.")
-        val c=card(body,"Jurnal de erori")
-        val value=CrashJournal.read(this)
-        put(c,text(value.ifBlank{"Nu există erori înregistrate în această versiune."},13f,muted).apply {
-            typeface=Typeface.MONOSPACE;setTextIsSelectable(true)
-        })
-        val events=card(body,"Evenimente (USB, SDR, rețea, navigare)")
-        put(events,text("Ultimele 120 de linii. Copierea și salvarea includ tot jurnalul.",12f,muted))
-        put(events,button("Copiază tot jurnalul"){copyDiagnostics()}.apply{tag="log:copy"},4)
-        put(events,button("Salvează ca fișier"){saveDiagnostics()})
+        title("Jurnal beta","Versiune ${appVersion(this)} beta. Jurnalul rămâne pe telefon; îl trimiți numai tu.")
+        val problems=AppLog.problems(this);val errors=CrashJournal.read(this)
+        val s=card(body,if(problems.isEmpty())"Nicio problemă notată în această versiune" else if(problems.size==1)"O problemă în această versiune" else "${problems.size} feluri de probleme în această versiune")
+        problems.take(8).forEach{p->put(s,text(p.area+(if(p.times>1)" • de ${p.times} ori" else "")+" • "+p.last.take(16),12f,AppTheme.palette.warn,true),2);put(s,text(p.text.substringBefore(" [").take(260),14f,fg).apply{setTextIsSelectable(true)},8)}
+        if(problems.size>8)put(s,text("Restul de ${problems.size-8} sunt în raport.",12f,muted),6)
+        put(s,button("Semnalează o problemă"){reportProblem()}.apply{tag="log:report"},4)
+        put(s,ui.button("Trimite raportul",ButtonKind.PRIMARY){shareDiagnostics()},4)
+        put(s,button("Copiază tot jurnalul"){copyDiagnostics()}.apply{tag="log:copy"},4)
+        put(s,ui.button("Salvează ca fișier",ButtonKind.NORMAL){saveDiagnostics()})
+        put(s,text("Parolele, pozițiile, adresele MAC, IP și e-mail sunt mascate. Raportul poate conține indicative, nume de dispozitive și ce scrii tu; citește-l înainte de a-l trimite.",12f,muted),0)
+        val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
+        Thread{val r=runCatching{SelfCheck.run(applicationContext)};runOnUiThread{if(state.isAttachedToWindow)r.onSuccess{l->check.removeView(state);l.sortedByDescending{it.state}.forEach{i->put(check,text(i.line,14f,when(i.state){SelfCheck.State.OK->muted;SelfCheck.State.NOTE->fg;else->AppTheme.palette.danger}).apply{tag="log:check:"+i.name},4)}}.onFailure{state.text="Verificarea a eșuat: ${it.javaClass.simpleName}"}}}.start()
+        val events=card(body,"Evenimente")
+        put(events,text("Ultimele 120 de linii: pornire, închideri, internet, USB, SDR, MeshCore, pagini web, navigare. „!” înseamnă problemă.",12f,muted))
         put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
-        put(events,button("Șterge evenimentele"){AppLog.clear(this);draw()})
-        put(c,button("Copiază jurnal"){copyDiagnostics()})
-        put(c,button("Salvează ca fișier"){saveDiagnostics()})
-        put(c,button("Trimite jurnalul"){shareDiagnostics()})
-        put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setNegativeButton("Renunță",null)
-            .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);draw()}.show()})
+        val c=card(body,"Erori tehnice")
+        put(c,text(errors.ifBlank{"Nu există erori înregistrate."},13f,muted).apply {typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
+        put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setMessage("Se șterg problemele, evenimentele și erorile tehnice.").setNegativeButton("Renunță",null)
+            .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);AppLog.clear(this);draw()}.show()})
     }
     private fun moduleTile(m:Module,dest:String=m.name,live:HomeLive?=null):LinearLayout {
         val c=col().apply {
@@ -871,7 +890,7 @@ class MainActivity : Activity() {
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     private fun home(){
         put(body,text("Panou de control",30f,fg,true),10)
-        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi diagnostice"){navigate("Diagnostice")},14)
+        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},14)
         homeLive=HomeLive(this,ui)
         val grid=col();put(body,grid,4);homeTiles(grid)
         put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
@@ -925,7 +944,7 @@ class MainActivity : Activity() {
     private val ownInventory=object:OwnInventory{
         private fun at(address:String)=(0 until records.length()).firstOrNull{records.optJSONObject(it)?.optString("address").equals(address,true)}
         override fun name(address:String)=at(address)?.let{records.optJSONObject(it)?.optString("name")}?.takeIf{it.isNotBlank()}
-        override fun save(name:String,type:String,address:String,notes:String){val i=at(address);val d=(if(i==null)JSONObject().put("location","Neatribuit").put("notes",notes) else records.getJSONObject(i)).put("name",name).put("type",type).put("address",address);if(i==null)records.put(d);saveDevices();Toast.makeText(this@MainActivity,"Salvat în dispozitivele mele",Toast.LENGTH_SHORT).show()}
+        override fun save(name:String,type:String,address:String,notes:String){val i=at(address);val d=(if(i==null)JSONObject().put("location","Neatribuit").put("notes",notes) else records.getJSONObject(i)).put("name",name).put("type",type).put("address",address);if(i==null)records.put(d);saveDevices();Notice.makeText(this@MainActivity,"Salvat în dispozitivele mele",Notice.LENGTH_SHORT).show()}
         override fun remove(address:String){at(address)?.let{records.remove(it);saveDevices()}}
     }
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
@@ -1035,7 +1054,7 @@ class MainActivity : Activity() {
         val domain=id.substringBefore('.')
         if(domain !in setOf("light","switch","fan","input_boolean")||!id.matches(Regex("[a-z_]+\\.[a-z0-9_]+")))return
         val session=oauth[slot]?.takeIf{it.base==base};val manual=tokens[slot]
-        if(session==null&&manual.isBlank()){Toast.makeText(this,"Autentifică Home Assistant.",Toast.LENGTH_LONG).show();return}
+        if(session==null&&manual.isBlank()){Notice.makeText(this,"Autentifică Home Assistant.",Notice.LENGTH_LONG).show();return}
         AlertDialog.Builder(this).setTitle(if(on)"Pornești dispozitivul?" else "Oprești dispozitivul?").setMessage("Locația ${slot+1}: $id. Verifică dacă acțiunea este sigură.").setNegativeButton("Renunță",null).setPositiveButton("Confirmă"){_,_->
             worker.execute{
                 val result=runCatching{
@@ -1048,7 +1067,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread{
                     if(result.isSuccess&&screen=="Home Assistant"&&haSlot==slot&&prefString("haUrl$slot","").trimEnd('/')==base){val current=result.getOrNull();if(current!=null)oauth[slot]=current;fetchHa(slot,base,manual,current)}
-                    else Toast.makeText(this,if(result.isSuccess)"Comandă acceptată de HA; verifică starea." else "Comanda HA a eșuat.",Toast.LENGTH_LONG).show()
+                    else Notice.makeText(this,if(result.isSuccess)"Comandă acceptată de HA; verifică starea." else "Comanda HA a eșuat.",Notice.LENGTH_LONG).show()
                 }
             }
         }.show()
@@ -1165,7 +1184,7 @@ class MainActivity : Activity() {
         if(band!=null&&hz !in band){
             // Keep the requested value for the next start instead of silently landing on the band edge.
             sdrFrequencyField?.setText(SdrTuning.mhz(hz))
-            Toast.makeText(this,"${SdrTuning.mhz(hz)} MHz este în afara benzii captate. Oprește și pornește recepția ca să te muți acolo.",Toast.LENGTH_LONG).show()
+            Notice.makeText(this,"${SdrTuning.mhz(hz)} MHz este în afara benzii captate. Oprește și pornește recepția ca să te muți acolo.",Notice.LENGTH_LONG).show()
             return
         }
         val desired=if(state.active)SdrPlayback.tune(hz) else hz
@@ -1182,7 +1201,7 @@ class MainActivity : Activity() {
         val box=LinearLayout(this).apply{setPadding(dp(22),dp(8),dp(22),0);addView(field,LinearLayout.LayoutParams(-1,-2))}
         AlertDialog.Builder(this).setTitle("Frecvență (MHz)").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Acordă"){_,_->
             val hz=SdrTuning.parse(field.text.toString())
-            if(hz==null)Toast.makeText(this,"Frecvență invalidă (0,001–6000 MHz)",Toast.LENGTH_LONG).show() else tuneTo(hz)
+            if(hz==null)Notice.makeText(this,"Frecvență invalidă (0,001–6000 MHz)",Notice.LENGTH_LONG).show() else tuneTo(hz)
         }.show()
     }
     private fun sdr(){
@@ -1214,7 +1233,7 @@ class MainActivity : Activity() {
             if(!prefs.contains("sdrStep")){step=SdrTuning.defaultStep(m);stepChip.text="Pas ${SdrTuning.stepLabel(step)}"}
             val state=SdrPlayback.snapshot
             if(SdrPlayback.setMode(m)){sdrView?.label("${state.config?.title} · ${m.name}")}
-            else if(state.active&&state.config?.mode!=m)Toast.makeText(this,"Trecerea între Spectru și un mod audio se aplică după oprirea și repornirea recepției.",Toast.LENGTH_LONG).show()
+            else if(state.active&&state.config?.mode!=m)Notice.makeText(this,"Trecerea între Spectru și un mod audio se aplică după oprirea și repornirea recepției.",Notice.LENGTH_LONG).show()
         }
         stepChip=ui.chip("Pas ${SdrTuning.stepLabel(step)}"){
             AlertDialog.Builder(this).setTitle("Pas de acord").setSingleChoiceItems(steps.map{SdrTuning.stepLabel(it)}.toTypedArray(),steps.indexOf(step)){d,i->
@@ -1231,7 +1250,7 @@ class MainActivity : Activity() {
         hold=ui.chip("Peak hold"){view.peakHold=!view.peakHold;ui.mark(hold,view.peakHold)}
         average=ui.chip("Medie"){view.average=!view.average;ui.mark(average,view.average)}
         ui.rows(chart,listOf(ui.chip("Zoom −"){view.zoom(.5f)},ui.chip("Zoom +"){view.zoom(2f)},ui.chip("Reset"){view.resetZoom()},hold,average,
-            ui.chip("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Toast.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Toast.LENGTH_SHORT).show()}}),if(wide)6 else 3,2)
+            ui.chip("Peak →"){view.peakInView()?.let{(hz,db)->view.onTune?.invoke(hz);Notice.makeText(this,"%.6f MHz · %.1f dBFS".format(hz/1e6,db),Notice.LENGTH_SHORT).show()}}),if(wide)6 else 3,2)
         sdrStatus=text(if(SdrPlayback.snapshot.config!=null)SdrPlayback.snapshot.status else "Oprit",14f,accent);put(chart,sdrStatus!!,2)
         rdsLabel=text("",14f,accent);put(chart,rdsLabel!!,0)
         put(chart,text("Apasă pe semnal pentru acord; glisează după zoom. "+(if(wide)"Rotița mouse-ului mărește, săgețile stânga/dreapta schimbă frecvența. " else "")+"Player oprește doar sunetul; Stop RX închide receptorul. Recepția continuă în fundal.",12f,muted),2)
@@ -1386,8 +1405,8 @@ class MainActivity : Activity() {
         txStatus=text("Test neefectuat",14f,accent).apply{tag="sdr:tx:status"};put(tx,txStatus!!)
         put(tx,text("Semnalul este intenționat foarte slab: verifică-l pe un receptor aflat lângă HackRF, în NFM, unde se aude un ton scurt de 1 kHz. PortaPack afișează frecvența oscilatorului, cu 10 kHz sub cea emisă.",12f,muted),0)
         val rec=ui.foldCard(body,"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
-        put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Toast.makeText(this,"Înregistrare audio pornită",Toast.LENGTH_SHORT).show()}})
-        put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Toast.makeText(this,"Înregistrare I/Q pornită",Toast.LENGTH_SHORT).show()}})
+        put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Notice.makeText(this,"Înregistrare audio pornită",Notice.LENGTH_SHORT).show()}})
+        put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Notice.makeText(this,"Înregistrare I/Q pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Oprește înregistrarea și exportă"){val r=SdrPlayback.capture;if(r==null||r.size()==0){sdrMessage("Nicio înregistrare");return@button};r.stop();exportCapture=r;startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply{type=if(r.iq)"application/octet-stream" else "audio/wav";addCategory(android.content.Intent.CATEGORY_OPENABLE);putExtra(android.content.Intent.EXTRA_TITLE,r.name())},7861)})
         val ext=ui.foldCard(body,"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
         listOf("SSTV • Robot36 (WAV)" to "https://f-droid.org/packages/xdsopl.robot36/","AIS • AIS-catcher" to "https://github.com/jvde-github/AIS-catcher","ACARS • acarsdec" to "https://github.com/TLeconte/acarsdec","DMR/P25/NXDN • DSD-FME" to "https://github.com/lwvmobile/dsd-fme","FT8/WSPR • WSJT-X" to "https://wsjt.sourceforge.io/","SSTV / NAVTEX / PSK • fldigi" to "https://sourceforge.net/projects/fldigi/").forEach{(n,u)->put(ext,button(n){startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
@@ -1399,7 +1418,7 @@ class MainActivity : Activity() {
     }
     /** Opens the receiver with a prepared frequency; reception still starts from its own button. */
     private fun listenOn(hz:Long,mode:RxMode){
-        if(hz !in 1_000_000L..6_000_000_000L){Toast.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Toast.LENGTH_LONG).show();return}
+        if(hz !in 1_000_000L..6_000_000_000L){Notice.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Notice.LENGTH_LONG).show();return}
         if(SdrPlayback.snapshot.active)stopSdr()
         sdrFrequency=SdrTuning.mhz(hz);rxMode=mode;prefs.edit().putString("sdrFrequency",sdrFrequency).putString("rxMode",mode.name).apply();navigate("SDR")
     }
@@ -1479,10 +1498,10 @@ class MainActivity : Activity() {
     @Deprecated("Driver uses activity result contract")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Toast.makeText(this,"Înregistrare salvată",Toast.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Toast.makeText(this,"Export: ${e.message}",Toast.LENGTH_LONG).show()}}}};return}
-        if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){val content=diagnosticsText();worker.execute{
-            val r=runCatching{contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
-            runOnUiThread{Toast.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Toast.LENGTH_LONG).show()}}};return}
+        if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Notice.makeText(this,"Înregistrare salvată",Notice.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Notice.makeText(this,"Export: ${e.message}",Notice.LENGTH_LONG).show()}}}};return}
+        if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
+            val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
+            runOnUiThread{Notice.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Notice.LENGTH_LONG).show()}}};return}
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}

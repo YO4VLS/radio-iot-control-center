@@ -11,7 +11,7 @@ import java.net.URL
 
 /** Form helpers shared by the radio panels. */
 class PanelForm(private val a: Activity, private val ui: PanelUi) {
-    fun toast(s: String) = Toast.makeText(a, s, Toast.LENGTH_LONG).show()
+    fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
     fun field(value: String = "", number: Boolean = false, lines: Int = 1, caps: Boolean = false, changed: ((String) -> Unit)? = null) = EditText(a).apply {
         setText(value)
         if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -36,9 +36,10 @@ class PanelForm(private val a: Activity, private val ui: PanelUi) {
         fun mhz(s: String): Long? = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it in .001..100000.0 }?.let { Math.round(it * 1e6) }
         /** Plain download started by the user; no identification beyond the application name. */
         fun download(url: String, limit: Int): String {
-            val c = URL(url).openConnection() as HttpURLConnection
+            val c = URL(url).openConnection() as HttpURLConnection; val start = System.nanoTime()
             try { c.connectTimeout = 12000; c.readTimeout = 20000; c.setRequestProperty("User-Agent", "RadioIoTControlCenter"); val code = c.responseCode; require(code == 200) { "Serverul a răspuns cu $code" }
                 c.inputStream.use { i -> val out = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); require(out.size() <= limit) { "Răspuns prea mare" } }; return out.toString("UTF-8") }
+            } catch (e: Exception) { AppLog.problem("INTERNET", "${c.url.host}: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)} după ${(System.nanoTime() - start) / 1_000_000} ms"); throw e
             } finally { c.disconnect() }
         }
     }

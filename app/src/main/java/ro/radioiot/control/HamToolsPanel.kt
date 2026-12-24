@@ -36,7 +36,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
     private val utc = object : Runnable { override fun run() { if (closed) return; clock?.text = "UTC " + format("dd.MM.yyyy HH:mm:ss"); main.postDelayed(this, 1000) } }
     private var clock: TextView? = null
     private fun format(p: String, at: Date = Date()) = SimpleDateFormat(p, Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(at)
-    private fun toast(s: String) = Toast.makeText(a, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
 
     fun close() { closed = true; main.removeCallbacksAndMessages(null); io.shutdown() }
 

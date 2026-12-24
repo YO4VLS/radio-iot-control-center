@@ -457,6 +457,15 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")
+            // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
+            fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 60){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
+            waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
+            AppLog.newVersion();AppLog.screen="SDR";runOnMainSync{Notice.makeText(a,"Operația a eșuat pentru 192.168.4.23",Notice.LENGTH_SHORT)}
+            AppLog.problem("SEMNALAT DE TINE","test automat");runOnMainSync{Thread.sleep(4500)}
+            waitFor("Frozen screen was not logged"){AppLog.problems(a).any{it.area=="BLOCAJ"&&"SmokeInstrumentation" in it.text}}
+            val noted=AppLog.problems(a);check(noted.any{it.area=="ECRAN"&&it.text.endsWith("*.*.*.23")}&&noted.any{it.area=="SEMNALAT DE TINE"}){"Problems are missing from the log"}
+            click("nav:Acasă");click("nav:Diagnostice")
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("test automat")}!=null){"Problems are not shown"}}
             click("nav:Acasă")
             // Every theme, accent and size must apply immediately, persist and keep modules reachable.
             click("nav:Setări")

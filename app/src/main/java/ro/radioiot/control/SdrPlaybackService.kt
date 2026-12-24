@@ -97,6 +97,7 @@ class SdrPlaybackService:Service(){
     private var session:MediaSession?=null
     private var focus:AudioFocusRequest?=null
     private var foreground=false
+    private var ticks=0
     private val audioManager by lazy{getSystemService(AudioManager::class.java)}
     private val manager by lazy{getSystemService(NotificationManager::class.java)}
     private val usb by lazy{getSystemService(UsbManager::class.java)}
@@ -109,6 +110,9 @@ class SdrPlaybackService:Service(){
     }}
     private val tick=object:Runnable{override fun run(){
         if(current==null)return
+        // The measured flow once after the start and then every five minutes shows whether reception really works.
+        if(ticks==4||ticks>0&&ticks%150==0)AppLog.event(this@SdrPlaybackService,"SDR","stare după ${ticks*2} s: "+SdrPlayback.snapshot.status.lines().joinToString(" · ")+(if(SdrPlayback.playing)" · volum media ${audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}" else " · audio oprit"))
+        ticks++
         updateNotification();main.postDelayed(this,2000)
     }}
     override fun onBind(intent:Intent?):IBinder?=null
@@ -151,6 +155,7 @@ class SdrPlaybackService:Service(){
             if(wake?.isHeld!=true)wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:SDR").apply{setReferenceCounted(false);acquire()}
             if(c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA)setPlayer(true)
             executor.execute{r.run()}
+            ticks=0;
             main.removeCallbacks(tick);main.post(tick)
         }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Pornire receptor eșuată",e);stopReceiver("Serviciu SDR: ${sdrErrorText(e)}")}
         return START_NOT_STICKY
@@ -165,7 +170,7 @@ class SdrPlaybackService:Service(){
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 .setOnAudioFocusChangeListener({change->if(change<0)setPlayer(false)},main).setWillPauseWhenDucked(true).build()
             if(audioManager.requestAudioFocus(req)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
-                SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Android nu a acordat focusul audio; încearcă Player.");return
+                SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Android nu a acordat focusul audio; încearcă Player.");AppLog.problem("SDR","Android nu a acordat focusul audio");return
             }
             focus=req;SdrPlayback.playing=true
         }else{SdrPlayback.playing=false;releaseFocus()}
@@ -197,7 +202,7 @@ class SdrPlaybackService:Service(){
         val last=SdrPlayback.snapshot.takeIf{r!=null&&it.active}?.status?.lines()?.joinToString(" · ")?.takeIf{it!=message}?.let{" • ultima stare: $it"}.orEmpty()
         SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
         SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
-        AppLog.event(this,"SDR","oprit: $message$last")
+        if(message=="Oprit")AppLog.event(this,"SDR","oprit: $message$last") else AppLog.problem("SDR","oprit: $message$last")
         main.removeCallbacks(tick)
         if(wake?.isHeld==true)wake?.release();wake=null
         if(foreground){stopForeground(STOP_FOREGROUND_REMOVE);foreground=false}

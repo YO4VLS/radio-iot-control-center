@@ -107,7 +107,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         page.removeAllViews()
         tabButtons.forEachIndexed{j,b->b.isSelected=j==i;b.setTextColor(if(j==i)ui.accent else ui.fg);b.background=ui.ripple(if(j==i)ui.accentSoft else ui.surface2,12,ui.stroke)}
         when(i){0->cellPage();1->wifiPage();2->gpsPage();3->sensorPage();4->batteryPage();5->devicePage();6->humidityPage();7->noisePage();8->networkPage()}
-        ui.put(page,ui.button("Copiază raportul acestei pagini"){val report=report();(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(tabs[tab],report));Toast.makeText(a,"Raport copiat",Toast.LENGTH_SHORT).show()})
+        ui.put(page,ui.button("Copiază raportul acestei pagini"){val report=report();(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(tabs[tab],report));Notice.makeText(a,"Raport copiat",Notice.LENGTH_SHORT).show()})
         ui.put(page,ui.button("Partajează raportul"){a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report()),"Raport diagnostic"))})
         ui.put(page,ui.button("Salvează PDF / imprimare"){DiagnosticPrint.print(a,report(),tabs[tab])})
         if(active)startPage()
