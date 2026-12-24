@@ -550,3 +550,9 @@ De făcut sau de confirmat:
 - [ ] Blackview XPLORE 1: raportul real. Căile și pachetul provin dintr-un proiect independent, neverificate de noi.
 - [ ] Decizie după raport: recepție APRS din stația încorporată prin sunet; comandă directă numai dacă Android permite accesul.
 - [ ] Emisia prin stația încorporată: numai după înțelegerea protocolului și cu acordul proprietarului. Nu se trimit comenzi ghicite.
+
+## Blackview Radio Lab — dezvoltare pe 0.39.0 (build 43)
+
+- Implementat experimental: card separat, diagnostic pasiv DmrService/KeyCodeReceiver (export, activare, permisiuni), export local base APK sau ZIP base + split-uri cu SHA-256, monitor al tastelor neimprimabile în fereastră, inventar audio și DisplayManager, prezentare manuală doar pe afișaje publice, raport hardware existent. Fără permisiuni noi, root, bind, comenzi radio, emisie sau firmware.
+- [ ] Validare Android fizic: export QuickChat și analiză APK; confirmă componentele și API-ul producătorului; PTT numai dacă stația este independent împiedicată să emită; identifică audio RX și ecranul posterior real. Nu presupune că traseul standard este accesibil.
+- [ ] CI: suită JVM BlackviewLabTest, build debug/preview și smoke emulator; rezultate în Actions, nu există validare hardware.

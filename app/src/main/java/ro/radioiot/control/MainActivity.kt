@@ -91,6 +91,7 @@ class MainActivity : Activity() {
             Module("Instrumente RF","NanoVNA / tinySA • trase USB","wave"),
             Module("Baze de date","Import / verificare / rollback IEEE și BLE","inventory"),
             Module("Diagnostic telefon","4G/5G, Wi-Fi, GPS, senzori, baterie și rețea","diagnostic"),
+            Module("Blackview Radio Lab","QuickChat, DMR, PTT, export APK, audio și afișaje","radio"),
             Module("Diagnostice","Jurnal beta: probleme, verificări, raport","diagnostic"),
             Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
         ))
@@ -114,6 +115,7 @@ class MainActivity : Activity() {
     private var audioDecoder:AudioDecoderPanel?=null
     private var meshPanel:MeshCorePanel?=null
     private var diagnosticPhone:PhoneDiagnosticsPanel?=null
+    private var blackviewLab:BlackviewRadioLab?=null
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
     private var mqttPanel:MqttPanel?=null
@@ -339,6 +341,7 @@ class MainActivity : Activity() {
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
         safeClose("Acasă"){homeLive?.close()};homeLive=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
+        safeClose("Blackview Radio Lab"){blackviewLab?.pause()};blackviewLab=null
         safeClose("HA discovery"){haDiscovery?.close()};haDiscovery=null
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
         safeClose("Firmware — închidere"){firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
@@ -363,6 +366,10 @@ class MainActivity : Activity() {
         super.onResume()
         dashboardResumed=true;BetaWatch.foreground(this,true)
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+    }
+    override fun onPause() {
+        safeClose("Blackview Radio Lab — pauză"){blackviewLab?.pause()}
+        super.onPause()
     }
     override fun onStop() {
         BetaWatch.foreground(this,false)
@@ -471,6 +478,10 @@ class MainActivity : Activity() {
         watch(field){q->shown=all.filter{(n,d)->plain(q).trim() in plain("$n $d")}.map{it.first};names.clear();names.addAll(shown)}
         field.setOnEditorActionListener{_,_,_->open(0);true}
         dialog.show();field.requestFocus()
+    }
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        blackviewLab?.observe(event)
+        return super.dispatchKeyEvent(event)
     }
     /** Ctrl shortcuts for DeX and tablets with a keyboard; focused text fields keep their own shortcuts. */
     override fun onKeyShortcut(keyCode:Int,event:KeyEvent):Boolean {
@@ -595,6 +606,7 @@ class MainActivity : Activity() {
                     Notice.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Notice.LENGTH_LONG).show()
                 }.render()
                 "IoT utilitare" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
+                "Blackview Radio Lab" -> {blackviewLab=BlackviewRadioLab(this,body);blackviewLab?.render()}
                 "Diagnostic telefon" -> {diagnosticPhone=PhoneDiagnosticsPanel(this,body,{openRf(0)},{openRf(1)});diagnosticPhone?.render()}
                 "Baze de date" -> {identityDbPanel=IdentityDatabasePanel(this,body);identityDbPanel?.render()}
                 "Diagnostice" -> diagnostics()
@@ -1535,6 +1547,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Notice.makeText(this,"Înregistrare salvată",Notice.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Notice.makeText(this,"Export: ${e.message}",Notice.LENGTH_LONG).show()}}}};return}
+        if(requestCode==BlackviewRadioLab.APK_OUT||requestCode==BlackviewRadioLab.ZIP_OUT){if(resultCode==RESULT_OK)data?.data?.let{BlackviewRadioLab.save(this,requestCode,it)};return}
         if(requestCode==HardwareReport.OUT){if(resultCode==RESULT_OK)data?.data?.let{HardwareReport.save(this,it)};return}
         if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
             val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
