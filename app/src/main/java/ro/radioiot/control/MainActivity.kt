@@ -1535,6 +1535,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Notice.makeText(this,"Înregistrare salvată",Notice.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Notice.makeText(this,"Export: ${e.message}",Notice.LENGTH_LONG).show()}}}};return}
+        if(requestCode==HardwareReport.OUT){if(resultCode==RESULT_OK)data?.data?.let{HardwareReport.save(this,it)};return}
         if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
             val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
             runOnUiThread{Notice.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Notice.LENGTH_LONG).show()}}};return}

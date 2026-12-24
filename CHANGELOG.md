@@ -6,6 +6,11 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.39.0] — 2026-12-24 (build 43)
+- "Raport hardware" in Diagnostic telefon: a read-only, shareable list of the phone's interfaces: built-in radio application, internal serial ports, audio, Wi-Fi, Bluetooth, NFC, GPS, sensors, cameras and USB. No root and no new permission.
+- For the Blackview XPLORE 1 it checks the package and ports documented by the XPLORE-Open-Radio project. Ports are not opened, system files are not written and nothing is transmitted.
+- Serial numbers, IMEI, accounts and complete MAC addresses are left out.
+
 ## [0.38.0] — 2026-12-24 (build 42)
 - APRS: radio search by name with likely radios first; up to three connection attempts; link steps and reasons in the beta log. Data for the RT-950 Pro is written without response, 20 bytes at a time with a pause, as the Ferrite tools do.
 - APRS: "Trimite beacon acum" on the first card. It says exactly what is missing, offers to solve it, then shows callsign, position and path before a single confirmation. Radio transmission still needs that confirmation in each session.
