@@ -65,7 +65,9 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout) {
     }
     fun permissions() {
         val c = ui.card(root, "Permisiuni și fundal"); ui.put(c, ui.text("Aplicația funcționează și fără ele, dar unele funcții lipsesc sau se opresc cu ecranul stins.", 13f), 6)
-        SelfCheck.run(a).filter { i -> listOf("Baterie", "Notificări", "Alarme", "Locație", "Bluetooth", "Microfon").any { i.line.contains(it) } }.forEach { i -> ui.put(c, ui.text(i.line, 14f), 4) }
+val state = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, state, 6); val app = a.applicationContext
+        Thread { val l = runCatching { SelfCheck.run(app) }.getOrDefault(emptyList()).filter { i -> listOf("Baterie", "Notificări", "Alarme", "Locație", "Bluetooth", "Microfon").any { i.line.contains(it) } }
+            a.runOnUiThread { if (!closed) l.forEach { i -> ui.put(state, ui.text(i.line, 14f), 4) } } }.start()
         val pkg = Uri.parse("package:${a.packageName}")
         fun open(vararg l: Intent) { if (l.none { i -> runCatching { a.startActivity(i) }.isSuccess }) Notice.makeText(a, "Android nu are acest ecran pe telefonul tău", Notice.LENGTH_LONG).show() }
         ui.put(c, ui.button("Permisiunile aplicației", ButtonKind.NORMAL) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) }, 4)
