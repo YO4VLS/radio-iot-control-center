@@ -288,7 +288,7 @@ class SmokeInstrumentation : Instrumentation() {
                 }
             }
             click("status:ble")
-            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Bluetooth LE • advertising")}!=null){"BLE shortcut did not select BLE"}}
+            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().startsWith("Dispozitive Bluetooth")}!=null){"BLE shortcut did not select BLE"}}
             // Without the location permission the mobile tab says what is needed.
             fun mobileTab():String{
                 runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="4G / 5G"}?:error("Missing 4G / 5G tab")).performClick())}
@@ -300,6 +300,12 @@ class SmokeInstrumentation : Instrumentation() {
             }
             val allowed=a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED
             mobileTab().let{check(if(allowed)it.isNotBlank()&&"permite locația" !in it else "permite locația" in it){"Mobile tab, location allowed=$allowed: $it"}}
+            // The added scans open without a permission, a tag, a HackRF or a drone, and say what they need.
+            for((page,text) in listOf(3 to "Remote ID",4 to "NFC",5 to "HackRF")){click("rf:tab:$page")
+                runOnMainSync{assertHealthy();check(find(viewRoot()){it is TextView&&text in it.text}!=null){"RF page $page is empty"}
+                    if(page==4)check((find(viewRoot()){it.tag=="nfc:status"} as TextView).text.isNotBlank()){"NFC state missing"}}}
+            click("band24:start");runOnMainSync{val t=(find(viewRoot()){it.tag=="band24:status"} as TextView).text.toString();check("HackRF" in t){"Missing HackRF message: $t"}}
+            click("rf:tab:1")
             click("nav:Acasă")
             // The phone's own address is named on the card and on the network screen, and the two agree.
             var shown="";runOnMainSync{shown=(find(viewRoot()){it.tag=="live:Rețea"} as TextView).text.toString()}

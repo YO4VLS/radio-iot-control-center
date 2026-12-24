@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <queries><package android:name="marto.rtl_tcp_andro" /></queries>
     <application android:name=".RadioApplication" android:label="Radio &amp; IoT Control Center" android:icon="@drawable/ic_radio" android:theme="@style/AppTheme" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="true" android:supportsRtl="true">

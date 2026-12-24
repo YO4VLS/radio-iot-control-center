@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             Module("MeshCore Companion","Mesaje, contacte, canale, hartă, locația mea","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
             Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","wave"),
-            Module("RF Analyzer","Wi-Fi, Bluetooth LE și celule mobile","radio"),
+            Module("RF Analyzer","Wi-Fi, Bluetooth, 4G/5G, drone, NFC, 2,4 GHz","radio"),
             Module("SDR Online","Receptoare publice și favorite","wave"),
             Module("RoLink Live","Ultimele transmisii • status oficial","radio"),
             Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
@@ -562,7 +562,7 @@ class MainActivity : Activity() {
                 "SDR" -> sdr()
                 "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body);audioDecoder?.render()}
                 "RF Analyzer" -> {
-                    rfPanel=RfPanel(this,body,{count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())},ownInventory)
+                    rfPanel=RfPanel(this,body,{count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())},ownInventory){next->stopSdr();requestHackRf(next)}
                     rfPanel?.render(rfInitialTab);rfInitialTab=0
                 }
                 "Rețea" -> {
@@ -876,7 +876,7 @@ class MainActivity : Activity() {
         val ss=SdrPlayback.snapshot
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
-        live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} BLE"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
+        live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} Bluetooth"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
         val ph=phoneAddress;live.show("Rețea",listOfNotNull(if(ph?.ip==null)"Fără rețea" else "IP telefon: ${ph.ip}"+(if(ph.kind=="date mobile")" (date mobile)" else ""),ph?.vpn?.let{"VPN: $it"},lanSummary?.let{"${it.count} dispozitive"}).joinToString("\n"),if(ph?.ip==null)muted else accent)
         val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(haData[i]?.let{"${it.length()} entități"}?:if(haCheckedAt[i]>0)"citire eșuată" else "neverificat")}
         live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else accent)
@@ -1423,7 +1423,7 @@ class MainActivity : Activity() {
         sdrFrequency=SdrTuning.mhz(hz);rxMode=mode;prefs.edit().putString("sdrFrequency",sdrFrequency).putString("rxMode",mode.name).apply();navigate("SDR")
     }
     private fun prepareTx(d:TxDraft){TxPanel.draft=d;navigate("Emisie HackRF")}
-    private fun usbNotice(s:String){sdrMessage(s);txPanel?.notice(s)}
+    private fun usbNotice(s:String){sdrMessage(s);txPanel?.notice(s);rfPanel?.notice(s)}
     private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)
     private fun requestSdrUsb(rtl:Boolean,next:(android.hardware.usb.UsbDevice)->Unit){
         val manager=getSystemService(USB_SERVICE) as UsbManager
@@ -1576,6 +1576,7 @@ class MainActivity : Activity() {
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
           "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
+          "Scanări noi" to "Bluetooth Classic, drone Remote ID, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și indiciul de bruiaj GPS sunt noi și netestate pe echipamente. Rămân codurile QR și de bare.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
