@@ -484,6 +484,12 @@ class SmokeInstrumentation : Instrumentation() {
             waitFor("Note was not saved"){AppLog.problems(a).any{it.text=="Acasă: notă de șters"}}
             AppLog.forget(a,AppLog.problems(a).first{it.text=="Acasă: notă de șters"})
             check(AppLog.problems(a).let{l->l.none{"notă de șters" in it.text}&&l.any{"test automat" in it.text}}&&"notă de șters" !in AppLog.all(a)){"Deleting one note"}
+            // Hardware report: complete on any phone, without a radio and without permissions.
+            click("nav:Acasă");click("module:Diagnostic telefon");click("hw:open")
+            waitFor("Hardware report was not created"){windows().any{w->(find(w){it.tag=="hw:text"} as? TextView)?.text?.contains("--- funcții declarate de Android ---")==true}}
+            runOnMainSync{val w=windows().first{w->find(w){it.tag=="hw:text"}!=null};val t=(find(w){it.tag=="hw:text"} as TextView).text.toString()
+                for(x in listOf("--- senzori ---","--- porturi seriale interne ---","Nu am găsit"))check(x in t){"Hardware report without $x: ${t.take(1500)}"}
+                find(w){it.id==android.R.id.button2}!!.performClick()}
             // Closing completely asks first; cancelling keeps the screen. Confirming would end this test process.
             click("nav:Acasă");click("action:exit");waitFor("Exit window did not open"){windows().any{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!a.isFinishing){"Cancel closed the application"}}

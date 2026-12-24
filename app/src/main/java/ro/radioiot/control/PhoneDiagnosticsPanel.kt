@@ -94,6 +94,8 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
     fun render(){
         ui.put(root,ui.text("Diagnostic telefon",26f,true),4)
         msg(root,"Măsurători locale · atinge orice rând pentru explicații. Locația și microfonul sunt folosite la cerere.")
+        ui.put(root,ui.button("Raport hardware",ButtonKind.PRIMARY){HardwareReport.open(a)}.apply{tag="hw:open"},4)
+        msg(root,"Listează interfețele telefonului și stația încorporată, dacă există. Numai citire, fără root, IMEI, conturi sau adrese MAC.")
         for(group in tabs.indices.chunked(3)){
             val row=LinearLayout(a)
             group.forEach{i->val b=ui.button(tabs[i]){select(i)};tabButtons.add(b);row.addView(b,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=ui.dp(3)})}
