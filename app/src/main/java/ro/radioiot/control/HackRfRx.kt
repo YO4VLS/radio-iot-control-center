@@ -41,6 +41,8 @@ class HackRfRx private constructor(
         gain(19,lna);gain(20,vga)
         out(1,1) // receive only
     }
+    /** Moves the receiver without stopping it; samples already on the way belong to the old frequency. */
+    fun retune(hz:Long){require(hz in 1_000_000L..6_000_000_000L);check(!closed){"HackRF închis"};out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))}
     override fun read():Int { val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255 }
     override fun read(b:ByteArray,off:Int,len:Int):Int{
         if(len==0)return 0

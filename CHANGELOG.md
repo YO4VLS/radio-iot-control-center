@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.37.0] — 2026-12-24 (build 41)
+- Bluetooth page: Bluetooth Classic discovery beside BLE, with the announced class (headset, phone, keyboard…), and "Classic", "BLE" or both on every row.
+- "Ale mele": devices paired with this phone, marked connected, near, not answering or not checked. The check runs only on request, one device at a time; a radio link is the proof, not the cached service list.
+- Drones: Remote ID over Bluetooth and Wi-Fi beacons, with identifier, type, position, height, speed, pilot or take-off position, distance and map.
+- NFC, read only: card family, text, links, tag capacity. Links open after confirmation; the password of a stored Wi-Fi network is not shown. New permission: NFC.
+- 2.4 GHz occupancy with HackRF (receive only): airtime per MHz, Wi-Fi channel areas, BLE advertising channels, narrow and wide signals.
+- GPS page: hint of possible jamming from a sudden drop of satellite signal and receiver gain, only while the page is open.
+- The RF Analyzer has six pages. No new scan was tried on real hardware.
+
 ## [0.36.1] — 2026-12-24 (build 40)
 - Beta log: problems of the installed version are grouped at the top of the log screen, with their number and time; events and technical errors stay below.
 - After each start the log explains how the earlier process ended, as reported by Android 11+: crash, native crash, not responding, lack of memory, closed by the user, update.

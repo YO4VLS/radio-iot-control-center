@@ -7,6 +7,8 @@ class BleSeen(val address: String) {
     var name = ""; var rssi = -127; var best = -127; var packets = 0; var connectable = false; var raw = ByteArray(0); var at = 0L; var publicAddress = false
     val services = linkedSetOf<Int>(); val uuids = linkedSetOf<String>()
     val company = linkedMapOf<Int, ByteArray>(); val data = linkedMapOf<Int, ByteArray>()
+    /** Bluetooth Classic: found by inquiry, with the class of device it announces. */
+    var classic = false; var le = false; var deviceClass: Int? = null
     /** Read on request from the standard Device Information service. */
     var details: Map<String, String> = emptyMap()
 }
@@ -62,6 +64,7 @@ object BleAds {
         s.data[0xfeaa]?.let { d -> if (d.isNotEmpty() && u(d, 0) in 0x40..0x41) return TypeHint("Etichetă / dispozitiv Google Find Hub", "Cadru Find Hub", "Ridicată") }
         if (s.uuids.any { it.startsWith("6ba1b218-15a8-461f-9fa8-5dcae273eafd", true) }) return TypeHint("Nod radio Meshtastic", "Serviciu BLE Meshtastic", "Ridicată")
         val known = BleIdentity.classify(s.name, s.raw, s.services, s.company.keys, s.data[0xfcd2])
+        if (known.confidence != "Ridicată") BtClassic.hint(s.deviceClass)?.let { return names?.phone(s.name)?.let { m -> it.copy(model = m) } ?: it }
         if (known.confidence != "Necunoscută") { val m = names?.phone(s.name); return if (m != null) TypeHint("Telefon / tabletă Android", "Model anunțat ${s.name}", "Medie", m) else known }
         names?.phone(s.name)?.let { return TypeHint("Telefon / tabletă Android", "Model anunțat ${s.name}", "Medie", it) }
         if (Regex("^\\[?(tv|av)\\]? ?samsung|^\\[tv\\]|bravia|^lg .*tv|\\btv\\b").containsMatchIn(n)) return TypeHint("Televizor", "Nume anunțat prin BLE")

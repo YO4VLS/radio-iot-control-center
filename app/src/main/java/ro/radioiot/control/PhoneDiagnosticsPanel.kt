@@ -126,7 +126,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
     }
     private fun stopPage(){
         runCatching{sensors?.unregisterListener(sensorListener)};sensorValues.clear()
-        runCatching{location?.removeUpdates(locListener)};runCatching{location?.unregisterGnssStatusCallback(gnssCallback)}
+        runCatching{location?.removeUpdates(locListener)};runCatching{location?.unregisterGnssStatusCallback(gnssCallback)};runCatching{location?.unregisterGnssMeasurementsCallback(measures)}
         stopMic();micWanted=false;locationEnabled=false;networkRun++;netProcess?.destroy();netProcess=null;networkBusy=false;cellBusy=false
     }
     private fun trend(p:LinearLayout,key:String,name:String,lo:Double?,hi:Double?,unit:String){
@@ -281,11 +281,24 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         override fun onProviderDisabled(provider:String){fix=null}
         override fun onStatusChanged(provider:String?,status:Int,extras:Bundle?){}
     }
-    private val gnssCallback=object:GnssStatus.Callback(){override fun onSatelliteStatusChanged(s:GnssStatus){gnss=s}}
+    private val guard=GnssGuard();private var guardText:TextView?=null
+    @Volatile private var agc:Double?=null
+    @Suppress("DEPRECATION")
+    private val measures=object:GnssMeasurementsEvent.Callback(){override fun onGnssMeasurementsReceived(e:GnssMeasurementsEvent){
+        val l=if(Build.VERSION.SDK_INT>=33)e.gnssAutomaticGainControls.map{it.levelDb} else e.measurements.filter{it.hasAutomaticGainControlLevelDb()}.map{it.automaticGainControlLevelDb}
+        agc=l.takeIf{it.isNotEmpty()}?.average()}}
+    private fun showGuard(){guardText?.text=guard.text();guardText?.setTextColor(if(guard.state==GnssGuard.State.DROP||guard.state==GnssGuard.State.SUSPECT)AppTheme.palette.warn else ui.fg)}
+    private val gnssCallback=object:GnssStatus.Callback(){override fun onSatelliteStatusChanged(s:GnssStatus){gnss=s
+        val before=guard.state;val now=guard.add(SystemClock.elapsedRealtime(),(0 until s.satelliteCount).map{s.getCn0DbHz(it).toDouble()},agc)
+        if(now!=before&&(now==GnssGuard.State.DROP||now==GnssGuard.State.SUSPECT))AppLog.note("GPS",if(now==GnssGuard.State.SUSPECT)"Indiciu de bruiaj: semnal -${guard.drop.toInt()} dB, câștig -${guard.agcDrop?.toInt()} dB" else "Semnal scăzut brusc cu ${guard.drop.toInt()} dB")
+        showGuard()}}
     private fun gpsPage(){
         val p=ui.card(page,"Poziție și sateliți GNSS")
         ui.put(p,ui.button("Pornește GPS"){if(request(7510,Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))startGnss()})
         msg(p,"Datele rămân pe telefon până când alegi să copiezi sau să partajezi raportul.")
+        ui.put(p,ui.text("Indiciu de bruiaj GPS",16f,true),4);guardText=ui.text("Pornește GPS pentru a urmări semnalul.",14f).apply{tag="gnss:guard"};ui.put(p,guardText!!,4)
+        msg(p,"Urmărește semnalul numai cât este deschisă pagina. O scădere bruscă poate veni și de la un acoperiș, un tunel sau mâna pusă peste antenă.")
+        metric(p,"agc","Câștig receptor (AGC)","Cât amplifică receptorul GNSS, în dB. O scădere bruscă odată cu scăderea semnalului sugerează o interferență puternică. Unele telefoane nu raportează valoarea.")
         metric(p,"gps","Stare","Receptorul GNSS trebuie activat și poate necesita vedere spre cer.")
         metric(p,"lat","Latitudine","Coordonată geografică WGS84 în grade, nord pozitiv.")
         metric(p,"lon","Longitudine","Coordonată geografică WGS84 în grade, est pozitiv.")
@@ -305,6 +318,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         if(!fine()||!active||tab!=2)return
         runCatching{location?.removeUpdates(locListener);location?.unregisterGnssStatusCallback(gnssCallback)
             if(location?.isProviderEnabled(LocationManager.GPS_PROVIDER)!=true){set("gps","GPS dezactivat");return}
+            guard.reset();agc=null;showGuard();runCatching{location?.unregisterGnssMeasurementsCallback(measures);location?.registerGnssMeasurementsCallback(measures,main)}
             location?.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0f,locListener,Looper.getMainLooper());location?.registerGnssStatusCallback(gnssCallback,main);locationEnabled=true;set("gps","Aștept fix")
         }.onFailure{set("gps","Indisponibil: ${it.javaClass.simpleName}")}
     }
@@ -318,6 +332,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         }
         gnss?.let{s->val n=s.satelliteCount;val sats=(0 until n).toList();set("sat","${sats.count{s.usedInFix(it)}} / $n")
             val cn=sats.map{s.getCn0DbHz(it).toDouble()}.filter{it>0}.average().takeIf{it.isFinite()};set("cn0",fmt(cn,"dB-Hz"));sample("cn0",cn)
+            set("agc",fmt(agc,"dB"))
             val counts=sats.groupingBy{when(s.getConstellationType(it)){1->"GPS";2->"SBAS";3->"GLONASS";4->"QZSS";5->"BeiDou";6->"Galileo";7->"NavIC";else->"Altele"}}.eachCount()
             set("constellation",counts.entries.joinToString(" · "){"${it.key}: ${it.value}"}.ifBlank{"Indisponibil"})
         }
