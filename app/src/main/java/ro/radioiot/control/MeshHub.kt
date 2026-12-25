@@ -74,7 +74,7 @@ object MeshHub {
     var visible = false
     private var app: Context? = null; private var wake: PowerManager.WakeLock? = null; internal var service: MeshService? = null
     private val prefs get() = app!!.getSharedPreferences("meshcore", Context.MODE_PRIVATE)
-    var background: Boolean get() = app != null && prefs.getBoolean("background", true)
+    var background: Boolean get() = app != null && prefs.getBoolean("background", false)
         set(v) { prefs.edit().putBoolean("background", v).apply(); refreshService() }
     private val ticker = object : Runnable { override fun run() { if (slots.none { it.link != null }) return; slots.forEach { s -> s.node.tick(); if (s.node.ready && !s.loaded) opened(s) }; main.postDelayed(this, 1000) } }
     private val saver = Runnable { slots.forEach(::store) }
