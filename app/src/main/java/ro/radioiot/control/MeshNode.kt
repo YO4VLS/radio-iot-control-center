@@ -62,6 +62,8 @@ object MeshFrames {
     /** The key of a public topic channel is derived from its name, so anyone who knows the name can read it. */
     fun hashtag(name: String) = MessageDigest.getInstance("SHA-256").digest(name.toByteArray()).copyOf(16)
     fun topic(s: String): String { val n = "#" + s.trim().removePrefix("#").lowercase(Locale.ROOT); require(n.matches(Regex("#[a-z0-9-]{1,30}"))) { "Folosește litere fără diacritice, cifre sau liniuță" }; return n }
+    /** A contact that was not heard yet: the way to it is unknown and the time is zero, so its next advert is accepted. */
+    fun addContact(key: String, type: Int, name: String): ByteArray { val n = name.toByteArray(); require(type in 1..4 && n.size in 1..31); return byteArrayOf(9) + key(key) + byteArrayOf(type.toByte(), 0, -1) + ByteArray(64) + n.copyOf(32) + le(0) }
     fun resetPath(key: String) = byteArrayOf(13) + key(key)
     fun remove(key: String) = byteArrayOf(15) + key(key)
     fun askTelemetry(key: String) = byteArrayOf(39, 0, 0, 0) + key(key)

@@ -22,9 +22,9 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
         SondeStore.load(a); ui.put(root, ui.text("Radiosonde meteo", 26f, true), 4)
         ui.put(root, ui.text("Baloanele meteo transmit poziția și temperatura în banda 400–406 MHz. Sunt lansate de obicei de două ori pe zi, în jurul orelor 00 și 12 UTC, și se aud de la sute de kilometri când sunt sus.", 14f), 10)
         val c = ui.card(root, "Recepție"); status = ui.text("", 14f).apply { tag = "sonde:status" }; ui.put(c, status); actions = ui.col(); ui.put(c, actions, 4); found = ui.col(); ui.put(c, found, 0)
-        ui.explained(c, "Ce sonde recunoaște", "Decodează Vaisala RS41, tipul cel mai răspândit în Europa. Alte tipuri (M10, M20, DFM, iMet, RS92) apar numai ca semnale în listă, fără date.\n\nCifrele sunt afișate numai când sumele de control ale cadrului sunt corecte. Temperatura apare după ce sonda a transmis calibrarea, de obicei în cel mult un minut. Umiditatea și presiunea nu sunt calculate.\n\nAi nevoie de o antenă pentru 400 MHz; pentru semnale slabe ajută un amplificator cu filtru la antenă.")
-        val m = AprsMapView(a, { p -> open += p.key; draw(true) }, prefs.getBoolean("mapOnline", false), 300); map = m
-        val f = MapFrame(a, ui, m, "Balon: radiosondă • Linia: traseul", "Hartă radiosonde", false, { prefs.edit().putBoolean("mapOnline", true).apply() }) { b -> if (!m.centerOwn()) { b.busy = true; locate { b.busy = false; m.centerOwn() } } }
+        ui.explained(c, "Ce sonde recunoaște", "Tipul este recunoscut singur: Vaisala RS41, Meteomodem M10 și M20, Graw DFM-06, DFM-09 și DFM-17. Alte tipuri (iMet, RS92, LMS6) apar numai ca semnale în listă, fără date.\n\nLa RS41, M10 și M20 cifrele apar numai când suma de control a cadrului este corectă. DFM nu are o sumă de control completă, de aceea aplicația cere două secunde consecutive care se potrivesc.\n\nTemperatura este calculată din valorile brute ale senzorului și este orientativă. Umiditatea și presiunea nu sunt calculate.\n\nAi nevoie de o antenă pentru 400 MHz; pentru semnale slabe ajută un amplificator cu filtru la antenă.")
+        val m = AprsMapView(a, { p -> if (p.key != "own") open += p.key.removePrefix("land:"); draw(true) }, prefs.getBoolean("mapOnline", false), 300); map = m
+        val f = MapFrame(a, ui, m, "Balon: radiosondă • Casă: aterizare estimată", "Hartă radiosonde", false, { prefs.edit().putBoolean("mapOnline", true).apply() }) { b -> if (!m.centerOwn()) { b.busy = true; locate { b.busy = false; m.centerOwn() } } }
         f.view.visibility = View.GONE; frame = f.view; root.addView(f.view, LinearLayout.LayoutParams(-1, ui.dp(360)).apply { bottomMargin = ui.dp(12) }); list = ui.col(); ui.put(root, list)
         here = runCatching { HamMath.center(a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).getString("hamLocator", "").orEmpty()) }.getOrNull(); if (StationLocator.allowed(a)) locate {}
         tick.run()
@@ -57,7 +57,7 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
     private fun next() { step++; spectra.clear(); lastFrame = SdrPlayback.snapshot.frame; val w = SondeFinder.windows
         if (step < w.size) { tune(w[step] + 300_000, w[step]); until = SystemClock.elapsedRealtime() + 12_000; status.text = "Măsor ${mhz(w[step] - 850_000)}–${mhz(w[step] + 850_000)} MHz (${step + 1} din ${w.size})…"; return }
         if (step == w.size) { val l = signals.sortedByDescending { it.second }; signals.clear(); for (x in l) if (signals.none { Math.abs(it.first - x.first) < 15_000 }) signals += x; while (signals.size > 8) signals.removeAt(signals.size - 1); show() }
-        val at = signals.getOrNull(step - w.size); if (at == null) { stop(if (signals.isEmpty()) "Niciun semnal în 400–406 MHz. Încearcă în jurul orelor 00 sau 12 UTC, cu antena afară." else "Am găsit ${signals.size} semnale, dar niciunul nu este o sondă RS41 decodabilă acum."); return }
+        val at = signals.getOrNull(step - w.size); if (at == null) { stop(if (signals.isEmpty()) "Niciun semnal în 400–406 MHz. Încearcă în jurul orelor 00 sau 12 UTC, cu antena afară." else "Am găsit ${signals.size} semnale, dar niciunul nu este o sondă pe care o pot decoda acum."); return }
         before = SondeStore.changes; tune(at.first); until = SystemClock.elapsedRealtime() + 5000; status.text = "Verific ${mhz(at.first)} MHz (${step - w.size + 1} din ${signals.size})…" }
     private fun search() {
         val s = SdrPlayback.snapshot; val now = SystemClock.elapsedRealtime(); if (!s.active && now > until - 3000) { stop("Receptorul s-a oprit: ${s.status.lineSequence().first()}"); return }
@@ -78,6 +78,7 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
         val now = System.currentTimeMillis(); if (!force && SondeStore.changes == seen && now / 10_000 == minute) return; seen = SondeStore.changes; minute = now / 10_000; val l = SondeStore.list()
         val points = l.mapNotNull { t -> val f = t.last; val y = f.lat ?: return@mapNotNull null; val x = f.lon ?: return@mapNotNull null
             AprsMapPoint(t.serial, "${t.serial} • ${n(f.alt ?: 0.0)} m", AprsPosition(y, x, '/', 'O'), "RF", t.at, trail = t.trail.map { AprsPosition(it.second.first, it.second.second, '/', 'O') }) }.toMutableList()
+        for (t in l) if (now - t.at < 6 * 3_600_000L) SondeLanding.estimate(t)?.let { points += AprsMapPoint("land:${t.serial}", "Aterizare estimată ${t.serial}", AprsPosition(it.lat, it.lon, '/', '-'), "", t.at) }
         frame?.visibility = if (points.isEmpty()) View.GONE else View.VISIBLE; here?.let { points += AprsMapPoint("own", "Eu", AprsPosition(it.first, it.second, '/', '['), "", now, true) }; map?.setPoints(points)
         list.removeAllViews()
         if (l.isEmpty()) { val c = ui.card(list, "Sonde auzite"); ui.put(c, ui.text("Încă niciuna.", 14f).apply { tag = "sonde:empty" }); return }
@@ -92,6 +93,12 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
             look.fact(c, "Frecvență", listOfNotNull(if (t.tuned > 0) "recepție ${mhz(t.tuned)} MHz" else null, f.mhz?.let { "anunțată ${n(it, 2)} MHz" }).joinToString(" • ")); look.fact(c, "Cadre primite", "${t.count} • ultimul ${ago(t.at)}")
             if (f.lat != null && f.lon != null) ui.rows(c, listOf(ui.button("Du-mă acolo") { val g = String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", f.lat, f.lon, f.lat, f.lon, Uri.encode(t.serial)); runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(g))) }.onFailure { form.toast("Nu există o aplicație de hărți instalată.") } },
                 ui.button("Copiază poziția") { a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Radiosondă", f.line())); form.toast("Poziția a fost copiată.") }), 2, 4)
+            val land = SondeLanding.estimate(t)
+            if (land != null) { val from = here?.let { h -> " • la ${n(AprsProtocol.distance(h.first, h.second, land.lat, land.lon), 1)} km de mine" }.orEmpty()
+                look.fact(c, "Aterizare estimată", String.format(Locale.US, "%.4f, %.4f", land.lat, land.lon)); look.fact(c, "Mai are de coborât", "circa ${(land.seconds / 60.0).roundToInt()} min • ${n(land.drift, 1)} km$from")
+                look.note(c, "Estimare din viteza de coborâre și " + (if (land.ownWind) "vântul măsurat chiar de sondă pe traseu" else "puținul vânt măsurat până acum, deci cu precizie slabă") + ". Presupune teren la 200 m altitudine și poate greși cu câțiva kilometri sau mai mult.")
+                ui.rows(c, listOf(ui.button("Spre locul estimat") { val g = String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", land.lat, land.lon, land.lat, land.lon, Uri.encode("Aterizare ${t.serial}")); runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(g))) }.onFailure { form.toast("Nu există o aplicație de hărți instalată.") } }.apply { tag = "sonde:land:${t.serial}" }), 1, 4) }
+            if (t.trail.size > 1) ui.put(c, ui.button("Exportă traseul (GPX)") { runCatching { a.startActivityForResult(SondeExport.intent(t.serial), SondeExport.GPX) }.onFailure { form.toast("Nu există aplicație pentru salvarea fișierelor.") } }, 4)
             if (t.phase().startsWith("coboară")) look.note(c, "Sonda coboară cu parașuta. Ultima poziție auzită nu este locul exact al aterizării: sub orizont semnalul se pierde de obicei la câteva sute de metri altitudine.") }
         ui.put(list, ui.button("Șterge lista") { SondeStore.clear(a); open.clear(); draw(true) }, 4)
     }

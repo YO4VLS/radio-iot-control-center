@@ -1,0 +1,4 @@
+ZXing core 3.5.3 (com.google.zxing:core), Copyright ZXing authors.
+https://github.com/zxing/zxing
+Licensed under the Apache License, Version 2.0; full text in native_licenses/Apache-2.0.txt.
+Used unmodified, as a library, to read and create QR and bar codes.

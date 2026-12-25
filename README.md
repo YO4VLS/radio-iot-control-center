@@ -1,12 +1,16 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.42.0 (build 46)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.44.0 (build 48)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.42.0 (build 46)
+## Current source — v0.44.0 (build 48)
 
-Adds a Morse decoder with automatic tone and speed, Vaisala RS41 radiosondes with a map, and a list of the FT8, FT4 and WSPR stations heard with distance and direction. FT8/FT4 now decode in several passes: on 60 public recordings 82% of the reference messages were found, against 72% before. Receive only, not yet tried with a real receiver.
+Adds reading and creating QR codes and reading bar codes: MeshCore contacts and channels, Wi-Fi networks, labels for the inventory. The camera starts only from the scan button, and pictures are neither stored nor sent. The reader has not been tried on a real phone.
+
+In v0.43: Adds the Romanian repeaters on a map and Meteomodem M10/M20 and Graw DFM radiosondes, recognised automatically next to RS41, with a landing estimate and GPX export. M10 and M20 were checked with synthetic signals only; DFM-06 also with one short real recording.
+
+In v0.42: Adds a Morse decoder with automatic tone and speed, Vaisala RS41 radiosondes with a map, and a list of the FT8, FT4 and WSPR stations heard with distance and direction. FT8/FT4 now decode in several passes: on 60 public recordings 82% of the reference messages were found, against 72% before. Receive only, not yet tried with a real receiver.
 
 Receives common 433 and 868 MHz weather sensors (Ecowitt / Fine Offset, Bresser, Oregon, LaCrosse, inFactory, Prologue, Nexus, Rubicson) with HackRF or RTL-SDR, receive only, and lets the user choose which radio and Home Assistant sensors appear in the weather page. Measured on public recordings, not yet with a real receiver.
 

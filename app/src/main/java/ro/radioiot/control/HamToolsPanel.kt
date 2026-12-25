@@ -38,7 +38,8 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
     private fun format(p: String, at: Date = Date()) = SimpleDateFormat(p, Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(at)
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
 
-    fun close() { closed = true; main.removeCallbacksAndMessages(null); io.shutdown() }
+    private var repeaterMap: AprsMapView? = null; private var locator: StationLocator? = null
+    fun close() { closed = true; locator?.stop(); repeaterMap?.close(); repeaterMap = null; main.removeCallbacksAndMessages(null); io.shutdown() }
 
     private fun field(value: String = "", number: Boolean = false, changed: ((String) -> Unit)? = null) = EditText(a).apply {
         setSingleLine(true); setText(value)
@@ -259,21 +260,37 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         fun from() = prefs.getString("hamLocator", "").orEmpty().takeIf { HamMath.validLocator(it) }?.let { HamMath.center(it) }
         val find = EditText(a).apply { setSingleLine(true); hint = "Indicativ, nume sau frecvență"; tag = "ham:rep:find" }
         val old = CheckBox(a).apply { text = "Arată și autorizațiile expirate"; tag = "ham:rep:old"; minHeight = ui.dp(48) }
+        fun show(r: Repeater) { val today = format("yyyy-MM-dd"); val b = AlertDialog.Builder(a).setTitle(r.title).setMessage(r.details(from(), today)).setNegativeButton("Închide", null)
+            if (r.listen in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ) { val m = if (r.kind == Repeater.Kind.BEACON) RxMode.USB else RxMode.NFM
+                b.setPositiveButton("Ascultă în SDR") { _, _ -> listen(r.listen, m) }.setNeutralButton("Salvează în SDR") { _, _ -> remember(r.title, r.listen, m) } }
+            b.show() }
+        // The map is built on first use: it holds threads and a tile cache.
+        var sites = emptyList<Repeater.Site>(); var onMap = false; var gps: Pair<Double, Double>? = null; val mapBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "ham:rep:map" }
+        fun mark(l: List<Repeater>, today: String) { val m = repeaterMap ?: return; sites = Repeater.sites(l); val now = System.currentTimeMillis()
+            m.setPoints(sites.map { s -> val good = s.all.filter { it.valid(today) }; AprsMapPoint(s.key, s.label, AprsPosition(s.lat, s.lon, '/', 'r'), if ((good.ifEmpty { s.all }).any { it.kind == Repeater.Kind.FM }) "RF" else "", if (good.isEmpty()) 0L else now) } +
+                listOfNotNull((gps ?: from())?.let { AprsMapPoint("own", "Eu", AprsPosition(it.first, it.second, '/', '['), "", now, true) })) }
+        fun pick(p: AprsMapPoint) { val s = sites.firstOrNull { it.key == p.key } ?: return; if (s.all.size == 1) show(s.all[0]) else { val today = format("yyyy-MM-dd")
+            AlertDialog.Builder(a).setTitle("${s.all.size} stații în acest loc").setItems(s.all.map { it.line(null, today) }.toTypedArray()) { _, i -> show(s.all[i]) }.setNegativeButton("Închide", null).show() } }
+        fun build() { val saved = a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE); val m = AprsMapView(a, { pick(it) }, saved.getBoolean("mapOnline", false), 400); repeaterMap = m
+            val f = MapFrame(a, ui, m, "Portocaliu: FM • Verde: altele • Șters: expirat", "Harta repetoarelor", false, { saved.edit().putBoolean("mapOnline", true).apply() }) { b -> if (!StationLocator.allowed(a)) { if (!m.centerOwn()) toast("Completează „Locatorul meu” sau permite locația din pagina APRS.") } else { b.busy = true; locator?.stop()
+                locator = StationLocator(a, { p, _ -> if (!closed) { b.busy = false; gps = p.latitude to p.longitude; refill?.invoke(); m.centerOwn() } }, { if (!closed) { b.busy = false; if (!m.centerOwn()) toast(it) } }).also { it.start() } } }
+            mapBox.addView(f.view, LinearLayout.LayoutParams(-1, ui.dp(420)).apply { bottomMargin = ui.dp(6) }); ui.put(mapBox, ui.text("Atinge un semn ca să vezi stația. Harta urmează filtrele de mai sus. Pozițiile sunt rotunjite la circa 1 km.", 12f), 4) }
         fun fill() {
             if (all.isEmpty()) return
             val today = format("yyyy-MM-dd"); val here = from(); val l = Repeater.pick(all, find.text.toString(), band, kind, old.isChecked, today, here); out.removeAllViews()
             total.text = (if (l.size == 1) "O stație" else "${l.size} stații") + (if (here == null) ", după frecvență. Completează „Locatorul meu” mai sus ca să le vezi pe cele apropiate." else ", de la cea mai apropiată")
-            l.take(shown).forEach { r -> ui.put(out, ui.button(r.line(here, today), ButtonKind.NORMAL) {
-                val b = AlertDialog.Builder(a).setTitle(r.title).setMessage(r.details(here, today)).setNegativeButton("Închide", null)
-                if (r.listen in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ) { val m = if (r.kind == Repeater.Kind.BEACON) RxMode.USB else RxMode.NFM
-                    b.setPositiveButton("Ascultă în SDR") { _, _ -> listen(r.listen, m) }.setNeutralButton("Salvează în SDR") { _, _ -> remember(r.title, r.listen, m) } }
-                b.show() }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) }
+            if (onMap) { mark(l, today); return }
+            l.take(shown).forEach { r -> ui.put(out, ui.button(r.line(here, today), ButtonKind.NORMAL) { show(r) }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) }
             if (l.size > shown) ui.put(out, ui.button("Arată mai multe (${l.size - shown})") { shown += 25; fill() }, 4)
         }
         val form = PanelForm(a, ui); val bands = listOf<String?>("2 m", "70 cm", null); val kinds = listOf<Repeater.Kind?>(null) + Repeater.Kind.entries
         form.pair(c, "Banda", form.spinner(listOf("2 m", "70 cm", "Toate benzile")) { band = bands[it]; shown = 15; fill() }.apply { tag = "ham:rep:band" }, "Tip", form.spinner(kinds.map { it?.title ?: "Toate" }) { kind = kinds[it]; shown = 15; fill() }.apply { tag = "ham:rep:kind" })
         ui.labeled(c, "Caută", find); find.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { shown = 15; fill() } })
-        old.setOnCheckedChangeListener { _, _ -> fill() }; ui.put(c, old, 0); ui.put(c, total, 4); ui.put(c, out, 4); refill = { fill() }
+        old.setOnCheckedChangeListener { _, _ -> fill() }; ui.put(c, old, 0); ui.put(c, total, 4)
+        lateinit var views: List<Button>
+        fun choose(map: Boolean) { onMap = map; ui.mark(views[0], !map); ui.mark(views[1], map); mapBox.visibility = if (map) View.VISIBLE else View.GONE; if (map && repeaterMap == null) build(); fill() }
+        views = listOf(ui.chip("Listă", true) { choose(false) }.apply { tag = "ham:rep:aslist" }, ui.chip("Hartă") { choose(true) }.apply { tag = "ham:rep:asmap" }); ui.rows(c, views, 2, 6)
+        ui.put(c, mapBox, 0); ui.put(c, out, 4); refill = { fill() }
         ui.rows(c, listOf(ui.button("Pagina ANCOM") { open(Repeater.ANCOM) }, ui.button("radioamator.ro") { open(Repeater.RADIOAMATOR) }), 2)
         io.execute { val r = runCatching { a.assets.open(Repeater.ASSET).bufferedReader().useLines { Repeater.parse(it) } }; main.post { if (!closed) r.onSuccess { all = it; fill() }.onFailure { total.text = "Lista nu poate fi citită: ${it.message}" } } }
     }

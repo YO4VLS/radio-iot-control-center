@@ -4,9 +4,13 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.42.0 (build 46)
+## Sursa curentă: v0.44.0 (build 48)
 
-Adaugă decodor de telegrafie cu ton și viteză găsite automat, radiosonde Vaisala RS41 cu hartă și lista stațiilor FT8, FT4 și WSPR auzite, cu distanță și direcție. FT8/FT4 se decodează acum în mai multe treceri: pe 60 de înregistrări publice au fost găsite 82% din mesajele de referință, față de 72% înainte. Numai recepție, încă neîncercat cu un receptor real.
+Adaugă citirea și crearea codurilor QR și citirea codurilor de bare: contacte și canale MeshCore, rețele Wi-Fi, etichete pentru inventar. Camera pornește numai din butonul de scanare, iar imaginile nu sunt salvate sau trimise. Cititorul nu a fost încercat pe un telefon real.
+
+În v0.43: Adaugă repetoarele din România pe hartă și radiosondele Meteomodem M10/M20 și Graw DFM, recunoscute automat lângă RS41, cu estimarea locului de aterizare și export GPX. M10 și M20 sunt verificate numai pe semnale sintetice; DFM-06 și pe o înregistrare reală scurtă.
+
+În v0.42: Adaugă decodor de telegrafie cu ton și viteză găsite automat, radiosonde Vaisala RS41 cu hartă și lista stațiilor FT8, FT4 și WSPR auzite, cu distanță și direcție. FT8/FT4 se decodează acum în mai multe treceri: pe 60 de înregistrări publice au fost găsite 82% din mesajele de referință, față de 72% înainte. Numai recepție, încă neîncercat cu un receptor real.
 
 Recepționează senzori meteo obișnuiți de 433 și 868 MHz (Ecowitt / Fine Offset, Bresser, Oregon, LaCrosse, inFactory, Prologue, Nexus, Rubicson) cu HackRF sau RTL-SDR, numai recepție, și te lasă să alegi ce senzori radio și din Home Assistant apar în Meteo. Măsurat pe înregistrări publice, încă neîncercat cu un receptor real.
 

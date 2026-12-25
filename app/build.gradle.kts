@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "ro.radioiot.control"
     compileSdk = 35
-    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 46; versionName = "0.42.0"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
+    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 48; versionName = "0.44.0"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))
@@ -17,6 +17,8 @@ android {
 
 
 dependencies {
+    // Reads and creates QR and bar codes on the phone (Apache-2.0).
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     // Android provides org.json at runtime; on a host JVM use the real implementation.
     testImplementation("org.json:json:20240303")

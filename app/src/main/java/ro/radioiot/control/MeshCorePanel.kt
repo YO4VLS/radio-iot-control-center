@@ -26,7 +26,7 @@ import java.util.Locale
 /** Companion for MeshCore nodes: conversations, contacts, channels, map, position of the phone and node settings.
  * Connecting only reads. Anything transmitted by radio or written to the node starts from the owner's tap. */
 @SuppressLint("MissingPermission")
-class MeshCorePanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout) {
+class MeshCorePanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val inv: OwnInventory = OwnInventory.None) {
     companion object { const val PERMISSION = 7951; const val LOCATION = 7952; private const val USB = 7958 }
     private val ui = PanelUi(a); private val views = ScanViews(a, ui); private val form = PanelForm(a, ui); private val main = Handler(Looper.getMainLooper()); private var active = true
     private val prefs = a.getSharedPreferences("meshcore", 0); private val mapPrefs = a.getSharedPreferences("aprs_settings", 0)
@@ -181,6 +181,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private fun contacts(body: LinearLayout): () -> Unit {
         val list = ui.col(); lateinit var fill: () -> Unit
         ui.put(body, form.field(query) { if (query != it) { query = it; fill() } }.apply { hint = "Caută un nume"; tag = "mesh:search" }, 6)
+        val codes = ArrayList<Button>(); node.self?.takeIf { it.name.isNotBlank() }?.let { me -> codes += ui.button("Codul meu QR") { CodeActions.shareContact(a, me.name, me.key, 1) }.apply { tag = "mesh:mycode" } }; codes += scanButton(); ui.rows(body, codes, 2, 6)
         val chips = ArrayList<Button>(); listOf("Toate", "Persoane", "Repetoare", "Altele").forEachIndexed { i, n -> chips += ui.chip(n, i == kind) { kind = i; chips.forEachIndexed { k, b -> ui.mark(b, k == i) }; fill() }.apply { textSize = 12f * AppTheme.scale / 100f; setPadding(0, paddingTop, 0, paddingBottom); maxLines = 1 } }
         ui.rows(body, chips, 4, 6); ui.put(body, list, 0)
         fill = { list.removeAllViews(); val now = System.currentTimeMillis(); val me = myPlace()
@@ -192,12 +193,13 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     }
     private fun channelsTab(body: LinearLayout): () -> Unit {
         val list = ui.col(); ui.put(body, list, 0)
-        ui.put(body, ui.button("Adaugă canal cu temă (#nume)", ButtonKind.NORMAL) { addChannel(true) }.apply { tag = "mesh:channel:topic" }, 4); ui.put(body, ui.button("Adaugă sau creează canal privat", ButtonKind.NORMAL) { addChannel(false) })
+        ui.put(body, scanButton(), 4); ui.put(body, ui.button("Adaugă canal cu temă (#nume)", ButtonKind.NORMAL) { addChannel(true) }.apply { tag = "mesh:channel:topic" }, 4); ui.put(body, ui.button("Adaugă sau creează canal privat", ButtonKind.NORMAL) { addChannel(false) })
         ui.put(body, ui.text("Canalul Public și canalele # pot fi citite de oricine le știe numele. Un canal privat este citit numai de cei care au cheia lui.", 12f), 0)
         return { list.removeAllViews(); if (node.channels.isEmpty()) ui.put(list, ui.text(if (node.loading) "Citesc canalele…" else "Niciun canal", 14f))
             node.channels.values.forEach { c -> val id = node.chatId(c); val pub = c.secret == "8b3387e9c5cdea6ac9e5edbaa115cd72" || c.name.startsWith("#") && c.secret == MeshCoreProtocol.hex(MeshFrames.hashtag(c.name)); val n = node.unread[id] ?: 0
-                row(list, "network", c.name, if (pub) "Public: oricine îl poate citi" else "Privat: numai cu cheia lui", "", if (n > 0) "$n noi" else "", n > 0) { AlertDialog.Builder(a).setTitle(c.name).setItems(arrayOf("Deschide conversația", "Copiază cheia, ca să o dai altcuiva", "Șterge canalul din nod")) { _, i -> when (i) { 0 -> go(Page.CHAT, id); 1 -> copy("Cheia canalului", c.secret); else -> confirm("Ștergi canalul ${c.name} din nod?", "Nu vei mai primi mesajele lui. Conversația salvată în telefon rămâne.") { node.change(MeshFrames.setChannel(c.index, "", ByteArray(16))) { why -> result("Canal șters")(why); node.loadChannels() } } } }.show() } } }
+                row(list, "network", c.name, if (pub) "Public: oricine îl poate citi" else "Privat: numai cu cheia lui", "", if (n > 0) "$n noi" else "", n > 0) { AlertDialog.Builder(a).setTitle(c.name).setItems(arrayOf("Deschide conversația", "Arată codul QR al canalului", "Copiază cheia, ca să o dai altcuiva", "Șterge canalul din nod")) { _, i -> when (i) { 0 -> go(Page.CHAT, id); 1 -> CodeActions.shareChannel(a, c.name, c.secret); 2 -> copy("Cheia canalului", c.secret); else -> confirm("Ștergi canalul ${c.name} din nod?", "Nu vei mai primi mesajele lui. Conversația salvată în telefon rămâne.") { node.change(MeshFrames.setChannel(c.index, "", ByteArray(16))) { why -> result("Canal șters")(why); node.loadChannels() } } } }.show() } } }
     }
+    private fun scanButton() = ui.button("Scanează cod QR") { CodeScanner.open(a) { CodeActions.show(a, inv, it) } }
     private fun addChannel(topic: Boolean) {
         val free = (0 until (node.device?.channels ?: 8)).firstOrNull { it !in node.channels }; if (free == null) { form.toast("Nodul nu mai are loc pentru canale"); return }
         val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; val name = form.field(); ui.labeled(box, if (topic) "Tema, de exemplu romania" else "Numele canalului", name)
@@ -254,6 +256,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         if (saved) { ui.put(act, ui.button("Cere starea senzorilor (telemetrie)") { transmit("O cerere de telemetrie către ${c.name}.") { node.change(MeshFrames.askTelemetry(c.key), result("Cerere trimisă. Răspunde numai dacă nodul îți permite.")) } })
             ui.put(act, ui.button("Uită drumul și caută altul") { confirm("Uiți drumul către ${c.name}?", "Următorul mesaj va căuta din nou drumul prin toată rețeaua.") { node.change(MeshFrames.resetPath(c.key), result("Drum șters")) } })
             ui.put(act, ui.button("Șterge contactul", ButtonKind.DANGER) { confirm("Ștergi ${c.name} din nod?", "Reapare când nodul îi aude din nou anunțul.") { node.change(MeshFrames.remove(c.key)) { why -> if (why == null) { node.contacts.remove(c.key); if (page == Page.CONTACT) back() }; result("Contact șters")(why) } } }) }
+        if (c.type in 1..4 && c.name.isNotBlank()) ui.put(act, ui.button("Arată codul QR al contactului") { CodeActions.shareContact(a, c.name, c.key, c.type) })
         ui.put(act, ui.button("Copiază cheia publică") { copy("Cheie publică", c.key) }, 0)
         refresh = { sensors.removeAllViews(); node.telemetry[c.key.take(12)]?.forEach { (n, v) -> views.fact(sensors, n, v) } }; refresh()
     }
