@@ -114,7 +114,7 @@ class CwDecoder(private val fixedTone: Double? = null, private val fixedWpm: Dou
     fun status() = if (tone == 0.0) "Caut un ton Morse între ${LOW.toInt()} și ${HIGH.toInt()} Hz" else "Ton ${tone.roundToInt()} Hz" + if (wpm > 0) " • ${wpm.roundToInt()} cuvinte pe minut" else " • măsor viteza"
     object All {
         /** Decodes a finished recording; noise alone gives an empty text. */
-        fun text(pcm: ShortArray, tone: Double? = null, wpm: Double? = null): Pair<String, CwDecoder> { 
+        fun text(pcm: ShortArray, tone: Double? = null, wpm: Double? = null): Pair<String, CwDecoder> {
             fun run(t: Double?, w: Double?): Pair<String, CwDecoder> { val b = StringBuilder(); val d = CwDecoder(t, w) { b.append(it) }; d.feed(pcm); d.finish(); return clean(b.toString()) to d }
             val first = run(tone, wpm); val d = first.second; if (wpm != null || d.wpm == 0.0) return first
             // Once tone and speed are known, the beginning of the recording is read again with them.
