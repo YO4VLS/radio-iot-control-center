@@ -1,10 +1,12 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.40.0 (build 44)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.41.0 (build 45)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.40.0 (build 44)
+## Current source — v0.41.0 (build 45)
+
+Receives common 433 and 868 MHz weather sensors (Ecowitt / Fine Offset, Bresser, Oregon, LaCrosse, inFactory, Prologue, Nexus, Rubicson) with HackRF or RTL-SDR, receive only, and lets the user choose which radio and Home Assistant sensors appear in the weather page. Measured on public recordings, not yet with a real receiver.
 
 Adds Bluetooth Classic with the state of paired devices, drone Remote ID with a map, read-only NFC, 2.4 GHz occupancy with HackRF and a GPS jamming hint. None of these was tried on real hardware yet.
 

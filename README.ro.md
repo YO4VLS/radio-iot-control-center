@@ -4,7 +4,9 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.40.0 (build 44)
+## Sursa curentă: v0.41.0 (build 45)
+
+Recepționează senzori meteo obișnuiți de 433 și 868 MHz (Ecowitt / Fine Offset, Bresser, Oregon, LaCrosse, inFactory, Prologue, Nexus, Rubicson) cu HackRF sau RTL-SDR, numai recepție, și te lasă să alegi ce senzori radio și din Home Assistant apar în Meteo. Măsurat pe înregistrări publice, încă neîncercat cu un receptor real.
 
 Adaugă Bluetooth Classic cu starea dispozitivelor asociate, drone Remote ID cu hartă, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și un indiciu de bruiaj GPS. Niciuna nu a fost încă încercată pe echipamente reale.
 

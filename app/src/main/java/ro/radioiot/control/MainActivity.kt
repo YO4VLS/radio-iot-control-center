@@ -587,13 +587,13 @@ class MainActivity : Activity() {
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
-                "Meteo" -> WeatherPanel(this,body){
+                "Meteo" -> WeatherPanel(this,body,{
                     var n=0
                     for(i in 0..1){val base=runCatching{HaOAuth.origin(prefString("haUrl$i",""))}.getOrNull()?:continue
                         val session=oauth[i]?.takeIf{it.base==base}
                         if(tokens[i].isNotBlank()||session!=null){fetchHa(i,base,tokens[i],session);n++}}
                     Notice.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Notice.LENGTH_LONG).show()
-                }.render()
+                },{hz->if(SdrPlayback.snapshot.active)stopSdr();sensorPreset(hz);navigate("SDR")}).render()
                 "IoT utilitare" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
                 "Diagnostic telefon" -> {diagnosticPhone=PhoneDiagnosticsPanel(this,body,{openRf(0)},{openRf(1)});diagnosticPhone?.render()}
                 "Baze de date" -> {identityDbPanel=IdentityDatabasePanel(this,body);identityDbPanel?.render()}
@@ -1220,7 +1220,7 @@ class MainActivity : Activity() {
         val s=SdrPlayback.snapshot;val c=s.config?:return
         if(hz !in SdrTuning.limits(c.source)){Notice.makeText(this,"${SdrTuning.mhz(hz)} MHz nu poate fi recepționat cu ${c.title}.",Notice.LENGTH_LONG).show();return}
         if(c.source=="rtl"){sdrFrequencyField?.setText(SdrTuning.mhz(hz));Notice.makeText(this,"Driverul extern nu permite mutarea benzii. Oprește și pornește recepția pentru ${SdrTuning.mhz(hz)} MHz.",Notice.LENGTH_LONG).show();return}
-        val m=mode?:c.mode;val offset=m!=RxMode.SPECTRUM&&!c.adsb&&!c.ook&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
+        val m=mode?:c.mode;val offset=(m!=RxMode.SPECTRUM||c.ook&&c.rate>=1000000)&&!c.adsb&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
         val limits=SdrTuning.limits(c.source);val n=c.copy(hz=hz,mode=m,center=(center?:SdrTuning.center(hz,c.rate,offset)).coerceIn(limits.first,limits.last),volume=rxVolume,squelch=rxSquelch)
         if(SdrPlayback.capture?.stopped==false)Notice.makeText(this,"Înregistrarea s-a încheiat la mutarea benzii.",Notice.LENGTH_LONG).show()
         SdrPlayback.start(this,n,quiet=!s.playing&&c.mode!=RxMode.SPECTRUM)
@@ -1403,12 +1403,12 @@ class MainActivity : Activity() {
         put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM) și ton CTCSS (NFM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare APRS AFSK 1200 (NFM)";isChecked=decodeAprs;setOnCheckedChangeListener{_,v->decodeAprs=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare ADS-B (1090 MHz, 2.4 MS/s)";isChecked=decodeAdsb;setOnCheckedChangeListener{_,v->decodeAdsb=v}},2)
-        put(dec,CheckBox(this).apply{text="OOK PWM experimental • 433 MHz, prag -20 dBFS";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
+        put(dec,CheckBox(this).apply{text="Senzori meteo și telecomenzi OOK • 433 / 868 MHz";isChecked=decodeOok;setOnCheckedChangeListener{_,v->decodeOok=v}})
         put(dec,text("Presetări: frecvență, mod și decodor",13f,muted),2)
         ui.rows(dec,listOf(
             ui.chip("APRS 144.800"){freq.setText("144.800");rxMode=RxMode.NFM;decodeAprs=true;decodeAdsb=false;decodeOok=false;draw()},
             ui.chip("ADS-B 1090"){freq.setText("1090.0");rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAdsb=true;decodeAprs=false;decodeOok=false;draw()},
-            ui.chip("OOK 433.92"){freq.setText("433.92");rxMode=RxMode.SPECTRUM;sdrRate=0;decodeAprs=false;decodeAdsb=false;decodeOok=true;draw()})+
+            ui.chip("Senzori 433.92"){sensorPreset(433_920_000L);draw()},ui.chip("Senzori 868.3"){sensorPreset(868_300_000L);draw()})+
             listOf("AIS 1" to "161.975","AIS 2" to "162.025").map{(n,f)->ui.chip(n){freq.setText(f);rxMode=RxMode.NFM;decodeAis=true;decodeAprs=false;decodeAdsb=false;decodeOok=false;draw()}},3,2)
         put(dec,text("Rezultate decodare",15f,fg,true),4);decoderLog=text("",13f,accent).apply{setTextIsSelectable(true)};put(dec,decoderLog!!)
 
@@ -1469,6 +1469,8 @@ class MainActivity : Activity() {
         refreshSdr();startSdrPoll()
     }
     /** Opens the receiver with a prepared frequency; reception still starts from its own button. */
+    /** Receiver settings for wireless weather sensors; reception starts only from the SDR page. */
+    private fun sensorPreset(hz:Long){sdrFrequency=SdrTuning.mhz(hz);rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=true}
     private fun listenOn(hz:Long,mode:RxMode){
         if(hz !in 1_000_000L..6_000_000_000L){Notice.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Notice.LENGTH_LONG).show();return}
         if(SdrPlayback.snapshot.active)stopSdr()
@@ -1590,7 +1592,7 @@ class MainActivity : Activity() {
         if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
         val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){sdrMessage("Mod incompatibil cu decodorul live: alege "+liveMode.required);return};val direct=if(sdrDirectQ)2 else null
         stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
-        val center=SdrTuning.center(hz,sampleRate,mode!=RxMode.SPECTRUM&&!adsb&&!ook&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
+        val center=SdrTuning.center(hz,sampleRate,(mode!=RxMode.SPECTRUM||ook&&sampleRate>=1000000)&&!adsb&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(center,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(isHack)"HackRF USB · ${mode.name}" else if(isRtl)"RTL-SDR USB · ${mode.name}" else if(local)"USB OTG · ${mode.name}" else "RTL-TCP · ${mode.name}")
         sdrView?.tune(hz)

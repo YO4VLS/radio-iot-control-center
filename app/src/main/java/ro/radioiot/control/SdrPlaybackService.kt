@@ -310,6 +310,8 @@ class SdrPlaybackService:Service(){
                 var ctcss=newCtcss()
                 var adsb=if(config.adsb)AdsbDecoder(emit)else null
                 var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
+                fun newSensors()=if(config.ook)WeatherRadio(config.rate,(tuned-config.center).toDouble()){f->emit(f.line());WeatherChoice.radio(f,System.currentTimeMillis())}else null
+                var sensors=newSensors()
                 val fft=SdrFft();var frame:FloatArray?=null;var nextShift=0L;var shift=0.0
                 while(!canceled){
                     if(!SdrPlayback.playing&&audio!=null){audio.close();audio=null}
@@ -322,7 +324,7 @@ class SdrPlaybackService:Service(){
                         if(newTune!=tuned||newMode!=mode||lastSeq!=0L&&block.seq!=lastSeq+1){
                             tuned=newTune;mode=newMode;rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
                             ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
-                            adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
+                            adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null;sensors=newSensors()
                             live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
                         }
                         lastSeq=block.seq
@@ -338,7 +340,7 @@ class SdrPlaybackService:Service(){
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
                             }
                         }
-                        adsb?.feed(bytes);ook?.feed(bytes)
+                        adsb?.feed(bytes);ook?.feed(bytes);sensors?.feed(bytes)
                         val now=System.nanoTime()
                         // Plot at 6 Hz, even when running offscreen; avoid an unbounded UI queue.
                         if(now-lastDraw>=160_000_000L){

@@ -6,6 +6,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.41.0] — 2026-12-25 (build 45)
+- Weather sensors by radio: native decoder for common 433.92 and 868.3 MHz sensors (Ecowitt / Fine Offset / Misol, WH1080, Bresser 3CH, 5-in-1 and 6-in-1, Oregon Scientific 2.1/3, LaCrosse TX141, inFactory, Prologue, Nexus, Rubicson) from HackRF or RTL-SDR. Receive only.
+- Each message says whether its checksum was correct. Sensors without a strong checksum are marked, because a wrong reading is possible.
+- Neighbours' sensors are heard too: a radio sensor enters the weather readings only after "Este al meu".
+- Home Assistant in Meteo: friendly names, the conditions of weather.* entities, and a list to choose which sensors appear. Without a choice every sensor appears, as before.
+- SDR: presets for sensors on 433.92 and 868.3 MHz replace "OOK 433.92"; the receiver is tuned beside the wanted channel to avoid its own spike in the middle. The generic 24-bit OOK decoder is unchanged.
+- The decoder was written for this application from protocol descriptions of the rtl_433 project (https://github.com/merbanan/rtl_433); no code or recordings were copied.
+
 ## [0.40.0] — 2026-12-25 (build 44)
 - Mobile network: the title shows the SIM operator, with the operator announced by the cell on its own line. Sharing between operators is described as likely, because Android does not confirm it.
 - SDR: switching between spectrum and audio modes no longer stops reception; saved memories appear on the graph and move the band when needed; the received CTCSS tone is shown and the loudspeaker can be limited to one tone.
