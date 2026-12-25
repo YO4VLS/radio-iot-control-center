@@ -486,9 +486,9 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
             check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)
             click("weather-868");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("868.3")}!=null){"Sensor preset frequency"};check(!SdrPlayback.snapshot.active)}
-            // FT8: the native library must find a weak station hidden under a strong one, which needs its second pass.
+            // FT8: the native library must find a station 18 dB weaker and 30 Hz beside a strong one; a single pass misses it.
             run{val strong=Ft8Encoder.audio("CQ DL1ABC JO62",false,1000.0);val weak=Ft8Encoder.audio("YO4XYZ PA3ABC JO21",false,1030.0);val noise=java.util.Random(1)
-                val slot=ShortArray(720000){i->val k=i-24000;(12000*(strong.getOrElse(k){0f})+600*(weak.getOrElse(k){0f})+500*noise.nextGaussian()).toInt().coerceIn(-32768,32767).toShort()}
+                val slot=ShortArray(720000){i->val k=i-24000;(12000*(strong.getOrElse(k){0f})+1500*(weak.getOrElse(k){0f})+500*noise.nextGaussian()).toInt().coerceIn(-32768,32767).toShort()}
                 val began=System.currentTimeMillis();val text=NativeFt8.decode(slot,false,0.0){_,_->};android.util.Log.i("RadioIoT-smoke","FT8 slot in ${System.currentTimeMillis()-began} ms")
                 val got=text.lines().mapNotNull{DigiStore.parse(it,"FT8",System.currentTimeMillis(),14_074_000L)};check(got.map{it.from}.toSet()==setOf("DL1ABC","PA3ABC")){"FT8 passes: $text"};got.forEach{DigiStore.add(it)}}
             targetContext.getSharedPreferences("radio_iot",0).edit().putInt("digiMode",0).putInt("digiSort",0).commit()

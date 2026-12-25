@@ -611,4 +611,5 @@ De făcut sau de confirmat:
 - [ ] Radiosonde: M10, M20, DFM, RS92, iMet; umiditate și presiune; estimarea locului de aterizare; export GPX.
 - [ ] Căutarea baloanelor: pragurile alese pe spectre sintetice, de verificat în eter.
 - [ ] Trimiterea datelor către SondeHub, PSK Reporter sau WSPRnet: numai cu acordul proprietarului.
+- [ ] FT8: o stație la 30 Hz de una puternică, cu același moment de pornire, se găsește până la circa 18 dB diferență; la 22–26 dB se pierde (semnale sintetice).
 - [ ] FT8: decodare cu informații cunoscute dinainte (AP), ca în WSJT-X.
