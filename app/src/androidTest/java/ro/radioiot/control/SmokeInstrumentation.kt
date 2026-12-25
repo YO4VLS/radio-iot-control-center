@@ -262,7 +262,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA")
+                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -486,6 +486,20 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
             check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)
             click("weather-868");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("868.3")}!=null){"Sensor preset frequency"};check(!SdrPlayback.snapshot.active)}
+            // FT8: the native library must find a station 18 dB weaker and 30 Hz beside a strong one; a single pass misses it.
+            run{val strong=Ft8Encoder.audio("CQ DL1ABC JO62",false,1000.0);val weak=Ft8Encoder.audio("YO4XYZ PA3ABC JO21",false,1030.0);val noise=java.util.Random(1)
+                val slot=ShortArray(720000){i->val k=i-24000;(12000*(strong.getOrElse(k){0f})+1500*(weak.getOrElse(k){0f})+500*noise.nextGaussian()).toInt().coerceIn(-32768,32767).toShort()}
+                val began=System.currentTimeMillis();val text=NativeFt8.decode(slot,false,0.0){_,_->};android.util.Log.i("RadioIoT-smoke","FT8 slot in ${System.currentTimeMillis()-began} ms")
+                val got=text.lines().mapNotNull{DigiStore.parse(it,"FT8",System.currentTimeMillis(),14_074_000L)};check(got.map{it.from}.toSet()==setOf("DL1ABC","PA3ABC")){"FT8 passes: $text"};got.forEach{DigiStore.add(it)}}
+            targetContext.getSharedPreferences("radio_iot",0).edit().putInt("digiMode",0).putInt("digiSort",0).commit()
+            click("nav:Acasă");click("module:FT8, WSPR și CW");runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="DL1ABC  CQ"}!=null){"FT8 station list"}}
+            click("digi:CW");runOnMainSync{check(find(viewRoot()){it.tag=="digi:cw"}!=null){"CW text"}};waitForIdleSync()
+            runOnMainSync{check((find(viewRoot()){it.tag=="digi:band:28060000"}?.height?:0)>30*a.resources.displayMetrics.density){"The last, incomplete button row is hidden"}};click("digi:band:14060000")
+            runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("14.06")}!=null){"CW preset frequency"};check(!SdrPlayback.snapshot.active);DigiStore.clear()}
+            // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
+            runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
+            click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
+            click("sonde:prepare");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("402.7")}!=null){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")

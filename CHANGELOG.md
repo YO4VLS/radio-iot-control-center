@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.42.0] — 2026-12-25 (build 46)
+- Morse (CW): new decoder that finds the tone and the speed by itself, live from the SDR and from the microphone or a file. Tone and speed can still be typed in for weak signals. It follows one station, the strongest.
+- Radiosondes: Vaisala RS41 decoder (position, altitude, speeds, temperature, battery) with error correction, a new "Radiosonde" page with map and track, and a search through 400–406 MHz. Other radiosonde types are not decoded; humidity and pressure are not calculated.
+- FT8/FT4: several decoding passes with subtraction of the stations already decoded, signal report in dB, and callsigns restored from their hash. The native library was rebuilt.
+- New page "FT8, WSPR și CW": stations heard with signal, distance and direction, sorting, CQ filter, and band presets. Presets never start reception.
+- SDR: an incompatible live decoder is switched off with a message instead of blocking the start of reception.
+- Fixed: the last row of buttons was hidden when it was not full, on every page that uses the shared button grid.
+- RS41 frame layout from https://github.com/bazjo/RS41_Decoding and https://github.com/rs1729/RS; the decoder was written for this application, no code or recordings were copied.
+
 ## [0.41.0] — 2026-12-25 (build 45)
 - Weather sensors by radio: native decoder for common 433.92 and 868.3 MHz sensors (Ecowitt / Fine Offset / Misol, WH1080, Bresser 3CH, 5-in-1 and 6-in-1, Oregon Scientific 2.1/3, LaCrosse TX141, inFactory, Prologue, Nexus, Rubicson) from HackRF or RTL-SDR. Receive only.
 - Each message says whether its checksum was correct. Sensors without a strong checksum are marked, because a wrong reading is possible.

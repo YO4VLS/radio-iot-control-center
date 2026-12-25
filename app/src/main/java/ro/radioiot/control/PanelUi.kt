@@ -76,7 +76,8 @@ class PanelUi(private val a: Activity) {
     fun rows(p: LinearLayout, views: List<View>, columns: Int, gap: Int = 6) = views.chunked(columns).forEach { part ->
         val r = LinearLayout(a)
         part.forEach { r.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
-        repeat(columns - part.size) { r.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f)) }
+        // Same height rule as the buttons: a filler with its own height would shrink the whole row to it.
+        repeat(columns - part.size) { r.addView(Space(a), LinearLayout.LayoutParams(0, -1, 1f)) }
         put(p, r, gap)
     }
     /** Field with a permanent caption: hints disappear once a value is present. */
