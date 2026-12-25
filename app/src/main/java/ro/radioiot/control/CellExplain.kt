@@ -65,9 +65,18 @@ object CellExplain {
     fun key(c: CellReading) = if (c.id != null) "cell:${c.tech.take(2)}:${c.plmn}:${c.id}" else "cell:${c.tech.take(2)}:${c.channel ?: 0}:${c.pci ?: 0}"
     fun counts(l: List<CellReading>) = listOf("5G", "4G", "3G", "2G").joinToString(" • ") { g -> "$g: ${l.count { it.tech.startsWith(g) }}" }
     /** Why the name on the cell can differ from the name on the SIM. */
-    fun mismatch(sim: String, cell: String, roaming: Boolean, modems: Int, shared: String = ""): String? {
+    fun mismatch(sim: String, cell: String, roaming: Boolean, modems: Int, shared: String = "", registered: String = ""): String? {
         val a = sim.trim().lowercase(); val b = cell.trim().lowercase(); if (a.isBlank() || b.isBlank() || a in b || b in a) return null
-        return "SIM-ul este $sim, dar celula se anunță $cell. Numele vine din rețea, nu îl alege aplicația. " + (if (shared.isNotBlank() && shared.split(",").any { val n = it.substringBefore(" (").trim().lowercase(); n.length > 2 && n in a }) "Aceeași antenă anunță și rețeaua SIM-ului tău, deci este folosită în comun de operatori." else if (roaming) "Android raportează roaming." else "Cauze posibile: " + (if (modems > 1) "al doilea SIM, " else "") + "antenă folosită în comun de mai mulți operatori sau roaming național.") }
+        return "SIM-ul este $sim, dar celula se anunță $cell. Numele vine din rețea, nu îl alege aplicația. " + (if (shared.isNotBlank() && shared.split(",").any { val n = it.substringBefore(" (").trim().lowercase(); n.length > 2 && n in a }) "Aceeași antenă anunță și rețeaua SIM-ului tău, deci este folosită în comun de operatori." else if (roaming) "Android raportează roaming." else if (alike(sim, registered)) "Telefonul este înregistrat în $registered, fără roaming, deci abonamentul tău funcționează normal. Cel mai probabil antena este folosită în comun de operatori și se prezintă cu numele celuilalt; Android nu confirmă acest lucru." else "Cauze posibile: " + (if (modems > 1) "al doilea SIM, " else "") + "antenă folosită în comun de mai mulți operatori sau roaming național.") }
+    /** Names such as "Vodafone RO" and "Vodafone" are the same network. */
+    fun alike(x: String, y: String): Boolean { val a = short(x).lowercase(); val b = short(y).lowercase(); return a.isNotBlank() && b.isNotBlank() && (a in b || b in a) }
+    private fun short(s: String) = s.trim().removePrefix("RO ").removeSuffix(" RO").trim()
+    /** The title names the network that serves the phone; the name sent by the cell is shown separately when it differs. */
+    fun connected(tech: String, registered: String, cell: String) = when {
+        registered.isBlank() -> listOf("Conectat", tech, cell).filter { it.isNotBlank() }.joinToString(" • ")
+        cell.isBlank() || alike(registered, cell) -> "Conectat la ${short(registered)} • $tech"
+        else -> "Conectat la ${short(registered)} • $tech\nprin antenă anunțată ca ${short(cell)}"
+    }
     fun primary(l: List<CellReading>) = l.filter { it.active && it.dbm != null }.let { a -> a.firstOrNull { it.tech.startsWith("5G") } ?: a.firstOrNull() }
     /** Only cells of the same technology and channel are comparable. */
     fun neighbours(p: CellReading, l: List<CellReading>): String { val n = l.filter { !it.active && it.dbm != null }; if (n.isEmpty()) return "Modemul nu raportează alte celule în jur."

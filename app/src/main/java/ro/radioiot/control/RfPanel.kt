@@ -377,7 +377,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
             ui.put(c,ui.text("Semnalul în ultimele 3 minute (dBm)",13f,true),2);cellGraph=CellHistory(activity,ui).also{ui.put(c,it,4)}
             cellList=ui.col().also{ui.put(out,it,0)}
         }
-        cellTitle?.text=listOf("Conectat",p.tech,p.operator).filter{it.isNotBlank()}.joinToString(" • ")
+        cellTitle?.text=CellExplain.connected(p.tech,registered(),p.operator)
         cellGauge?.show(p.tech,p.dbm);cellGraph?.show(p.tech,cellTrail.toList(),now)
         val level=CellExplain.level(p.tech,p.dbm!!)
         cellWords?.text=listOfNotNull(CellExplain.meaning(level),CellExplain.quality(p)?.let{(if(p.sinr!=null)"Semnal: " else "Calitate: ")+it},
@@ -390,7 +390,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         ui.explained(near,"De ce nu văd toate rețelele 2G, 3G și 4G","Modemul raportează celulele pe care le urmărește pentru SIM-ul tău, din orice generație. Android nu lasă o aplicație obișnuită să pornească o căutare completă sau să treacă telefonul pe 2G ori 3G.\n\nPoți face asta din setările Android: alege „doar 2G” sau „3G/2G” la modul rețelei și revino aici, ori folosește „Selectare manuală” ca să vezi toți operatorii. Revino apoi la modul automat.")
         ui.put(near,ui.button("Deschide setările rețelei mobile"){val s=listOf(android.provider.Settings.ACTION_NETWORK_OPERATOR_SETTINGS,android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,android.provider.Settings.ACTION_WIRELESS_SETTINGS);if(s.none{runCatching{activity.startActivity(Intent(it))}.isSuccess})Notice.makeText(activity,"Caută „Rețele mobile” în setările Android",Notice.LENGTH_LONG).show()})
         for(c in rows.filter{it!==p&&it.dbm!=null}.sortedWith(compareByDescending<CellReading>{it.active}.thenByDescending{it.dbm}).take(30)){
-            ui.put(near,ui.text(listOf(inventory.name(CellExplain.key(c))?.let{"✓ $it"}.orEmpty(),if(c.active)"Conectat și aici" else "",c.tech,c.operator.ifBlank{CellExplain.network(c.plmn)},CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
+            ui.put(near,ui.text(listOf(inventory.name(CellExplain.key(c))?.let{"✓ $it"}.orEmpty(),if(c.active)"Conectat și aici" else "",c.tech,c.operator.ifBlank{CellExplain.network(c.plmn)}.let{if(it.isBlank())"" else "anunțată ca $it"},CellExplain.band(c),c.pci?.let{"celula $it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "),14f,true),2)
             ui.put(near,CellBar(activity,ui,c.tech,c.dbm!!),2);ui.put(near,ui.text("${c.dbm} dBm • ${CellExplain.word(CellExplain.level(c.tech,c.dbm))} • atinge pentru nume",13f).apply{minHeight=ui.dp(40);isClickable=true;isFocusable=true;setOnClickListener{nameCell(c)}},6)
         }
         val help=ui.foldCard(list,"Ce înseamnă valorile","cell-help")
@@ -400,11 +400,13 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
     }
     private fun nameCell(c:CellReading)=OwnDialog.show(activity,inventory,"Dă un nume antenei",CellExplain.site(c)?.let{"Antena $it"}?:"Celula ${c.pci?:"?"}","Celulă ${c.tech}",CellExplain.key(c),listOf(c.operator,CellExplain.band(c),CellExplain.identity(c)).filter{it.isNotBlank()}.joinToString(" • "),
         if(c.id==null)"Celula vecină nu își spune identitatea; numele se leagă de canal și de numărul PCI, care se pot repeta în altă zonă." else ""){cellShown=null}
+    /** Network that serves the phone, which may differ from the name sent by a shared antenna. */
+    private fun registered():String{val tm=activity.getSystemService(TelephonyManager::class.java)?:return "";return tm.networkOperatorName.orEmpty().ifBlank{CellExplain.network(CellExplain.plmn(tm.networkOperator.orEmpty()))}}
     private fun networkCard(list:LinearLayout,p:CellReading){
         val tm=activity.getSystemService(TelephonyManager::class.java);val n=ui.card(list,"Rețeaua și antena ta");val sim=tm?.simOperatorName.orEmpty()
         look.fact(n,"SIM",sim);look.fact(n,"Telefonul este înregistrat în",listOf(tm?.networkOperatorName.orEmpty(),CellExplain.plmn(tm?.networkOperator.orEmpty())).filter{it.isNotBlank()}.joinToString(" • "));look.fact(n,"Celula se anunță",listOf(p.operator,CellExplain.network(p.plmn)).filter{it.isNotBlank()}.distinct().joinToString(" • "))
         look.fact(n,"Roaming",if(tm?.isNetworkRoaming==true)"da" else "nu");look.fact(n,"Frecvență",CellExplain.frequency(p.tech,p.channel)?.let{"%.1f MHz".format(java.util.Locale.ROOT,it)}.orEmpty());p.extra.forEach{(k,v)->look.fact(n,k,v)}
-        CellExplain.mismatch(sim,p.operator.ifBlank{CellExplain.network(p.plmn)},tm?.isNetworkRoaming==true,if(tm==null)1 else if(Build.VERSION.SDK_INT>=30)tm.activeModemCount else @Suppress("DEPRECATION") tm.phoneCount,p.extra["Rețele pe aceeași antenă"].orEmpty())?.let{look.note(n,it,AppTheme.palette.warn).tag="cell:mismatch"}
+        CellExplain.mismatch(sim,p.operator.ifBlank{CellExplain.network(p.plmn)},tm?.isNetworkRoaming==true,if(tm==null)1 else if(Build.VERSION.SDK_INT>=30)tm.activeModemCount else @Suppress("DEPRECATION") tm.phoneCount,p.extra["Rețele pe aceeași antenă"].orEmpty(),registered())?.let{look.note(n,it,AppTheme.palette.warn).tag="cell:mismatch"}
         ui.put(n,ui.button("Dă un nume acestei antene"){nameCell(p)}.apply{tag="cell:name"},2)
     }
     private fun details(c:CellReading):String{val lte=c.tech.startsWith("4G");val nr=c.tech.startsWith("5G")

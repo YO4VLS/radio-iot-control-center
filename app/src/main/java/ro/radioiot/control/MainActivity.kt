@@ -216,7 +216,7 @@ class MainActivity : Activity() {
             player?.text="▶ Player";player?.isEnabled=true
         }
         lastSdrActive=state.active
-        val level="MHz · "+(sdrView?.level()?.let{String.format(Locale.US,"%.0f dBFS",it)}?:"—")
+        val level="MHz · "+(sdrView?.level()?.let{String.format(Locale.US,"%.0f dBFS",it)}?:"—")+(if(state.active&&c?.mode==RxMode.NFM)(state.tone?.let{String.format(Locale.US," · ton %.1f Hz",it)}?:"")+(SdrPlayback.toneFilter?.takeIf{it!=state.tone}?.let{String.format(Locale.US," · aștept tonul %.1f",it)}?:"") else "")
         sdrLevel?.let{if(it.text.toString()!=level)it.text=level}
     }
     private fun playerAction(){
@@ -579,7 +579,7 @@ class MainActivity : Activity() {
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
-                "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body);hamPanel?.render()}
+                "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,::listenOn,::prepareTx);satPanel?.render()}
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
@@ -866,14 +866,16 @@ class MainActivity : Activity() {
         // simulated or historical connection as active, especially for RF transmission.
         val tracker=AprsTrackerState
         if(tracker.active||tracker.starting){
-            metric("aprs",if(tracker.rf)(if(tracker.verified)"TNC conectat" else "Tracker radio") else if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
+            metric("aprs",if(tracker.rf&&tracker.net)(if(tracker.verified(true)&&tracker.verified(false))"Internet și radio" else if(tracker.verified(true))"Radio conectat" else if(tracker.verified(false))"Internet conectat" else "Tracker, mă conectez") else if(tracker.rf)(if(tracker.verified)"TNC conectat" else "Tracker radio") else if(tracker.verified)"APRS-IS verificat" else if(tracker.status=="APRS-IS RX-only")"APRS-IS RX" else "Tracker activ",
                 tracker.gpsStatus+" · "+(if(tracker.heardAt>0)"Repetat de ${tracker.heardVia}" else if(tracker.publish&&tracker.verified)(if(tracker.rf)"Emisie permisă" else "Beacon permis") else if(tracker.publish)(if(tracker.rf)"Aștept TNC-ul" else "Beacon: aștept verificare") else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
         }else metric("aprs","Oprit","Tracker / TNC")
         val ss=SdrPlayback.snapshot;metric("sdr",if(ss.active)if(ss.playing)"Player activ" else "RX activ" else "Oprit",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(ss.tuned/1e6) else "Recepție SDR")
         val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
         metric("tcp",if(tcpConnected)"Conectat" else if(tcpStatus.startsWith("Conectare"))"Conectare…" else "Neconectat",
             if(tcpConnected)tcpStatus.removePrefix("Conectat la ") else "Terminal text",if(tcpConnected)goodStatus else fg)
-        if(meshcoreMessageAt>0)metric("meshcore","Mesaj MQTT primit","Ultimul topic meshcore/ · ${checkedTime(meshcoreMessageAt)}")
+        val mesh=MeshHub.slots.filter{it.loaded}
+        if(mesh.isNotEmpty())metric("meshcore",mesh.joinToString(" • "){it.node.self?.name.orEmpty().ifBlank{"Nod conectat"}},mesh.sumOf{it.node.unread.values.sum()}.let{if(it==0)"Conectat, niciun mesaj nou" else if(it==1)"Un mesaj necitit" else "$it mesaje necitite"},goodStatus)
+        else if(meshcoreMessageAt>0)metric("meshcore","Mesaj MQTT primit","Ultimul topic meshcore/ · ${checkedTime(meshcoreMessageAt)}")
         else metric("meshcore","Neverificat","Acces prin MQTT / terminal")
         val usbCount=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.size?:0}.getOrNull()
         metric("usb",usbCount?.let{"$it disp."}?:"Indisponibil","USB OTG")
@@ -1214,14 +1216,14 @@ class MainActivity : Activity() {
         val to=center.coerceIn(range.first,range.last);bandTarget=to;sdrView?.place(to);sdrHandler.removeCallbacks(bandMove);sdrHandler.postDelayed(bandMove,450)
     }
     /** Restarts the same receiver around another centre; the demodulator, volume and player state are kept. */
-    private fun moveBand(hz:Long,center:Long?){
+    private fun moveBand(hz:Long,center:Long?,mode:RxMode?=null){
         val s=SdrPlayback.snapshot;val c=s.config?:return
         if(hz !in SdrTuning.limits(c.source)){Notice.makeText(this,"${SdrTuning.mhz(hz)} MHz nu poate fi recepționat cu ${c.title}.",Notice.LENGTH_LONG).show();return}
         if(c.source=="rtl"){sdrFrequencyField?.setText(SdrTuning.mhz(hz));Notice.makeText(this,"Driverul extern nu permite mutarea benzii. Oprește și pornește recepția pentru ${SdrTuning.mhz(hz)} MHz.",Notice.LENGTH_LONG).show();return}
-        val offset=c.mode!=RxMode.SPECTRUM&&!c.adsb&&!c.ook&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
-        val limits=SdrTuning.limits(c.source);val n=c.copy(hz=hz,center=(center?:SdrTuning.center(hz,c.rate,offset)).coerceIn(limits.first,limits.last),volume=rxVolume,squelch=rxSquelch)
+        val m=mode?:c.mode;val offset=m!=RxMode.SPECTRUM&&!c.adsb&&!c.ook&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
+        val limits=SdrTuning.limits(c.source);val n=c.copy(hz=hz,mode=m,center=(center?:SdrTuning.center(hz,c.rate,offset)).coerceIn(limits.first,limits.last),volume=rxVolume,squelch=rxSquelch)
         if(SdrPlayback.capture?.stopped==false)Notice.makeText(this,"Înregistrarea s-a încheiat la mutarea benzii.",Notice.LENGTH_LONG).show()
-        SdrPlayback.start(this,n,quiet=!s.playing)
+        SdrPlayback.start(this,n,quiet=!s.playing&&c.mode!=RxMode.SPECTRUM)
         sdrView?.reset(n.center,n.rate,"${n.title} · ${n.mode.name}");sdrView?.tune(hz);showFrequency(hz);sdrFrequencyField?.setText(SdrTuning.mhz(hz))
     }
     private fun showFrequency(hz:Long){
@@ -1266,7 +1268,16 @@ class MainActivity : Activity() {
             if(!prefs.contains("sdrStep")){step=SdrTuning.defaultStep(m);stepChip.text="Pas ${SdrTuning.stepLabel(step)}"}
             val state=SdrPlayback.snapshot
             if(SdrPlayback.setMode(m)){sdrView?.label("${state.config?.title} · ${m.name}")}
-            else if(state.active&&state.config?.mode!=m)Notice.makeText(this,"Trecerea între Spectru și un mod audio se aplică după oprirea și repornirea recepției.",Notice.LENGTH_LONG).show()
+            else if(state.active&&state.config?.mode!=m)moveBand(SdrPlayback.tuned,null,m)
+            refreshSdr()
+        }
+        /** Applies a saved frequency with its mode; reception continues when it is running. */
+        fun recall(m:SdrMemory){sdrFrequencyField?.setText(SdrTuning.mhz(m.hz))
+            val s=SdrPlayback.snapshot;val c=s.config
+            if(s.active&&c!=null&&!SdrTuning.inBand(m.hz,c.center,c.rate)){
+                if(c.source=="rtl"){moveBand(m.hz,null);return}
+                rxMode=m.mode;modeChips.forEach{(k,b)->ui.mark(b,k==m.mode)};moveBand(m.hz,null,m.mode)
+            }else{tuneTo(m.hz);setMode(m.mode)}
         }
         stepChip=ui.chip("Pas ${SdrTuning.stepLabel(step)}"){
             AlertDialog.Builder(this).setTitle("Pas de acord").setSingleChoiceItems(steps.map{SdrTuning.stepLabel(it)}.toTypedArray(),steps.indexOf(step)){d,i->
@@ -1326,11 +1337,11 @@ class MainActivity : Activity() {
         val memList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         var memories=SdrMemory.parse(prefString("sdrMemories",""))
         fun showMemories(){
-            memList.removeAllViews()
+            memList.removeAllViews();view.marks=memories.map{it.hz to it.name}
             if(memories.isEmpty())put(memList,text("Nicio memorie. Acordă o frecvență și salveaz-o aici.",13f,muted),4)
             memories.forEach{m->
                 val line=row().apply{isBaselineAligned=false}
-                line.addView(ui.chip("${m.name}\n${SdrTuning.display(m.hz)} ${m.mode.name}"){setMode(m.mode);freq.setText(SdrTuning.mhz(m.hz));tuneTo(m.hz)},LinearLayout.LayoutParams(0,-2,1f))
+                line.addView(ui.chip("${m.name}\n${SdrTuning.display(m.hz)} ${m.mode.name}"){recall(m)},LinearLayout.LayoutParams(0,-2,1f))
                 line.addView(ui.chip("✕"){
                     AlertDialog.Builder(this).setTitle("Ștergi memoria ${m.name}?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->
                         memories=memories-m;prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()}.show()
@@ -1346,11 +1357,16 @@ class MainActivity : Activity() {
                 prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()
             }.show()
         }.apply{tag="sdr:mem:save"},4)
-        put(mem,memList,0);showMemories()
+        put(mem,memList,0);showMemories();view.onMark={i->memories.getOrNull(i)?.let(::recall)}
+        put(mem,text("Memoriile aflate în banda recepționată apar cu verde pe spectru. Atinge numele ca să treci pe frecvența și modul lor.",12f,muted),0)
 
         val c=card(body,"Recepție")
         control(c,"Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
         control(c,"Squelch",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat();SdrPlayback.squelch=rxSquelch;prefs.edit().putFloat("sdrSquelch",rxSquelch).apply()}
+        val tones=listOf("Orice emisie")+TxSignals.ctcss.map{"%.1f Hz".format(Locale.US,it)}
+        SdrPlayback.toneFilter=prefs.getFloat("sdrTone",0f).toDouble().let{v->TxSignals.ctcss.firstOrNull{kotlin.math.abs(it-v)<.05}}
+        ui.labeled(c,"Ascult numai emisiile cu tonul CTCSS (NFM)",PanelForm(this,ui).spinner(tones,SdrPlayback.toneFilter?.let{TxSignals.ctcss.indexOf(it)+1}?:0){i->SdrPlayback.toneFilter=TxSignals.ctcss.getOrNull(i-1);prefs.edit().putFloat("sdrTone",(SdrPlayback.toneFilter?:0.0).toFloat()).apply()}.apply{tag="sdr:tone"},
+            "Oprește sunetul până când se aude tonul ales. Tonul este recunoscut după aproximativ două secunde, deci începutul emisiei nu se aude. Tonul auzit apare lângă nivel, sus.")
         put(c,text("Rată de eșantionare (MS/s)",13f,muted),0)
         val rate=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0.250","1.024","2.048","2.400","8.000 (HackRF)","10.000 (HackRF)","20.000 (HackRF)"));setSelection(sdrRate)

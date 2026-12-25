@@ -29,6 +29,7 @@
     <application android:name=".RadioApplication" android:label="Radio &amp; IoT Control Center" android:icon="@drawable/ic_radio" android:theme="@style/AppTheme" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="true" android:supportsRtl="true">
         <service android:name=".SdrPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback|connectedDevice" />
         <service android:name=".AprsTrackerService" android:exported="false" android:foregroundServiceType="location|connectedDevice" />
+        <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".WeatherAlertJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".SatAlertReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter>
