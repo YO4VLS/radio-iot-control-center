@@ -83,6 +83,7 @@ class MainActivity : Activity() {
             Module("IoT utilitare","ADS-B și ESPHome","iot")
         )),
         Group("Instrumente", "more", listOf(
+            Module("Casă și curte","Planul casei și al terenului","home"),
             Module("Echipamente","Inventar local și notițe","inventory"),
             Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
             Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
@@ -107,6 +108,7 @@ class MainActivity : Activity() {
     private var txPanel:TxPanel?=null
     private var satPanel:SatPanel?=null
     private var hfPanel:HfPanel?=null
+    private var sitePanel:SitePanel?=null
     private var emPanel:EmPanel?=null
     private var backupPanel:BackupPanel?=null;private var settingsPanel:SettingsPanel?=null
     private val LOG_OUT=7963
@@ -348,6 +350,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
+        safeClose("Casă și curte"){sitePanel?.close()};sitePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
@@ -387,7 +390,7 @@ class MainActivity : Activity() {
     @Deprecated("Back navigation")
     override fun onBackPressed() {
         // First inside the module, then along the path that led here, and only then out of the application.
-        if(aprsPanel?.back()==true||meshPanel?.back()==true)return
+        if(aprsPanel?.back()==true||meshPanel?.back()==true||sitePanel?.back()==true)return
         val last=path.back()
         if(last==null){if(screen=="Acasă")super.onBackPressed() else navigate("Acasă")}
         else{screen=last.first;AppLog.event(this,"NAV","înapoi: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,last.second)}}}
@@ -583,6 +586,7 @@ class MainActivity : Activity() {
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,::listenOn,::prepareTx);satPanel?.render()}
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
+                "Casă și curte" -> {sitePanel=SitePanel(this,body);sitePanel?.render()}
                 "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
@@ -1542,6 +1546,7 @@ class MainActivity : Activity() {
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==SitePanel.IMAGE){ui.action("Imaginea planului"){sitePanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
         if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}
         if(requestCode==EmPanel.NET_OUT){ui.action("Export EmComm"){emPanel?.fileResult(resultCode,data)};return}
@@ -1613,6 +1618,7 @@ class MainActivity : Activity() {
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
           "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
+          "Casă și curte" to "Editor de planuri cu imagine sau PDF, scară, laturi și suprafețe: nou, neîncercat pe telefon. Rămân colțurile prin GPS, hărțile de semnal Wi-Fi și mobil, exportul, pachetul Home Assistant și sugestiile pentru routere.",
           "Scanări noi" to "Bluetooth Classic, drone Remote ID, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și indiciul de bruiaj GPS sunt noi și netestate pe echipamente. Rămân codurile QR și de bare.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",

@@ -262,7 +262,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA")
+                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","Casă și curte")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -447,6 +447,19 @@ class SmokeInstrumentation : Instrumentation() {
             check(notes.getNotificationChannel(AlertCenter.channel(a,AlertKind.WIND,2))?.importance==android.app.NotificationManager.IMPORTANCE_HIGH){"Sound channel"}
             val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);WeatherAlerts.enable(a,true);check(jobs.getPendingJob(WeatherAlerts.JOB)?.isPersisted==true){"Weather job"};WeatherAlerts.enable(a,false);check(jobs.getPendingJob(WeatherAlerts.JOB)==null){"Weather job still active"}
             val sample=SignalSample(System.currentTimeMillis(),"Pod","4G LTE","Exemplu","B3 • 1800 MHz",-90,-10,12,"celula 1",null,null);val pdf=SignalSurvey.pdf(SignalSurvey.report(List(400){sample.copy(place="Loc ${it%60}")},SignalSurvey.Header("Telefon","SIM","Rețea","","",false),System.currentTimeMillis()));check(String(pdf,0,5,Charsets.US_ASCII)=="%PDF-"&&pdf.size>3000){"PDF ${pdf.size}"}
+            // House and yard: a project drawn by touch, saved, found again; image and PDF import on the real decoder.
+            fun wait(what:String,f:()->Boolean){for(i in 0 until 80){var ok=false;runOnMainSync{ok=f()};if(ok)return;Thread.sleep(100)};error("Timeout: $what")}
+            fun confirm()=runOnMainSync{val b=windows().firstNotNullOfOrNull{w->find(w){it.id==android.R.id.button1&&it.isShown}}?:error("Dialog missing");check(b.performClick())}
+            click("nav:Acasă");click("module:Casă și curte");click("site:new");confirm();waitForIdleSync();shows("site:title","Casa mea");shows("site:state","Plan gol")
+            fun touch(x:Float,y:Float){runOnMainSync{val v=find(viewRoot()){it.tag=="site:plan"}!!;check(v.width>0&&v.height>0){"Plan without size"};val t=android.os.SystemClock.uptimeMillis()
+                for(k in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)){val m=android.view.MotionEvent.obtain(t,t+30,k,v.width*x,v.height*y,0);v.dispatchTouchEvent(m);m.recycle()}};waitForIdleSync()}
+            click("site:draw");touch(.2f,.2f);touch(.8f,.2f);touch(.8f,.8f);shows("site:state","3 colțuri");click("site:close");shows("site:measure","suprafață");click("site:undo");shows("site:state","Plan gol");click("site:redo")
+            click("site:level:1");shows("site:state","Plan gol");click("site:back");wait("project list"){find(viewRoot()){it.tag=="site:open"}!=null}
+            click("site:open");wait("project"){find(viewRoot()){it.tag=="site:title"}!=null};runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.startsWith("Casă / clădire •")}!=null){"Saved outline missing"}}
+            val siteId=SiteStore.newId()+"t";val sitePng=java.io.File(a.cacheDir,"site.png");android.graphics.Bitmap.createBitmap(3000,1500,android.graphics.Bitmap.Config.ARGB_8888).also{b->sitePng.outputStream().use{b.compress(android.graphics.Bitmap.CompressFormat.PNG,90,it)}}
+            val siteCopy=SiteStore.fetch(a,android.net.Uri.fromFile(sitePng));val pic=SiteStore.import(a,siteId,siteCopy,0);check(pic.second==2400&&pic.third==1200&&SiteStore.pages(siteCopy)==0){"Image import: $pic"};check(SiteStore.image(a,siteId,pic.first).getPixel(5,5)==android.graphics.Color.WHITE){"Transparent image must become white"}
+            val sitePdf=java.io.File(a.cacheDir,"site.pdf");sitePdf.writeBytes(SignalSurvey.pdf(List(200){"rând $it"}.joinToString("\n")));check(SiteStore.pages(sitePdf)>1);val sheet=SiteStore.import(a,siteId,sitePdf,1);check(sheet.third==2400&&sheet.second in 1690..1705){"PDF import: $sheet"}
+            val siteText=java.io.File(a.cacheDir,"site.txt").apply{writeText("text")};check(runCatching{SiteStore.import(a,siteId,siteText,0)}.isFailure);SiteStore.delete(a,siteId);listOf(sitePng,siteCopy,sitePdf,siteText).forEach{it.delete()};click("site:back")
             click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
@@ -528,7 +541,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: house and yard plan drawn, saved and reopened; image and PDF import\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

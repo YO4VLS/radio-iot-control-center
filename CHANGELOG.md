@@ -3,6 +3,10 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- New module "Casă și curte" (Instrumente): plans of the yard and of each floor, drawn by the user. Opens only on request; no internet, GPS, camera or new permission; its work queue ends when idle.
+- Background image from a photo or a PDF page (cadastral document, house plan). A reduced copy without metadata is kept; the original is not changed. Scale from one known distance, straightening after a wall, 90° rotation, visibility.
+- Lines for property, building, room, wall and fence: right-angle help, corners that can be dragged, added or deleted, typed side length, perimeter, area, warning for crossing sides, and the source of the position (drawn, tape, cadastral document). Rooms can be added from tape dimensions.
+- Undo and redo up to 60 steps, automatic saving, several projects. Plans are not yet in the backup file, cannot yet be exported and hold no signal measurements. Not tried on a real phone.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
