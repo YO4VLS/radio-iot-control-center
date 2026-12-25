@@ -134,6 +134,8 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     fun title(chat: String) = if (chat.startsWith("h:")) chat.drop(2) else contact(chat)?.name?.ifBlank { null } ?: ("Necunoscut " + chat.drop(2).take(6))
     /** Receives technical notes for the application log; names and messages of other people never reach it. */
     var trace: (String) -> Unit = {}
+    /** A message that nobody is reading at this moment: conversation and message. */
+    var arrived: (String, MeshMsg) -> Unit = { _, _ -> }
     fun note(s: String, private: Boolean = false) { log.addLast(s); while (log.size > 300) log.removeFirst(); if (!private) trace(s) }
 
     fun begin() { send(MeshCoreProtocol.query()) { r -> device = r?.let(MeshFrames::device); refreshSelf { load() } } }
@@ -196,7 +198,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     }
     private fun add(chat: String, m: MeshMsg) {
         val l = chats.remove(chat) ?: mutableListOf(); l += m; while (l.size > 300) l.removeAt(0); chats[chat] = l
-        if (!m.mine && open != chat) unread[chat] = (unread[chat] ?: 0) + 1
+        if (!m.mine && open != chat) { unread[chat] = (unread[chat] ?: 0) + 1; arrived(chat, m) }
     }
     /** Transmits by radio; the screen asks for the owner's consent first. Returns a problem or null. */
     fun say(chat: String, text: String): String? {

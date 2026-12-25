@@ -48,6 +48,8 @@ class EmStore(private val file: File) {
 /** Continuous tone coded squelch detection on demodulated NFM audio. */
 class CtcssDetector(private val found: (String) -> Unit) {
     private val rate = 2000.0; private val buffer = DoubleArray(2000); private var fill = 0; private var sum = 0.0; private var count = 0; private var last: Double? = null; private var candidate: Double? = null
+    /** Tone heard now, or null; it is confirmed after about two seconds. */
+    val current get() = last
     fun feed(p: ShortArray) { for (v in p) { sum += v; if (++count == 24) { buffer[fill++] = sum / 24; sum = 0.0; count = 0; if (fill == buffer.size) { analyse(); fill = 0 } } } }
     private fun analyse() {
         val mean = buffer.average(); fun level(hz: Double): Double { var a = 0.0; var b = 0.0; for (i in buffer.indices) { val w = .5 - .5 * kotlin.math.cos(2 * Math.PI * i / (buffer.size - 1)); val x = (buffer[i] - mean) * w; a += x * kotlin.math.cos(2 * Math.PI * hz * i / rate); b += x * kotlin.math.sin(2 * Math.PI * hz * i / rate) }; return kotlin.math.hypot(a, b) / buffer.size }

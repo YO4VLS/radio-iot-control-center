@@ -37,6 +37,14 @@ class SdrSpectrumView(context: Context): View(context) {
     /** The band was dragged past its edge: the new centre wanted, in Hz. */
     var onShift:((Long)->Unit)?=null
     val centerHz get()=center
+    /** Saved frequencies, shown as named flags above the graph; a touch near one reports its place in the list. */
+    var marks:List<Pair<Long,String>> =emptyList();set(v){if(field!=v){field=v;invalidate()}}
+    var onMark:((Int)->Unit)?=null
+    private fun markX(hz:Long):Float{val f=((hz-(center-rate/2.0))/rate-from)/span;return if(f in 0.0..1.0)chartLeft()+(chartRight()-chartLeft())*f.toFloat() else -1f}
+    private fun markAt(x:Float,y:Float):Int{
+        val d=resources.displayMetrics.density;if(onMark==null||y>60*d)return -1
+        return marks.indices.filter{markX(marks[it].first)>=0}.minByOrNull{abs(markX(marks[it].first)-x)}?.takeIf{abs(markX(marks[it].first)-x)<18*d}?:-1
+    }
     /** Shows another band at once; data follows when the receiver gets there. */
     fun place(hz:Long){if(center==hz)return;center=hz;spectrum=null;maxTrace=null;resetZoom()}
     private fun chartLeft()=43*resources.displayMetrics.density
@@ -73,7 +81,7 @@ class SdrSpectrumView(context: Context): View(context) {
             MotionEvent.ACTION_MOVE->{if(!scale.isInProgress&&event.pointerCount==1&&!scaled){if(abs(event.x-downX)>8*resources.displayMetrics.density)dragging=true;if(dragging){val delta=(event.x-lastX)/(chartRight()-chartLeft()).coerceAtLeast(1f);from=(from-delta*span).let{if(onShift==null)it.coerceIn(0f,1f-span) else it.coerceIn(-1f,2f-span)};invalidate()}};lastX=event.x;return true}
             MotionEvent.ACTION_UP->{val out=if(from<0f)from else if(from+span>1f)from+span-1f else 0f
                 if(dragging&&out!=0f){if(abs(out)>span*.08f){val hz=(center+rate*(from+span/2-.5)).roundToLong();onShift?.invoke(hz)};from=from.coerceIn(0f,1f-span);invalidate()}
-                if(!dragging&&!scaled&&event.x in chartLeft()..chartRight()&&event.y>30*resources.displayMetrics.density){val f=from+span*fraction(event.x);val hz=(center-rate/2.0+rate*f).roundToLong();selected=hz;onTune?.invoke(hz);invalidate();requestFocus();performClick()};parent?.requestDisallowInterceptTouchEvent(false);return true}
+                if(!dragging&&!scaled&&event.x in chartLeft()..chartRight()&&event.y>30*resources.displayMetrics.density){val mark=markAt(event.x,event.y);if(mark>=0){onMark?.invoke(mark);performClick();return true};val f=from+span*fraction(event.x);val hz=(center-rate/2.0+rate*f).roundToLong();selected=hz;onTune?.invoke(hz);invalidate();requestFocus();performClick()};parent?.requestDisallowInterceptTouchEvent(false);return true}
             MotionEvent.ACTION_CANCEL->{from=from.coerceIn(0f,1f-span);invalidate();parent?.requestDisallowInterceptTouchEvent(false);return true}
         };return true
     }
@@ -118,6 +126,12 @@ class SdrSpectrumView(context: Context): View(context) {
         }
         val target=(selected-(center-rate/2.0))/rate
         if(target>=from&&target<=from+span){val mid=l+(r-l)*((target-from)/span).toFloat();paint.color=AppTheme.palette.warn;canvas.drawLine(mid,top,mid,bottom,paint)}
+        var free=l
+        marks.indices.sortedBy{marks[it].first}.forEach{i->val x=markX(marks[i].first);if(x>=0){
+            paint.color=AppTheme.palette.good;paint.strokeWidth=1.5f*d;canvas.drawLine(x,top,x,bottom,paint);paint.strokeWidth=0f
+            val name=marks[i].second.take(14);paint.textSize=11*d;val w=paint.measureText(name);val at=(x+3*d).coerceAtMost(r-w)
+            // A name that would cover the previous one is left out; its line stays.
+            if(at>=free){label(name,at,top+13*d,AppTheme.palette.good);free=at+w+6*d}}}
         if(data!=null) {
             val path=Path()
             val first=(from*(data.size-1)).roundToInt().coerceAtLeast(0);val last=((from+span)*(data.size-1)).roundToInt().coerceAtMost(data.lastIndex)

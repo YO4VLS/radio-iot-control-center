@@ -136,43 +136,44 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         path.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,n:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,n:Int){};override fun afterTextChanged(s:android.text.Editable?)=showUse()})
         val internet=ui.card(settings,"Internet (APRS-IS)").also{internetCard=it}
         isStatus=ui.text("Internet deconectat");ui.put(internet,isStatus)
-        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",sessionPass,true);passField=pass;val filter=field("Filtru server",prefs.getString("isFilter","r/44.45/28.55/100")?:"r/44.45/28.55/100")
+        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",if(sessionPass!="-1")sessionPass else vault.load(call.text.toString())?:"-1",true);passField=pass;val filter=field("Filtru server",prefs.getString("isFilter","r/44.45/28.55/100")?:"r/44.45/28.55/100")
         ui.labeled(internet,"Server",ih,"Calculatorul prin care primești stațiile. euro.aprs2.net alege automat un server din Europa.");ui.labeled(internet,"Port",ip,"14580 este portul obișnuit, cu filtru. Schimbă-l numai dacă serverul cere altul.")
-        ui.labeled(internet,"Passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Nu se salvează; îl scrii la fiecare sesiune.")
+        ui.labeled(internet,"Passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Se ține numai până închizi aplicația, dacă nu alegi mai jos să fie păstrat.")
+        keepPass=check("Ține minte passcode-ul pe acest telefon, criptat").apply{tag="aprs:pass:keep";isChecked=vault.kept(call.text.toString());setOnCheckedChangeListener{_,v->if(v)savePass() else vault.forget()}};ui.put(internet,keepPass!!)
         ui.labeled(internet,"Ce zonă primesc (filtru)",filter,"r/45.0/25.0/100 înseamnă stațiile aflate la cel mult 100 km de punctul 45.0 N, 25.0 E. O zonă mare aduce mult trafic.")
         fun saveInternet(){prefs.edit().putString("isHost",ih.text.toString()).putString("isPort",ip.text.toString()).putString("isFilter",filter.text.toString()).apply()}
         saveConnection=::saveInternet;setFilter={filter.setText(it)}
         trackerStatus=ui.text("Tracker în fundal: oprit",14f,true);ui.put(actions,trackerStatus)
-        way=spinner(listOf("Internet (APRS-IS)","Radio (TNC KISS)")).apply{tag="aprs:tracker:way";setSelection(prefs.getInt("trackerWay",0).coerceIn(0,1))}
-        ui.labeled(actions,"Trackerul folosește",way,"Trackerul merge și cu ecranul stins. Prin internet ajunge pe hartă fără stație radio. Prin radio folosește stația sau TNC-ul conectat și este auzit de stațiile din jur.")
+        way=spinner(listOf("Internet (APRS-IS)","Radio (TNC KISS)","Internet și radio, împreună")).apply{tag="aprs:tracker:way";setSelection(prefs.getInt("trackerWay",0).coerceIn(0,2))}
+        ui.labeled(actions,"Trackerul folosește",way,"Trackerul merge și cu ecranul stins. Prin internet ajunge pe hartă fără stație radio. Prin radio folosește stația sau TNC-ul conectat și este auzit de stațiile din jur. Împreună: fiecare parte se reconectează separat, deci rămâi pe hartă și când una cade. Pachetele auzite prin radio nu sunt trimise pe internet.")
         tncLine=ui.text("",13f).apply{tag="aprs:tracker:tnc"};ui.put(actions,tncLine)
         val publish=check("");ui.put(actions,publish)
         val smart=check("Trimite inteligent: mai des la viteză și în viraje, mai rar când stai (SmartBeaconing)");ui.put(actions,smart)
         val go=ui.button(""){
             runCatching{
-                val rf=if(way.selectedItemPosition==1)TrackerRf(tnc?:error("Conectează întâi TNC-ul o dată, din Setări și conexiuni → TNC RF"),rfPath(),prefs.getInt("profile",0)==1) else null
+                val net=way.selectedItemPosition!=1;val rf=if(way.selectedItemPosition>=1)TrackerRf(tnc?:error("Conectează întâi TNC-ul o dată, din Setări și conexiuni → TNC RF"),rfPath(),prefs.getInt("profile",0)==1) else null
                 val c=TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString(),filter.text.toString(),
-                    interval.text.toString().toIntOrNull()?:0,symbol.text.toString(),comment.text.toString(),publish.isChecked,smart.isChecked,rf)
+                    interval.text.toString().toIntOrNull()?:0,symbol.text.toString(),comment.text.toString(),publish.isChecked,smart.isChecked,rf,net)
                 c.validate()
-                AlertDialog.Builder(a).setTitle(if(rf!=null)"Pornești trackerul prin radio?" else "Pornești trackerul APRS-IS?")
-                    .setMessage(if(rf!=null)(if(c.publish)"Stația va emite automat poziția ta, prin ${rf.tnc.name}, inclusiv cu ecranul stins și după reconectarea TNC-ului.\n\nIndicativ: ${c.call}\nCale: ${rf.path.joinToString(",").ifBlank{"direct"}}\nInterval: "+(if(c.smart)"adaptiv, între 1 și ${c.minutes} minute" else "${c.minutes} minute")+"\n\nFrecvența este cea setată în radio; aplicația nu o poate verifica. Confirmi că ai autorizație pentru ea. Permisiunea este valabilă numai până oprești trackerul, de aici sau din notificare."
-                            else "Recepție APRS prin ${rf.tnc.name} și GPS local, fără nicio emisie, inclusiv cu ecranul stins. Oprești trackerul de aici sau din notificare.")
+                AlertDialog.Builder(a).setTitle(if(rf!=null&&net)"Pornești trackerul prin internet și radio?" else if(rf!=null)"Pornești trackerul prin radio?" else "Pornești trackerul APRS-IS?")
+                    .setMessage(if(rf!=null)(if(c.publish)"Stația va emite automat poziția ta, prin ${rf.tnc.name}, inclusiv cu ecranul stins și după reconectarea TNC-ului.\n\nIndicativ: ${c.call}\nCale: ${rf.path.joinToString(",").ifBlank{"direct"}}\nInterval: "+(if(c.smart)"adaptiv, între 1 și ${c.minutes} minute" else "${c.minutes} minute")+"\n\nFrecvența este cea setată în radio; aplicația nu o poate verifica. Confirmi că ai autorizație pentru ea. Permisiunea este valabilă numai până oprești trackerul, de aici sau din notificare."+(if(net)"\n\nAceeași poziție este publicată și pe internet (APRS-IS), cu passcode-ul trimis necriptat, și poate apărea pe aprs.fi." else "")
+                            else "Recepție APRS prin ${rf.tnc.name}${if(net)", internet" else ""} și GPS local, fără nicio emisie, inclusiv cu ecranul stins. Oprești trackerul de aici sau din notificare.")
                         else if(c.publish)"Poziția GPS va fi publicată periodic și poate apărea pe aprs.fi, inclusiv cu ecranul stins. Passcode-ul APRS-IS este transmis prin TCP necriptat. Oprești trackerul din notificare. Nu emite RF."
                         else "Recepție APRS-IS și GPS local, fără beacon automat. Poți continua să recepționezi pachete cu ecranul stins. Oprești trackerul din notificare. Nu emite RF.")
                     .setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->
                         authorizeTracker(rf?.tnc?.kind){
                             runCatching{
                                 save();saveInternet();periodic=false;main.removeCallbacks(ticker)
-                                if(rf!=null){disconnectRf();tx.isChecked=false;route.setSelection(0)} else {disconnectIs();igate.isChecked=false;route.setSelection(1)}
+                                if(rf!=null){disconnectRf();tx.isChecked=false};if(net){disconnectIs();sessionPass=pass.text.toString();savePass()};igate.isChecked=false;route.setSelection(if(rf!=null)0 else 1)
                                 AprsTrackerState.start(a,c);pollTracker()
                             }.onFailure{trackerStatus.text=it.message?:"Tracker indisponibil"}
                         }
                     }.show()
             }.onFailure{trackerStatus.text=it.message?:"Configurare invalidă"}
         }.apply{tag="aprs:tracker:start"};ui.put(actions,go)
-        fun showWay(){val rf=way.selectedItemPosition==1
-            publish.text=if(rf)"Emite poziția GPS periodic prin radio" else "Publică poziția GPS periodic (APRS-IS)"
-            go.text=if(rf)"▶ Pornește trackerul prin radio" else "▶ Pornește trackerul APRS-IS";tncLine.visibility=if(rf)View.VISIBLE else View.GONE;showTnc()}
+        fun showWay(){val both=way.selectedItemPosition==2;val rf=way.selectedItemPosition>=1
+            publish.text=if(both)"Publică poziția GPS pe internet și emite-o prin radio, periodic" else if(rf)"Emite poziția GPS periodic prin radio" else "Publică poziția GPS periodic (APRS-IS)"
+            go.text=if(both)"▶ Pornește trackerul pe internet și radio" else if(rf)"▶ Pornește trackerul prin radio" else "▶ Pornește trackerul APRS-IS";tncLine.visibility=if(rf)View.VISIBLE else View.GONE;showTnc()}
         way.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:AdapterView<*>?){}
             override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){if(prefs.getInt("trackerWay",0)!=i){prefs.edit().putInt("trackerWay",i).apply();publish.isChecked=false};showWay()}}
         showWay()
@@ -181,8 +182,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(internet,ui.button("Conectează la internet"){connectInternet?.invoke()})
         ui.put(internet,ui.button("Deconectează de la internet"){disconnectIs()})
         connectInternet={
-            runCatching{sessionPass=pass.text.toString();val me=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=filter.text.toString()
-                require(AprsTrackerState.rf||!AprsTrackerState.active&&!AprsTrackerState.starting){"Trackerul rulează deja. Folosește conexiunea trackerului."};require(po in 1..65535&&h.isNotBlank())
+            runCatching{sessionPass=pass.text.toString();savePass();val me=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=filter.text.toString()
+                require(!AprsTrackerState.net||!AprsTrackerState.active&&!AprsTrackerState.starting){"Trackerul rulează deja. Folosește conexiunea trackerului."};require(po in 1..65535&&h.isNotBlank())
                 save();saveInternet();route.setSelection(1);disconnectIs();val gen=isGen;val l=AprsIsLink({p->main.post{if(active&&gen==isGen)receive(p,false)}},{s->AppLog.event(a,"APRS-IS",s);main.post{if(active&&gen==isGen)isStatus.text=s}});isLink=l;l.connect(h,po,me,pw,f)
             }.onFailure{isStatus.text=it.message;Notice.makeText(a,it.message?:"Conectare nereușită",Notice.LENGTH_LONG).show()}
         }
@@ -202,7 +203,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(tracking,ui.button("Urmărește poziția GPS"){authorizeLocation{startGpsLive()}})
         ui.put(tracking,ui.button("Trimite poziția acum"){beaconNow()})
         ui.put(tracking,ui.button("Trimite poziția periodic, cât este deschis ecranul"){confirm("Activezi beacon periodic cât timp modulul este deschis?"){
-            require(!AprsTrackerState.active||AprsTrackerState.rf!=(route.selectedItemPosition==0)){"Trackerul rulează deja pe această rută"};require((interval.text.toString().toLongOrNull()?:0) in 2L..60L){"Interval invalid"};beacon(false);periodic=true;main.removeCallbacks(ticker);main.postDelayed(ticker,interval.text.toString().toLong()*60000);append("Beacon periodic pornit")
+            require(!trackerHere(route.selectedItemPosition==0)){"Trackerul rulează deja pe această rută"};require((interval.text.toString().toLongOrNull()?:0) in 2L..60L){"Interval invalid"};beacon(false);periodic=true;main.removeCallbacks(ticker);main.postDelayed(ticker,interval.text.toString().toLong()*60000);append("Beacon periodic pornit")
         }})
         ui.put(tracking,ui.button("Oprește trimiterea periodică"){periodic=false;main.removeCallbacks(ticker);append("Beacon periodic oprit")})
         val radio=ui.card(settings,"Stație radio sau TNC").also{radioCard=it}
@@ -274,27 +275,29 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         updateMessages();updateIncoming()
         iss=AprsIssCard(a,ui,page,book,{ownMapPoint()?.pos?.let{it.lat to it.lon}?:a.getSharedPreferences("radio_iot",Context.MODE_PRIVATE).getString("hamLocator","").orEmpty().takeIf{HamMath.validLocator(it)}?.let{HamMath.center(it)}},
             {AprsProtocol.normalize(call.text.toString())},{i->profile.setSelection(i);applyProfile(i)},satellites)
-        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul sau TNC-ul radio, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
+        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul, TNC-ul radio sau pe amândouă, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
         openTab(0);showIdentity();refreshStations();resume()
         // First use: offered on the screen, never as a blocking window.
         if(call.text.isBlank())startSetup()
     }
     companion object{
-        /** Kept until the application closes, never written to storage. */
+        /** Kept until the application closes; written to storage only by [AprsPasscode], at the owner's choice. */
         private var sessionPass="-1"
         private const val FERRITE="Radtel RT-950 Pro cu firmware Ferrite, setări în stație: MENU 0921 Bluetooth pornit; MENU 058 Bluetooth; MENU 053 KISS; MENU 054 frecvența 144.800 MHz (slotul C)."
     }
     private var internetCard:LinearLayout?=null;private var radioCard:LinearLayout?=null;private var connectInternet:(()->Unit)?=null;private val useChips=ArrayList<Button>();private var useText:TextView?=null;private var useAction:Button?=null
     private fun use()=prefs.getInt("use",if(prefs.getInt("trackerWay",0)==0)0 else 1).coerceIn(0,2)
-    private var finder:RadioFinder?=null;private var beaconLocator:StationLocator?=null;private var allowing=false;private var passField:EditText?=null
+    private var finder:RadioFinder?=null;private var beaconLocator:StationLocator?=null;private var allowing=false;private var passField:EditText?=null;private var keepPass:CheckBox?=null;private val vault by lazy{AprsPasscode(a)}
+    /** Writes the passcode only when the owner ticked the box; a refused write is reported, never replaced by plain text. */
+    private fun savePass(){val p=passField?.text?.toString().orEmpty().trim();if(keepPass?.isChecked==true&&AprsPasscode.valid(p)&&!vault.keep(call.text.toString(),p))say("Passcode-ul nu a putut fi păstrat criptat; rămâne numai în memorie.")}
     private var useNow:TextView?=null;private var pathChip:Button?=null;private var otherRadio:Button?=null
-    private fun trackerHere(rf:Boolean)=AprsTrackerState.active&&AprsTrackerState.rf==rf
+    private fun trackerHere(rf:Boolean)=AprsTrackerState.active&&(if(rf)AprsTrackerState.rf else AprsTrackerState.net)
     private fun need(rf:Boolean,position:Boolean)=BeaconNeed.of(runCatching{own()}.isSuccess,rf,if(trackerHere(rf))true else if(rf)link?.ready==true else isLink?.isClosed==false,
-        if(trackerHere(rf))AprsTrackerState.verified else if(rf)link?.canSend==true else isLink?.verified==true,!rf&&(if(trackerHere(false))AprsTrackerState.status.contains("RX-only") else isStatus.text.contains("RX-only")),position,tx.isChecked||trackerHere(rf))
+        if(trackerHere(rf))AprsTrackerState.verified(rf) else if(rf)link?.canSend==true else isLink?.verified==true,!rf&&(if(trackerHere(false))AprsTrackerState.receiveOnly else isStatus.text.contains("RX-only")),position,tx.isChecked||trackerHere(rf))
     /** The exact reason instead of a list of possible ones. */
     private fun whyNot(rf:Boolean)=when{
         trackerHere(rf)&&!AprsTrackerState.publish->"Trackerul este pornit doar pentru recepție. Oprește-l sau pornește-l cu trimiterea poziției."
-        trackerHere(rf)&&rf&&!AprsTrackerState.verified->"Trackerul nu are legătură cu stația."
+        trackerHere(rf)&&rf&&!AprsTrackerState.verified(true)->"Trackerul nu are legătură cu stația."
         else->need(rf,true)?.text?:"Pachetul nu a fost acceptat. Calea trebuie să fie cea cu care a pornit trackerul."
     }
     private fun say(s:String){Notice.makeText(a,s,Notice.LENGTH_LONG).show();append(s)}
@@ -340,7 +343,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private var lastBeacon=0L
     private fun askPasscode(){
         val f=field("Passcode APRS","",true);val box=LinearLayout(a).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(f,LinearLayout.LayoutParams(-1,-2))}
-        AlertDialog.Builder(a).setTitle("Passcode APRS").setMessage("Serverul îl cere ca să poți trimite cu indicativul tău. Rămâne în memorie numai până închizi aplicația.").setView(box).setNegativeButton("Renunță",null)
+        AlertDialog.Builder(a).setTitle("Passcode APRS").setMessage("Serverul îl cere ca să poți trimite cu indicativul tău. Rămâne în memorie numai până închizi aplicația; îl poți păstra criptat din Setări și conexiuni → Internet.").setView(box).setNegativeButton("Renunță",null)
             .setPositiveButton("Conectează"){_,_->val v=f.text.toString().trim();if(!v.matches(Regex("[0-9]{1,6}")))say("Passcode invalid: numai cifre.") else{passField?.setText(v);connectInternet?.invoke()}}.show()
     }
     private fun choosePath(){
@@ -380,7 +383,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun chooseUse(i:Int){
         prefs.edit().putInt("use",i).apply();val p=prefs.getInt("profile",0)
         // Only choices are changed; connections and the tracker keep running, and transmitting is never allowed from here.
-        way.setSelection(if(i==0)0 else 1);profile.setSelection(if(i==0)2 else if(p==2)0 else p);applyProfile(profile.selectedItemPosition);showUse()
+        way.setSelection(if(i==0)0 else way.selectedItemPosition.coerceAtLeast(1));profile.setSelection(if(i==0)2 else if(p==2)0 else p);applyProfile(profile.selectedItemPosition);showUse()
     }
     private fun showUse(){
         val u=use();useChips.forEachIndexed{i,b->ui.mark(b,i==u)};val all=prefs.getBoolean("allSettings",false)
@@ -394,7 +397,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(::path.isInitialized)pathChip?.text="Cale: "+PathChoice.title(path.text.toString())
         val rf=u!=0
         val now=if(!::tx.isInitialized||!::isStatus.isInitialized)"" else when{
-            trackerHere(rf)->"Trackerul rulează: ${AprsTrackerState.status}"
+            trackerHere(rf)->"Trackerul rulează: ${AprsTrackerState.status(rf)}"
             on&&(if(rf)link?.ready==true else isLink?.verified==true)->"Conectat. Poți trimite un beacon."+(if(lastBeacon>0)" Ultimul: ${java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(lastBeacon))}." else "")
             on->if(rf)status.text.toString() else if(isStatus.text.contains("RX-only"))"Conectat, doar recepție. Pentru beacon îți cer passcode-ul." else isStatus.text.toString()
             rf&&status.text.toString()!="RF deconectat"->status.text.toString()
@@ -435,13 +438,13 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         save()
         val ok=if(rf){
             // The tracker owns the TNC and carries its own session permission.
-            if(AprsTrackerState.active&&AprsTrackerState.rf)return AprsTrackerState.send(p).also{if(it)append("TX KISS prin tracker (RF neconfirmat): "+p.line())}
+            if(trackerHere(true))return AprsTrackerState.send(p).also{if(it)append("TX KISS prin tracker (RF neconfirmat): "+p.line())}
             if(!tx.isChecked)return false
             val raw=AprsProtocol.encode(p)
             // Limits for small handheld TNCs; conservative maximum.
             require(raw.size<=180){"Cadru prea mare pentru profilul portabil"}
             link?.send(KissDecoder.encode(raw))==true
-        }else if(AprsTrackerState.active&&!AprsTrackerState.rf)AprsTrackerState.send(p) else isLink?.send(p.line())==true
+        }else if(trackerHere(false))AprsTrackerState.send(p) else isLink?.send(p.line())==true
         if(ok)append("TX ${if(rf)"KISS (RF neconfirmat)" else "IS (predat socketului)"}: "+p.line())
         return ok
     }
@@ -454,7 +457,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         },60000)
     }
     private fun beacon(unused:Boolean){
-        val trackerFix=if(AprsTrackerState.active&&AprsTrackerState.rf==(route.selectedItemPosition==0))AprsTrackerState.freshFix()?:error("Trackerul așteaptă GPS recent") else null
+        val trackerFix=if(trackerHere(route.selectedItemPosition==0))AprsTrackerState.freshFix()?:error("Trackerul așteaptă GPS recent") else null
         if(trackerFix==null&&trackGps.isChecked)require(liveLocation!=null&&System.currentTimeMillis()-lastGps<120000){"Pornește GPS live și așteaptă o poziție recentă"}
         val x=trackerFix?.latitude?:lat.text.toString().replace(',','.').toDoubleOrNull()?:error("Latitudine lipsă");val y=trackerFix?.longitude?:lon.text.toString().replace(',','.').toDoubleOrNull()?:error("Longitudine lipsă")
         val sym=symbol.text.toString();require(sym.length==2){"Alege două caractere simbol"}
@@ -576,13 +579,13 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         fun set(n:String,v:String,good:Boolean?=null){stateViews[n]?.let{if(it.text.toString()!=v)it.text=v;it.setTextColor(when(good){true->AppTheme.palette.good;false->AppTheme.palette.warn;else->ui.fg})}}
         val t=AprsTrackerState
         when{
-            t.active&&!t.rf&&t.publish->set("Internet",if(t.verified)"Tracker, publică poziția" else "Tracker, aștept verificare",t.verified)
-            t.active&&!t.rf->set("Internet",if(t.status.contains("RX-only"))"Tracker, recepție" else t.status,if(t.status.contains("RX-only"))true else null)
+            t.active&&t.net&&t.publish->set("Internet",if(t.verified(false))"Tracker, publică poziția" else "Tracker, aștept verificare",t.verified(false))
+            t.active&&t.net->set("Internet",if(t.receiveOnly)"Tracker, recepție" else t.status(false),if(t.receiveOnly)true else null)
             isLink?.verified==true->set("Internet","Conectat, verificat",true)
             isLink!=null->set("Internet",isStatus.text.toString())
             else->set("Internet","Deconectat")
         }
-        if(t.active&&t.rf)set("RF",if(t.heardAt>0)"Repetat de ${t.heardVia}" else t.status,if(t.heardAt>0)true else null) else set("RF",if(link==null)"Deconectat" else status.text.toString())
+        if(t.active&&t.rf)set("RF",if(t.heardAt>0)"Repetat de ${t.heardVia}" else t.status(true),if(t.heardAt>0)true else null) else set("RF",if(link==null)"Deconectat" else status.text.toString())
         set("GPS",when{t.active->t.gpsStatus;liveLocation!=null->if(System.currentTimeMillis()-lastGps<120000)"Activ în modul" else "Aștept poziția";ownMapPoint()!=null->"Poziție manuală";else->"Oprit"},if(t.freshFix()!=null)true else null)
         (t.active&&t.rf&&t.publish).let{auto->set("Emisie RF",if(auto)"Automată, prin tracker" else if(tx.isChecked)"Permisă" else "Blocată",if(auto||tx.isChecked)false else null)}
     }
@@ -628,9 +631,9 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(!::trackerStatus.isInitialized||!::log.isInitialized)return
         val st=AprsTrackerState
         val sent=if(st.lastQueuedAt>0)java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(st.lastQueuedAt)) else "—"
-        val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Beacon: $sent (predat ${if(st.rf)"TNC-ului" else "conexiunii"})" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status
+        val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Beacon: $sent (predat ${if(st.rf&&st.net)"spre internet sau TNC" else if(st.rf)"TNC-ului" else "conexiunii"})" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status
         if(status!=lastTrackerStatus){lastTrackerStatus=status;trackerStatus.text="Tracker: $status"}
-        if(st.active&&!st.rf&&isLink==null)isStatus.text="Internet prin tracker" else if((!st.active||st.rf)&&isLink==null)isStatus.text="Internet deconectat"
+        if(st.active&&st.net&&isLink==null)isStatus.text="Internet prin tracker" else if((!st.active||!st.net)&&isLink==null)isStatus.text="Internet deconectat"
         updateStates();iss?.tick()
         val events=st.eventsAfter(trackerCursor)
         if(events.isNotEmpty()){

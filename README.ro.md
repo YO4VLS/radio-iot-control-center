@@ -4,11 +4,13 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.39.0 (build 43)
+## Sursa curentă: v0.40.0 (build 44)
 
 Adaugă Bluetooth Classic cu starea dispozitivelor asociate, drone Remote ID cu hartă, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și un indiciu de bruiaj GPS. Niciuna nu a fost încă încercată pe echipamente reale.
 
 Adaugă un jurnal beta care grupează problemele, arată de ce s-a închis aplicația, notează blocajele și erorile de conectare, verifică telefonul și pregătește un raport cu adresele mascate. Fișe APRS pe înțeles, cu meteo, direcția vântului și numele aeroporturilor, buton de centrare a hărții pe tine, Back pe calea parcursă, SDR online pe tot ecranul și un companion MeshCore refăcut, cu mesaje, contacte, canale, hartă și locația telefonului pentru noduri fără GPS.
+
+Adaugă trackerul APRS pe internet și radio în același timp, passcode păstrat criptat numai la cerere, rapoarte despre ce s-a auzit de pe ISS, repetoarele din România după lista ANCOM, planul de benzi IARU Regiunea 1, tabel și filtru CTCSS, memoriile SDR pe grafic și mesaje MeshCore cu ecranul stins. Neîncercate încă pe stații reale.
 
 Adaugă un raport hardware al telefonului, numai citire, inclusiv pentru stația radio încorporată.
 

@@ -125,27 +125,11 @@ class ManagedDevices(private val a:Activity){
 
 /** Opt-in encrypted Basic Auth, keyed by exact origin + realm. No auto-submit. */
 private class AdminSecrets(private val a:Activity){
-    private val pref=a.getSharedPreferences("device-admin-secrets",Context.MODE_PRIVATE)
-    private fun key():SecretKey{
-        val ks=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
-        (ks.getKey("device-admin-v1",null) as? SecretKey)?.let{return it}
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply{
-            init(KeyGenParameterSpec.Builder("device-admin-v1",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        }.generateKey()
-    }
-    fun store(id:String,u:String,p:String):Boolean=runCatching{
-        val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());c.updateAAD(id.toByteArray())
-        val bytes=c.doFinal(JSONArray().put(u).put(p).toString().toByteArray())
-        val b=Base64.getEncoder();pref.edit().putString(id,b.encodeToString(c.iv)+":"+b.encodeToString(bytes)).apply();true
-    }.getOrDefault(false)
-    fun load(id:String):Pair<String,String>?=runCatching{
-        val parts=pref.getString(id,null)?.split(":")?:return null;val b=Base64.getDecoder()
-        val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.decode(parts[0])));c.updateAAD(id.toByteArray())
-        val j=JSONArray(String(c.doFinal(b.decode(parts[1])),Charsets.UTF_8));j.getString(0) to j.getString(1)
-    }.getOrNull()
-    fun remove(id:String){pref.edit().remove(id).apply()}
-    fun clear(){pref.edit().clear().apply()}
+    private val safe=SafeStore(a,"device-admin-secrets","device-admin-v1")
+    fun store(id:String,u:String,p:String):Boolean=safe.store(id,JSONArray().put(u).put(p).toString())
+    fun load(id:String):Pair<String,String>?=runCatching{val j=JSONArray(safe.load(id)?:return null);j.getString(0) to j.getString(1)}.getOrNull()
+    fun remove(id:String)=safe.remove(id)
+    fun clear()=safe.clear()
 }
 
 class DeviceAdminActivity:Activity(){

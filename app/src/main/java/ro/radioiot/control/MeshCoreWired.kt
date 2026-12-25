@@ -5,7 +5,7 @@ import java.net.Socket
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
-import android.app.Activity
+import android.content.Context
 import android.bluetooth.*
 import android.os.Handler
 import android.os.Looper
@@ -62,7 +62,7 @@ class MeshWireLink(private val markers:Set<Int>,private val open:()->CompanionWi
 
 /** Nordic UART service over BLE. Nothing is written until the notifications are active. */
 @Suppress("DEPRECATION","MissingPermission")
-class MeshBleLink(a:Activity,device:BluetoothDevice,private val ev:MeshEvents):MeshLink{
+class MeshBleLink(a:Context,device:BluetoothDevice,private val ev:MeshEvents):MeshLink{
     companion object{
         val SERVICE:UUID=UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         private val RX=UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")

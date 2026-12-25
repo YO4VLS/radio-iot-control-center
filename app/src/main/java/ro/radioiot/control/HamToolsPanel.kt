@@ -19,7 +19,7 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /** Contact log with ADIF exchange, locators and RF calculators. Works offline; nothing is uploaded. */
-class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
+class HamToolsPanel(private val a: Activity, private val root: LinearLayout, private val listen: (Long, RxMode) -> Unit = { _, _ -> }) {
     companion object { const val ADIF_IN = 7961; const val ADIF_OUT = 7962 }
     private val ui = PanelUi(a)
     private val prefs = a.getSharedPreferences(AppTheme.PREFS, Activity.MODE_PRIVATE)
@@ -33,7 +33,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
     private lateinit var list: LinearLayout
     private lateinit var count: TextView
     private lateinit var worked: TextView
-    private val utc = object : Runnable { override fun run() { if (closed) return; clock?.text = "UTC " + format("dd.MM.yyyy HH:mm:ss"); main.postDelayed(this, 1000) } }
+    private val utc = object : Runnable { override fun run() { if (closed) return; clock?.text = "UTC " + format("dd.MM.yyyy HH:mm:ss"); heard(); main.postDelayed(this, 1000) } }
     private var clock: TextView? = null
     private fun format(p: String, at: Date = Date()) = SimpleDateFormat(p, Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(at)
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
@@ -62,7 +62,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
     fun render() {
         ui.put(root, ui.text("Unelte radioamator", 26f, true), 4)
         clock = ui.text("", 15f).also { ui.put(root, it, 12) }; utc.run()
-        qsoForm(); qsoList(); locators(); calculators()
+        qsoForm(); qsoList(); locators(); repeaters(); plan(); tones(); calculators()
         io.execute {
             val result = runCatching { store.load() }
             main.post { if (!closed) result.onSuccess { log = it; ready = true; refresh() }.onFailure { count.text = "Jurnalul QSO nu poate fi citit: ${it.message}. Nu se salvează nimic peste el." } }
@@ -199,7 +199,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
 
     private fun locators() {
         val c = ui.card(root, "Locator, distanță și azimut")
-        val own = field(prefs.getString("hamLocator", "").orEmpty()) { prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply() }.apply { tag = "ham:own" }
+        val own = field(prefs.getString("hamLocator", "").orEmpty()) { prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); refill?.invoke() }.apply { tag = "ham:own" }
         val other = field(); val out = ui.text("", 15f, true)
         pair(c, "Locatorul meu", own, "Locator corespondent", other)
         ui.put(c, ui.button("Calculează distanța și azimutul") { out.text = runCatching { path(own.text.toString(), other.text.toString()) }.getOrElse { it.message ?: "Locator invalid" } })
@@ -246,5 +246,56 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout) {
                 if (km.number() > hz) "\nDistanța depășește orizontul radio: nivelul real va fi mult mai mic." else ""
         }
         ui.put(link, ui.text("Calcul ideal, fără relief, clădiri sau zgomot.", 12f), 0)
+    }
+
+    private fun open(url: String) { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("Browser absent") } }
+    private fun remember(name: String, hz: Long, mode: RxMode) { prefs.edit().putString("sdrMemories", SdrMemory.format(SdrMemory.add(SdrMemory.parse(prefs.getString("sdrMemories", "").orEmpty()), SdrMemory(name, hz, mode)))).apply(); toast("Salvat în memoriile SDR: $name") }
+
+    private fun repeaters() {
+        val c = ui.foldCard(root, "Repetoare și radiobalize din România", "ham:repeaters")
+        ui.put(c, ui.text("Lista oficială ANCOM din ${Repeater.DATED}. Arată stațiile autorizate, nu pe cele care emit acum. Locul este aproximativ.", 13f), 4)
+        val out = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; val total = ui.text("Se citește lista…", 13f).apply { tag = "ham:rep:count" }
+        var all = emptyList<Repeater>(); var band: String? = "2 m"; var kind: Repeater.Kind? = null; var shown = 15
+        fun from() = prefs.getString("hamLocator", "").orEmpty().takeIf { HamMath.validLocator(it) }?.let { HamMath.center(it) }
+        val find = EditText(a).apply { setSingleLine(true); hint = "Indicativ, nume sau frecvență"; tag = "ham:rep:find" }
+        val old = CheckBox(a).apply { text = "Arată și autorizațiile expirate"; tag = "ham:rep:old"; minHeight = ui.dp(48) }
+        fun fill() {
+            if (all.isEmpty()) return
+            val today = format("yyyy-MM-dd"); val here = from(); val l = Repeater.pick(all, find.text.toString(), band, kind, old.isChecked, today, here); out.removeAllViews()
+            total.text = (if (l.size == 1) "O stație" else "${l.size} stații") + (if (here == null) ", după frecvență. Completează „Locatorul meu” mai sus ca să le vezi pe cele apropiate." else ", de la cea mai apropiată")
+            l.take(shown).forEach { r -> ui.put(out, ui.button(r.line(here, today), ButtonKind.NORMAL) {
+                val b = AlertDialog.Builder(a).setTitle(r.title).setMessage(r.details(here, today)).setNegativeButton("Închide", null)
+                if (r.listen in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ) { val m = if (r.kind == Repeater.Kind.BEACON) RxMode.USB else RxMode.NFM
+                    b.setPositiveButton("Ascultă în SDR") { _, _ -> listen(r.listen, m) }.setNeutralButton("Salvează în SDR") { _, _ -> remember(r.title, r.listen, m) } }
+                b.show() }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) }
+            if (l.size > shown) ui.put(out, ui.button("Arată mai multe (${l.size - shown})") { shown += 25; fill() }, 4)
+        }
+        val form = PanelForm(a, ui); val bands = listOf<String?>("2 m", "70 cm", null); val kinds = listOf<Repeater.Kind?>(null) + Repeater.Kind.entries
+        form.pair(c, "Banda", form.spinner(listOf("2 m", "70 cm", "Toate benzile")) { band = bands[it]; shown = 15; fill() }.apply { tag = "ham:rep:band" }, "Tip", form.spinner(kinds.map { it?.title ?: "Toate" }) { kind = kinds[it]; shown = 15; fill() }.apply { tag = "ham:rep:kind" })
+        ui.labeled(c, "Caută", find); find.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { shown = 15; fill() } })
+        old.setOnCheckedChangeListener { _, _ -> fill() }; ui.put(c, old, 0); ui.put(c, total, 4); ui.put(c, out, 4); refill = { fill() }
+        ui.rows(c, listOf(ui.button("Pagina ANCOM") { open(Repeater.ANCOM) }, ui.button("radioamator.ro") { open(Repeater.RADIOAMATOR) }), 2)
+        io.execute { val r = runCatching { a.assets.open(Repeater.ASSET).bufferedReader().useLines { Repeater.parse(it) } }; main.post { if (!closed) r.onSuccess { all = it; fill() }.onFailure { total.text = "Lista nu poate fi citită: ${it.message}" } } }
+    }
+
+    private fun plan() {
+        val c = ui.foldCard(root, "Plan de benzi", "ham:plan"); val form = PanelForm(a, ui); val out = ui.text("", 14f).apply { tag = "ham:plan:list" }; val answer = ui.text("", 14f, true).apply { tag = "ham:plan:answer" }
+        ui.put(c, ui.text("Ce se folosește în fiecare parte a benzii. Este recomandarea ${HamPlan.SOURCE}, nu legea: contează tabelul național și autorizația ta.", 13f), 4)
+        val f = field("145.500", true).apply { tag = "ham:plan:freq" }; ui.labeled(c, "Frecvență (MHz)", f)
+        ui.put(c, ui.button("Ce este aici?") { answer.text = PanelForm.mhz(f.text.toString())?.let { HamPlan.explain(it) } ?: "Scrie frecvența în MHz, de exemplu 145,500." }.apply { tag = "ham:plan:ask" }, 4); ui.put(c, answer, 6)
+        val bands = HamPlan.bands
+        fun mhz(k: Double) = String.format(Locale.ROOT, "%.4f", k / 1000).trimEnd('0').let { if (it.substringAfter('.').length < 3) it.padEnd(it.indexOf('.') + 4, '0') else it }.replace('.', ',')
+        ui.labeled(c, "Banda", form.spinner(bands.map { it.name }, bands.indexOfFirst { it.name == "2 m" }) { i -> val b = bands[i]
+            out.text = HamPlan.parts(b).joinToString("\n") { "${mhz(it.low)}–${mhz(it.high)}  ${it.use}" + HamPlan.width(it).let { w -> if (w.isEmpty()) "" else " ($w)" } } + "\n\nFrecvențe de întâlnire\n" + HamPlan.points(b).joinToString("\n") { "${mhz(it.khz)}  ${it.use}" }.ifEmpty { "Niciuna în plan." } }.apply { tag = "ham:plan:band" })
+        ui.put(c, out, 0)
+    }
+
+    private var toneNow: TextView? = null; private var refill: (() -> Unit)? = null
+    private fun heard() { val t = toneNow ?: return; val s = SdrPlayback.snapshot; val x = s.tone; val line = if (!s.active) "Ton recepționat: pornește SDR în modul NFM ca să fie recunoscut." else if (x == null) "Ton recepționat: niciunul acum." else "Ton recepționat: " + String.format(Locale.US, "%.1f", x).replace('.', ',') + " Hz"; if (t.text.toString() != line) t.text = line }
+    private fun tones() {
+        val c = ui.foldCard(root, "Tonuri CTCSS", "ham:ctcss"); toneNow = ui.text("", 15f, true).apply { tag = "ham:ctcss:now" }; ui.put(c, toneNow!!, 6)
+        ui.put(c, ui.text("Tonul este un sunet foarte jos, trimis odată cu vocea. Repetorul se deschide numai dacă îl primește pe cel stabilit. În stație se pune la emisie („T-CTCSS” sau „Tone”).", 13f), 6)
+        ui.put(c, ui.text(TxSignals.ctcss.chunked(5).joinToString("\n") { r -> r.joinToString("   ") { String.format(Locale.US, "%.1f", it).replace('.', ',').padStart(5) } }, 14f).apply { typeface = android.graphics.Typeface.MONOSPACE }, 6)
+        ui.put(c, ui.text("Valori în Hz. Tonul auzit la ieșirea unui repetor poate fi diferit de cel cerut la intrare.", 12f), 0); heard()
     }
 }

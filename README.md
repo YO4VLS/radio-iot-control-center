@@ -1,14 +1,16 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.39.0 (build 43)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.40.0 (build 44)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.39.0 (build 43)
+## Current source — v0.40.0 (build 44)
 
 Adds Bluetooth Classic with the state of paired devices, drone Remote ID with a map, read-only NFC, 2.4 GHz occupancy with HackRF and a GPS jamming hint. None of these was tried on real hardware yet.
 
 Adds a beta log that groups problems, explains why the application was closed, notes frozen screens and connection errors, checks the phone and prepares an anonymized report. Readable APRS station sheets with weather, wind direction and airport names, a map button that centres on you, Back along the visited screens, online SDR on the whole screen, and a rebuilt MeshCore companion with conversations, contacts, channels, map and the phone position for nodes without GPS.
+
+Adds an APRS tracker that uses internet and radio together, an encrypted passcode kept only on request, ISS reception reports, Romanian repeaters from the ANCOM list, the IARU Region 1 band plan, a CTCSS table and filter, SDR memories on the graph, and MeshCore messages with the screen off. Not tried on real radios yet.
 
 Adds a read-only hardware report of the phone, including a built-in two-way radio.
 

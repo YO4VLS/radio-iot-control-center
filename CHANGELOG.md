@@ -6,6 +6,16 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.40.0] — 2026-12-25 (build 44)
+- Mobile network: the title shows the SIM operator, with the operator announced by the cell on its own line. Sharing between operators is described as likely, because Android does not confirm it.
+- SDR: switching between spectrum and audio modes no longer stops reception; saved memories appear on the graph and move the band when needed; the received CTCSS tone is shown and the loudspeaker can be limited to one tone.
+- MeshCore: optional background connection with a permanent notification, reconnection and message alerts while the screen is off. Off by default.
+- APRS: the tracker can use the internet and the radio at the same time, each side with its own retries. Radio transmission still needs its confirmation.
+- APRS: the passcode can be kept on the phone, encrypted with the Android Keystore, only when ticked. It is tied to the callsign and left out of backups and logs.
+- APRS: reception reports for the ISS radios, read from AMSAT with their age. They are not the official ARISS status, which stays one button away.
+- Amateur tools: 236 repeaters and beacons from the ANCOM list dated 2026-12-21, by distance, band, type or search, with expired authorisations hidden at first; IARU Region 1 band plan from 160 m to 70 cm; CTCSS table.
+- The repeater list leaves out licence holders and rounds positions to about 1 km. It contains no CTCSS tones and does not show whether a station is on the air.
+
 ## [0.39.0] — 2026-12-24 (build 43)
 - "Raport hardware" in Diagnostic telefon: a read-only, shareable list of the phone's interfaces: built-in radio application, internal serial ports, audio, Wi-Fi, Bluetooth, NFC, GPS, sensors, cameras and USB. No root and no new permission.
 - For the Blackview XPLORE 1 it checks the package and ports documented by the XPLORE-Open-Radio project. Ports are not opened, system files are not written and nothing is transmitted.

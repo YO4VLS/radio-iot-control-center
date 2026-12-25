@@ -15,11 +15,11 @@ object AppExit {
     private const val LIMIT = 4_000L
 
     /** What the user should know before closing. */
-    fun message(sdr: Boolean, tracker: Boolean, busy: Boolean, alerts: Boolean): String {
-        val stops = listOfNotNull("recepția SDR".takeIf { sdr }, "trackerul APRS".takeIf { tracker })
+    fun message(sdr: Boolean, tracker: Boolean, busy: Boolean, alerts: Boolean, mesh: Boolean = false): String {
+        val stops = listOfNotNull("recepția SDR".takeIf { sdr }, "trackerul APRS".takeIf { tracker }, "legătura cu nodul MeshCore".takeIf { mesh })
         return listOfNotNull(
             "Atenție: este în curs o emisie sau o scriere. Dacă scrii firmware, așteaptă să se termine; întreruperea poate lăsa dispozitivul nefuncțional.".takeIf { busy },
-            (if (stops.isEmpty()) "Se opresc toate conexiunile." else "Se opresc ${stops.joinToString(" și ")}, împreună cu toate conexiunile.") + " Setările se păstrează.",
+            (if (stops.isEmpty()) "Se opresc toate conexiunile." else "Se opresc ${stops.dropLast(1).joinToString(", ").let { if (it.isEmpty()) stops.last() else it + " și " + stops.last() }}, împreună cu toate conexiunile.") + " Setările se păstrează.",
             "Alertele meteo și de sateliți rămân active: Android pornește aplicația scurt pentru ele. Le poți opri din Setări și din Sateliți.".takeIf { alerts }
         ).joinToString("\n\n")
     }
@@ -31,19 +31,19 @@ object AppExit {
         val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val alerts = WeatherAlerts.enabled(a) || SatAlerts.rules(a).ids.isNotEmpty()
         AlertDialog.Builder(a).setTitle("Închizi aplicația complet?")
-            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts))
+            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy }))
             .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()
     }
 
     private fun close(a: Activity) {
         val app = a.applicationContext; AppLog.event(app, "APP", "închidere completă cerută din aplicație")
         app.getSharedPreferences("beta_log", Context.MODE_PRIVATE).edit().putLong("userExit", System.currentTimeMillis()).commit()
-        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; AprsStore.flush()
+        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; AprsStore.flush()
         runCatching { app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }; a.finishAndRemoveTask()
         val main = Handler(Looper.getMainLooper()); val start = SystemClock.uptimeMillis()
         // Services and USB receivers release their devices first; the process ends even if one does not answer.
         main.postDelayed(object : Runnable { override fun run() {
-            if ((SdrPlayback.instance != null || AprsTrackerState.active) && SystemClock.uptimeMillis() - start < LIMIT) main.postDelayed(this, 200)
+            if ((SdrPlayback.instance != null || AprsTrackerState.active || MeshHub.service != null) && SystemClock.uptimeMillis() - start < LIMIT) main.postDelayed(this, 200)
             else android.os.Process.killProcess(android.os.Process.myPid())
         } }, GRACE)
     }

@@ -21,7 +21,8 @@ enum class AlertKind(val id: String, val label: String, val detail: String, val 
     FROST("wx_frost", "Îngheț", "Temperatură sub limita aleasă.", 1, "Meteo"),
     RAIN("wx_rain", "Ploaie multă", "Cantitate mare în 6 ore.", 1, "Meteo"),
     HEAT("wx_heat", "Caniculă", "Temperatură peste limita aleasă.", 1, "Meteo"),
-    APRS("aprs_msg", "Mesaj APRS primit", "Mesaje pentru indicativul tău, cât timp rulează trackerul.", 2, "APRS")
+    APRS("aprs_msg", "Mesaj APRS primit", "Mesaje pentru indicativul tău, cât timp rulează trackerul.", 2, "APRS"),
+    MESH("mesh_msg", "Mesaj MeshCore primit", "Cât timp nodul este conectat, și cu ecranul stins.", 2, "MeshCore Companion")
 }
 
 /** 0 = off, 1 = shown without sound, 2 = with sound. */

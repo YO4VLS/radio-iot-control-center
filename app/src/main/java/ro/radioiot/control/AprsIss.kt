@@ -30,15 +30,26 @@ object AprsIss {
 class AprsIssCard(private val a: Activity, private val ui: PanelUi, parent: LinearLayout, private val book: AprsBook, private val here: () -> Pair<Double, Double>?, private val me: () -> String, private val profile: (Int) -> Unit, private val satellites: () -> Unit) {
     private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); private var closed = false; private var busy = false
     private val now = ui.text("Se calculează…", 15f, true).apply { tag = "aprs:iss:next" }; private val more = ui.text("", 13f); private val heard = ui.text("", 13f).apply { tag = "aprs:iss:heard" }
+    private val status = ui.text("Se citesc rapoartele AMSAT…", 13f).apply { tag = "aprs:iss:status" }
     private val open = ui.button("Deschide Sateliți") { satellites() }; private var orbit: Orbit? = null; private var model: Sgp4? = null; private var passes: List<SatPass> = emptyList(); private var place: Pair<Double, Double>? = null; private var at = 0L; private var reason = ""
     init {
         val c = ui.card(parent, "Treceri ISS"); ui.put(c, now, 4); ui.put(c, more, 6); ui.put(c, open, 4)
         ui.put(c, CheckBox(a).apply { text = "Anunță trecerile ISS"; tag = "aprs:iss:alert"; minHeight = ui.dp(48); isChecked = AprsIss.ID in SatAlerts.rules(a).ids; setOnCheckedChangeListener { b, on -> alert(b, on) } }, 0)
         ui.put(c, ui.text("Auzite prin ISS", 14f, true), 2); ui.put(c, heard, 6)
         ui.rows(c, listOf(ui.button("Profil 145,825") { profile(3) }.apply { tag = "aprs:iss:vhf" }, ui.button("Profil 437,825") { profile(4) }.apply { tag = "aprs:iss:uhf" }), 2, 4)
-        ui.put(c, ui.button("Starea stațiilor ISS • ariss.org") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AprsIss.STATUS))) }.onFailure { Notice.makeText(a, "Browser absent", Notice.LENGTH_SHORT).show() } }, 4)
-        ui.put(c, ui.text("O trecere nu înseamnă că APRS este pornit pe ISS. Frecvența activă s-a schimbat în 2026; verifică pagina ARISS și setează manual radioul. Profilul schimbă numai calea și intervalul.", 12f), 0); tick()
+        ui.put(c, ui.text("Ce s-a auzit de pe ISS", 14f, true), 2); ui.put(c, status, 2)
+        ui.put(c, ui.text("Rapoarte trimise de radioamatori la AMSAT, din toată lumea. Starea oficială este pe pagina ARISS.", 12f), 4)
+        ui.put(c, ui.button("Actualizează rapoartele") { reports(true) }.apply { tag = "aprs:iss:reports" }, 4)
+        ui.put(c, ui.button("Starea oficială • ariss.org") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AprsIss.STATUS))) }.onFailure { Notice.makeText(a, "Browser absent", Notice.LENGTH_SHORT).show() } }, 4)
+        ui.put(c, ui.text("O trecere nu înseamnă că APRS este pornit pe ISS. Frecvența activă s-a schimbat în 2026; verifică pagina ARISS și setează manual radioul. Profilul schimbă numai calea și intervalul.", 12f), 0); tick(); reports(false)
     }
+    /** Reads the reports at most once in 30 minutes unless the user asks. */
+    private fun reports(asked: Boolean) {
+        val t = System.currentTimeMillis(); kept?.let { if (!asked && t - it.first < 1_800_000) { show(it); return } }; if (asked) status.text = "Se citesc rapoartele AMSAT…"
+        io.execute { val r = runCatching { IssReports.radios.map { it to IssReports.parse(PanelForm.download(IssReports.url(it.key), 512 * 1024)) } }
+            main.post { if (!closed) r.onSuccess { val k = System.currentTimeMillis() to it; kept = k; show(k) }.onFailure { val k = kept; if (k != null) show(k, "Actualizarea nu a reușit.\n") else status.text = "Rapoartele nu pot fi citite acum. Verifică internetul și apasă Actualizează." } } }
+    }
+    private fun show(k: Pair<Long, List<Pair<IssReports.Radio, List<IssReports.Report>>>>, before: String = "") { val t = System.currentTimeMillis(); status.text = before + k.second.joinToString("\n") { IssReports.line(it.first, it.second, t) } + "\nCitite " + AprsGeo.age(k.first, t).let { if (it.startsWith("acum")) it else "acum $it" } }
     private fun alert(box: CompoundButton, on: Boolean) {
         val r = SatAlerts.rules(a); if (on && r.ids.size >= SatAlerts.MAX && AprsIss.ID !in r.ids) { Notice.makeText(a, "Cel mult ${SatAlerts.MAX} sateliți cu alerte", Notice.LENGTH_LONG).show(); box.isChecked = false; return }
         a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE).edit().putString("satAlerts", (if (on) r.ids + AprsIss.ID else r.ids - AprsIss.ID).joinToString(",")).apply(); SatAlerts.refresh(a)
@@ -67,4 +78,5 @@ class AprsIssCard(private val a: Activity, private val ui: PanelUi, parent: Line
         }
     }
     fun close() { closed = true; io.shutdownNow() }
+    private companion object { @Volatile var kept: Pair<Long, List<Pair<IssReports.Radio, List<IssReports.Report>>>>? = null }
 }

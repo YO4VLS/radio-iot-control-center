@@ -32,26 +32,8 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private val prefs = a.getSharedPreferences("meshcore", 0); private val mapPrefs = a.getSharedPreferences("aprs_settings", 0)
     private val scroll get() = root.parent as? ScrollView
 
-    private inner class Slot(val index: Int) {
-        var link: MeshLink? = null; private val started get() = "nodul ${index + 1}, ${listOf("Bluetooth", "USB", "TCP")[way]}: "
-        /** Every change of state is logged; the address of the node is not. */
-        var status = "Neconectat"; set(v) { if (v != field) { field = v; report(v) } }
-        private var began = 0L
-        fun report(s: String) { if (AppLog.soundsLikeFailure(s) || s.startsWith("Fără răspuns") || s.startsWith("Asociere") || s.startsWith("Dispozitivul nu")) AppLog.problem("MESHCORE", started + s) else AppLog.note("MESHCORE", started + s) }
-        fun took() = if (began == 0L) "" else " în ${(SystemClock.elapsedRealtime() - began) / 100 / 10.0} s"
-        var where = ""; var consent = false; var loaded = false; var generation = 0; var every = 0; var lastSent: Location? = null
-        var node = fresh()
-        private fun fresh(): MeshNode { val g = ++generation; return MeshNode(System::currentTimeMillis, { b -> if (g == generation) link?.send(b) }) { if (g == generation) changed(this@Slot) }.also { it.trace = { s -> if (g == generation) report(s) } } }
-        fun drop(why: String = "Neconectat") { store(this); link?.close(); link = null; node.closed(); generation++; node = fresh(); loaded = false; consent = false; every = 0; lastSent = null; where = ""; status = why }
-        fun connect(place: String, make: (MeshEvents) -> MeshLink) {
-            drop(); where = place; began = SystemClock.elapsedRealtime(); status = "Mă conectez…"; val g = generation
-            link = make(MeshEvents({ status = "Verific nodul…"; node.begin(); show() }, { node.frame(it) }, { status = it; changed(this) }, { if (g == generation) { drop(it); page = Page.CONNECT; show() } }))
-            main.postDelayed({ if (g == generation && link != null && !node.ready) { drop("Nodul nu a răspuns. Poate nu este MeshCore Companion sau PIN-ul nu a fost confirmat."); show() } }, 60_000)
-            show()
-        }
-    }
     private enum class Page { CONNECT, MAIN, CHAT, CONTACT, POSITION, SETTINGS }
-    private val slots = listOf(Slot(0), Slot(1)); private var slot = slots[0]; private val node get() = slot.node
+    private val slots = MeshHub.slots; private var slot = slots.firstOrNull { it.loaded } ?: slots[0]; private val node get() = slot.node
     private var page = Page.CONNECT; private var tab = 0; private var target = ""; private var refresh: () -> Unit = {}; private var dirty = false
     private var way = prefs.getInt("way", 0).coerceIn(0, 2); private var query = ""; private var kind = 0
     private val found = linkedMapOf<String, Pair<BluetoothDevice, Int>>(); private var scan: ScanCallback? = null; private var scanner: BluetoothLeScanner? = null; private var scanNote = ""
@@ -59,17 +41,21 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private val content = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val usbAction = a.packageName + ".MESHCORE_USB"
     private val usbReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action == usbAction) { val f = usbPending; usbPending = null; if (active) f?.invoke() } } }
-    private val ticker = object : Runnable { override fun run() { if (!active) return; slots.forEach { s -> s.node.tick(); if (s.node.ready && !s.loaded) opened(s) }; main.postDelayed(this, 1000) } }
-    private val saver = Runnable { slots.forEach(::store) }
+    private val screen = object : MeshHub.Screen {
+        override fun changed(s: MeshSlot) { if (active && s === slot && !dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) refresh() }, 250) } }
+        override fun opened(s: MeshSlot) { if (s === slot && page == Page.CONNECT) { page = Page.MAIN; tab = 0 }; show() }
+        override fun lost(s: MeshSlot) { if (s === slot) page = Page.CONNECT; show() }
+        override fun redraw() = show()
+    }
 
     fun render() {
         if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(usbReceiver, IntentFilter(usbAction), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(usbReceiver, IntentFilter(usbAction))
-        ui.put(root, content, 0); show(); main.post(ticker)
+        ui.put(root, content, 0); MeshHub.open(a); MeshHub.attach(screen); if (slot.loaded) page = Page.MAIN; show()
     }
-    /** The link stays up during a short visit to another application; the automatic position does not. */
-    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); slots.forEach(::store) }
-    fun resume() { if (active && slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) } }
-    fun close() { if (!active) return; stopScan(); locator?.stop(); slots.forEach { it.drop() }; active = false; map?.close(); map = null; usbPending = null; runCatching { a.unregisterReceiver(usbReceiver) }; main.removeCallbacksAndMessages(null) }
+    /** The link stays up while the screen is not in front; the automatic position does not. */
+    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); MeshHub.visible = false; slots.forEach { it.node.open = null }; MeshHub.storeAll() }
+    fun resume() { if (!active) return; MeshHub.visible = true; if (page == Page.CHAT && node.ready) { node.open = target; refresh() }; MeshHub.refreshService(); if (slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) } }
+    fun close() { if (!active) return; stopScan(); locator?.stop(); active = false; MeshHub.detach(screen); map?.close(); map = null; usbPending = null; runCatching { a.unregisterReceiver(usbReceiver) }; main.removeCallbacksAndMessages(null) }
     /** One step back inside the companion; false when there is none. */
     fun back(): Boolean = when (page) { Page.CONNECT -> if (node.ready) { page = Page.MAIN; show(); true } else false; Page.MAIN -> false; else -> { page = Page.MAIN; show(); true } }
     fun permissionResult(code: Int) {
@@ -82,11 +68,6 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private fun ask(code: Int, p: Array<String>, all: Boolean, f: () -> Unit) { if (if (all) p.all(::granted) else p.any(::granted)) f() else { pending = f; a.requestPermissions(p, code) } }
 
     // ---- state ----
-    private fun changed(s: Slot) { if (!active) return; if (s.node.chats.isNotEmpty()) { main.removeCallbacks(saver); main.postDelayed(saver, 3000) }; if (s === slot && !dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) refresh() }, 250) } }
-    private fun opened(s: Slot) { s.loaded = true; s.status = "Conectat"; s.node.device?.let { d -> s.report("răspuns${s.took()}: ${d.model}, firmware ${d.version}, protocol ${d.protocol}") }; val f = file(s); if (f != null && f.exists()) runCatching { s.node.restore(f.readText()) }.onFailure { s.node.note("Istoricul nu a putut fi citit") }
-        prefs.edit().putString("last", s.where).apply(); if (s === slot && page == Page.CONNECT) { page = Page.MAIN; tab = 0 }; show() }
-    private fun file(s: Slot) = s.node.self?.let { File(a.filesDir, "meshcore-${it.key.take(12)}.json") }
-    private fun store(s: Slot) { if (!s.loaded) return; val f = file(s) ?: return; runCatching { if (s.node.chats.isEmpty()) f.delete() else { val t = File(f.path + ".new"); t.writeText(s.node.save()); check(t.renameTo(f)) } } }
     private fun go(p: Page, t: String = target) { page = p; target = t; show() }
     private fun result(ok: String): (String?) -> Unit = { why -> if (active) form.toast(why ?: ok) }
     /** Radio transmission: asked every time until the owner chooses otherwise for this connection. */
@@ -109,14 +90,15 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         r.addView(ui.button("‹", ButtonKind.NORMAL) { back() }.apply { textSize = 22f; contentDescription = "Înapoi"; tag = "mesh:back" }, LinearLayout.LayoutParams(ui.dp(52), -2).apply { marginEnd = ui.dp(8) })
         val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; t.addView(ui.text(title, 20f, true)); val s = ui.text(sub, 13f); t.addView(s); r.addView(t, LinearLayout.LayoutParams(0, -2, 1f)); ui.put(content, r, 10); return s
     }
-    private fun slotRow() = ui.rows(content, slots.map { s -> ui.chip("Nodul ${s.index + 1}: " + (s.node.self?.name ?: if (s.link != null) "se conectează" else "liber"), s === slot) { slot = s; page = if (s.node.ready) Page.MAIN else Page.CONNECT; show() }.apply { maxLines = 2; tag = "mesh:slot:${s.index}" } }, 2, 8)
+    private fun slotRow() = ui.rows(content, slots.map { s -> ui.chip("Nodul ${s.index + 1}: " + (s.node.self?.name ?: if (s.busy) "se conectează" else "liber"), s === slot) { slot = s; page = if (s.node.ready) Page.MAIN else Page.CONNECT; show() }.apply { maxLines = 2; tag = "mesh:slot:${s.index}" } }, 2, 8)
 
     private fun connectPage() {
         ui.put(content, ui.text("MeshCore Companion", 26f, true), 4); ui.put(content, ui.text("Conectează telefonul la nodul tău LoRa. Conectarea doar citește; nu schimbă nimic în nod.", 14f), 10); slotRow()
         val c = ui.card(content, "Cum este legat nodul?")
         ui.rows(c, listOf("Bluetooth", "Cablu USB", "Rețea (TCP)").mapIndexed { i, n -> ui.chip(n, i == way) { stopScan(); way = i; prefs.edit().putInt("way", i).apply(); show() }.apply { tag = "mesh:link:$i" } }, 3, 8)
         val status = ui.text("Stare: ${slot.status}", 14f, true).apply { tag = "mesh:status" }; ui.put(c, status, 8)
-        if (slot.link != null) ui.put(c, ui.button("Renunță la conectare", ButtonKind.DANGER) { slot.drop(); show() })
+        if (slot.busy) ui.put(c, ui.button(if (slot.searching) "Nu mai căuta nodul" else "Renunță la conectare", ButtonKind.DANGER) { slot.drop(); show() })
+        backgroundSwitch(c)
         val list = ui.col()
         when (way) {
             0 -> { ui.put(c, ui.button("Caută noduri Bluetooth", ButtonKind.PRIMARY) { ask(PERMISSION, blePermissions, true) { startScan() } }.apply { tag = "mesh:scan" })
@@ -135,14 +117,16 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
                 ui.labeled(c, "Adresa IP sau numele nodului", host, "Pentru noduri cu firmware „WiFi companion” sau pentru un server meshcore-proxy din rețeaua ta."); ui.labeled(c, "Port", port, "5000 este portul obișnuit al firmware-ului WiFi. Legătura nu este criptată: folosește doar rețeaua ta sau un VPN.")
                 ui.put(c, ui.button("Conectează", ButtonKind.PRIMARY) { val h = host.text.toString().trim(); val p = port.text.toString().toIntOrNull(); if (h.isBlank() || p == null || p !in 1..65535) form.toast("Scrie adresa și un port între 1 și 65535") else {
                     prefs.edit().putString("host", h).putString("port", "$p").apply()
-                    slot.connect("$h:$p") { ev -> MeshWireLink(setOf(0x3c, 0x3e), { val s = Socket(); try { s.connect(InetSocketAddress(h, p), 5000); s.soTimeout = 200; CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }, ev) } } })
+                    slot.connect("$h:$p", "TCP", true) { ev -> MeshWireLink(setOf(0x3c, 0x3e), { val s = Socket(); try { s.connect(InetSocketAddress(h, p), 5000); s.soTimeout = 200; CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }, ev) } } })
                 refresh = { status.text = "Stare: ${slot.status}" } }
         }
     }
-    private fun connectBle(d: BluetoothDevice) { stopScan(); if (slots.any { it !== slot && it.where == d.address }) { form.toast("Nodul este deja conectat în cealaltă poziție"); return }; slot.connect(d.address) { MeshBleLink(a, d, it) } }
+    private fun backgroundSwitch(c: LinearLayout) = ui.put(c, CheckBox(a).apply { text = "Rămâne conectat și anunță mesajele și cu ecranul stins"; setTextColor(ui.fg); isChecked = MeshHub.background; tag = "mesh:background"
+        setOnCheckedChangeListener { _, v -> MeshHub.background = v; if (v && Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7704) } }, 6)
+    private fun connectBle(d: BluetoothDevice) { stopScan(); if (slots.any { it !== slot && it.where == d.address }) { form.toast("Nodul este deja conectat în cealaltă poziție"); return }; val c = a.applicationContext; slot.connect(d.address, "Bluetooth", true) { MeshBleLink(c, d, it) } }
     private fun connectUsb(m: UsbManager, d: UsbDevice) {
         if (slots.any { it !== slot && it.where == d.deviceName }) { form.toast("Dispozitivul USB este deja folosit"); return }
-        fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else slot.connect(d.deviceName) { ev -> MeshWireLink(setOf(0x3e), { CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }, ev) } }
+        fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else slot.connect(d.deviceName, "USB", false) { ev -> MeshWireLink(setOf(0x3e), { CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }, ev) } }
         if (m.hasPermission(d)) open() else { usbPending = ::open; m.requestPermission(d, PendingIntent.getBroadcast(a, USB, Intent(usbAction).setPackage(a.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))) }
     }
     private fun stopScan() { scan?.let { runCatching { scanner?.stopScan(it) } }; scan = null; scanner = null }
@@ -158,7 +142,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     }
 
     private fun mainPage() {
-        if (slots.count { it.link != null } > 1 || slots.any { it !== slot && it.link != null }) slotRow()
+        if (slots.count { it.busy } > 1 || slots.any { it !== slot && it.busy }) slotRow()
         val head = CardLayout(a).apply { background = ui.shape(ui.surface, 20, ui.stroke); setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(10)) }; ui.put(content, head, 10)
         val line = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         line.addView(ModuleIcon(a, "mesh", ui.accent).apply { background = ui.shape(ui.accentSoft, 12); setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9)) }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply { marginEnd = ui.dp(12) })
@@ -283,7 +267,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         AlertDialog.Builder(a).setTitle("Trimiți locația ta?").setMessage("Către: ${node.title(chat)}\n$t\nPrecizie GPS: ±${l.accuracy.toInt()} m" + if (chat.startsWith("h:")) "\n\nO vede oricine poate citi canalul." else "").setNegativeButton("Renunță", null).setPositiveButton("Trimite") { _, _ -> node.say(chat, t)?.let(form::toast) }.show()
     }
     /** Writes the phone position into the node; the node includes it in its announcements. */
-    private fun place(s: Slot, l: Location, then: (String?) -> Unit) { val p = precision(); val self = s.node.self ?: return; s.node.change(MeshFrames.setPosition(MeshPlace.round(l.latitude, p), MeshPlace.round(l.longitude, p))) { why ->
+    private fun place(s: MeshSlot, l: Location, then: (String?) -> Unit) { val p = precision(); val self = s.node.self ?: return; s.node.change(MeshFrames.setPosition(MeshPlace.round(l.latitude, p), MeshPlace.round(l.longitude, p))) { why ->
         if (why != null) then(why) else if (self.sharesPosition != 0) { s.lastSent = l; s.node.refreshSelf(); then(null) } else s.node.change(MeshFrames.sharePosition(self, true)) { w -> if (w == null) s.lastSent = l; s.node.refreshSelf(); then(w) } } }
     private fun positionPage() {
         header("Locația telefonului", "Pentru noduri fără GPS, cum este Heltec V3"); val s = slot
@@ -329,7 +313,8 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         ui.put(radio, ui.button("Salvează puterea") { runCatching { MeshFrames.power(num(pw).toInt(), s.maxDbm) }.onSuccess { x -> confirm("Schimbi puterea la ${pw.text} dBm?", "Respectă limita legală, socotind și câștigul antenei.") { node.change(x) { why -> result("Putere salvată")(why); node.refreshSelf { refresh() } } } }.onFailure { form.toast(it.message ?: "Valoare greșită") } }, 0)
         val more = ui.card(content, "Conexiune și jurnal")
         ui.put(more, ui.button("Citește din nou contactele și canalele") { node.contacts.clear(); node.discovered.clear(); node.load(); form.toast("Citesc din nod…") }); ui.put(more, ui.button("Conectează și al doilea nod") { slot = slots.first { it !== slot }; page = if (node.ready) Page.MAIN else Page.CONNECT; show() })
-        ui.put(more, ui.button("Copiază jurnalul") { copy("MeshCore", node.log.joinToString("\n")) }); ui.put(more, ui.button("Șterge conversațiile din telefon", ButtonKind.DANGER) { confirm("Ștergi toate conversațiile acestui nod?", "Se șterg numai din telefon și nu pot fi recuperate.") { node.chats.clear(); node.unread.clear(); store(slot); form.toast("Conversații șterse") } })
+        ui.put(more, ui.button("Copiază jurnalul") { copy("MeshCore", node.log.joinToString("\n")) }); ui.put(more, ui.button("Șterge conversațiile din telefon", ButtonKind.DANGER) { confirm("Ștergi toate conversațiile acestui nod?", "Se șterg numai din telefon și nu pot fi recuperate.") { node.chats.clear(); node.unread.clear(); MeshHub.store(slot); form.toast("Conversații șterse") } })
+        backgroundSwitch(more)
         ui.put(more, ui.button("Deconectează", ButtonKind.DANGER) { slot.drop(); page = Page.CONNECT; show() }.apply { tag = "mesh:disconnect" }, 0)
         refresh = { sensors.removeAllViews(); node.telemetry[s.key.take(12)]?.forEach { (n, v) -> views.fact(sensors, n, v) } }; refresh()
     }

@@ -344,11 +344,12 @@ class SmokeInstrumentation : Instrumentation() {
                     (find(page){it is android.widget.Button&&it.text.toString()=="Listă"}!!).performClick()}
                 if(m=="SDR Online"){waitForIdleSync();runOnMainSync{check(find(viewRoot()){it is android.webkit.WebView}!=null&&find(viewRoot()){it.tag=="sdr:playing"}?.visibility==View.VISIBLE){"Receiver page lost after closing"};assertHealthy()}}
                 if(m=="MeshCore Companion")runOnMainSync{for(i in 2 downTo 0)check((find(viewRoot()){it.tag=="mesh:link:$i"}?:error("MeshCore link $i missing")).performClick())
-                    assertHealthy();check((find(viewRoot()){it.tag=="mesh:status"} as? TextView)?.text?.contains("Neconectat")==true&&find(viewRoot()){it.tag=="mesh:scan"}?.isClickable==true){"MeshCore connection page"}}
+                    assertHealthy();check(find(viewRoot()){it.tag=="mesh:background"}!=null&&!MeshHub.background){"MeshCore background switch"};check((find(viewRoot()){it.tag=="mesh:status"} as? TextView)?.text?.contains("Neconectat")==true&&find(viewRoot()){it.tag=="mesh:scan"}?.isClickable==true){"MeshCore connection page"}}
                 click("nav:Acasă")
             }
             // Back follows the way the user came, first inside the module and only then to the previous screen.
             fun back(){runOnMainSync{@Suppress("DEPRECATION") a.onBackPressed();assertHealthy()};waitForIdleSync()}
+            fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 160){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
             click("nav:Setări");click("nav:Diagnostice");back()
             runOnMainSync{check(find(viewRoot()){it.tag?.toString()?.startsWith("alert:")==true}!=null){"Back did not return to the settings"}}
             back();runOnMainSync{check(find(viewRoot()){it.tag=="module:APRS"}!=null){"Back did not return home"}}
@@ -372,6 +373,7 @@ class SmokeInstrumentation : Instrumentation() {
                 fun shown()=(find(viewRoot()){it.tag=="sdr:frequency"} as ViewGroup).let{(it.getChildAt(0) as TextView).text.toString()}
                 val before=shown();find(viewRoot()){it.tag=="sdr:up"}!!.performClick();check(shown()!=before){"SDR step did not change $before"}
                 find(viewRoot()){it.tag=="sdr:down"}!!.performClick()
+                check((find(viewRoot()){it.tag=="sdr:tone"} as android.widget.Spinner).count==TxSignals.ctcss.size+1){"CTCSS filter list"}
                 val wfm=find(viewRoot()){it.tag=="sdr:mode:WFM"}!!;wfm.performClick();check(wfm.isSelected){"SDR mode not selected"}
                 find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.performClick()
                 val play=find(viewRoot()){it is TextView&&it.text.toString()=="▶ Player"}!!
@@ -389,6 +391,12 @@ class SmokeInstrumentation : Instrumentation() {
             click("qso:save");Thread.sleep(800)
             check(QsoStore(java.io.File(qsoDir,"log.adi")).load().single().call=="N0CALL"){"QSO not saved"}
             for(k in listOf("power","antenna","link"))click("fold:ham:$k")
+            // Repeater list from the package, band plan answer and the tone table.
+            for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
+            waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
+            runOnMainSync{(find(viewRoot()){it.tag=="ham:plan:freq"} as TextView).text="145,500"};click("ham:plan:ask")
+            runOnMainSync{val x=(find(viewRoot()){it.tag=="ham:plan:answer"} as TextView).text;check("apel FM" in x){"Band plan shows: $x"};check(find(viewRoot()){it.tag=="ham:ctcss:now"}!=null){"CTCSS card missing"}}
+            for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             qsoDir.deleteRecursively()
             // Transmitter: every guard answers before USB is touched; the emulator has no HackRF.
             fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
@@ -460,6 +468,11 @@ class SmokeInstrumentation : Instrumentation() {
             check(aprsPrefs.getString("call","")=="N1CALL-9"&&aprsPrefs.getString("path","")=="WIDE1-1,WIDE2-1"&&!AprsTrackerState.active){"Setup result: ${aprsPrefs.all.keys}"}
             // ISS card: without a satellite list it says so; the profile changes only the path.
             for(i in 0 until 40){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="aprs:iss:next"} as TextView).text.contains("lista de sateliți")};if(ready)break;Thread.sleep(250)}
+            // Passcode vault on the real Android Keystore, two-sided tracker choice, AMSAT reports with or without internet.
+            val vault=AprsPasscode(a);check(vault.keep("N0CALL-7","12345")&&vault.load("N0CALL-9")=="12345"&&vault.load("N1CALL")==null){"Passcode vault"}
+            check(a.getSharedPreferences("aprs-secret",0).all.values.none{"12345" in it.toString()}){"Passcode is readable"};vault.forget();check(!vault.kept("N0CALL"))
+            runOnMainSync{check((find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).count==3){"Tracker ways"};check(!(find(viewRoot()){it.tag=="aprs:pass:keep"} as android.widget.CheckBox).isChecked){"Passcode kept without consent"}}
+            waitFor("ISS reports neither shown nor explained"){(find(viewRoot()){it.tag=="aprs:iss:status"} as TextView).text.let{"APRS 437,825" in it||"nu pot fi citite" in it}}
             shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
             click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
             // Nothing recorded yet: export must explain it instead of opening a file picker over the test.
@@ -470,7 +483,6 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
-            fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 60){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
             AppLog.newVersion();AppLog.screen="SDR";runOnMainSync{Notice.makeText(a,"Operația a eșuat pentru 192.168.4.23",Notice.LENGTH_SHORT)}
             AppLog.problem("SEMNALAT DE TINE","test automat");runOnMainSync{Thread.sleep(4500)}

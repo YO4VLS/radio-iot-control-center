@@ -17,6 +17,9 @@ object SdrTuning {
     fun inBand(hz: Long, center: Long, rate: Int) = Math.abs(hz - center) <= (rate * .36).toLong()
     /** Receiver centre for a wanted frequency; the offset keeps the signal away from the spike in the middle. */
     fun center(hz: Long, rate: Int, offset: Boolean) = if (offset) (hz - rate / 8L).coerceAtLeast(MIN_HZ) else hz
+    /** From the spectrum to sound the receiver moves only when the signal would sit on the spike in the middle; the external driver cannot move. */
+    fun recentres(source: String, hz: Long, center: Long, from: RxMode, to: RxMode) =
+        from == RxMode.SPECTRUM && to != RxMode.SPECTRUM && source != "rtl" && Math.abs(hz - center) < (if (to == RxMode.WFM) 110_000 else 20_000)
     /** Frequency to hear after the band moves: the same one while it is still inside, otherwise the same place in the new band. */
     fun follow(tuned: Long, from: Long, to: Long, rate: Int, step: Long): Long =
         if (inBand(tuned, to, rate)) tuned else (tuned + to - from).let { x -> if ((to - from) % step == 0L) x else Math.round(x / step.toDouble()) * step }
