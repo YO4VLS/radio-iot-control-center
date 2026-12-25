@@ -550,3 +550,20 @@ De făcut sau de confirmat:
 - [ ] Blackview XPLORE 1: raportul real. Căile și pachetul provin dintr-un proiect independent, neverificate de noi.
 - [ ] Decizie după raport: recepție APRS din stația încorporată prin sunet; comandă directă numai dacă Android permite accesul.
 - [ ] Emisia prin stația încorporată: numai după înțelegerea protocolului și cu acordul proprietarului. Nu se trimit comenzi ghicite.
+
+## Nelansat — modulul „Casă și curte”, 25 decembrie 2026
+
+Cerința proprietarului: schița casei și a curții făcută cu telefonul, cu analiza semnalului Wi-Fi și mobil, hărți colorate, sugestii pentru routere, fotografii, export și folosire în Home Assistant. Decizie: modul în aplicația actuală, pornit numai la cerere.
+
+Etapa 1, implementată, cu teste JVM și pași de smoke test; neîncercată pe telefon real:
+- Proiecte și planuri pe niveluri, imagine sau PDF ca fundal, scară, îndreptare, editor de linii, camere după dimensiuni, anulare și refacere.
+
+De făcut sau de confirmat:
+- [ ] Etapa 1, telefon: precizia atingerii, PDF real din documentația cadastrală, fotografie de plan, rotirea ecranului, DeX cu mouse.
+- [ ] Etapa 1, limite: planurile nu sunt incluse în copia de siguranță; nu se pot alinia două planuri între ele prin 2–4 puncte comune; perspectiva unei fotografii făcute din unghi nu este corectată.
+- [ ] Etapa 2: butonul „Aici e colțul” (medie GPS 30–60 s, eroare afișată, distanță și direcție până la colț), coordonate Stereo 70, corecție cu laturi și diagonală, filtrarea pozițiilor slabe. Înregistrarea existentă din „4G / 5G” acceptă acum poziții cu eroare de până la 100 m.
+- [ ] Etapa 3: măsurare pe plan, Wi-Fi (2,4 / 5 / 6 GHz) și mobil (2G / 3G dacă există / 4G / 5G, fiecare operator), hărți colorate, zone nemăsurate gri, raport. Android limitează scanările Wi-Fi și actualizarea celulelor.
+- [ ] Etapa 4: export PNG, PDF, SVG, GeoJSON, KML, CSV și pachet Home Assistant (imagine și cod picture-elements, cu recomandarea folderului Media).
+- [ ] Etapa 5: sugestii pentru poziția routerelor din măsurători, cu verificare după mutare; materialele pereților și fotografii.
+- [ ] Etapa 6, opțională: mers cu ARCore. Cere permisiunea pentru cameră, neaprobată, și verificarea licenței ARCore față de componentele GPL.
+- [ ] Vedere de sus: extragerea din Google Maps nu se implementează; termenii Google interzic exportul și trasarea după imagini. ANCPI: licență de reutilizare neconfirmată. Se folosesc imagini proprii sau documentația cadastrală.
