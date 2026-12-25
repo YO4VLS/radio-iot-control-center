@@ -19,6 +19,7 @@ object WeatherData {
     private val persistence=java.util.concurrent.Executors.newSingleThreadScheduledExecutor{r->Thread(r,"RadioIoT-meteo").apply{isDaemon=true}}
     private var pending=false
     @Synchronized fun initialize(context:Context){
+        WeatherChoice.open(context)
         if(storage!=null)return
         val prefs=context.applicationContext.getSharedPreferences("weather-history-v1",Context.MODE_PRIVATE)
         val arr=runCatching{JSONArray(prefs.getString("records","[]"))}.getOrDefault(JSONArray())
@@ -59,7 +60,7 @@ object WeatherData {
     }
     @Synchronized fun latest()=rows.values.toList()
     /** Newest temperature reading of the last hour, from a station or sensor that the user connected. */
-    fun outdoor(now:Long):String=latest().filter{it.time>now-3600000L&&it.unit.contains("°C")}.maxByOrNull{it.time}?.let{String.format(Locale.forLanguageTag("ro-RO"),"%.1f °C",it.value)+(if(it.id.isBlank())"" else " "+it.id.take(18))}.orEmpty()
+    fun outdoor(now:Long):String=latest().filter{it.time>now-3600000L&&it.unit.contains("°C")}.maxByOrNull{it.time}?.let{String.format(Locale.forLanguageTag("ro-RO"),"%.1f °C",it.value)+(if(it.id.isBlank())"" else " "+WeatherChoice.label(it).take(18))}.orEmpty()
     @Synchronized fun samples()=history.toList()
     @Synchronized fun clear(){rows.clear();history.clear();flush()}
     fun normalize(source:String,id:String,key:String,raw:Double,unit:String,time:Long):WeatherReading?{
@@ -82,19 +83,13 @@ object WeatherData {
         if(!value.isFinite()||when(kind){"Temperatură"->value !in -100.0..100.0;"Umiditate"->value !in 0.0..100.0;"Presiune"->value !in 100.0..1200.0;else->value<0})return null
         return WeatherReading(source,id,kind,value,when(kind){"Temperatură"->"°C";"Umiditate"->"%";"Presiune"->"hPa";"Vânt"->"m/s";else->"mm"},time)
     }
-    fun ha(slot:Int,data:JSONArray){
-        for(i in 0 until data.length()){
-            val j=data.optJSONObject(i)?:continue;val a=j.optJSONObject("attributes")?:continue
-            val v=j.optString("state").toDoubleOrNull()?:continue
-            val id=j.optString("entity_id");val k=a.optString("device_class",id)
-            val t=runCatching{java.time.Instant.parse(j.optString("last_updated")).toEpochMilli()}.getOrDefault(0L)
-            normalize("HA "+(slot+1),id,k,v,a.optString("unit_of_measurement"),t)?.let(::add)
-        }
-    }
+    fun ha(slot:Int,data:JSONArray)=WeatherChoice.homeAssistant(slot,data)
+    /** Removes readings from the current list; the history stays. */
+    @Synchronized fun drop(which:(WeatherReading)->Boolean){rows.values.removeAll(which)}
     fun mqtt(topic:String,payload:String){
         val j=runCatching{JSONObject(payload)}.getOrNull()?:return
         val id=listOf(j.optString("model"),j.optString("id"),j.optString("channel")).filter{it.isNotBlank()}.joinToString(" / ").ifBlank{topic}
-        val units=mapOf("temperature_C" to "°C","temperature_F" to "°F","humidity" to "%","pressure_hPa" to "hPa","wind_avg_km_h" to "km/h","wind_max_km_h" to "km/h","rain_mm" to "mm")
+        val units=mapOf("temperature_C" to "°C","temperature_F" to "°F","humidity" to "%","pressure_hPa" to "hPa","wind_avg_km_h" to "km/h","wind_max_km_h" to "km/h","rain_mm" to "mm","wind_avg_m_s" to "m/s","wind_max_m_s" to "m/s","temperature" to "°C")
         for((k,u) in units){if(j.has(k))normalize("MQTT: "+topic.take(100),id,k,j.optDouble(k),u,System.currentTimeMillis())?.let(::add)}
     }
     fun bthome(id:String,data:ByteArray,at:Long=System.currentTimeMillis()){
@@ -116,10 +111,12 @@ object WeatherData {
         }
     }
 }
-class WeatherPanel(private val a:Activity,private val root:LinearLayout,private val ha:()->Unit){
+class WeatherPanel(private val a:Activity,private val root:LinearLayout,private val ha:()->Unit,private val radio:(Long)->Unit={}){
     private val ui=PanelUi(a);private val prefs=a.getSharedPreferences("weather-corrections",Context.MODE_PRIVATE)
     private fun edit(h:String,v:String="")=EditText(a).apply{hint=h;setText(v);setSingleLine()}
     private lateinit var list:LinearLayout
+    private lateinit var heard:LinearLayout
+    private var shown=""
     fun render(){
         ui.put(root,ui.text("Meteo și mediu",26f,true))
         MetForecastPanel(a,root).render()
@@ -127,6 +124,7 @@ class WeatherPanel(private val a:Activity,private val root:LinearLayout,private 
         val sources=ui.card(root,"Surse")
         ui.put(sources,ui.text("Date din HA L1/L2 (ultimele citiri), cadre MQTT rtl_433 și BLE BTHome și APRS WX. Istoric local (max. 4.000 citiri; 30 zile la redeschidere). Fără încărcare automată. Datele cu timp necunoscut sunt marcate."))
         ui.put(sources,ui.button("Citește din ambele locații HA"){ha()})
+        ui.put(sources,ui.button("Alege senzorii din Home Assistant"){chooseHa()}.apply{tag="weather-ha-choose"})
         ui.put(sources,ui.button("Actualizează afișarea"){refresh()})
         val ecowitt=edit("IP gateway Ecowitt / Fine Offset",prefs.getString("ecowitt-ip","")?:"")
         ui.put(sources,ecowitt);val es=ui.text("Ecowitt: necitit");ui.put(sources,es)
@@ -134,6 +132,11 @@ class WeatherPanel(private val a:Activity,private val root:LinearLayout,private 
             Thread{val r=runCatching{EcowittRead.read(ip)};a.runOnUiThread{if(!a.isFinishing)r.onSuccess{rows->rows.forEach(WeatherData::add);es.text="${rows.size} măsurători • timestamp senzor necunoscut";refresh()}.onFailure{es.text="Ecowitt: "+it.message}}}.start()
         })
         ui.put(sources,ui.text("Măsurătorile locale și cele reduse la nivelul mării sunt etichetate separat. API Ecowitt: get_livedata_info, numai citire. IP privat explicit; fără cont cloud."))
+        val air=ui.card(root,"Senzori radio 433 / 868 MHz").apply{tag="weather-radio"}
+        ui.put(air,ui.text("Aplicația ascultă cu HackRF sau RTL-SDR senzorii fără fir obișnuiți: Ecowitt / Fine Offset / Misol, Bresser, Oregon, LaCrosse, inFactory, Prologue, Nexus, Rubicson. Numai recepție. Se aud și senzorii vecinilor, de aceea alegi tu care sunt ai tăi."))
+        ui.rows(air,listOf(ui.button("Ascultă pe 433,92 MHz"){radio(433_920_000L)}.apply{tag="weather-433"},ui.button("Ascultă pe 868,3 MHz"){radio(868_300_000L)}.apply{tag="weather-868"}),2)
+        ui.put(air,ui.button("ⓘ Cum folosesc",ButtonKind.NORMAL){AlertDialog.Builder(a).setTitle("Senzori radio").setMessage("1. Conectează HackRF sau RTL-SDR și o antenă pentru 433 sau 868 MHz.\n2. Alege banda, apoi pornește recepția în pagina SDR.\n3. Așteaptă 1–3 minute: majoritatea senzorilor emit o dată la 16–60 de secunde.\n4. Revino aici și apasă „Este al meu” la senzorul tău.\n\n„Sumă de control corectă” înseamnă că mesajul a fost verificat. „Fără sumă de control” înseamnă că senzorul trimite doar repetări, deci o citire greșită este posibilă. După schimbarea bateriilor, mulți senzori își schimbă ID-ul și trebuie aleși din nou.").setPositiveButton("Închide",null).show()})
+        heard=ui.col();ui.put(air,heard)
         val manual=ui.card(root,"Import / măsurare manuală")
         val id=edit("Nume senzor","Manual");val t=edit("Temperatura °C");val rh=edit("Umiditatea %");val p=edit("Presiune LOCALĂ hPa");val surface=edit("Temperatura suprafeței °C (opțional)")
         listOf(id,t,rh,p,surface).forEach{ui.put(manual,it)}
@@ -160,7 +163,33 @@ class WeatherPanel(private val a:Activity,private val root:LinearLayout,private 
                 refresh()}.show()
         })
         ui.put(manual,ui.button("ⓘ Parametri"){AlertDialog.Builder(a).setTitle("Măsurători").setMessage("Punct de rouă: temperatura la care poate apărea condensul. RH: umiditate relativă. Umiditatea absolută: masa vaporilor pe m³. Raportul de amestec necesită presiune locală, nu presiune redusă la nivelul mării. Vântul și precipitațiile sunt valori raportate de sursă, nu prognoză. Corecția senzorilor este un offset local, nu etalonare metrologică.").setPositiveButton("Închide",null).show()})
-        list=ui.col();ui.put(root,list);refresh()
+        list=ui.col();ui.put(root,list);refresh();showHeard()
+        val tick=object:Runnable{override fun run(){if(!heard.isAttachedToWindow)return;showHeard();heard.postDelayed(this,3000)}};heard.postDelayed(tick,3000)
+    }
+    /** Rebuilt only when something changed, so a button is not replaced under the finger. */
+    private fun showHeard(){
+        val now=System.currentTimeMillis();val rows=WeatherChoice.heard();val quiet=WeatherChoice.mine().filter{m->rows.none{it.name==m}}.sorted()
+        val state=rows.joinToString{it.name+it.line+it.at+WeatherChoice.isMine(it.name)}+quiet;if(state==shown&&heard.childCount>0)return
+        val fresh=shown.isNotEmpty()&&rows.any{WeatherChoice.isMine(it.name)&&now-it.at<5000};shown=state;heard.removeAllViews()
+        if(rows.isEmpty())ui.put(heard,ui.text("Niciun senzor auzit de la pornirea aplicației.",13f))
+        for(s in rows.take(30)){val mine=WeatherChoice.isMine(s.name)
+            ui.put(heard,ui.text((if(mine)"✓ " else "")+s.name,16f,true),2);ui.put(heard,ui.text(s.line.substringAfter(" • ")+" • auzit la "+java.text.SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(java.util.Date(s.at))+" • ${s.times} ${if(s.times==1)"mesaj" else "mesaje"}",13f),4)
+            ui.put(heard,ui.button(if(mine)"Scoate din Meteo" else "Este al meu",if(mine)ButtonKind.NORMAL else ButtonKind.PRIMARY){WeatherChoice.setMine(s.name,!mine);showHeard();refresh()})}
+        for(m in quiet){ui.put(heard,ui.text("✓ $m",16f,true),2);ui.put(heard,ui.text("Încă neauzit de la pornirea aplicației.",13f),4);ui.put(heard,ui.button("Scoate din Meteo",ButtonKind.NORMAL){WeatherChoice.setMine(m,false);showHeard();refresh()})}
+        if(fresh)refresh()
+    }
+    private fun chooseHa(){
+        val slots=(0..1).filter{WeatherChoice.haSeen(it).isNotEmpty()}
+        if(slots.isEmpty()){AlertDialog.Builder(a).setTitle("Senzori din Home Assistant").setMessage("Apasă întâi „Citește din ambele locații HA”, așteaptă câteva secunde, apoi revino aici.").setPositiveButton("Închide",null).show();return}
+        if(slots.size==1)chooseHa(slots[0])else AlertDialog.Builder(a).setTitle("Ce locație?").setItems(slots.map{"Locația ${it+1}"}.toTypedArray()){_,i->chooseHa(slots[i])}.show()
+    }
+    private fun chooseHa(slot:Int){
+        val old=WeatherChoice.haChosen(slot);val rows=WeatherChoice.haSeen(slot).groupBy{it.reading.id}.map{(id,v)->Triple(id,v[0].name,v.joinToString(", "){"%.1f %s".format(it.reading.value,it.reading.unit)})}.sortedWith(compareBy({old!=null&&it.first !in old},{it.second.lowercase()}))
+        // A chosen sensor that is unavailable now stays chosen.
+        val marks=BooleanArray(rows.size){old==null||rows[it].first in old};val absent=old.orEmpty().filter{id->rows.none{it.first==id}}
+        AlertDialog.Builder(a).setTitle("Locația ${slot+1}: ce arăt în Meteo").setMultiChoiceItems(rows.map{it.second+" • "+it.third}.toTypedArray(),marks){_,i,on->marks[i]=on}
+            .setNegativeButton("Renunță",null).setNeutralButton("Toți"){_,_->WeatherChoice.chooseHa(slot,null);refresh()}
+            .setPositiveButton("Salvează"){_,_->WeatherChoice.chooseHa(slot,rows.indices.filter{marks[it]}.map{rows[it].first}.toSet()+absent);refresh()}.show()
     }
     private fun key(r:WeatherReading)=r.source+"|"+r.id+"|"+r.kind
     private fun offset(r:WeatherReading)=prefs.getString(key(r),"0")?.toDoubleOrNull()?:0.0
@@ -172,7 +201,7 @@ class WeatherPanel(private val a:Activity,private val root:LinearLayout,private 
             val c=ui.card(list,kind)
             for(r in group){
                 val k=key(r);val v=r.value+offset(r);val age=if(r.time>0)"acum "+((System.currentTimeMillis()-r.time)/1000).coerceAtLeast(0)+" s" else "timp necunoscut"
-                ui.put(c,ui.text("%.2f %s • %s".format(v,r.unit,r.id),18f,true))
+                ui.put(c,ui.text("%.2f %s • %s".format(v,r.unit,WeatherChoice.label(r)),18f,true))
                 ui.put(c,ui.text(r.source+" • "+age+" • brut %.2f • offset %.2f".format(r.value,offset(r)),12f))
                 if(r.kind=="Presiune"){val trend=WeatherData.tendency(r,hist);ui.put(c,ui.text(if(trend==null)"Tendință 3h: istoric insuficient" else "Tendință estimată 3h: %+.2f hPa".format(trend),13f))}
                 ui.put(c,ui.button("Corecție"){val e=edit("Offset în "+r.unit,offset(r).toString());AlertDialog.Builder(a).setTitle("Corecție "+r.id).setView(e).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->e.text.toString().replace(',','.').toDoubleOrNull()?.takeIf{it.isFinite()&&abs(it)<100}?.let{prefs.edit().putString(k,it.toString()).apply()};refresh()}.show()})

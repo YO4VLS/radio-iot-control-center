@@ -479,6 +479,13 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{AprsStore.clear()};click("aprs:tab:Jurnal");click("aprs:gpx");click("aprs:csv")
             val gpxFile=java.io.File(a.cacheDir,"smoke.gpx");runOnMainSync{AprsStore.book.move(45.0,25.0,5f,System.currentTimeMillis()-60_000);AprsStore.book.move(45.1,25.0,5f,System.currentTimeMillis());AprsExport.save(a,AprsExport.GPX,android.net.Uri.fromFile(gpxFile));AprsStore.clear()}
             for(i in 0 until 40){if(gpxFile.exists()&&gpxFile.readText().endsWith("</gpx>\n"))break;Thread.sleep(100)};check(gpxFile.readText().split("<trkpt").size==3){"GPX export is incomplete"};gpxFile.delete()
+            // Radio weather sensors: heard first, shown among the readings only after the user's choice; the preset does not start reception.
+            WeatherChoice.radio(SensorFrame("Smoke",7,1,true,true,20.5,50.0),System.currentTimeMillis())
+            click("nav:Acasă");click("module:Meteo");waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
+            check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}
+            runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
+            check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)
+            click("weather-868");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("868.3")}!=null){"Sensor preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")
