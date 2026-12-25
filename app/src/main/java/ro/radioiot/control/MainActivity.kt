@@ -69,6 +69,8 @@ class MainActivity : Activity() {
             Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","inventory"),
             Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","radio"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","wave"),
+            Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","wave"),
+            Module("Radiosonde","Baloane meteo RS41: poziție, altitudine, hartă","pin"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
             Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","mesh")
         )),
@@ -107,6 +109,8 @@ class MainActivity : Activity() {
     private var txPanel:TxPanel?=null
     private var satPanel:SatPanel?=null
     private var hfPanel:HfPanel?=null
+    private var digiPanel:DigiPanel?=null
+    private var sondePanel:SondePanel?=null
     private var emPanel:EmPanel?=null
     private var backupPanel:BackupPanel?=null;private var settingsPanel:SettingsPanel?=null
     private val LOG_OUT=7963
@@ -348,6 +352,8 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
+        safeClose("FT8"){digiPanel?.close()};digiPanel=null
+        safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
         safeClose("Instrumente RF"){instrumentsPanel?.close()};instrumentsPanel=null
@@ -582,6 +588,8 @@ class MainActivity : Activity() {
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,::listenOn,::prepareTx);satPanel?.render()}
+                "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
+                "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
                 "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
@@ -1397,7 +1405,8 @@ class MainActivity : Activity() {
                 }
             }
         };put(dec,livePicker)
-        put(dec,text("FT8/FT4/WSPR: sincronizare aproximativă UTC din ceasul telefonului. WSPR afișează stațiile o dată la 2 minute. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        put(dec,text("FT8/FT4/WSPR: sincronizare aproximativă UTC din ceasul telefonului. WSPR afișează stațiile o dată la 2 minute. CW: acordă pe purtătoare. RS41: o frecvență din 400–406 MHz. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        ui.rows(dec,listOf(ui.chip("Lista FT8 / WSPR / CW"){navigate("FT8, WSPR și CW")},ui.chip("Radiosonde pe hartă"){navigate("Radiosonde")}),2,2)
         put(dec,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}},2)
         put(dec,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}},2)
         put(dec,CheckBox(this).apply{text="Decodare DTMF (NFM/WFM/AM) și ton CTCSS (NFM)";isChecked=decodeDtmf;setOnCheckedChangeListener{_,v->decodeDtmf=v}},2)
@@ -1470,7 +1479,14 @@ class MainActivity : Activity() {
     }
     /** Opens the receiver with a prepared frequency; reception still starts from its own button. */
     /** Receiver settings for wireless weather sensors; reception starts only from the SDR page. */
-    private fun sensorPreset(hz:Long){sdrFrequency=SdrTuning.mhz(hz);rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=true}
+    private fun sensorPreset(hz:Long){sdrFrequency=SdrTuning.mhz(hz);rxMode=RxMode.SPECTRUM;sdrRate=3;decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=true;liveMode=LiveMode.OFF}
+    /** Receiver settings for a live decoder; reception starts only from the SDR page. */
+    private fun livePreset(hz:Long,live:LiveMode){
+        if(SdrPlayback.snapshot.active)stopSdr()
+        sdrFrequency=SdrTuning.mhz(hz);rxMode=live.required?:rxMode;liveMode=live;if(live==LiveMode.RS41)sdrRate=3
+        decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false
+        prefs.edit().putString("sdrFrequency",sdrFrequency).putString("rxMode",rxMode.name).apply();navigate("SDR")
+    }
     private fun listenOn(hz:Long,mode:RxMode){
         if(hz !in 1_000_000L..6_000_000_000L){Notice.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Notice.LENGTH_LONG).show();return}
         if(SdrPlayback.snapshot.active)stopSdr()
@@ -1590,7 +1606,7 @@ class MainActivity : Activity() {
         if(!demo&&!isHack&&((sdrGain.isNotBlank()&&(gain==null||!gain.isFinite()||gain !in -10.0..60.0))||ppm==null||ppm !in -200..200)){sdrMessage("Gain sau PPM invalid");return}
         val hackPpm=FreqCorrection.parse(prefString("hackPpm","0"))
         if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
-        val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){sdrMessage("Mod incompatibil cu decodorul live: alege "+liveMode.required);return};val direct=if(sdrDirectQ)2 else null
+        val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){Notice.makeText(this,"Decodorul „${liveMode.label}” s-a oprit: cere modul ${liveMode.required}.",Notice.LENGTH_LONG).show();liveMode=LiveMode.OFF};val direct=if(sdrDirectQ)2 else null
         stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
         val center=SdrTuning.center(hz,sampleRate,(mode!=RxMode.SPECTRUM||ook&&sampleRate>=1000000)&&!adsb&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()

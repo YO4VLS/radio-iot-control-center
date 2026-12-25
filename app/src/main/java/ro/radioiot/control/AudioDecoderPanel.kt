@@ -65,13 +65,13 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout){
     private fun showFields(k:Int){
         fields.removeAllViews()
         fun f(n:String,v:android.view.View,h:String)=ui.labeled(fields,n,v,h)
-        when(k){5->{tone.setText("700");speed.setText("20")};6->{tone.setText("2125");speed.setText("45.45");space.setText("2295")};9->tone.setText("1000");10->{speed.setText("120");space.setText("576")}}
+        when(k){5->{tone.setText("");speed.setText("")};6->{tone.setText("2125");speed.setText("45.45");space.setText("2295")};9->tone.setText("1000");10->{speed.setText("120");space.setText("576")}}
         if(k==0)f("Modul imaginii",mode,"Lasă automat: imaginea își anunță singură modul la început. Alege manual numai dacă ai pierdut începutul.")
-        if(k==5)f("Tonul Morse (Hz)",tone,"Înălțimea sunetului auzit. Majoritatea receptoarelor folosesc 600–800 Hz.")
+        if(k==5)f("Tonul Morse (Hz)",tone,"Lasă gol: aplicația găsește singură tonul între 300 și 1300 Hz. Scrie o valoare numai dacă se aud mai multe stații și vrei una anume.")
         if(k==9)f("Tonul PSK31 (Hz)",tone,"Poziția semnalului în spectrul audio, citită din waterfall-ul receptorului.")
         if(k==6)f("Ton Mark (Hz)",tone,"Primul dintre cele două tonuri RTTY. Radioamatorii folosesc de obicei 2125 Hz.")
         if(k==6)f("Ton Space (Hz)",space,"Al doilea ton. La radioamatori este cu 170 Hz mai sus: 2295 Hz.")
-        if(k==5)f("Viteza (cuvinte pe minut)",speed,"Cât de repede se transmite. Începătorii emit la 10–15, uzual 18–25.")
+        if(k==5)f("Viteza (cuvinte pe minut)",speed,"Lasă gol: viteza se măsoară singură, între 5 și 50. Scrie o valoare numai la semnale foarte slabe.")
         if(k==6)f("Viteza (baud)",speed,"La radioamatori 45,45; la stațiile meteo 50.")
         if(k==10)f("Viteza (linii pe minut)",speed,"De obicei 120. Alte valori: 60, 90, 240.")
         if(k==10)f("Formatul hărții (IOC)",space,"De obicei 576; unele stații folosesc 288.")
@@ -136,16 +136,16 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout){
     }
     private fun routed(r:AudioRecord)=r.routedDevice?.let{d->AudioInputs.describe(am?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.toList().orEmpty()).firstOrNull{it.first.id==d.id}?.second?.name}?:"intrare neconfirmată"
     private fun startMic(s:Source,n:Int){
-        running=true;state.text="Deschid: ${s.input?.name}…"
+        running=true;state.text="Deschid: ${s.input?.name}…";val kindIndex=kind.selectedItemPosition
         worker.execute{
             var rec:AudioRecord?=null;var closeLink:()->Unit={}
             try{
                 if(s.input?.bluetooth==true)closeLink=openBluetooth()
                 val r=open(s.device);rec=r;mic=r;r.startRecording();if(!active)return@execute
-                val out=ShortArray(n*48000);var pos=0;val temp=ShortArray(4096);var tick=0;var peak=0
+                val out=ShortArray(n*48000);val morse=if(kindIndex==5)StringBuilder() else null;val cw=morse?.let{b->CwDecoder{b.append(it)}};var pos=0;val temp=ShortArray(4096);var tick=0;var peak=0
                 while(active&&r.recordingState==AudioRecord.RECORDSTATE_RECORDING&&pos<out.size){
-                    val k=r.read(temp,0,min(temp.size,out.size-pos));if(k<=0)break;temp.copyInto(out,pos,0,k);pos+=k;for(i in 0 until k)peak=max(peak,abs(temp[i].toInt()))
-                    if(pos-tick>=48000){tick=pos;val label="Înregistrez %d / %d s\nDin: %s\nNivel: %s".format(pos/48000,n,routed(r),level(peak));peak=0;a.runOnUiThread{if(active)state.text=label}}
+                    val k=r.read(temp,0,min(temp.size,out.size-pos));if(k<=0)break;temp.copyInto(out,pos,0,k);pos+=k;cw?.feed(temp.copyOf(k));for(i in 0 until k)peak=max(peak,abs(temp[i].toInt()))
+                    if(pos-tick>=48000){tick=pos;val label="Înregistrez %d / %d s\nDin: %s\nNivel: %s".format(pos/48000,n,routed(r),level(peak))+(cw?.let{"\n\n"+it.status()+"\n"+morse.toString().takeLast(300)}?:"");peak=0;a.runOnUiThread{if(active)state.text=label}}
                 }
                 val capture=out.copyOf(pos);a.runOnUiThread{if(active)captured(capture)}
             }catch(e:Exception){a.runOnUiThread{if(active)state.text="Nu pot înregistra: "+(e.message?:"intrare indisponibilă")}}
@@ -191,8 +191,10 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout){
                     a.runOnUiThread{if(active){bitmap=b;picture.setImageBitmap(b);state.text="WEFAX • ${image.width} × ${image.rows} • aliniere manuală"}}
                 }else if(k>=3){
                     val result=when(k){
-                        3,4->NativeFt8.decode(samples,k==4,shift){x,n->a.runOnUiThread{if(active)state.text="FT slot $x/$n"}}
-                        5->TextRadioDecoders.cw(samples,hz,baud)
+                        3,4->{val own=a.getSharedPreferences("radio_iot",Activity.MODE_PRIVATE).getString("hamLocator","").orEmpty();val now=System.currentTimeMillis()
+                            NativeFt8.decode(samples,k==4,shift){x,n->a.runOnUiThread{if(active)state.text="FT slot $x/$n"}}.lineSequence().joinToString("\n"){l->DigiStore.parse(l,if(k==4)"FT4" else "FT8",now,0)?.let{DigiStore.line(it,own)}?:l}}
+                        5->{val t=tone.text.toString().replace(',','.').toDoubleOrNull();val w=speed.text.toString().replace(',','.').toDoubleOrNull();if(t!=null)require(t in 200.0..2500.0){"Tonul trebuie să fie între 200 și 2500 Hz"};if(w!=null)require(w in 5.0..60.0){"Viteza trebuie să fie între 5 și 60 de cuvinte pe minut"}
+                            val(text,d)=CwDecoder.All.text(samples,t,w);if(text.isBlank())"Niciun text Morse. "+d.status() else d.status()+"\n\n"+text}
                         6->TextRadioDecoders.rtty(samples,hz,spaceHz,baud,rev)
                         7->{val bursts=DmrSlotDecoder.scan(samples,rev);if(bursts.isNotEmpty())bursts.joinToString("\n"){"%.3f s • %s • CC %d • %s • Golay corecții %d".format(it.timeMs/1000.0,it.source,it.color,it.label,it.errors)+ (it.call?.let{c->" • ID ${c.sourceId} → ${if(c.group)"TG" else "ID"} ${c.destinationId} • ${if(c.privacy)"privacy semnalată" else "LC standard"}"}?:"")}
                             else TextRadioDecoders.dmrSync(samples).joinToString("\n"){"%.3f s • %s • candidat sync, fără CC confirmat".format(it.timeMs/1000.0,it.label)}}
