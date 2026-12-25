@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","radio"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","wave"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","wave"),
-            Module("Radiosonde","Baloane meteo RS41: poziție, altitudine, hartă","pin"),
+            Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","pin"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
             Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","mesh")
         )),
@@ -1405,7 +1405,7 @@ class MainActivity : Activity() {
                 }
             }
         };put(dec,livePicker)
-        put(dec,text("FT8/FT4/WSPR: sincronizare aproximativă UTC din ceasul telefonului. WSPR afișează stațiile o dată la 2 minute. CW: acordă pe purtătoare. RS41: o frecvență din 400–406 MHz. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
+        put(dec,text("FT8/FT4/WSPR: sincronizare aproximativă UTC din ceasul telefonului. WSPR afișează stațiile o dată la 2 minute. CW: acordă pe purtătoare. Radiosonde: o frecvență din 400–406 MHz. DMR: CC/LC/TG/ID validate, fără voce. Pentru schimbări reconectează RX.",12f,muted))
         ui.rows(dec,listOf(ui.chip("Lista FT8 / WSPR / CW"){navigate("FT8, WSPR și CW")},ui.chip("Radiosonde pe hartă"){navigate("Radiosonde")}),2,2)
         put(dec,CheckBox(this).apply{text="RDS (WFM, experimental)";isChecked=decodeRds;setOnCheckedChangeListener{_,v->decodeRds=v;prefs.edit().putBoolean("sdrRds",v).apply()}},2)
         put(dec,CheckBox(this).apply{text="AIS 9600 • nave (NFM, experimental)";isChecked=decodeAis;setOnCheckedChangeListener{_,v->decodeAis=v}},2)
@@ -1577,6 +1577,7 @@ class MainActivity : Activity() {
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==SondeExport.GPX){if(resultCode==RESULT_OK)data?.data?.let{SondeExport.save(this,it)};return}
         if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}
         if(requestCode==EmPanel.NET_OUT){ui.action("Export EmComm"){emPanel?.fileResult(resultCode,data)};return}
         if(requestCode==BackupPanel.OUT||requestCode==BackupPanel.IN){ui.action("Copie de siguranță"){backupPanel?.fileResult(requestCode,resultCode,data)};return}

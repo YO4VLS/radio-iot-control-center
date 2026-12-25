@@ -26,7 +26,14 @@ data class Repeater(val call: String, val name: String, val tx: Long?, val rx: L
         "Emisiune în autorizație: ${emission.ifBlank { "nespecificată" }}.", if (kind == Kind.DIGITAL) "Este digital. Lista nu spune rețeaua (DMR, C4FM, D-STAR sau altele)." else null, if (kind == Kind.FM) "Tonul CTCSS nu apare în lista ANCOM. Se află de la administratorul repetorului sau ascultându-l în SDR." else null,
         if (valid(today)) "Autorizație valabilă până la $d." else "Autorizația a expirat la $d. Poate fi oprit sau reautorizat între timp.",
         from?.let { "Distanță aproximativă ${Math.round(km(it))} km, azimut ${Math.round(AprsGeo.bearing(it.first, it.second, lat, lon))}°." }, "Prezența în listă nu arată că stația emite acum.").joinToString("\n") }
+    /** Everything authorised at one place, for one marker on the map. */
+    class Site(val lat: Double, val lon: Double, val all: List<Repeater>) { val key get() = "$lat,$lon"
+        val label get() = all.first().let { it.call.ifBlank { mhz(it.listen) } } + if (all.size > 1) " +${all.size - 1}" else "" }
     companion object {
+        /** Neighbours within about 1.5 km share a marker, because the positions in the list are rounded to about 1 km. */
+        fun sites(l: List<Repeater>): List<Site> { val out = ArrayList<Pair<Repeater, ArrayList<Repeater>>>()
+            for (r in l) { val s = out.firstOrNull { kotlin.math.abs(it.first.lat - r.lat) < .03 && AprsProtocol.distance(it.first.lat, it.first.lon, r.lat, r.lon) < 1.5 }; if (s == null) out += r to arrayListOf(r) else s.second += r }
+            return out.map { (f, m) -> Site(f.lat, f.lon, m.sortedBy { it.listen }) } }
         const val ASSET = "repeaters_ro.tsv"; const val DATED = "21.12.2026"
         const val ANCOM = "https://www.ancom.ro/autorizare-ro/radioamatori/"; const val RADIOAMATOR = "https://www.radioamator.ro/"
         fun mhz(hz: Long) = HamBands.mhz(hz).let { val d = it.substringAfter('.', "").length; if (d == 0) "$it.000" else it + "0".repeat(maxOf(0, 3 - d)) }.replace('.', ',')

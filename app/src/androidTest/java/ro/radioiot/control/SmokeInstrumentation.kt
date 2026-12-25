@@ -394,6 +394,8 @@ class SmokeInstrumentation : Instrumentation() {
             // Repeater list from the package, band plan answer and the tone table.
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
+            // The repeater map shows one marker per place and goes back to the list.
+            click("ham:rep:asmap");runOnMainSync{check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Repeater map"};assertHealthy()};click("ham:rep:aslist");runOnMainSync{check(find(viewRoot()){it is AprsMapView&&it.isShown}==null){"Repeater list again"}}
             runOnMainSync{(find(viewRoot()){it.tag=="ham:plan:freq"} as TextView).text="145,500"};click("ham:plan:ask")
             runOnMainSync{val x=(find(viewRoot()){it.tag=="ham:plan:answer"} as TextView).text;check("apel FM" in x){"Band plan shows: $x"};check(find(viewRoot()){it.tag=="ham:ctcss:now"}!=null){"CTCSS card missing"}}
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
@@ -499,6 +501,9 @@ class SmokeInstrumentation : Instrumentation() {
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
+            // A falling sonde gets a landing estimate and can be exported.
+            runOnMainSync{for(i in 0..40)SondeStore.record(SondeFrame("SMOKEDFM",i,lat=45.0+i*.001,lon=26.0+i*.001,alt=9000.0-i*60,type="DFM-09"),System.currentTimeMillis()-205_000+i*5000,402_700_000L)}
+            click("nav:Acasă");click("module:Radiosonde");runOnMainSync{val c=find(viewRoot()){it.tag=="sonde:SMOKEDFM"}?:error("DFM card");check(c.findViewWithTag<View>("sonde:land:SMOKEDFM")!=null){"Landing estimate"};SondeStore.clear(a)}
             click("sonde:prepare");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("402.7")}!=null){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
@@ -561,7 +566,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 28 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 30 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

@@ -7,7 +7,7 @@ enum class LiveMode(val label:String,val required:RxMode?){
     OFF("Oprit",null), FT8("FT8 • USB • slot UTC",RxMode.USB),FT4("FT4 • USB • slot UTC",RxMode.USB),
     ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA),
     WSPR("WSPR • USB • interval de 2 minute",RxMode.USB),
-    CW("Telegrafie (CW) • ton și viteză automate",RxMode.USB),RS41("Radiosondă RS41 • NFM date",RxMode.NFM_DATA);
+    CW("Telegrafie (CW) • ton și viteză automate",RxMode.USB),RS41("Radiosonde • RS41, M10, M20, DFM",RxMode.NFM_DATA);
     /** Continuous modes are read as a stream instead of separate slots. */
     val stream get()=this==CW||this==RS41
     companion object{
@@ -61,13 +61,13 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     private fun slots()=if(mode==LiveMode.WSPR)WsprWindows{re,im,time->submit(Job(ShortArray(0),time,generation.get(),re,im))}else null
     private var wspr=slots()
     private var assembler=windows()
-    private var cw:CwDecoder?=null;private var sonde:Rs41Decoder?=null;private val sondes=ArrayList<SondeFrame>()
+    private var cw:CwDecoder?=null;private var sonde:SondeDecoder?=null;private val sondes=ArrayList<SondeFrame>()
     @Volatile private var detail=""
     private fun stream(job:Job):String{
         if(mode==LiveMode.CW){
             val d=cw?:CwDecoder{DigiStore.cw(it)}.also{cw=it};d.feed(job.pcm);detail=d.status()+DigiStore.cwText().takeLast(70).let{if(it.isBlank())"" else "\n…$it"};return ""
         }
-        val d=sonde?:Rs41Decoder{sondes+=it}.also{sonde=it};d.feed(job.pcm)
+        val d=sonde?:SondeDecoder{sondes+=it}.also{sonde=it};d.feed(job.pcm)
         val l=sondes.toList();sondes.clear();for(f in l)SondeStore.record(f,job.time,dial);detail="cadre ${d.frames} • respinse ${d.failed}"
         // One line in the log every ten frames is enough; the page shows every frame.
         return l.filter{it.number%10==0}.joinToString("\n"){it.line()}
@@ -104,6 +104,6 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     fun feed(pcm:ShortArray,endMs:Long){if(!closed)wspr?.feed(pcm,endMs)?:assembler.feed(pcm,endMs)}
     fun reset(){generation.incrementAndGet();queue.clear();output.clear();assembler=windows();wspr=slots()}
     fun drain(emit:(String)->Unit){while(true)emit(output.poll()?:break)}
-    fun status()=if(mode==LiveMode.WSPR)"WSPR live • rezultate după fiecare interval, la minut par • intervale pierdute ${drops.get()}" else if(mode.stream)"${if(mode==LiveMode.CW)"CW" else "RS41"} live • $detail"+(if(drops.get()>0)" • pierdute ${drops.get()}" else "") else "${mode.name} live • ferestre pierdute ${drops.get()}"
+    fun status()=if(mode==LiveMode.WSPR)"WSPR live • rezultate după fiecare interval, la minut par • intervale pierdute ${drops.get()}" else if(mode.stream)"${if(mode==LiveMode.CW)"CW" else "Radiosonde"} live • $detail"+(if(drops.get()>0)" • pierdute ${drops.get()}" else "") else "${mode.name} live • ferestre pierdute ${drops.get()}"
     override fun close(){closed=true;generation.incrementAndGet();queue.clear();thread.interrupt()}
 }

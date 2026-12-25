@@ -6,6 +6,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.43.0] — 2026-12-25 (build 47)
+- Repeaters: list or map with the same filters. Stations at one place share a marker; touching it opens the station, with listening in SDR. Positions are rounded to about 1 km.
+- Radiosondes: Meteomodem M10, M10+, M20 and Graw DFM-06/09/17 are decoded next to RS41, and the type is recognised automatically. DFM has no complete checksum, so two consistent seconds are required before a position is shown.
+- Radiosondes: landing estimate during descent, from the fall speed and the wind measured by the sonde itself. It assumes terrain at 200 m and can be wrong by several kilometres.
+- Radiosondes: track export as GPX with altitude, time and the estimated landing place.
+- Frame layouts from https://github.com/rs1729/RS; the decoders were written for this application, no code or recordings were copied.
+
 ## [0.42.0] — 2026-12-25 (build 46)
 - Morse (CW): new decoder that finds the tone and the speed by itself, live from the SDR and from the microphone or a file. Tone and speed can still be typed in for weak signals. It follows one station, the strongest.
 - Radiosondes: Vaisala RS41 decoder (position, altitude, speeds, temperature, battery) with error correction, a new "Radiosonde" page with map and track, and a search through 400–406 MHz. Other radiosonde types are not decoded; humidity and pressure are not calculated.
