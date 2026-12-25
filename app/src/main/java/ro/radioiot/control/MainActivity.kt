@@ -86,6 +86,7 @@ class MainActivity : Activity() {
         )),
         Group("Instrumente", "more", listOf(
             Module("Echipamente","Inventar local și notițe","inventory"),
+            Module("Coduri QR","Scanează etichete, Wi-Fi și MeshCore; creează coduri","qr"),
             Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
             Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
             Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal"),
@@ -371,6 +372,7 @@ class MainActivity : Activity() {
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
+        CodeScanner.close()
         BetaWatch.foreground(this,false)
         WeatherData.flush()
         dashboardResumed=false;homeLive?.pause()
@@ -425,6 +427,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         permissions.forEachIndexed{i,p->AppLog.event(this,"PERMISIUNE",p.substringAfterLast('.')+if(grantResults.getOrNull(i)==android.content.pm.PackageManager.PERMISSION_GRANTED)": acordată" else ": refuzată")}
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
+        ui.action("Permisiune cameră"){CodeScanner.permissionResult(this,requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
@@ -565,6 +568,7 @@ class MainActivity : Activity() {
                 "Acasă" -> home()
                 "Administrare dispozitive" -> ManagedDevices(this).render(body)
                 "Echipamente" -> devices()
+                "Coduri QR" -> CodesPanel(this,body,ownInventory).render()
                 "Consolă TCP" -> tcp()
                 "Home Assistant" -> ha()
                 "USB diagnostic" -> usb()
@@ -578,7 +582,7 @@ class MainActivity : Activity() {
                     networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
                     networkPanel?.render()
                 }
-                "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer);meshPanel?.render()}
+                "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")});aprsPanel?.render()}
                 "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
                 "SDR Online" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render()}
@@ -975,7 +979,8 @@ class MainActivity : Activity() {
     private fun saveDevices(){prefs.edit().putString("devices",records.toString()).apply()}
     private fun devices(){
         title("Echipamente","Inventar stocat pe telefon. Adaugă detalii, firmware și adrese.")
-        put(body,button("+ Adaugă echipament"){deviceDialog(-1)},12)
+        put(body,button("+ Adaugă echipament"){deviceDialog(-1)},6)
+        put(body,button("Scanează eticheta"){CodeScanner.open(this){CodeActions.show(this,ownInventory,it)}},12)
         if(records.length()==0) put(body,text("Inventarul este gol. Adaugă primul echipament.",15f,muted))
         for(i in 0 until records.length()){
             val d=records.optJSONObject(i)?:continue
@@ -1569,6 +1574,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==7861){val r=exportCapture;exportCapture=null;val dest=data?.data;if(resultCode==RESULT_OK&&r!=null&&dest!=null){worker.execute{try{contentResolver.openOutputStream(dest)?.use{r.write(it)}?:error("Fișier indisponibil");runOnUiThread{Notice.makeText(this,"Înregistrare salvată",Notice.LENGTH_LONG).show()}}catch(e:Exception){runOnUiThread{Notice.makeText(this,"Export: ${e.message}",Notice.LENGTH_LONG).show()}}}};return}
+        if(requestCode==CodeScanner.PICTURE){CodeScanner.fileResult(this,resultCode==RESULT_OK,data?.data);return}
         if(requestCode==HardwareReport.OUT){if(resultCode==RESULT_OK)data?.data?.let{HardwareReport.save(this,it)};return}
         if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
             val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
@@ -1648,7 +1654,7 @@ class MainActivity : Activity() {
           "În test" to "Meteo HA/MQTT/BLE/CSV; APRS cu profiluri; două sesiuni BLE MeshCore; SSTV Robot36/72, Scottie, Martin/PD și WEFAX manual din PCM; două panouri CAT/audio RX; import baze OUI/BLE; interfețe și corelare HA.",
           "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
-          "Scanări noi" to "Bluetooth Classic, drone Remote ID, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și indiciul de bruiaj GPS sunt noi și netestate pe echipamente. Rămân codurile QR și de bare.",
+          "Scanări noi" to "Bluetooth Classic, drone Remote ID, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și indiciul de bruiaj GPS sunt noi și netestate pe echipamente. Cititorul de coduri QR și de bare este nou.",
           "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce/date/slot temporal (CC și LC standard decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",

@@ -6,6 +6,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.44.0] — 2026-12-25 (build 48)
+- New page "Coduri QR": reads QR, Data Matrix, Aztec, EAN, UPC, Code 128 and Code 39 with the camera or from a picture, and creates QR codes for text, Wi-Fi and MeshCore. Works without internet and without Google Play services.
+- New permission: camera, approved by the owner. It is asked at the first scan; reading from a picture works without it. Frames are neither stored nor sent.
+- MeshCore: share your node, a contact or a channel as a QR code, and add scanned ones to the node after confirmation. The format is the official one, https://github.com/meshcore-dev/MeshCore/blob/main/docs/qr_codes.md. The optional region of a channel is shown but not applied.
+- Inventory: "Scanează eticheta" fills a new device from its label; a MAC address on the label is recognised.
+- Links show their real host before opening. Two-step sign-in codes are recognised, not shown and not stored.
+- Library: ZXing core 3.5.3 (Apache-2.0).
+
 ## [0.43.0] — 2026-12-25 (build 47)
 - Repeaters: list or map with the same filters. Stations at one place share a marker; touching it opens the station, with listening in SDR. Positions are rounded to about 1 km.
 - Radiosondes: Meteomodem M10, M10+, M20 and Graw DFM-06/09/17 are decoded next to RS41, and the type is recognised automatically. DFM has no complete checksum, so two consistent seconds are required before a position is shown.
