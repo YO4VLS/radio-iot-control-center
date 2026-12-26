@@ -285,14 +285,18 @@ class SmokeInstrumentation : Instrumentation() {
             }
             runOnMainSync {
                 assertHealthy()
-                check(find(viewRoot()){it is TextView && it.text.toString()=="Panou de control"}!=null){"Launch dashboard missing"}
-                val first=find(viewRoot()){it.tag?.toString()?.startsWith("module:")==true}
+                check((find(viewRoot()){it.tag=="home:clock"} as? TextView)?.text?.contains("UTC ")==true&&find(viewRoot()){it.tag=="module:Meteo"}?.isShown==true){"Launch dashboard missing"}
+                val first=find(find(viewRoot()){it.tag=="home:grid"}!!){it.tag?.toString()?.startsWith("module:")==true}
                 check(first?.tag=="module:SDR"&&first?.isLongClickable==true){"Reordered dashboard did not load or long press is unavailable"}
                 // Module cards come before the session card and carry their live line.
                 val order=ArrayList<String>();fun walk(v:View){v.tag?.toString()?.let{order.add(it)};if(v is ViewGroup)for(i in 0 until v.childCount)walk(v.getChildAt(i))};walk(viewRoot())
                 check(order.indexOf("module:SDR") in 0 until order.indexOf("status:wifi")){"Session card precedes the module cards"}
                 for(id in listOf("Meteo","RoLink Live","SDR","Rețea"))check("live:$id" in order){"Missing live line: $id"}
             }
+            // The modules after the large cards wait in one card, which opens and closes.
+            runOnMainSync{fun rest()=find(viewRoot()){it.tag=="module:Plan dezvoltare"}!!.isShown
+                val fold=find(viewRoot()){it.tag=="fold:home-rest"}!!;if(rest())fold.performClick();check(!rest()&&find(viewRoot()){it.tag=="module:APRS"}!!.isShown){"Large cards"}
+                fold.performClick();check(rest()){"Other modules did not open"};fold.performClick();check(!rest())}
             // The dashboard exposes actual shortcuts, not decorative indicators.
             runOnMainSync{
                 listOf("wifi","ip","lan","ble","ha1","ha2","aprs","sdr","tcp","meshcore","usb","inventory").forEach{id->

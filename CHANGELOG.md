@@ -6,6 +6,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.49.0] — 2026-12-26 (build 54)
+- New home page: date, local time and UTC, the weather across the page, and eight large modules with their live line instead of a description. The remaining modules open from one card. On a simulated phone the page went from 4157 to 1586 dp.
+- The user's order, dragging and "Aranjează" are kept; the first eight modules are the large ones. The weather has a fixed place above them.
+- A row at the top shows a running SDR receiver, APRS tracker or MeshCore connection; the receiver can be stopped from it.
+- The Radio and Instrumente menus are lists grouped by purpose, with distinct icons. Rețea and IoT use the same rows.
+- The session status and the official RoLink page can be folded, and the choice is remembered.
+- Checked with tests and simulated screens only.
+
 ## [0.48.0] — 2026-12-26 (build 53)
 - New APRS page with five tabs: map, stations, messages, contacts and settings. It opens on the map, which reaches both edges of the screen; on DeX and in landscape the map stays beside the lists. All earlier functions are kept, the rare ones under "Avansat".
 - One button starts and stops the background tracker. When it starts, the user chooses between sending the position and listening only. The passcode is asked for only when it is needed.
