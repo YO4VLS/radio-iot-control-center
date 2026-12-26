@@ -396,7 +396,9 @@ class SmokeInstrumentation : Instrumentation() {
             // Antenna types and conversions answer while typing; one tap closes and reopens every card.
             runOnMainSync{(find(viewRoot()){it.tag=="ham:ant:type"} as android.widget.Spinner).setSelection(HamAntenna.Type.DELTA.ordinal)};waitForIdleSync();set("ham:ant:freq","7.1");shows("ham:ant:out","43,10 m")
             set("ham:conv:value","30");runOnMainSync{check(find(find(viewRoot()){it.tag=="ham:conv:out"}!!){it is TextView&&it.text.contains("S9+")}!=null){"Conversions"}}
-            click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).all{it.state()}){"Cards still open"};check(CardLayout.all(viewRoot()).maxOf{it.height}<200*a.resources.displayMetrics.density){"Folded card height"}};shows("cards:all","Deschide");click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).none{it.state()}){"Cards still closed"}};click("cards:all");click("cards:all")
+            click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).all{it.state()}){"Cards still open"};check(CardLayout.all(viewRoot()).maxOf{it.height}<200*a.resources.displayMetrics.density){"Folded card height"}};shows("cards:all","Deschide");click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).none{it.state()}){"Cards still closed"}}
+            // Left folded: the steps below open the cards they need.
+            click("cards:all")
             // Repeater list from the package, band plan answer and the tone table.
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
