@@ -363,7 +363,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Setări");click("nav:Diagnostice");back()
             runOnMainSync{check(find(viewRoot()){it.tag?.toString()?.startsWith("alert:")==true}!=null){"Back did not return to the settings"}}
             back();runOnMainSync{check(find(viewRoot()){it.tag=="module:APRS"}!=null){"Back did not return home"}}
-            click("module:APRS");click("aprs:settings");back()
+            click("module:APRS");click("aprs:tab:Setări");click("aprs:set:more");back();runOnMainSync{check(find(viewRoot()){it.tag=="aprs:set:more"}?.isShown==true){"Back left the APRS settings at once"}};back()
             runOnMainSync{check(find(viewRoot()){it.tag=="aprs:map"}?.isShown==true){"Back left APRS instead of its settings"}}
             click("nav:Acasă")
             // A weather object of an airport is shown in words, with the right characters.
@@ -475,16 +475,27 @@ class SmokeInstrumentation : Instrumentation() {
             check(notes.getNotificationChannel(AlertCenter.channel(a,AlertKind.WIND,2))?.importance==android.app.NotificationManager.IMPORTANCE_HIGH){"Sound channel"}
             val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);WeatherAlerts.enable(a,true);check(jobs.getPendingJob(WeatherAlerts.JOB)?.isPersisted==true){"Weather job"};WeatherAlerts.enable(a,false);check(jobs.getPendingJob(WeatherAlerts.JOB)==null){"Weather job still active"}
             val sample=SignalSample(System.currentTimeMillis(),"Pod","4G LTE","Exemplu","B3 • 1800 MHz",-90,-10,12,"celula 1",null,null);val pdf=SignalSurvey.pdf(SignalSurvey.report(List(400){sample.copy(place="Loc ${it%60}")},SignalSurvey.Header("Telefon","SIM","Rețea","","",false),System.currentTimeMillis()));check(String(pdf,0,5,Charsets.US_ASCII)=="%PDF-"&&pdf.size>3000){"PDF ${pdf.size}"}
-            click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
+            click("nav:Acasă");click("module:APRS");click("aprs:tab:Setări");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
-            for(t in listOf("Mesaje","Agendă","Jurnal","Stații"))click("aprs:tab:$t")
+            // The guided setup opens first and leaves at a touch of any tab; only the chosen tab is visible.
+            fun seen(tag:String)=find(viewRoot()){it.tag==tag}?.isShown==true
+            runOnMainSync{check(seen("aprs:setup:next")&&!seen("aprs:map")||a.resources.configuration.screenWidthDp>a.resources.configuration.screenHeightDp){"Guided setup"}}
+            for((t,inside) in listOf("Mesaje" to "aprs:to","Agendă" to "aprs:find:call","Setări" to "aprs:set:me","Stații" to "aprs:list","Hartă" to "aprs:link")){click("aprs:tab:$t");runOnMainSync{check(seen(inside)&&!seen("aprs:setup:next")&&find(viewRoot()){it.tag=="aprs:tab:$t"}!!.isSelected){"APRS tab $t"}}}
             // The built-in map is ready without internet; shortcuts, callsign book and search.
             waitFor("built-in map"){BaseMap.data!=null}
-            click("aprs:go:Agendă");set("aprs:find:call","N0CALL");AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
+            click("aprs:tab:Agendă");set("aprs:find:call","N0CALL");AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
             var sheet:android.app.AlertDialog?=null;runOnMainSync{sheet=CallLookup(a).open("N0CALL")};waitForIdleSync();runOnMainSync{val v=sheet!!.window!!.decorView;check((find(v){it.tag=="call:follow"} as TextView).text=="Nu mai urmări"){"Followed callsign"};sheet!!.dismiss()}
-            click("aprs:go:Mesaje");set("aprs:to","N0CALL");shows("aprs:to:state","neauzit");click("aprs:go:Stații");click("aprs:go:Hartă")
-            click("aprs:settings");click("aprs:settings")
+            click("aprs:tab:Mesaje");set("aprs:to","N0CALL");shows("aprs:to:state","neauzit")
+            // A received message: counted on the tab, read when its conversation opens; the counter follows the text; nothing is sent without a callsign.
+            val talkAt=System.currentTimeMillis()+1000;runOnMainSync{AprsStore.book.add(AprsPacket("N0CALL","APRS",emptyList(),":N1CALL-9 :Salut{7"),false,talkAt,"N1CALL-9");AprsStore.book.add(AprsPacket("N0CALL","APRS",emptyList(),"!4427.00N/02833.00E>Test"),false,System.currentTimeMillis(),null)}
+            waitFor("unread message"){(find(viewRoot()){it.tag=="aprs:badge:Mesaje"} as TextView).let{it.isShown&&it.text.toString()=="1"}}
+            Thread.sleep(1200);click("aprs:talk:N0CALL");runOnMainSync{check(seen("aprs:talk:text")&&!seen("aprs:badge:Mesaje")){"Conversation"}};shows("aprs:talk:name","N0CALL")
+            set("aprs:talk:text","Mulțumesc");shows("aprs:talk:count","9/67");back();runOnMainSync{check(seen("aprs:to")&&!seen("aprs:talk:text")){"Back to the conversations"}}
+            // A station of the list opens its card next to the map.
+            click("aprs:tab:Stații");waitFor("station in the list"){find(viewRoot()){it.tag=="aprs:station:N0CALL"}?.isShown==true};click("aprs:station:N0CALL");waitFor("station card"){seen("aprs:sheet:write")&&seen("aprs:map")};shows("aprs:sheet:name","N0CALL")
+            click("aprs:sheet:close");runOnMainSync{check(seen("aprs:link")&&!seen("aprs:sheet:write")){"Station card still open"};AprsStore.clear()}
+            click("aprs:setup")
             // Guided setup: refuses an example callsign, saves only at the end, starts nothing.
             val aprsPrefs=a.getSharedPreferences("aprs_settings",0);check(aprsPrefs.getString("call","").isNullOrBlank()){"APRS callsign already set"}
             click("aprs:setup:next");set("aprs:setup:call","N0CALL");click("aprs:setup:next");shows("aprs:setup:note","exemplu")
@@ -501,7 +512,7 @@ class SmokeInstrumentation : Instrumentation() {
             shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
             click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
             // Nothing recorded yet: export must explain it instead of opening a file picker over the test.
-            runOnMainSync{AprsStore.clear()};click("aprs:tab:Jurnal");click("aprs:gpx");click("aprs:csv")
+            runOnMainSync{AprsStore.clear()};click("aprs:tab:Setări");click("aprs:set:more");runOnMainSync{check(seen("aprs:gpx")){"APRS export hidden"}};click("aprs:gpx");click("aprs:csv")
             val gpxFile=java.io.File(a.cacheDir,"smoke.gpx");runOnMainSync{AprsStore.book.move(45.0,25.0,5f,System.currentTimeMillis()-60_000);AprsStore.book.move(45.1,25.0,5f,System.currentTimeMillis());AprsExport.save(a,AprsExport.GPX,android.net.Uri.fromFile(gpxFile));AprsStore.clear()}
             for(i in 0 until 40){if(gpxFile.exists()&&gpxFile.readText().endsWith("</gpx>\n"))break;Thread.sleep(100)};check(gpxFile.readText().split("<trkpt").size==3){"GPX export is incomplete"};gpxFile.delete()
             // Radio weather sensors: heard first, shown among the readings only after the user's choice; the preset does not start reception.
@@ -599,7 +610,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("status:aprs")
             runOnMainSync {
                 check(find(viewRoot()){it.tag=="aprs:map"}?.isClickable==true){"APRS map action missing"}
-                check(find(viewRoot()){it is TextView&&it.text.toString()=="▶ Pornește trackerul APRS-IS"}!=null){"Tracker action missing"}
+                check(find(viewRoot()){it.tag=="aprs:tracker:start"&&it is TextView&&it.text.toString()=="▶ Pornește urmărirea"}!=null){"Tracker action missing"}
             }
             testAprsMapAndTracker(a)
             testRadioTracker(a)

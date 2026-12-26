@@ -1,12 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.47.1 (build 52)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.48.0 (build 53)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.47.1 (build 52)
+## Current source — v0.48.0 (build 53)
 
-HackRF gain is automatic and manual values are remembered. The SDR screen is rebuilt: the graph fills the page, one button starts the connected receiver, and frequency, band, mode and decoders change without interrupting reception. The usual mode of a band is chosen by itself. Checked with simulated receivers only.
+The APRS page is rebuilt around the map, with five tabs, one button that starts tracking, a card for the touched station, messages shown as conversations and settings that show only what is in use. Checked with tests and simulated screens, not yet on a phone.
+
+In v0.47: HackRF gain is automatic and manual values are remembered. The SDR screen is rebuilt: the graph fills the page, one button starts the connected receiver, and frequency, band, mode and decoders change without interrupting reception. The usual mode of a band is chosen by itself. Checked with simulated receivers only.
 
 Every map opens on a built-in base map that needs no internet. All cards can be folded. Adds delta loop and conductor choice to antenna lengths, unit conversions, and an APRS callsign book with search and follow alerts. Checked with tests and simulated screens, not yet on a phone.
 
