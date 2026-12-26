@@ -103,12 +103,13 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         val guide=AprsSetupCard(a,ui,{pick->chooseSymbol(pick)},{ok,fail->authorizeLocation{
             locator?.stop();locator=StationLocator(a,{l,_->if(active)ok(l.latitude,l.longitude)},{why->if(active)fail(why)}).also{it.start()}}},{locator?.stop();showIdentity()},::finishSetup);setup=guide
         ui.put(root,guide.view,0)
+        val quick=listOf("Hartă" to {scrollTo(mapCardView)},"Stații" to {goTab(0)},"Mesaje" to {goTab(1)},"Agendă" to {goTab(2)}).map{(n,f)->ui.chip(n){openSettings(false);f()}.apply{tag="aprs:go:$n"}};ui.rows(root,quick,4,8)
         useCard(root)
         ui.put(root,page,0);ui.put(root,settings,0)
         (page as? ResponsiveColumn)?.apply{lead=1.75f;maxColumns=2}
 
         // Map first: status, positions and tracker control are the daily functions.
-        val mapCard=ui.card(page,"Hartă")
+        val mapCard=ui.card(page,"Hartă").also{mapCardView=it}
         val states=listOf("Internet","RF","GPS","Emisie RF").map{n->
             val box=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(4),0,ui.dp(8),0)}
             box.addView(ui.text(n,11f));val v=ui.text("—",13f,true).apply{maxLines=2};box.addView(v);stateViews[n]=v;box
@@ -118,7 +119,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         val inline=mapSurface(prefs.getBoolean("mapOnline",false),false);inlineMap=inline.second
         val screenDp=a.resources.configuration.screenHeightDp*100/AppTheme.scale
         mapCard.addView(inline.first,LinearLayout.LayoutParams(-1,ui.dp(if(wide)(screenDp-330).coerceIn(300,1000) else (screenDp-420).coerceIn(260,480))).apply{bottomMargin=ui.dp(8)})
-        ui.put(mapCard,ui.button("Hartă APRS pe tot ecranul • OpenStreetMap"){showMap()}.apply{tag="aprs:map"},4)
+        ui.put(mapCard,ui.button("Hartă APRS pe tot ecranul"){showMap()}.apply{tag="aprs:map"},4)
 
         val operating=ui.card(page,"Tracker")
         profile=spinner(listOf("România • mobil RF","România • fix RF","Europa / Internet","ISS VHF • 145.825 MHz","ISS UHF • 437.825 MHz"))
@@ -152,7 +153,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         val go=ui.button(""){
             runCatching{
                 val net=way.selectedItemPosition!=1;val rf=if(way.selectedItemPosition>=1)TrackerRf(tnc?:error("Conectează întâi TNC-ul o dată, din Setări și conexiuni → TNC RF"),rfPath(),prefs.getInt("profile",0)==1) else null
-                val c=TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString(),filter.text.toString(),
+                val c=TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString(),AprsBuddies.filter(filter.text.toString(),AprsBuddies.load(a)),
                     interval.text.toString().toIntOrNull()?:0,symbol.text.toString(),comment.text.toString(),publish.isChecked,smart.isChecked,rf,net)
                 c.validate()
                 AlertDialog.Builder(a).setTitle(if(rf!=null&&net)"Pornești trackerul prin internet și radio?" else if(rf!=null)"Pornești trackerul prin radio?" else "Pornești trackerul APRS-IS?")
@@ -182,7 +183,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(internet,ui.button("Conectează la internet"){connectInternet?.invoke()})
         ui.put(internet,ui.button("Deconectează de la internet"){disconnectIs()})
         connectInternet={
-            runCatching{sessionPass=pass.text.toString();savePass();val me=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=filter.text.toString()
+            runCatching{sessionPass=pass.text.toString();savePass();val me=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=AprsBuddies.filter(filter.text.toString(),AprsBuddies.load(a))
                 require(!AprsTrackerState.net||!AprsTrackerState.active&&!AprsTrackerState.starting){"Trackerul rulează deja. Folosește conexiunea trackerului."};require(po in 1..65535&&h.isNotBlank())
                 save();saveInternet();route.setSelection(1);disconnectIs();val gen=isGen;val l=AprsIsLink({p->main.post{if(active&&gen==isGen)receive(p,false)}},{s->AppLog.event(a,"APRS-IS",s);main.post{if(active&&gen==isGen)isStatus.text=s}});isLink=l;l.connect(h,po,me,pw,f)
             }.onFailure{isStatus.text=it.message;Notice.makeText(a,it.message?:"Conectare nereușită",Notice.LENGTH_LONG).show()}
@@ -243,13 +244,18 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         })
         ui.put(radio,ui.button("Bridge alternativ nicsure (dacă BLE direct nu merge)"){runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/nicsure/RT950Pro-BTLE-TCP-Bridge/releases")))}})
         ui.put(radio,ui.button("Deconectează stația"){disconnectRf()})
-        val data=ui.card(page,"Activitate")
+        val data=ui.card(page,"Activitate").also{activityCard=it}
         val tabBar=LinearLayout(a);ui.put(data,tabBar,8)
-        val heard=ui.col();val chat=ui.col();val journal=ui.col()
-        val tabs=listOf("Stații" to heard,"Mesaje" to chat,"Jurnal" to journal);val tabButtons=mutableListOf<Button>()
+        val heard=ui.col();val chat=ui.col();val journal=ui.col();val people=ui.col()
+        val tabs=listOf("Stații" to heard,"Mesaje" to chat,"Agendă" to people,"Jurnal" to journal);val tabButtons=mutableListOf<Button>()
         openTab={i->tabs.forEachIndexed{k,(_,v)->v.visibility=if(k==i)View.VISIBLE else View.GONE};tabButtons.forEachIndexed{k,b->ui.mark(b,k==i)}}
         tabs.forEachIndexed{i,(n,v)->tabButtons.add(ui.chip(n){openTab(i)}.apply{tag="aprs:tab:$n"});tabBar.addView(tabButtons[i],LinearLayout.LayoutParams(0,-2,1f));ui.put(data,v,0)}
-        to=field("Destinatar (indicativ-SSID)");val text=field("Mesaj ASCII max. 67 caractere");ui.put(chat,to);ui.put(chat,text)
+        agenda(people)
+        to=AutoCompleteTextView(a).apply{setSingleLine(true);threshold=1;hint="Destinatar (indicativ-SSID)";tag="aprs:to";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setOnFocusChangeListener{_,on->if(on)setAdapter(ArrayAdapter(a,android.R.layout.simple_dropdown_item_1line,AprsBuddies.suggest(AprsBuddies.load(a),stations.values)))}}
+        val there=ui.text("Scrie indicativul sau alege-l din Agendă.",13f).apply{tag="aprs:to:state"};val text=field("Mesaj ASCII max. 67 caractere");ui.put(chat,to,2);ui.put(chat,there,6);ui.put(chat,text)
+        to.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,n:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,n:Int){}
+            override fun afterTextChanged(s:android.text.Editable?){val q=AprsProtocol.normalize(s?.toString().orEmpty());there.text=if(q.length<3)"Scrie indicativul sau alege-l din Agendă." else "$q: "+AprsBuddies.status(AprsBuddies.last(AprsBuddy(q),stations.values),System.currentTimeMillis())}})
         retry=check("Repetă mesajul dacă nu este confirmat (de cel mult 3 ori, la 60 s)");ui.put(chat,retry)
         autoAck=check("Confirmă automat mesajele primite pentru mine (emite un răspuns)");ui.put(chat,autoAck)
         ui.put(chat,ui.button("Trimite mesajul"){confirm("Trimiți mesaj APRS?"){
@@ -275,7 +281,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         updateMessages();updateIncoming()
         iss=AprsIssCard(a,ui,page,book,{ownMapPoint()?.pos?.let{it.lat to it.lon}?:a.getSharedPreferences("radio_iot",Context.MODE_PRIVATE).getString("hamLocator","").orEmpty().takeIf{HamMath.validLocator(it)}?.let{HamMath.center(it)}},
             {AprsProtocol.normalize(call.text.toString())},{i->profile.setSelection(i);applyProfile(i)},satellites)
-        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul, TNC-ul radio sau pe amândouă, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază necesită internet.",13f))
+        ui.put(page,ui.text("RX/TX KISS, ACK, beacon și iGate RX necesită verificare pe radio. Trackerul de fundal folosește internetul, TNC-ul radio sau pe amândouă, la alegere; conexiunile, iGate și beacon-ul din modul se opresc la ieșire. Un beacon predat TNC-ului este confirmat numai când îl repetă un digipeater. ACK automat doar cât modulul e deschis. Harta de bază merge fără internet; străzile vin de pe OpenStreetMap.",13f))
         openTab(0);showIdentity();refreshStations();resume()
         // First use: offered on the screen, never as a blocking window.
         if(call.text.isBlank())startSetup()
@@ -467,7 +473,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun receive(p:AprsPacket,rf:Boolean,at:Long=System.currentTimeMillis(),refresh:Boolean=true,autoActions:Boolean=true){
         append("RX ${if(rf)"RF" else "IS"} "+AprsText.show(p.line()))
         if(autoActions)AprsWx.readings(p,at).forEach(WeatherData::add);AprsWx.telemetry(p.info)?.let{append("Telemetrie: "+it)}
-        book.add(p,rf,at,runCatching{own()}.getOrNull());AprsStore.changed()
+        book.add(p,rf,at,runCatching{own()}.getOrNull());AprsStore.changed();if(autoActions)AprsBuddies.heard(a,p,rf,at)
         if(refresh)refreshStations()
         if(AprsMapPoint.deleted(p))return
         val m=AprsProtocol.readMessage(p.info)
@@ -558,6 +564,27 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             "Vechime: ${f.maxAgeMinutes?.let{if(it<60)"$it min" else "${it/60} h"}?:"oricare"}" to (f.maxAgeMinutes!=null),"Distanță: ${f.maxKm?.let{"$it km"}?:"oricare"}" to (f.maxKm!=null))
             .forEachIndexed{i,(n,on)->t.chips[i].text=n;ui.mark(t.chips[i],on)}
     }
+    private var mapCardView:LinearLayout?=null;private var activityCard:LinearLayout?=null;private var buddyList:LinearLayout?=null
+    private fun scrollTo(v:LinearLayout?){val c=v?:return;(c as? CardLayout)?.fold(false);c.post{c.requestRectangleOnScreen(android.graphics.Rect(0,0,c.width,a.resources.displayMetrics.heightPixels),false)}}
+    private fun goTab(i:Int){openTab(i);if(i==2)showBuddies();scrollTo(activityCard)}
+    /** Used by the callsign search, which can be opened from any page. */
+    fun write(call:String){openSettings(false);goTab(1);to.setText(call);to.requestFocus()}
+    fun showOnMap(key:String){openSettings(false);scrollTo(mapCardView);root.post{if(active)select(key,false)}}
+    private fun lookup(call:String){CallLookup(a,::showOnMap,::write){showBuddies()}.open(call)}
+    /** Callsign book: who is on the air now, and what is known about any callsign. */
+    private fun agenda(p:LinearLayout){
+        val f=field("Indicativ, de exemplu YO4VLS").apply{tag="aprs:find:call";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;setOnEditorActionListener{_,_,_->lookup(text.toString());true}}
+        ui.explained(p,"Caută orice indicativ","Arată când a fost auzit pe APRS, dacă este pe RoLink, legăturile din jurnalul tău QSO și lista ANCOM. De acolo îl poți adăuga în agendă, urmări sau îi poți scrie.\n\nCând urmărești un indicativ, serverul APRS trimite pachetele lui de oriunde, iar tu primești o alertă. „Online” înseamnă auzit în ultima oră.")
+        ui.put(p,f,4);ui.put(p,ui.button("Caută indicativul",ButtonKind.PRIMARY){lookup(f.text.toString())}.apply{tag="aprs:find:go"},8)
+        buddyList=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;tag="aprs:buddies"};ui.put(p,buddyList!!,4);showBuddies()
+    }
+    private fun showBuddies(){
+        val l=buddyList?:return;val now=System.currentTimeMillis();l.removeAllViews();val all=AprsBuddies.load(a).map{it to AprsBuddies.last(it,stations.values)}.sortedByDescending{it.second?.time?:0}
+        if(all.isEmpty())ui.put(l,ui.text("Agenda este goală. Caută un indicativ și apasă „Adaugă în agendă”.",14f))
+        all.forEach{(b,s)->
+            val row=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(12),ui.dp(9),ui.dp(12),ui.dp(9));background=ui.ripple(ui.surface2,14);isClickable=true;isFocusable=true;tag="aprs:buddy:${b.call}";setOnClickListener{lookup(b.call)}}
+            row.addView(ui.text(b.call+(if(b.name.isBlank())"" else " • ${b.name}")+(if(b.follow)" • urmărit" else ""),15f,true));row.addView(ui.text(AprsBuddies.status(s,now),13f).apply{if(s!=null&&now-s.time<=AprsBuddies.ONLINE)setTextColor(AppTheme.palette.good)});ui.put(l,row,6)}
+    }
     private fun select(key:String,details:Boolean){
         selectedKey=key;inlineMap?.show(key);mapView?.show(key);refreshStations()
         if(details)stationDetails(key)
@@ -565,7 +592,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun stationDetails(key:String){
         val s=stations[key]?:return;val pos=s.position
         val b=AlertDialog.Builder(a).setView(AprsStationSheet(a,ui).view(s,ownMapPoint()?.pos,trails[key]?.size?:0)).setNegativeButton("Închide",null)
-            .setPositiveButton("Scrie mesaj"){_,_->mapDialog?.dismiss();openSettings(false);openTab(1);to.setText(s.packet.source);to.requestFocus()}
+            .setPositiveButton("Scrie mesaj"){_,_->mapDialog?.dismiss();write(s.packet.source)}
         if(pos!=null)b.setNeutralButton("Altă hartă"){_,_->runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("geo:${pos.lat},${pos.lon}?q=${pos.lat},${pos.lon}(${Uri.encode(s.packet.source)})")))}.onFailure{Notice.makeText(a,"Aplicație de hărți absentă",Notice.LENGTH_SHORT).show()}}
         b.show()
     }

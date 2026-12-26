@@ -349,6 +349,8 @@ class SmokeInstrumentation : Instrumentation() {
             }
             // Back follows the way the user came, first inside the module and only then to the previous screen.
             fun back(){runOnMainSync{@Suppress("DEPRECATION") a.onBackPressed();assertHealthy()};waitForIdleSync()}
+            fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
+            fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
             fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 160){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
             click("nav:Setări");click("nav:Diagnostice");back()
             runOnMainSync{check(find(viewRoot()){it.tag?.toString()?.startsWith("alert:")==true}!=null){"Back did not return to the settings"}}
@@ -390,7 +392,11 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{(find(viewRoot()){it.tag=="qso:call"} as TextView).text="N0CALL";(find(viewRoot()){it.tag=="qso:freq"} as TextView).text="145.500"}
             click("qso:save");Thread.sleep(800)
             check(QsoStore(java.io.File(qsoDir,"log.adi")).load().single().call=="N0CALL"){"QSO not saved"}
-            for(k in listOf("power","antenna","link"))click("fold:ham:$k")
+            for(k in listOf("power","antenna","link","convert"))click("fold:ham:$k")
+            // Antenna types and conversions answer while typing; one tap closes and reopens every card.
+            runOnMainSync{(find(viewRoot()){it.tag=="ham:ant:type"} as android.widget.Spinner).setSelection(HamAntenna.Type.DELTA.ordinal)};waitForIdleSync();set("ham:ant:freq","7.1");shows("ham:ant:out","43,10 m")
+            set("ham:conv:value","30");runOnMainSync{check(find(find(viewRoot()){it.tag=="ham:conv:out"}!!){it is TextView&&it.text.contains("S9+")}!=null){"Conversions"}}
+            click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).all{it.state()}){"Cards still open"};check(CardLayout.all(viewRoot()).maxOf{it.height}<200*a.resources.displayMetrics.density){"Folded card height"}};shows("cards:all","Deschide");click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).none{it.state()}){"Cards still closed"}};click("cards:all");click("cards:all")
             // Repeater list from the package, band plan answer and the tone table.
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
@@ -401,8 +407,6 @@ class SmokeInstrumentation : Instrumentation() {
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             qsoDir.deleteRecursively()
             // Transmitter: every guard answers before USB is touched; the emulator has no HackRF.
-            fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
-            fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
             for(k in TxKind.entries){TxPanel.draft=TxDraft(145_500_000,k);click("nav:Acasă");click("module:Emisie HackRF")}
             TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
             click("tx:start");shows("tx:status","Bifează")
@@ -460,7 +464,12 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
-            for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
+            for(t in listOf("Mesaje","Agendă","Jurnal","Stații"))click("aprs:tab:$t")
+            // The built-in map is ready without internet; shortcuts, callsign book and search.
+            waitFor("built-in map"){BaseMap.data!=null}
+            click("aprs:go:Agendă");set("aprs:find:call","N0CALL");AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
+            var sheet:android.app.AlertDialog?=null;runOnMainSync{sheet=CallLookup(a).open("N0CALL")};waitForIdleSync();runOnMainSync{val v=sheet!!.window!!.decorView;check((find(v){it.tag=="call:follow"} as TextView).text=="Nu mai urmări"){"Followed callsign"};sheet!!.dismiss()}
+            click("aprs:go:Mesaje");set("aprs:to","N0CALL");shows("aprs:to:state","neauzit");click("aprs:go:Stații");click("aprs:go:Hartă")
             click("aprs:settings");click("aprs:settings")
             // Guided setup: refuses an example callsign, saves only at the end, starts nothing.
             val aprsPrefs=a.getSharedPreferences("aprs_settings",0);check(aprsPrefs.getString("call","").isNullOrBlank()){"APRS callsign already set"}

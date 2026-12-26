@@ -4,9 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.45.0 (build 49)
+## Sursa curentă: v0.46.0 (build 50)
 
-Adaugă pagina „Diagnostic SDR”: recunoaște receptoare și tunere TV vechi, testează RTL-SDR și HackRF fără emisie și fără scriere în ele și explică ce poate recepționa fiecare. Recepția acceptă acum și tunerele RTL-SDR vechi. Încă neprobat pe aparate reale.
+Toate hărțile se deschid cu o hartă de bază din aplicație, fără internet. Toate cardurile se pot restrânge. Adaugă delta loop și alegerea conductorului la lungimile de antenă, conversii de unități, iar la APRS agendă, căutare după indicativ și alertă pentru indicativele urmărite. Verificat prin teste și ecrane simulate, încă nu pe telefon.
+
+În v0.45: Adaugă pagina „Diagnostic SDR”: recunoaște receptoare și tunere TV vechi, testează RTL-SDR și HackRF fără emisie și fără scriere în ele și explică ce poate recepționa fiecare. Recepția acceptă acum și tunerele RTL-SDR vechi. Încă neprobat pe aparate reale.
 
 În v0.44: Adaugă citirea și crearea codurilor QR și citirea codurilor de bare: contacte și canale MeshCore, rețele Wi-Fi, etichete pentru inventar. Camera pornește numai din butonul de scanare, iar imaginile nu sunt salvate sau trimise. Cititorul nu a fost încercat pe un telefon real.
 

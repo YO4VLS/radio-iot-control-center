@@ -76,7 +76,7 @@ object AprsTrackerState {
     internal fun record(p:AprsPacket,radio:Boolean=false){
         if(radio&&p.source==call){val via=AprsPath.digipeater(p)?:return;heardVia=via;heardAt=System.currentTimeMillis()}
         val e=TrackerEvent(++seq,p,System.currentTimeMillis(),radio)
-        AprsStore.book.add(p,radio,e.time,call);AprsStore.changed()
+        AprsStore.book.add(p,radio,e.time,call);AprsStore.changed();service?.let{AprsBuddies.heard(it,p,radio,e.time)}
         AprsWx.readings(p,e.time).forEach(WeatherData::add);recent.addLast(e);while(recent.size>500)recent.removeFirst()
         if(AprsMapPoint.deleted(p))positions.remove(AprsMapPoint.key(p))
         else if(AprsProtocol.position(p)!=null){

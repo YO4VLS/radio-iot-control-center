@@ -433,7 +433,7 @@ class MainActivity : Activity() {
     }
     private fun card(parent:LinearLayout, title:String, detail:String?=null):LinearLayout {
         val c=CardLayout(this).apply { background=ui.shape(panel,20,ui.stroke); setPadding(dp(16),dp(16),dp(16),dp(12)) }
-        put(c,text(title,18f,fg,true),6)
+        put(c,text(title,18f,fg,true).also(c::foldBy),6)
         if(detail!=null) put(c,text(detail,14f,muted),8)
         put(parent,c,14); return c
     }
@@ -483,18 +483,19 @@ class MainActivity : Activity() {
         if(showLabel){setPadding(dp(14),0,dp(16),0);addView(text(label,14f,if(active)accent else fg).apply{setPadding(dp(8),0,0,0)})}
         setOnClickListener{ui.action(label,tap)}
     }
+    private fun lookup(call:String){CallLookup(this,{key->navigate("APRS");aprsPanel?.showOnMap(key)},{to->navigate("APRS");aprsPanel?.write(to)}).open(call)}
     private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
     private fun searchModules(){
         val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"}+("Setări" to "temă culoare aspect DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
         fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
-        var shown=all.map{it.first}
+        var shown=all.map{it.first};val seek="Caută indicativul "
         val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
-        val field=edit("Nume sau funcție, de exemplu: hartă");val list=ListView(this).apply{adapter=names}
+        val field=edit("Funcție sau indicativ, de exemplu: hartă, YO4VLS");val list=ListView(this).apply{adapter=names}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(field);addView(list,LinearLayout.LayoutParams(-1,dp(320)))}
-        val dialog=AlertDialog.Builder(this).setTitle("Caută un modul").setView(box).setNegativeButton("Închide",null).create()
-        fun open(i:Int){shown.getOrNull(i)?.let{dialog.dismiss();navigate(it)}}
+        val dialog=AlertDialog.Builder(this).setTitle("Caută un modul sau un indicativ").setView(box).setNegativeButton("Închide",null).create()
+        fun open(i:Int){shown.getOrNull(i)?.let{dialog.dismiss();if(it.startsWith(seek))lookup(it.removePrefix(seek)) else navigate(it)}}
         list.setOnItemClickListener{_,_,i,_->open(i)}
-        watch(field){q->shown=all.filter{(n,d)->plain(q).trim() in plain("$n $d")}.map{it.first};names.clear();names.addAll(shown)}
+        watch(field){q->shown=(if(CallLookup.looksLike(q))listOf(seek+AprsProtocol.normalize(q)) else emptyList())+all.filter{(n,d)->plain(q).trim() in plain("$n $d")}.map{it.first};names.clear();names.addAll(shown)}
         field.setOnEditorActionListener{_,_,_->open(0);true}
         dialog.show();field.requestFocus()
     }
@@ -645,6 +646,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
+            if(module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews();footer.removeAllViews();footer.visibility=View.GONE
@@ -653,6 +655,16 @@ class MainActivity : Activity() {
             put(body,button("Deschide diagnostice"){navigate("Diagnostice")})
             put(body,button("Înapoi la Acasă"){navigate("Acasă")})
         }
+    }
+    private fun module(name:String)=name=="Setări"||name=="Diagnostice"||groups.any{g->g.modules.any{it.name==name}}
+    /** One tap closes or opens every card of the page. */
+    private fun foldAll():View{
+        lateinit var b:TextView
+        fun open()=CardLayout.all(body).any{!it.state()}
+        fun label(){b.text=if(open())"Restrânge toate cardurile" else "Deschide toate cardurile"}
+        b=text("",13f,accent,true).apply{tag="cards:all";gravity=Gravity.CENTER_VERTICAL or Gravity.END;minHeight=dp(40);setPadding(dp(8),0,dp(8),0);isClickable=true;isFocusable=true
+            setOnClickListener{val v=open();CardLayout.all(body).forEach{it.fold(v)};label()}}
+        b.post{label()};label();return b
     }
     private fun showRecovery() {
         closePanels()

@@ -37,10 +37,11 @@ object AprsMercator{
     fun wrap(x:Double)=x-floor(x)
     fun diff(x:Double,center:Double):Double{val d=x-center;return d-round(d)}
 }
-/** Only the visible viewport is requested, using HTTPS, identifying UA and a bounded
+/** The built-in map is always drawn first; OpenStreetMap details come over it when allowed.
+ * Only the visible viewport is requested, using HTTPS, identifying UA and a bounded
  * cache respecting response freshness/conditional revalidation. No offline downloads. */
 class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},online:Boolean=true,private val limit:Int=200):View(context){
-    /** When false no request leaves the phone and a plain grid is drawn. */
+    /** When false no request leaves the phone and only the built-in map is drawn. */
     var online=online;set(value){field=value;invalidate()}
     private data class Tile(val z:Int,val x:Int,val y:Int){val name get()="${z}_${x}_${y}"}
     private data class Entry(val image:Bitmap,val expires:Long)
@@ -49,19 +50,22 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     private val pool=ThreadPoolExecutor(2,2,20,TimeUnit.SECONDS,ArrayBlockingQueue(24))
     private val pending=hashSetOf<Tile>()
     private val retry=hashMapOf<Tile,Long>()
+    private val failures=hashMapOf<Tile,Int>()
+    @Volatile private var trouble="";private var told=false
     @Volatile private var visibleKeys:Set<Tile> = emptySet()
     @Volatile private var closed=false
     private val density=resources.displayMetrics.density
     private val tilePx=256.0*density
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private var cx=AprsMercator.x(28.55);private var cy=AprsMercator.y(44.45)
-    private var zoom=9
+    private var cx=AprsMercator.x(25.0);private var cy=AprsMercator.y(45.9)
+    private var zoom=6
     private var points:List<AprsMapPoint> = emptyList()
     private var selected:String?=null
     private var fitted=false
     private var scaleAccum=1f
     private val world get()=tilePx*(1 shl zoom)
     private val load=Runnable{if(!closed&&isAttachedToWindow&&online)for(t in visibleKeys)request(t)}
+    init{BaseMap.load(context){post{invalidate()}}}
     private val pinch=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
         override fun onScaleBegin(detector:ScaleGestureDetector):Boolean{scaleAccum=1f;return true}
         override fun onScale(detector:ScaleGestureDetector):Boolean{
@@ -136,24 +140,26 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     private fun screenX(p:AprsMapPoint)=(width/2.0+AprsMercator.diff(AprsMercator.x(p.pos.lon),cx)*world).toFloat()
     private fun screenY(p:AprsMapPoint)=(height/2.0+(AprsMercator.y(p.pos.lat)-cy)*world).toFloat()
     override fun onDraw(c:Canvas){
-        c.drawColor(AppTheme.palette.surface2);paint.color=AppTheme.palette.stroke;paint.strokeWidth=density
-        for(i in 1..4){c.drawLine(width*i/5f,0f,width*i/5f,height.toFloat(),paint);c.drawLine(0f,height*i/5f,width.toFloat(),height*i/5f,paint)}
         val n=1 shl zoom;val left=cx*world-width/2.0;val top=cy*world-height/2.0
         val x0=floor(left/tilePx).toInt();val x1=floor((left+width-1)/tilePx).toInt()
         val y0=floor(top/tilePx).toInt();val y1=floor((top+height-1)/tilePx).toInt()
         val visible=linkedSetOf<Tile>();var drawn=0
+        if(online)for(ty in y0..y1)if(ty in 0 until n)for(tx in x0..x1)visible.add(Tile(zoom,Math.floorMod(tx,n),ty))
+        // The built-in map is skipped only when details cover the whole view.
+        if(visible.isEmpty()||y0<0||y1>=n||visible.any{cache.get(it)==null}){val d=BaseMap.data;if(d==null)c.drawColor(AppTheme.palette.surface2) else BaseMap.draw(c,d,cx,cy,world,zoom,width,height,density,paint)}
         if(online)for(ty in y0..y1)if(ty in 0 until n)for(tx in x0..x1){
-            val t=Tile(zoom,Math.floorMod(tx,n),ty);visible.add(t)
-            cache.get(t)?.image?.let{b->
-                val x=(tx*tilePx-left).toFloat();val y=(ty*tilePx-top).toFloat()
-                c.drawBitmap(b,null,RectF(x,y,x+tilePx.toFloat(),y+tilePx.toFloat()),paint);drawn++
-            }
+            val t=Tile(zoom,Math.floorMod(tx,n),ty)
+            val x=(tx*tilePx-left).toFloat();val y=(ty*tilePx-top).toFloat();val to=RectF(x,y,x+tilePx.toFloat(),y+tilePx.toFloat());val b=cache.get(t)?.image
+            if(b!=null){c.drawBitmap(b,null,to,paint);drawn++}
+            else for(up in 1..3){if(zoom-up<2)break
+                // Until the exact tile arrives, the part of a coarser one already downloaded is enlarged.
+                val a=cache.get(Tile(zoom-up,t.x shr up,t.y shr up))?.image?:continue;val part=1 shl up;val s=a.width/part;if(s<1)break;val ox=(t.x and(part-1))*s;val oy=(t.y and(part-1))*s
+                c.drawBitmap(a,Rect(ox,oy,ox+s,oy+s),to,paint);drawn++;break}
         }
         if(visible!=visibleKeys){visibleKeys=visible;removeCallbacks(load);postDelayed(load,200)}
-        if(drawn==0){
-            paint.color=AppTheme.palette.fg;paint.textSize=13*density
-            c.drawText(if(online)"Harta de bază indisponibilă / se încarcă" else "Hartă schematică • fără internet",12*density,height-26*density,paint)
-        }
+        val missing=visible.any{cache.get(it)==null}
+        val note=if(!online||!missing)"" else if(trouble.isEmpty())"Se încarcă detaliile" else "Fără detalii: $trouble"
+        if(note.isNotEmpty()){paint.textSize=12*density;val w=paint.measureText(note);paint.color=0xe9101c27.toInt();c.drawRoundRect(RectF(8*density,height-44*density,w+20*density,height-22*density),6*density,6*density,paint);paint.color=Color.WHITE;c.drawText(note,14*density,height-29*density,paint)}
         for(p in points)if(p.trail.size>1){
             val path=Path();p.trail.forEachIndexed{i,t->
                 val x=(width/2.0+AprsMercator.diff(AprsMercator.x(t.lon),cx)*world).toFloat();val y=(height/2.0+(AprsMercator.y(t.lat)-cy)*world).toFloat()
@@ -190,7 +196,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         }
         // Attribution is also provided as a clickable label in the enclosing map dialog.
         paint.textSize=11*density
-        val attr="© OpenStreetMap contributors"
+        val attr=if(drawn>0)"© OpenStreetMap contributors" else "Natural Earth"
         val aw=paint.measureText(attr)+10*density
         paint.color=0xe9101c27.toInt();c.drawRect(width-aw,height-18*density,width.toFloat(),height.toFloat(),paint)
         paint.color=Color.WHITE;c.drawText(attr,width-aw+5*density,height-4*density,paint)
@@ -202,11 +208,15 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         pending.add(t)
         try{pool.execute{
             var entry:Entry?=null
-            if(!closed&&t in visibleKeys)entry=runCatching{readTile(t)}.getOrNull()
+            if(!closed&&t in visibleKeys)entry=runCatching{readTile(t)}.onFailure{trouble=when(it){is java.net.UnknownHostException->"fără internet";is java.net.SocketTimeoutException->"serverul nu răspunde";else->"conexiune întreruptă"}}.getOrNull()
             post{
                 pending.remove(t)
                 if(!closed){
-                    val result=entry;if(result!=null)cache.put(t,result) else {retry[t]=System.currentTimeMillis()+60_000L;if(retry.size>400)retry.remove(retry.keys.first())}
+                    val result=entry;if(result!=null){cache.put(t,result);retry.remove(t);failures.remove(t);trouble=""} else if(t in visibleKeys){
+                        // Tried again by itself: after 4, 15 and then every 60 seconds.
+                        val k=failures[t]?:0;failures[t]=k+1;val wait=if(k==0)4_000L else if(k==1)15_000L else 60_000L;retry[t]=System.currentTimeMillis()+wait;removeCallbacks(load);postDelayed(load,wait+100)
+                        if(retry.size>400)retry.keys.first().let{retry.remove(it);failures.remove(it)}
+                        if(!told&&trouble.isNotEmpty()){told=true;AppLog.event(context,"HARTĂ","Detaliile OpenStreetMap nu se descarcă: $trouble")}}
                     invalidate()
                     // Drain remaining currently visible tiles only.
                     visibleKeys.forEach{request(it)}
@@ -229,6 +239,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
             m.optString("modified").takeIf{it.isNotBlank()}?.let{conn.setRequestProperty("If-Modified-Since",it)}}
         try{
             val code=conn.responseCode
+            if(code!=200&&code!=304){trouble="serverul a răspuns $code"}
             if(code!=200&&code!=304)return old?.let{Entry(it,now+60_000L)}
             val cc=conn.getHeaderField("Cache-Control").orEmpty()
             val seconds=Regex("max-age=(\\d+)",RegexOption.IGNORE_CASE).find(cc)?.groupValues?.get(1)?.toLongOrNull()
