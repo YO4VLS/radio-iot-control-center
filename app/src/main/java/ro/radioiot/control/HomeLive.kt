@@ -14,24 +14,25 @@ import kotlin.math.roundToInt
 /** Short live facts for the home cards. Slow sources are read on one worker; views change only on the main thread. */
 class HomeLive(private val a: Activity, private val ui: PanelUi) {
     private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor()
-    private val views = HashMap<String, TextView>(); private val icons = HashMap<String, LinearLayout>()
+    private val views = HashMap<String, TextView>(); private val base = HashMap<String, String>(); private var glyph: LinearLayout? = null; private var weather: ((String) -> Unit)? = null
     private var closed = false; private var active = false
     private var weatherAt = 0L; private var satAt = 0L; private var countsAt = 0L; private var rolink: RoLinkLive? = null; private var talks: List<RoLinkTalk>? = null; private var talksLive = false; private var symbol: String? = null
     fun close() { closed = true; rolink?.close(); rolink = null; active = false; main.removeCallbacksAndMessages(null); io.shutdownNow() }
     fun pause() { active = false; rolink?.close(); rolink = null; talksLive = false; main.removeCallbacks(tick); main.removeCallbacks(connect) }
     fun resume() { if (closed || active) return; active = true; main.post(tick); main.postDelayed(connect, 1500) }
-    /** Called by every card; an empty line stays hidden. */
-    fun attach(module: String, tile: LinearLayout, icon: LinearLayout) {
-        val t = ui.text("", 14f, true).apply { setTextColor(ui.accent); tag = "live:$module"; visibility = View.GONE; fontFeatureSettings = "tnum" }
-        tile.addView(t, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(7) }); views[module] = t; icons[module] = icon
+    /** [description] is shown while there is nothing live to say. */
+    fun attach(module: String, line: TextView, description: String) {
+        line.tag = "live:$module"; line.fontFeatureSettings = "tnum"; views[module] = line; base[module] = description
         last[module]?.let { show(module, it.first, it.second) }
     }
-    fun clear() { views.clear(); icons.clear(); symbol = null }
-    fun show(module: String, text: String, color: Int = ui.accent) {
-        last[module] = text to color; val v = views[module] ?: return
-        if (v.text.toString() != text) v.text = text
-        if (v.currentTextColor != color) v.setTextColor(color)
-        v.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+    fun attachWeather(icon: LinearLayout, write: (String) -> Unit) { glyph = icon; weather = write; symbol = null; weatherAt = 0; last["Meteo"]?.let { write(it.first) } }
+    /** The weather keeps its own place when the cards are rearranged. */
+    fun clear() { views.clear(); base.clear() }
+    fun show(module: String, text: String, color: Int = ui.fg) {
+        last[module] = text to color; if (module == "Meteo" && text.isNotBlank()) weather?.invoke(text)
+        val v = views[module] ?: return; val s = text.ifBlank { base[module].orEmpty() }; val c = if (text.isBlank()) ui.muted else color
+        if (v.text.toString() != s) v.text = s
+        if (v.currentTextColor != c) v.setTextColor(c)
     }
     private fun work(f: () -> Unit) { if (!io.isShutdown) io.execute { runCatching(f) } }
     private fun ui(f: () -> Unit) = main.post { if (!closed) f() }
@@ -65,8 +66,8 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
             ui {
                 val point = c?.let { MetMath.nearest(it.data.points, System.currentTimeMillis()) }
                 val text = when { point != null -> weatherLine(point) + (if (station.isBlank()) "" else "\nSenzor: $station"); station.isNotBlank() -> "Senzor: $station"; accepted -> "Prognoză indisponibilă • reîncerc"; else -> "Atinge pentru a activa prognoza" }
-                show("Meteo", text, if (point == null && station.isBlank()) ui.muted else ui.accent)
-                if (point != null && symbol != point.symbol) icons["Meteo"]?.let { box -> symbol = point.symbol; box.removeAllViews(); box.addView(MetWeatherGlyph(a, point.symbol), LinearLayout.LayoutParams(ui.dp(46), ui.dp(42))) }
+                show("Meteo", text, if (point == null && station.isBlank()) ui.muted else ui.fg)
+                if (point != null && symbol != point.symbol) glyph?.let { box -> symbol = point.symbol; box.removeAllViews(); box.addView(MetWeatherGlyph(a, point.symbol), LinearLayout.LayoutParams(ui.dp(58), ui.dp(52))) }
             }
         }
     }
@@ -87,11 +88,11 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         ui {
             if (q > 0) show("Unelte radioamator", "$q QSO în jurnal")
             if (level >= 0) show("Diagnostic telefon", "Baterie ${level * 100 / scale}%" + if (temp > 0) String.format(Locale.forLanguageTag("ro-RO"), " • %.0f °C", temp) else "")
-            show("Diagnostice", if (errors) "Există erori în jurnal" else if (problems > 0) "$problems feluri de probleme notate" else "Nicio problemă notată", if (errors || problems > 0) AppTheme.palette.warn else ui.accent)
+            show("Diagnostice", if (errors) "Există erori în jurnal" else if (problems > 0) "$problems feluri de probleme notate" else "Nicio problemă notată", if (errors || problems > 0) AppTheme.palette.warn else ui.muted)
         }
     }
     /** Red means on air, as on the official page. */
-    private fun showTalks(now: Long) { val l = talks ?: return; show("RoLink Live", RoLinkLive.line(l, now, talksLive), if (!talksLive) ui.muted else if (RoLinkLive.current(l).isEmpty()) ui.accent else AppTheme.palette.danger) }
+    private fun showTalks(now: Long) { val l = talks ?: return; show("RoLink Live", RoLinkLive.line(l, now, talksLive), if (!talksLive) ui.muted else if (RoLinkLive.current(l).isEmpty()) ui.fg else AppTheme.palette.danger) }
     private fun listen() { rolink?.close(); rolink = RoLinkLive { l -> ui { if (!active) return@ui; talksLive = l != null; if (l != null) talks = l; if (talks == null) show("RoLink Live", "Server indisponibil • reîncerc", ui.muted) else showTalks(System.currentTimeMillis()) } }.also { it.start() } }
     companion object {
         private val last = HashMap<String, Pair<String, Int>>()

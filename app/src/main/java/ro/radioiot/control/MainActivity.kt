@@ -61,19 +61,19 @@ class MainActivity : Activity() {
             Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
             Module("MeshCore Companion","Mesaje, contacte, canale, hartă, locația mea","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
-            Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","wave"),
-            Module("RF Analyzer","Wi-Fi, Bluetooth, 4G/5G, drone, NFC, 2,4 GHz","radio"),
-            Module("SDR Online","Receptoare publice și favorite","wave"),
-            Module("RoLink Live","Ultimele transmisii • status oficial","radio"),
+            Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","bars"),
+            Module("RF Analyzer","Wi-Fi, Bluetooth, 4G/5G, drone, NFC, 2,4 GHz","signal"),
+            Module("SDR Online","Receptoare publice și favorite","globe"),
+            Module("RoLink Live","Ultimele transmisii • status oficial","headset"),
             Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
-            Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","radio"),
-            Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","inventory"),
-            Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","radio"),
-            Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","wave"),
-            Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","wave"),
-            Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","pin"),
+            Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","gear"),
+            Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","list"),
+            Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","mic"),
+            Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
+            Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
+            Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
-            Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","mesh")
+            Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","alert")
         )),
         Group("Rețea", "network", listOf(
             Module("Rețea","Descoperă IP-uri, servicii și camere LAN","network"),
@@ -88,14 +88,14 @@ class MainActivity : Activity() {
         Group("Instrumente", "more", listOf(
             Module("Echipamente","Inventar local și notițe","inventory"),
             Module("Coduri QR","Scanează etichete, Wi-Fi și MeshCore; creează coduri","qr"),
-            Module("Diagnostic SDR","Ce receptor ai, dacă merge și ce poți face cu el","chip"),
+            Module("Diagnostic SDR","Ce receptor ai, dacă merge și ce poți face cu el","search"),
             Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
             Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
             Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal"),
-            Module("Firmware","Catalog, descărcări și ESP32-S3","iot"),
-            Module("Instrumente RF","NanoVNA / tinySA • trase USB","wave"),
-            Module("Baze de date","Import / verificare / rollback IEEE și BLE","inventory"),
-            Module("Diagnostic telefon","4G/5G, Wi-Fi, GPS, senzori, baterie și rețea","diagnostic"),
+            Module("Firmware","Catalog, descărcări și ESP32-S3","chip"),
+            Module("Instrumente RF","NanoVNA / tinySA • trase USB","signal"),
+            Module("Baze de date","Import / verificare / rollback IEEE și BLE","server"),
+            Module("Diagnostic telefon","4G/5G, Wi-Fi, GPS, senzori, baterie și rețea","phone"),
             Module("Diagnostice","Jurnal beta: probleme, verificări, raport","diagnostic"),
             Module("Plan dezvoltare","Limitele actuale și funcțiile viitoare","more")
         ))
@@ -381,7 +381,7 @@ class MainActivity : Activity() {
         safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
         safeClose("MeshCore"){meshPanel?.close()};meshPanel=null
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
-        safeClose("Acasă"){homeLive?.close()};homeLive=null
+        safeClose("Acasă"){homeLive?.close()};homeLive=null;homePage=null;homeClock=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
         safeClose("HA discovery"){haDiscovery?.close()};haDiscovery=null
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
@@ -493,7 +493,7 @@ class MainActivity : Activity() {
             gravity=if(horizontal) Gravity.CENTER_VERTICAL else Gravity.CENTER
             maxLines=2
             // Five labels must fit side by side on a phone at any interface size.
-            if(!horizontal)textSize=11f
+            if(!horizontal)textSize=if(widthDp<340)10f else 11f
         },LinearLayout.LayoutParams(if(horizontal)0 else -1,-2,if(horizontal)1f else 0f))
         return c
     }
@@ -754,40 +754,18 @@ class MainActivity : Activity() {
         put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setMessage("Se șterg problemele, evenimentele și erorile tehnice.").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);AppLog.clear(this);draw()}.show()})
     }
-    private fun moduleTile(m:Module,dest:String=m.name,live:HomeLive?=null):LinearLayout {
-        val c=col().apply {
-            background=ui.ripple(panel,20,ui.stroke);setPadding(dp(14),dp(14),dp(14),dp(14))
-            minimumHeight=dp(if(wide)118 else 136);isClickable=true;isFocusable=true;contentDescription=m.name;tag="module:${m.name}"
-            setOnClickListener{navigate(dest)}
-        }
-        val badge=ModuleIcon(this,m.icon,accent).apply{background=shape(ui.accentSoft,11);setPadding(dp(8),dp(8),dp(8),dp(8))}
-        val icon=row().apply{addView(badge,LinearLayout.LayoutParams(dp(38),dp(38)))}
-        c.addView(icon,LinearLayout.LayoutParams(-2,-2).apply{bottomMargin=dp(10)})
-        put(c,text(m.name,17f,fg,true),4)
-        put(c,text(m.description,13f,muted),0)
-        live?.attach(m.name,c,icon)
-        return c
-    }
-    private fun tiles(modules:List<Module>) {
-        val columns=DesktopLayout.tiles(contentDp,wide)
-        modules.chunked(columns).forEach { entries ->
-            val r=row().apply{gravity=Gravity.TOP}
-            entries.forEachIndexed{i,m->
-                r.addView(moduleTile(m,live=homeLive),LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
-            }
-            repeat(columns-entries.size){r.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(it!=columns-entries.size-1)rightMargin=dp(10)})}
-            put(body,r,10)
-        }
-    }
+    private var homePage:HomePage?=null
+    private fun openCards():Pair<HomePage,HomeLive>{val p=HomePage(this,ui,::navigate);homePage=p;return p to HomeLive(this,ui).also{homeLive=it}}
     private fun groupOverview(g:Group) {
-        title(g.name,when(g.name){"Radio"->"Receptoare, TNC și diagnostic RF";"Rețea"->"Descoperire și identificare în rețeaua locală";"IoT"->"Senzori, automatizări și servicii";else->"Administrare și configurație"})
-        homeLive=HomeLive(this,ui)
-        tiles(g.modules)
+        put(body,text(g.name,26f,fg,true),10)
+        val (page,live)=openCards();put(body,page.now,0)
+        val byName=g.modules.associateBy{it.name}
+        for((name,list) in HomePlan.sections(g.name,g.modules.map{it.name}))page.section(body,name,list.map{byName.getValue(it).let{m->page.row(m.name,m.description,m.icon,live)}},HomePlan.rows(contentDp))
         refreshDashboard();startDashboardTicker()
     }
     private fun homeIds():List<String> {
         // Cards with live information come first until the user arranges them.
-        val defaults=(listOf("Meteo","RoLink Live","SDR","APRS","Rețea","RF Analyzer","SDR Online","Home Assistant","Sateliți și QO-100","HF și propagare")+groups.flatMap{it.modules}.map{it.name}).distinct()
+        val defaults=(listOf("RoLink Live","SDR","APRS","Rețea","RF Analyzer","SDR Online","Home Assistant","Sateliți și QO-100","HF și propagare")+groups.flatMap{it.modules}.map{it.name}).distinct()-HomePlan.WEATHER
         val saved=runCatching{val j=JSONArray(prefString("homeOrder","[]"));(0 until j.length()).map{j.optString(it)}}.getOrDefault(emptyList())
         return HomeOrder.normalize(defaults,saved)
     }
@@ -796,7 +774,8 @@ class MainActivity : Activity() {
         grid.removeAllViews();homeLive?.clear()
         val byId=groups.flatMap{it.modules}.associateBy{it.name}
         val ids=homeIds()
-        val columns=DesktopLayout.tiles(contentDp,wide)
+        val columns=HomePlan.columns(contentDp,wide)
+        val page=homePage?:return;val live=homeLive?:return
         val scroll=body.parent as? ScrollView
         var direction=0
         val autoScroll=object:Runnable{
@@ -830,43 +809,58 @@ class MainActivity : Activity() {
                 else->true
             }
         }
-        ids.mapNotNull{byId[it]}.chunked(columns).forEach{entries->
-            val row=row().apply{gravity=Gravity.TOP}
-            entries.forEachIndexed{i,m->
-                val tile=moduleTile(m,live=homeLive)
-                tile.contentDescription=m.name+"; ține apăsat pentru mutare"
-                tile.setOnLongClickListener{v->
-                    val started=runCatching{v.startDragAndDrop(ClipData.newPlainText("Card",m.name),View.DragShadowBuilder(v),m.name,0)}.getOrDefault(false)
-                    if(!started)moveDialog(m.name)
-                    true
-                }
-                tile.setOnDragListener{v,event->
-                    when(event.action){
-                        DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
-                        DragEvent.ACTION_DRAG_ENTERED->{if(event.localState!=m.name)v.alpha=.60f;true}
-                        DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
-                        DragEvent.ACTION_DRAG_EXITED->{v.alpha=1f;true}
-                        DragEvent.ACTION_DROP->{v.alpha=1f;stopScroll();(event.localState as? String)?.let{move(it,m.name)};true}
-                        DragEvent.ACTION_DRAG_ENDED->{v.alpha=1f;stopScroll();true}
-                        else->true
-                    }
-                }
-                row.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})
+        fun movable(tile:LinearLayout,m:Module)=tile.apply{
+            contentDescription="${m.name}. ${m.description}. Ține apăsat pentru mutare"
+            setOnLongClickListener{v->
+                val started=runCatching{v.startDragAndDrop(ClipData.newPlainText("Card",m.name),View.DragShadowBuilder(v),m.name,0)}.getOrDefault(false)
+                if(!started)moveDialog(m.name)
+                true
             }
+            setOnDragListener{v,event->
+                when(event.action){
+                    DragEvent.ACTION_DRAG_STARTED->(event.localState as? String)?.let{it in ids}==true
+                    DragEvent.ACTION_DRAG_ENTERED->{if(event.localState!=m.name)v.alpha=.60f;true}
+                    DragEvent.ACTION_DRAG_LOCATION->{scrollAt(v,event.y);true}
+                    DragEvent.ACTION_DRAG_EXITED->{v.alpha=1f;true}
+                    DragEvent.ACTION_DROP->{v.alpha=1f;stopScroll();(event.localState as? String)?.let{move(it,m.name)};true}
+                    DragEvent.ACTION_DRAG_ENDED->{v.alpha=1f;stopScroll();true}
+                    else->true
+                }
+            }
+        }
+        val modules=ids.mapNotNull{byId[it]};val large=HomePlan.large(columns)
+        put(grid,row().apply{gravity=Gravity.CENTER_VERTICAL
+            addView(text("Modulele mele",17f,fg,true),LinearLayout.LayoutParams(0,-2,1f))
+            addView(text("Aranjează",14f,accent,true).apply{tag="home:arrange";gravity=Gravity.CENTER;minHeight=dp(44);setPadding(dp(12),0,dp(8),0);isClickable=true;isFocusable=true;background=ui.ripple(Color.TRANSPARENT,12);setOnClickListener{arrange(grid)}})},2)
+        modules.take(large).chunked(columns).forEach{entries->
+            val row=row().apply{gravity=Gravity.TOP}
+            entries.forEachIndexed{i,m->row.addView(movable(page.tile(m.name,m.description,m.icon,live),m),LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(10)})}
             repeat(columns-entries.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f).apply{if(it!=columns-entries.size-1)rightMargin=dp(10)})}
             put(grid,row,10)
         }
+        val rest=modules.drop(large)
+        val more=ui.foldCard(grid,"Celelalte module (${rest.size})","home-rest","Primele $large din listă sunt cardurile mari. Ține apăsat pe un modul și trage-l unde vrei sau folosește „Aranjează”.")
+        page.rows(more,rest.map{movable(page.row(it.name,it.description,it.icon,live),it)},HomePlan.rows(contentDp))
+    }
+    private fun arrange(grid:LinearLayout){
+        val ids=homeIds()
+        AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
+            val from=ids[which]
+            AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
+                saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
+            }.setNegativeButton("Renunță",null).show()
+        }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
     }
     private fun dashboardMetric(label:String,id:String,tap:()->Unit):LinearLayout {
         val c=col().apply{
             background=ui.ripple(ui.surface2,14)
-            setPadding(dp(11),dp(10),dp(11),dp(10))
-            minimumHeight=dp(90);isClickable=true;isFocusable=true;tag="status:$id"
+            setPadding(dp(11),dp(8),dp(9),dp(8))
+            minimumHeight=dp(66);isClickable=true;isFocusable=true;tag="status:$id"
             setOnClickListener{tap()}
         }
-        put(c,text(label,12f,muted,true),4)
-        val value=text("—",17f,fg,true).apply{fontFeatureSettings="tnum"};val detail=text("",12f,muted)
-        put(c,value,3);put(c,detail,0)
+        put(c,text(label,12f,muted,true),1)
+        val value=text("—",15f,fg,true).apply{fontFeatureSettings="tnum"};val detail=text("",12f,muted)
+        put(c,value,1);put(c,detail,0)
         dashboardMetrics[id]=MetricViews(c,label,value,detail)
         return c
     }
@@ -890,6 +884,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun refreshDashboard(){
         if(homeLive==null)return
+        homeClock?.let{val now=System.currentTimeMillis();it.first.text=HomePlan.date(now);it.second.text=HomePlan.clock(now)}
         // Read OS-reported network and USB state only; no automatic LAN or BLE scans.
         runCatching {
             val cm=getSystemService(ConnectivityManager::class.java)
@@ -953,12 +948,16 @@ class MainActivity : Activity() {
         fun v(id:String):String=metricValues[id]?.first.orEmpty()
         fun d(id:String):String=metricValues[id]?.second.orEmpty()
         val ss=SdrPlayback.snapshot
+        homePage?.now(listOfNotNull(
+            if(ss.active)NowItem("SDR","%.4f MHz · ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6)+if(ss.playing)"" else " · fără sunet"){SdrPlayback.stop(this);dashboardHandler.postDelayed({refreshDashboard()},400)} else null,
+            if(AprsTrackerState.active)NowItem("APRS",v("aprs")+" · "+AprsTrackerState.gpsStatus) else null,
+            if(MeshHub.slots.any{it.loaded})NowItem("MeshCore Companion",v("meshcore")+" · "+d("meshcore")) else null))
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
         live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} Bluetooth"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
-        val ph=phoneAddress;live.show("Rețea",listOfNotNull(if(ph?.ip==null)"Fără rețea" else "IP telefon: ${ph.ip}"+(if(ph.kind=="date mobile")" (date mobile)" else ""),ph?.vpn?.let{"VPN: $it"},lanSummary?.let{"${it.count} dispozitive"}).joinToString("\n"),if(ph?.ip==null)muted else accent)
+        val ph=phoneAddress;live.show("Rețea",listOfNotNull(if(ph?.ip==null)"Fără rețea" else "IP telefon: ${ph.ip}"+(if(ph.kind=="date mobile")" (date mobile)" else ""),ph?.vpn?.let{"VPN: $it"},lanSummary?.let{"${it.count} dispozitive"}).joinToString("\n"),if(ph?.ip==null)muted else fg)
         val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(haData[i]?.let{"${it.length()} entități"}?:if(haCheckedAt[i]>0)"citire eșuată" else "neverificat")}
-        live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else accent)
+        live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else fg)
         live.show("Consolă TCP",v("tcp"),if(v("tcp")=="Conectat")goodStatus else muted)
         live.show("MeshCore Companion",if(meshcoreMessageAt>0)"Ultimul mesaj ${checkedTime(meshcoreMessageAt)}" else "")
         live.show("Echipamente","${records.length()} în inventar");live.show("USB diagnostic",if(usbCount==0)"Nimic conectat" else "$usbCount conectate",if(usbCount==0)muted else goodStatus)
@@ -969,24 +968,16 @@ class MainActivity : Activity() {
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
     private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true)
+    private var homeClock:Pair<TextView,TextView>?=null
     private fun home(){
+        val date=text("",20f,fg,true).apply{tag="home:date"};val clock=text("",13f,muted).apply{tag="home:clock";fontFeatureSettings="tnum"};homeClock=date to clock
         put(body,row().apply{gravity=Gravity.CENTER_VERTICAL
-            addView(text("Panou de control",30f,fg,true),LinearLayout.LayoutParams(0,-2,1f))
+            addView(LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(date);addView(clock)},LinearLayout.LayoutParams(0,-2,1f))
             if(!wide)addView(iconButton("Închide","power","action:exit",false,true){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
-        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},14)
-        homeLive=HomeLive(this,ui)
-        val grid=col();put(body,grid,4);homeTiles(grid)
-        put(body,text("Ține apăsat pe un card și trage-l în poziția dorită.",13f,muted),6)
-        put(body,button("Aranjează cardurile"){
-            val ids=homeIds()
-            AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
-                val from=ids[which]
-                AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
-                    saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
-                }.setNegativeButton("Renunță",null).show()
-            }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
-        },10)
-        val state=card(body,"Starea sesiunii")
+        if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},10)
+        val (page,live)=openCards();put(body,page.now,0);put(body,page.weather(live),8)
+        val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="home:grid"};put(body,grid,4);homeTiles(grid)
+        val state=ui.foldCard(body,"Starea sesiunii","home-session",open=true)
         val metrics=listOf(
             dashboardMetric("Wi-Fi","wifi"){openRf(0)},
             dashboardMetric("IP telefon","ip"){navigate("Rețea")},
@@ -1005,7 +996,7 @@ class MainActivity : Activity() {
             dashboardMetric("USB OTG","usb"){navigate("USB diagnostic")},
             dashboardMetric("Inventar","inventory"){navigate("Echipamente")}
         )
-        val columns=DesktopLayout.tiles(contentDp,wide)
+        val columns=HomePlan.columns(contentDp/DesktopLayout.columns(contentDp),wide)
         metrics.chunked(columns).forEach{items->
             val row=row().apply{gravity=Gravity.TOP}
             items.forEachIndexed{i,v->row.addView(v,LinearLayout.LayoutParams(0,-1,1f).apply{if(i!=columns-1)rightMargin=dp(7)})}
@@ -1014,10 +1005,10 @@ class MainActivity : Activity() {
         }
         refreshDashboard();startDashboardTicker()
         val favorites=card(body,"Favorite IP");ManagedDevices(this).render(favorites,true)
-        val live=card(body,"RoLink • status live","Pagina oficială afișează ultimele transmisii.")
-        put(live,button("Încarcă informațiile live aici"){
-            live.removeAllViews()
-            onlinePanel?.close();onlinePanel=OnlineRadioPanel(this,live);onlinePanel?.render(true,true)
+        val official=ui.foldCard(body,"RoLink • pagina oficială","home-rolink","Pagina oficială afișează ultimele transmisii.")
+        put(official,button("Încarcă informațiile live aici"){
+            official.removeAllViews()
+            onlinePanel?.close();onlinePanel=OnlineRadioPanel(this,official);onlinePanel?.render(true,true)
         })
         put(body,text("v${appVersion(this)} · Date locale · Accesul la echipamente este la cerere",12f,muted),0)
     }

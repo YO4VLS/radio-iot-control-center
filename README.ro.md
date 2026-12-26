@@ -4,9 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.48.0 (build 53)
+## Sursa curentă: v0.49.0 (build 54)
 
-Pagina APRS este refăcută în jurul hărții: cinci file, un buton care pornește urmărirea, fișa stației atinse, mesaje ca într-o conversație și setări din care se văd numai cele folosite. Verificat prin teste și ecrane simulate, încă nu pe telefon.
+Pagina Acasă arată vremea, opt module mari cu informații live și ce rulează acum; celelalte module se deschid dintr-un singur card. Meniurile Radio și Instrumente sunt grupate după scop. Verificat prin teste și ecrane simulate, încă nu pe telefon.
+
+În v0.48: Pagina APRS este refăcută în jurul hărții: cinci file, un buton care pornește urmărirea, fișa stației atinse, mesaje ca într-o conversație și setări din care se văd numai cele folosite. Verificat prin teste și ecrane simulate, încă nu pe telefon.
 
 În v0.47: HackRF își reglează singur câștigul, iar valorile alese manual sunt memorate. Ecranul SDR este refăcut: graficul umple pagina, un singur buton pornește receptorul legat, iar frecvența, banda, modul și decodoarele se schimbă fără să oprească recepția. Modul potrivit se alege singur după bandă. Verificat numai cu receptoare simulate.
 
