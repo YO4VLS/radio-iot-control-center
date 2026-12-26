@@ -66,11 +66,18 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
         ui.put(i, ui.button("Pagina oficială") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(m.model.page))) } }, 0) }
 
     /** For somebody who only knows the chip or the model written on the case. */
-    private fun manual() { val c = ui.card(root, "Nu îl ai conectat?"); look.note(c, "Alege cipul tuner scris pe placă sau pe cutie.")
-        val names = Tuners.all.drop(1); val box = ui.col().apply { tag = "sdrdiag:manual" }; val chips = ArrayList<Button>()
+    private fun manual() { val c = ui.card(root, "Nu îl ai conectat?"); look.note(c, "Alege modelul sau cipul tuner scris pe placă.")
+        val names = Tuners.all.subList(1, 7); val box = ui.col().apply { tag = "sdrdiag:manual" }; val chips = ArrayList<Button>(); val list = SdrCatalog.models
+        fun explain(m: SdrMeasure, spans: List<Span>) { if (spans.isNotEmpty()) { look.fact(box, "Acoperire", spans.joinToString(" și ")); look.note(box, "Bun pentru: " + SdrAdvice.uses(spans).filter { it.second }.joinToString("; ") { it.first.name }); look.note(box, "Nu ajunge la: " + SdrAdvice.missing(spans).joinToString("; ")) }
+            SdrAdvice.improve(m).forEach { (n, d) -> ui.put(box, ui.text(n, 14f, true), 0); look.note(box, d) } }
+        val pick = Spinner(a).apply { tag = "sdrdiag:model"; adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, listOf("Alege modelul…") + list.map { it.first + if (it.third.isEmpty()) "" else " • " + it.third })
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener { override fun onNothingSelected(p: AdapterView<*>?) {}
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { if (i == 0) return; chips.forEach { ui.mark(it, false) }; box.removeAllViews(); val (_, m, t) = list[i - 1]; val k = Tuners.named(t)
+                    look.note(box, if (" sau " in t) "Vândut cu tunere diferite: $t. Codul USB este cel general, deci numai testul arată care este al tău." else m.about); if (k > 0) look.note(box, Tuners.of(k).about)
+                    explain(SdrMeasure(m, "", tuner = if (k > 0) k else -1), if (k > 0) Tuners.of(k).spans else m.spans) } } }
+        ui.put(c, pick, 8)
         names.forEachIndexed { i, t -> chips += ui.chip(t.name.substringAfter(' ').removePrefix("Micro ").substringBefore(" /")) { chips.forEachIndexed { k, b -> ui.mark(b, k == i) }; box.removeAllViews(); val m = SdrMeasure(SdrCatalog.find(0x0bda, 0x2838)!!, "0bda:2838", tuner = i + 1)
-            look.note(box, t.about); look.fact(box, "Acoperire", t.spans.joinToString(" și ")); look.note(box, "Bun pentru: " + SdrAdvice.uses(t.spans).filter { it.second }.joinToString("; ") { it.first.name }); look.note(box, "Nu ajunge la: " + SdrAdvice.missing(t.spans).joinToString("; "))
-            SdrAdvice.improve(m).forEach { (n, d) -> ui.put(box, ui.text(n, 14f, true), 0); look.note(box, d) } }.apply { tag = "sdrdiag:chip:$i" } }
+            pick.setSelection(0); look.note(box, t.about); explain(m, t.spans) }.apply { tag = "sdrdiag:chip:$i" } }
         ui.rows(c, chips, 3); ui.put(c, box, 0)
         ui.explained(c, "Ce aparate sunt recunoscute", "${SdrCatalog.rtlCount} de sticuri cu RTL2832U, HackRF, Airspy, SDRplay, LimeSDR, bladeRF, PlutoSDR, USRP, FUNcube și HydraSDR. Testul complet merge la RTL-SDR și HackRF. La celelalte afli modelul, acoperirea și unde găsești programul.\n\nTestul nu emite, nu scrie în EEPROM sau firmware și nu pornește tensiunea pe antenă.") }
     private fun trim(v: Double) = "%.3f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.').replace('.', ',')

@@ -69,7 +69,7 @@ object SdrDiag {
         tell("Deschid stickul și caut tunerul", 20)
         RtlDiag(usb, d, 2_400_000).use { r -> keep(x.copy(tuner = r.tuner)); val t = Tuners.of(x.tuner)
             tell("Citesc EEPROM-ul de două ori", 60); val a = r.eeprom(); val b = r.eeprom(); keep(x.copy(eeprom = a?.let { Eeprom(it) }, eepromRead = a != null, eepromSame = a != null && b != null && a.contentEquals(b)))
-            if (x.tuner == 0) return
+            if (!Tuners.usable(x.tuner)) return
             val gains = r.gains.sortedArray(); if (gains.size > 1) r.gain(gains[gains.size * 6 / 10])
             if (t.reportsLock) { val top = if (x.tuner == 1) 2200 else 1750; val got = ArrayList<Pair<Double, Int>>(); for (f in (if (x.tuner == 1) 50 else 25)..top step 25) { tell("PLL: $f MHz", 80 + 270 * f / top); got += f.toDouble() to if (r.tune(f.toDouble()) == 1) 1 else 0 }; keep(x.copy(sweep = got)) }
             r.tune(300.0); tell("Flux USB: 5 secunde", 380); keep(x.copy(stream = r.stream(5, true))); tell("Flux USB: citire simplă", 520); if (x.stream?.bytes ?: 0 > 0) keep(x.copy(single = r.stream(3, false)))

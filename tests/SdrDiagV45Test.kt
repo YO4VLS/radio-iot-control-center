@@ -20,6 +20,14 @@ object SdrDiagV45Test {
         check(!SdrCatalog.find(0x0bda, 0x2831)!!.iq); check(!SdrCatalog.find(0x15a4, 0x9016)!!.iq); check(SdrCatalog.find(0x2040, 0xd300)!!.iq); check(SdrCatalog.find(0x1d50, 0x6089)!!.transmits)
         check(SdrCatalog.find(0x1234, 0x5678, "My SDR kit")!!.test == SdrTest.NONE); check(HostInventory.usbHint("", "0ccd:00a9", "").startsWith("RTL-SDR")); check("HF+" in HostInventory.usbHint("", "03eb:800c", ""))
 
+        // The models discussed with the owner, against the notes of the original driver.
+        val known = mapOf("0ccd:00d7" to "E4000", "0ccd:00d3" to "E4000", "1b80:d3a8" to "FC0013", "1b80:d393" to "FC0012", "1d19:1101" to "FC2580", "1b80:d3a4" to "FC0013", "1f4d:d286" to "FC0012", "1f4d:c803" to "FC0012", "1f4d:a803" to "FC0012", "1554:5020" to "FC0012", "1b80:d39d" to "FC0012", "1b80:d3af" to "FC0013", "1b80:d398" to "FC0012")
+        for ((k, t) in known) { val m = SdrCatalog.find(k.take(4).toInt(16), k.takeLast(4).toInt(16))!!; check(m.expected == t && '#' !in m.name && t in m.about && Tuners.of(Tuners.named(t)).name.endsWith(t)) { "$k $m" } }
+        val names = SdrCatalog.models; check(names.first { it.first == "Newsky TV28T" }.third == "E4000 sau R820T" && Tuners.named("E4000 sau R820T") == 0); check(names.none { '#' in it.first } && names.all { it.third.isEmpty() || " sau " in it.third || Tuners.named(it.third) > 0 }) { names.toString() }
+        SdrCatalog.find(0x2040, 0xd300)!!.let { check("Hauppauge WinTV 133559 LF" == it.name && it.iq && SdrAdvice.uses(it.spans).any { u -> u.first.name == "APRS" } && SdrAdvice.uses(it.spans).none { u -> "ADS-B" in u.first.name }) }; check(SdrCatalog.find(0x07ca, 0x8591)!!.iq && !SdrCatalog.find(0x07ca, 0x0001)!!.iq)
+        SdrMeasure(SdrCatalog.find(0x0ccd, 0x00d7)!!, "0ccd:00d7", tuner = 5, eepromRead = true).let { has(SdrAdvice.findings(it), Level.INFO, "Altă revizie"); check(SdrAdvice.findings(it.copy(tuner = 1)).none { f -> "revizie" in f.title }) }
+        SdrMeasure(SdrCatalog.find(0x1b80, 0xd397)!!, "1b80:d397", tuner = 7).let { check(it.model.expected == "TUA9001" && SdrAdvice.verdict(SdrAdvice.findings(it)) == Level.BAD && SdrAdvice.name(it) == "Stick TV cu TUA9001" && SdrAdvice.spans(it).isEmpty() && SdrAdvice.improve(it).size == 1) }
+
         // EEPROM as written by the stick makers, and damaged ones.
         val good = Eeprom(eeprom(0x0bda, 0x2838, 0x16, "RTLSDRBlog", "Blog V4", "00000001")); check(good.valid && good.id == "0bda:2838" && good.hasSerial && !good.biasForced && good.texts == listOf("RTLSDRBlog", "Blog V4", "00000001"))
         check(Eeprom(eeprom(0x0bda, 0x2838, 0x14, "a", "b", "c")).biasForced); check(Eeprom(ByteArray(256) { -1 }).let { it.blank && !it.valid && it.texts.isEmpty() }); check(good.sha256.length == 64)

@@ -102,7 +102,25 @@ JNIEXPORT jlong JNICALL DIAG(nativeOpen)(JNIEnv *env,jobject thiz,jint fd,jint r
     rc=rtlsdr_set_sample_rate(r->dev,(uint32_t)rate);if(rc<0){error(env,"sample rate",rc);release(r);return 0;}
     return (jlong)(intptr_t)r;
 }
-JNIEXPORT jint JNICALL DIAG(nativeTuner)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;return r?(jint)rtlsdr_get_tuner_type(r->dev):0;}
+/* Chips that librtlsdr does not know. Identity registers as in the Linux driver rtl28xxu; only read. */
+void rtlsdr_set_i2c_repeater(rtlsdr_dev_t *dev,int on);
+int rtlsdr_i2c_write_fn(void *dev,uint8_t addr,uint8_t *buf,int len);
+int rtlsdr_i2c_read_fn(void *dev,uint8_t addr,uint8_t *buf,int len);
+static int other_tuner(rtlsdr_dev_t *dev){
+    static const struct {uint8_t addr,reg,len,a,b;int type;} known[]={
+        {0xc0,0x7e,2,0x23,0x28,7},{0xc0,0x00,1,0x85,0,8},{0xc0,0x00,1,0x9e,0,9},{0xc0,0x00,1,0x9c,0,9},{0xc0,0x00,1,0x38,0,10},{0xc0,0xd9,1,0x14,0,11},{0xc0,0x00,2,0xc7,0x60,12}};
+    int found=0;rtlsdr_set_i2c_repeater(dev,1);
+    for(unsigned i=0;!found&&i<sizeof(known)/sizeof(known[0]);i++){
+        uint8_t reg=known[i].reg,v[2]={0,0};
+        if(rtlsdr_i2c_write_fn(dev,known[i].addr,&reg,1)<0||rtlsdr_i2c_read_fn(dev,known[i].addr,v,known[i].len)<0)continue;
+        if(v[0]==known[i].a&&(known[i].len==1||v[1]==known[i].b))found=known[i].type;
+    }
+    rtlsdr_set_i2c_repeater(dev,0);return found;
+}
+JNIEXPORT jint JNICALL DIAG(nativeTuner)(JNIEnv *env,jobject thiz,jlong h){
+    (void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r)return 0;
+    int type=(int)rtlsdr_get_tuner_type(r->dev);return type==RTLSDR_TUNER_UNKNOWN?other_tuner(r->dev):type;
+}
 /* The 256 bytes, or NULL when the memory does not answer. */
 JNIEXPORT jbyteArray JNICALL DIAG(nativeEeprom)(JNIEnv *env,jobject thiz,jlong h){
     (void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r)return NULL;

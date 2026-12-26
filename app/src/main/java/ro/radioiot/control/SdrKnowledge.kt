@@ -11,7 +11,7 @@ data class Span(val from: Double, val to: Double) {
 }
 enum class SdrTest { RTL, HACKRF, VERSION, NONE }
 /** A receiver recognised from its USB identity. [spans] is what the maker or the driver documents, not a measurement. */
-data class SdrModel(val name: String, val about: String, val spans: List<Span>, val test: SdrTest, val page: String, val transmits: Boolean = false, val iq: Boolean = true)
+data class SdrModel(val name: String, val about: String, val spans: List<Span>, val test: SdrTest, val page: String, val transmits: Boolean = false, val iq: Boolean = true, val expected: String = "")
 /** A tuner chip of the RTL2832U sticks. */
 data class TunerInfo(val name: String, val spans: List<Span>, val reportsLock: Boolean, val about: String)
 enum class Level { GOOD, INFO, CHECK, BAD }
@@ -23,17 +23,28 @@ object SdrCatalog {
     private const val RTL_PAGE = "https://github.com/rtlsdrblog/rtl-sdr-blog"
     /** RTL2832U sticks known to librtlsdr and to the kernel driver rtl28xxu. */
     private val rtl = """
-        0bda:2832 RTL2832U|0bda:2838 RTL2832U|0413:6680 DigitalNow Quad DVB-T|0413:6f0f Leadtek WinFast DTV Dongle mini D|0413:6a03 Leadtek WinFast DTV2000DS Plus|0458:707f Genius TVGo DVB-T03
-        0ccd:00a9 TerraTec Cinergy T Stick Black|0ccd:00b3 TerraTec NOXON DAB (rev. 1)|0ccd:00b4 TerraTec DAB Stick|0ccd:00b5 TerraTec NOXON Radio Energy|0ccd:00b7 TerraTec Media Broadcast DAB
-        0ccd:00b8 TerraTec BR DAB|0ccd:00b9 TerraTec WDR DAB|0ccd:00c0 TerraTec MuellerVerlag DAB|0ccd:00c6 TerraTec Fraunhofer DAB|0ccd:00d3 TerraTec Cinergy T Stick RC (rev. 3)|0ccd:00d7 TerraTec T Stick PLUS|0ccd:00e0 TerraTec NOXON DAB (rev. 2)
-        1554:5020 PixelView PV-DT235U|15f4:0131 Astrometa DVB-T2|15f4:0133 HanfTek DAB+FM+DVB-T|185b:0620 Compro Videomate U620F|185b:0650 Compro Videomate U650F|185b:0680 Compro Videomate U680F
-        1b80:d393 GIGABYTE GT-U7300|1b80:d394 DIKOM USB-DVBT HD|1b80:d395 Peak 102569AGPK|1b80:d397 KWorld UB450-T|1b80:d398 Zaapa ZT-MINDVBZP|1b80:d39d SVEON STV20|1b80:d3a4 Twintech UT-40|1b80:d3a8 ASUS U3100MINI Plus V2|1b80:d3af SVEON STV27|1b80:d3b0 SVEON STV21
-        1d19:1101 Dexatek DK DVB-T (Logilink VG0002A)|1d19:1102 MSI DigiVox mini II V3.0|1d19:1103 Dexatek DK 5217|1d19:1104 MSI DigiVox Micro HD|1f4d:a803 Sweex DVB-T|1f4d:b803 GTek T803|1f4d:c803 Lifeview LV5TDeluxe|1f4d:d286 MyGica TD312|1f4d:d803 PROlectrix DV107669|5654:ca42 GoTView MasterHD 3
+        0bda:2832 RTL2832U|0bda:2838 RTL2832U|0413:6680 DigitalNow Quad DVB-T #FC0012|0413:6f0f Leadtek WinFast DTV Dongle mini D #FC0012|0413:6a03 Leadtek WinFast DTV2000DS Plus|0458:707f Genius TVGo DVB-T03
+        0ccd:00a9 TerraTec Cinergy T Stick Black #FC0012|0ccd:00b3 TerraTec NOXON DAB (rev. 1) #FC0013|0ccd:00b4 TerraTec DAB Stick #FC0013|0ccd:00b5 TerraTec NOXON Radio Energy #FC0013|0ccd:00b7 TerraTec Media Broadcast DAB #FC0013
+        0ccd:00b8 TerraTec BR DAB #FC0013|0ccd:00b9 TerraTec WDR DAB #FC0013|0ccd:00c0 TerraTec MuellerVerlag DAB #FC0013|0ccd:00c6 TerraTec Fraunhofer DAB #FC0013|0ccd:00d3 TerraTec Cinergy T Stick RC (rev. 3) #E4000|0ccd:00d7 TerraTec T Stick PLUS #E4000|0ccd:00e0 TerraTec NOXON DAB (rev. 2) #E4000
+        1554:5020 PixelView PV-DT235U #FC0012|15f4:0131 Astrometa DVB-T2 #R828D|15f4:0133 HanfTek DAB+FM+DVB-T|185b:0620 Compro Videomate U620F #E4000|185b:0650 Compro Videomate U650F #E4000|185b:0680 Compro Videomate U680F #E4000
+        1b80:d393 GIGABYTE GT-U7300 #FC0012|1b80:d394 DIKOM USB-DVBT HD|1b80:d395 Peak 102569AGPK #FC0012|1b80:d397 KWorld UB450-T #TUA9001|1b80:d398 Zaapa ZT-MINDVBZP #FC0012|1b80:d39d SVEON STV20 #FC0012|1b80:d3a4 Twintech UT-40 #FC0013|1b80:d3a8 ASUS U3100MINI Plus V2 #FC0013|1b80:d3af SVEON STV27 #FC0013|1b80:d3b0 SVEON STV21
+        1d19:1101 Dexatek DK DVB-T (Logilink VG0002A) #FC2580|1d19:1102 MSI DigiVox mini II V3.0|1d19:1103 Dexatek DK 5217 #FC2580|1d19:1104 MSI DigiVox Micro HD #FC2580|1f4d:a803 Sweex DVB-T #FC0012|1f4d:b803 GTek T803 #FC0012|1f4d:c803 Lifeview LV5TDeluxe #FC0012|1f4d:d286 MyGica TD312 #FC0012|1f4d:d803 PROlectrix DV107669 #FC0012|5654:ca42 GoTView MasterHD 3
     """.lines().flatMap { it.split('|') }.map { it.trim() }.filter { it.isNotEmpty() }.associate { it.substringBefore(' ') to it.substringAfter(' ') }
     private fun m(name: String, about: String, test: SdrTest, page: String, vararg s: Span, tx: Boolean = false) = SdrModel(name, about, s.toList(), test, page, tx)
     private const val HACK = "https://github.com/greatscottgadgets/hackrf/releases"
+    /** Ranges of the MSi001 tuner in the Linux driver; other drivers go lower. */
+    private const val MIRI = "https://github.com/f4exb/libmirisdr-4"
     private const val PLAY = "https://www.sdrplay.com/api/"
     private const val NEEDS = "Este recunoscut după codul USB. Recepția cere programul sau driverul producătorului; în aplicație nu este inclus."
+    /** The tuner noted by the original driver for this model. Later revisions can carry another one. */
+    fun expected(vid: Int, pid: Int) = rtl[id(vid, pid)]?.substringAfter(" #", "").orEmpty()
+    private fun plain(s: String) = s.substringBefore(" #")
+    /** Models for somebody who has no cable at hand: name, description, tuner. Sticks sold under the generic code appear only here. */
+    val models: List<Triple<String, SdrModel, String>> by lazy { val base = find(0x0bda, 0x2838)!!
+        val sticks = rtl.filter { !it.key.startsWith("0bda") }.map { (k, v) -> Triple(plain(v), find(k.take(4).toInt(16), k.takeLast(4).toInt(16))!!, v.substringAfter(" #", "")) }
+        val generic = listOf("Newsky TV28T" to "E4000 sau R820T", "ezcap EzTV668" to "E4000", "RTL-SDR Blog V3" to "R820T", "RTL-SDR Blog V4" to "R828D").map { Triple(it.first, base, it.second) }
+        (sticks + generic + others.values.map { Triple(it.name, it, "") }).distinctBy { it.first }.sortedBy { it.first.lowercase() } }
+    private const val MIRICS = "Nu are RTL2832U, ci perechea Mirics MSi2500 + MSi001, din aceeași familie cu primul SDRplay RSP1. Poate da semnal brut, deci este SDR adevărat. $NEEDS"
     private val others = mapOf(
         "1d50:6089" to m("HackRF One / Pro", "Emițător-receptor pe 8 biți, până la 20 MS/s. One și Pro au același cod USB; modelul exact se citește la test.", SdrTest.HACKRF, HACK, Span(1.0, 6000.0), tx = true),
         "1d50:604b" to m("HackRF Jawbreaker", "Versiunea de probă dinaintea lui HackRF One.", SdrTest.VERSION, HACK, tx = true),
@@ -42,7 +53,8 @@ object SdrCatalog {
         "03eb:800c" to m("Airspy HF+", "Receptor foarte sensibil pentru unde scurte și VHF. $NEEDS", SdrTest.VERSION, "https://airspy.com/download/", Span(.0005, 31.0), Span(60.0, 260.0)),
         "38af:0001" to m("HydraSDR RFOne", "Receptor din familia Airspy. $NEEDS", SdrTest.NONE, "https://github.com/hydrasdr/rfone_host", Span(24.0, 1800.0)),
         "1df7:2500" to m("SDRplay RSP1 sau stick Mirics MSi2500", "Primul RSP și sticurile TV cu cip Mirics au același cod USB. $NEEDS", SdrTest.NONE, PLAY),
-        "2040:d300" to m("Hauppauge WinTV 133559 (Mirics)", "Stick TV cu cip Mirics MSi2500, care poate da semnal brut. $NEEDS", SdrTest.NONE, "https://github.com/f4exb/libmirisdr-4"),
+        "2040:d300" to m("Hauppauge WinTV 133559 LF", MIRICS, SdrTest.NONE, MIRI, Span(49.0, 263.0), Span(390.0, 960.0)),
+        "07ca:8591" to m("AVerMedia A859 Pure DVBT", MIRICS, SdrTest.NONE, MIRI, Span(49.0, 263.0), Span(390.0, 960.0)), "04bb:0537" to m("IO-DATA GV-TV100", MIRICS, SdrTest.NONE, MIRI, Span(49.0, 263.0), Span(390.0, 960.0)), "0511:0037" to m("Logitec LDT-1S310U/J", MIRICS, SdrTest.NONE, MIRI, Span(49.0, 263.0), Span(390.0, 960.0)),
         "1df7:3000" to m("SDRplay RSP1A", NEEDS, SdrTest.NONE, PLAY, Span(.001, 2000.0)), "1df7:3010" to m("SDRplay RSP2 / RSP2pro", NEEDS, SdrTest.NONE, PLAY, Span(.001, 2000.0)),
         "1df7:3020" to m("SDRplay RSPduo", "Are două tunere. $NEEDS", SdrTest.NONE, PLAY, Span(.001, 2000.0)), "1df7:3030" to m("SDRplay RSPdx", NEEDS, SdrTest.NONE, PLAY, Span(.001, 2000.0)),
         "1df7:3050" to m("SDRplay RSP1B", NEEDS, SdrTest.NONE, PLAY, Span(.001, 2000.0)), "1df7:3060" to m("SDRplay RSPdx-R2", NEEDS, SdrTest.NONE, PLAY, Span(.001, 2000.0)),
@@ -60,7 +72,7 @@ object SdrCatalog {
     fun isRtl(vid: Int, pid: Int) = id(vid, pid) in rtl
     /** Null when the identity says nothing about radio reception. */
     fun find(vid: Int, pid: Int, product: String = ""): SdrModel? { val key = id(vid, pid)
-        rtl[key]?.let { return SdrModel(if (vid == 0x0bda) "Stick RTL-SDR (RTL2832U)" else "$it (RTL2832U)", "Receptor pe 8 biți. Acoperirea depinde de cipul tuner, care se află la test.", emptyList(), SdrTest.RTL, RTL_PAGE) }
+        rtl[key]?.let { return SdrModel(if (vid == 0x0bda) "Stick RTL-SDR (RTL2832U)" else "${plain(it)} (RTL2832U)", "Receptor pe 8 biți. " + expected(vid, pid).let { t -> if (t.isEmpty()) "Acoperirea depinde de cipul tuner, care se află la test." else "Tuner cunoscut pentru acest model: $t. Unele revizii au alt cip; testul îl arată pe cel real." }, emptyList(), SdrTest.RTL, RTL_PAGE, expected = expected(vid, pid)) }
         others[key]?.let { return it }
         if (key == "0bda:2831" || key == "14aa:0160" || key == "14aa:0161") return SdrModel("Stick TV cu RTL2831U", "Este generația dinaintea lui RTL2832U. Driverele RTL-SDR nu îl acceptă: rămâne receptor TV, pe un calculator.", emptyList(), SdrTest.NONE, RTL_PAGE, iq = false)
         televisions["%04x".format(Locale.US, vid)]?.let { return SdrModel("Posibil tuner TV $it", "Producătorul face receptoare TV, dar codul nu este al unui stick RTL2832U sau Mirics. De regulă, un asemenea aparat dă numai programe TV decodate, nu semnal brut, deci nu poate fi folosit ca SDR.", emptyList(), SdrTest.NONE, "https://www.linuxtv.org/wiki/index.php/DVB-T_USB_Devices", iq = false) }
@@ -78,7 +90,12 @@ object Tuners {
         TunerInfo("Fitipower FC0013", listOf(Span(22.0, 1100.0)), false, "Ca FC0012, dar ajunge până la circa 1100 MHz, deci prinde și ADS-B."),
         TunerInfo("FCI FC2580", listOf(Span(146.0, 308.0), Span(438.0, 924.0)), false, "Făcut pentru televiziune, cu gol între benzi. Lipsesc FM, aviația, APRS și o parte din 70 cm."),
         TunerInfo("Rafael Micro R820T / R820T2 / R860", listOf(Span(24.0, 1766.0)), true, "Tunerul obișnuit al sticurilor RTL-SDR, inclusiv Blog V3. Cele trei variante răspund la fel și nu pot fi deosebite prin USB."),
-        TunerInfo("Rafael Micro R828D", listOf(Span(24.0, 1766.0)), true, "Tunerul lui RTL-SDR Blog V4 și al unor sticuri DVB-T2."))
+        TunerInfo("Rafael Micro R828D", listOf(Span(24.0, 1766.0)), true, "Tunerul lui RTL-SDR Blog V4 și al unor sticuri DVB-T2.")) +
+        // Recognised as in the Linux driver rtl28xxu, but the RTL-SDR driver cannot tune them.
+        listOf("Infineon TUA9001", "Microtune MT2266", "Microtune MT2063", "Maxim MAX3543", "MaxLinear MxL5007T", "NXP TDA18272").map { TunerInfo(it, emptyList(), false, "Cipul este recunoscut, dar driverul RTL-SDR nu îl poate acorda. Stickul rămâne receptor TV pe un calculator cu Linux.") }
+    /** Index of the chip named in the model list, zero when it is not certain. */
+    fun named(s: String) = if (s.isEmpty() || " sau " in s) 0 else all.indexOfFirst { s in it.name }.coerceAtLeast(0)
+    fun usable(type: Int) = type in 1..6
     fun of(type: Int) = all.getOrElse(type) { all[0] }
 }
 
@@ -157,7 +174,7 @@ object SdrAdvice {
 
     fun name(m: SdrMeasure): String { if (m.model.test != SdrTest.RTL) return m.board.ifEmpty { m.model.name }; val blog = m.maker == "RTLSDRBlog"
         return when { m.tuner < 0 -> m.model.name; m.tuner == 6 && v4(m) -> "RTL-SDR Blog V4"; m.tuner == 5 && blog && m.product == "Blog V4L" -> "RTL-SDR Blog V4 Lite"; m.tuner == 5 && blog -> "RTL-SDR Blog (${m.product})"
-            m.tuner == 5 -> "Stick RTL-SDR cu R820T"; m.tuner == 6 -> "Stick RTL2832 cu R828D"; m.tuner == 0 -> "Stick RTL2832U cu tuner necunoscut"; else -> "Stick RTL-SDR vechi, cu ${Tuners.of(m.tuner).name.substringAfterLast(' ')}" } }
+            m.tuner == 5 -> "Stick RTL-SDR cu R820T"; m.tuner == 6 -> "Stick RTL2832 cu R828D"; m.tuner == 0 -> "Stick RTL2832U cu tuner necunoscut"; m.tuner > 6 -> "Stick TV cu ${Tuners.of(m.tuner).name.substringAfterLast(' ')}"; else -> "Stick RTL-SDR vechi, cu ${Tuners.of(m.tuner).name.substringAfterLast(' ')}" } }
 
     fun firmware(v: String) = Regex("^v?(20\\d\\d)\\.(\\d{1,2})\\.(\\d{1,2})$").find(v.trim())?.destructured?.let { (a, b, c) -> a.toInt() * 10000 + b.toInt() * 100 + c.toInt() }
     /** Below zero when [mine] is older; null when they cannot be compared. */
@@ -167,7 +184,8 @@ object SdrAdvice {
         if (m.error.isNotEmpty()) add(Level.BAD, "Test întrerupt", m.error + " Încearcă alt cablu OTG sau un hub alimentat, apoi repetă testul.")
         if (m.model.test == SdrTest.RTL && m.tuner >= 0) {
             val t = Tuners.of(m.tuner)
-            if (m.tuner == 0) add(Level.CHECK, "Tuner necunoscut", t.about) else add(Level.GOOD, "Tuner: ${t.name}", t.about)
+            if (m.tuner == 0) add(Level.CHECK, "Tuner necunoscut", t.about) else if (m.tuner > 6) add(Level.BAD, "Tuner nefolosibil ca SDR: ${t.name}", t.about) else add(Level.GOOD, "Tuner: ${t.name}", t.about)
+            if (m.model.expected.isNotEmpty() && m.tuner > 0 && m.model.expected !in t.name) add(Level.INFO, "Altă revizie hardware", "Pentru acest model era cunoscut ${m.model.expected}, dar stickul tău are ${t.name}. Contează cipul măsurat.")
             when { v4(m) && m.tuner != 6 || m.product == "Blog V4L" && m.tuner != 5 -> add(Level.CHECK, "Numele nu se potrivește cu tunerul", "Stickul se prezintă „${m.product}”, dar tunerul măsurat este altul. Poate fi o copie sau un EEPROM modificat.")
                 m.tuner == 6 && !v4(m) -> add(Level.INFO, "R828D fără numele „Blog V4”", "Este fie un stick DVB-T2, fie un Blog V4 cu numele șters din EEPROM. Un V4 fără nume este acordat greșit, pentru că driverul îl tratează ca pe un stick cu alt cuarț.")
                 m.tuner == 5 && m.maker != "RTLSDRBlog" -> add(Level.INFO, "Modelul exact nu poate fi confirmat", "Blog V3, V2 și multe copii folosesc același tuner și același text. Uită-te la carcasă sau la placă.") }
@@ -214,6 +232,7 @@ object SdrAdvice {
     /** Practical steps for this device, the cheapest and most useful first. */
     fun improve(m: SdrMeasure, latest: String = HACKRF_KNOWN): List<Pair<String, String>> { val l = ArrayList<Pair<String, String>>(); val s = spans(m)
         if (!m.model.iq) return listOf("Alegerea potrivită" to "Pentru recepție SDR, un stick cu RTL2832U este varianta cea mai ieftină. Acesta rămâne util ca receptor TV pe un calculator.")
+        if (m.tuner > 6) return listOf("Alegerea potrivită" to "Pentru recepție SDR caută un stick cu R820T2 sau R828D. Acesta rămâne receptor TV.")
         if (m.model.test == SdrTest.HACKRF || m.model.page.contains("hackrf")) {
             l += "Actualizarea firmware-ului" to (if (compare(m.firmware, latest)?.let { it < 0 } == true) "Ai ${m.firmware}, iar versiunea oficială cunoscută este $latest. " else "") + "Se face de pe un calculator, cu hackrf_spiflash și fișierul pentru modelul tău. Nu opri alimentarea în timpul scrierii; dacă se întrerupe, placa se recuperează prin modul DFU. La PortaPack, folosește pachetul Mayhem și cardul SD. Aplicația nu scrie firmware pe HackRF."
             l += "Protejează intrarea" to "Semnalele puternice pot distruge amplificatorul de intrare. Ține-l oprit lângă emițătoare și folosește un atenuator."
