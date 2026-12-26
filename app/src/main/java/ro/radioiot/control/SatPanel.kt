@@ -127,8 +127,9 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     private fun note(key: String, v: String) { prefs.edit().putString(key, v).apply { chosen?.let { putString("$key:${it.id}", v) } }.apply() }
     private fun title(n: String, plain: String) { head.findViewWithTag<TextView>("sat:name").text = n; head.findViewWithTag<TextView>("sat:plain").text = plain; head.contentDescription = "$n. $plain. Schimbă satelitul" }
     private fun select(o: Orbit) {
-        val other = prefs.getInt("satId", 25544) != o.id; val g = SatGuide.of(o.id); val first = g?.uses?.firstOrNull(); chosen = o; single = false; setting = true
-        try { if (other) { down.setText(prefs.getString("satDown:${o.id}", first?.let { HamBands.mhz(it.down) }.orEmpty())); up.setText(prefs.getString("satUp:${o.id}", first?.up?.let { HamBands.mhz(it) }.orEmpty())) } else if (down.text.isBlank() && first != null) { down.setText(HamBands.mhz(first.down)); up.setText(first.up?.let { HamBands.mhz(it) }.orEmpty()) } } finally { setting = false }
+        val g = SatGuide.of(o.id); val first = g?.uses?.firstOrNull(); chosen = o; single = false; setting = true
+        // Always the ones of this satellite: a pass notification changes the satellite before the page opens.
+        try { down.setText(prefs.getString("satDown:${o.id}", first?.let { HamBands.mhz(it.down) }.orEmpty())); up.setText(prefs.getString("satUp:${o.id}", first?.up?.let { HamBands.mhz(it) }.orEmpty())) } finally { setting = false }
         tone = use()?.tone; band = LinearBand.parse(prefs.getString("satLin:${o.id}", null)) ?: LinearBand.known(o.id); prefs.edit().putInt("satId", o.id).apply(); title(g?.name ?: SatAlerts.short(o.name), g?.plain ?: o.name); showLinear(); showUses(); showAlerts()
         val r = runCatching { Sgp4(o) }; sgp = r.getOrNull(); turnAt = 0; world.show(null, emptyList(), place); worldText.text = r.exceptionOrNull()?.message.orEmpty(); known = emptyList(); shown = null; sky.show(emptyList()); sky.live(null); calculate(); if (r.isSuccess) showLive(); track(); button()
     }

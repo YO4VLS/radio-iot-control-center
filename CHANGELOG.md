@@ -14,6 +14,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Passes are rows; touching one draws it on the sky chart. A pass already in progress is listed with its real start.
 - Without a position the page asks for it with one button. Alerts, position and the satellite list are folded cards.
 - QO-100 has its own view, calculates while typing and has buttons for the beacons and the emergency frequency.
+- Fixed: opened from a pass notification, the page kept the frequency of the satellite used before.
 - Fixed: the elevation could not be calculated for a satellite exactly overhead, because of rounding.
 - Checked with tests and simulated screens only.
 
