@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.52.0] — 2026-12-26 (build 57)
+- New HF and propagation page. The answer is at the top: the band that works now, from real WSPR reports around the user. Without consent or data it shows the general day and night rule and says that it is not a measurement.
+- Choose the band, then what to hear: voice, Morse, FT8, FT4, WSPR, SSTV, beacons or the emergency frequency. One button at the bottom tunes the receiver and, for Morse and digital signals, opens the SDR page with the decoder already on.
+- World map with day, night and the grey line from the map stored in the application; the other station is optional.
+- The locator can be taken from the position of the phone, on request.
+- Beacons, the NOAA bulletin and receiver advice are folded cards. The bulletin is still downloaded only on request; solar flux, K and A are shown as values with a plain explanation.
+- Voice and Morse frequencies follow the IARU Region 1 centres of activity (2016 edition, from a public transcript); those on 6 m are indicative.
+- Checked with tests and simulated screens only.
+
 ## [0.51.0] — 2026-12-26 (build 56)
 - New satellite page. It shows one satellite: when it comes or how long it stays, how good the pass is, and a sky chart with the path, the direction of flight and the satellite itself, with the antenna direction in words.
 - One button at the bottom tunes the SDR receiver and starts the Doppler correction. Opening the page no longer changes the correction of a receiver tuned to something else.
