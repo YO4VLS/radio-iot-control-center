@@ -390,7 +390,7 @@ class SmokeInstrumentation : Instrumentation() {
                 check(play.isShown&&play.getGlobalVisibleRect(android.graphics.Rect())){"SDR controls are not on screen"}
             }
             // Every settings page opens; a second tap on a phone gives its space to the graph.
-            for(k in listOf("Receptor","Ascultare","Decodoare","Memorii","Afișaj","Altele")){click("sdr:tab:$k");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected){"SDR page $k"};val g=find(viewRoot()){it is SdrSpectrumView}!!;check(g.isShown&&g.height>120*a.resources.displayMetrics.density){"Graph is too small beside $k: ${g.height}"}}}
+            for(k in listOf("Receptor","Ascultare","Decodoare","Memorii","Afișaj","Altele")){var open=false;runOnMainSync{open=find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected};if(!open)click("sdr:tab:$k");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected){"SDR page $k"};val g=find(viewRoot()){it is SdrSpectrumView}!!;check(g.isShown&&g.height>120*a.resources.displayMetrics.density){"Graph is too small beside $k: ${g.height}"}}}
             // The usual mode of a band is chosen on entering it; a preset without a receiver only prepares the frequency.
             click("sdr:tab:Decodoare");click("sdr:preset:aprs");runOnMainSync{check(sdrShows("144.800")&&find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.isSelected&&!SdrPlayback.snapshot.active){"APRS preset"}};click("sdr:tab:Altele")
             for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
