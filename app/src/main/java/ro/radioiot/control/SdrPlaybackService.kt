@@ -22,10 +22,14 @@ data class SdrConfig(
     val source:String,val deviceName:String?,val host:String,val port:Int,val hz:Long,val center:Long,val rate:Int,
     val mode:RxMode,val gain:Int?,val ppm:Int,val direct:Int?,val lna:Int,val vga:Int,
     val aprs:Boolean,val adsb:Boolean,val ook:Boolean,val dtmf:Boolean,val rds:Boolean,
-    val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF,val hackPpm:Double=0.0
+    val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF,val hackPpm:Double=0.0,
+    /** HackRF gain follows the signal; [lna] and [vga] are then not used. */
+    val hackAuto:Boolean=false,
+    /** HackRF input amplifier, only when the owner asked for it. */
+    val hackAmp:Boolean=false
 ):Serializable{
     /** True when [o] needs the same open receiver: only values that can be changed on the way differ. */
-    fun sameStream(o:SdrConfig)=copy(hz=o.hz,center=o.center,mode=o.mode,gain=o.gain,lna=o.lna,vga=o.vga,aprs=o.aprs,adsb=o.adsb,ook=o.ook,dtmf=o.dtmf,rds=o.rds,volume=o.volume,squelch=o.squelch,ais=o.ais,live=o.live)==o
+    fun sameStream(o:SdrConfig)=copy(hz=o.hz,center=o.center,mode=o.mode,gain=o.gain,lna=o.lna,vga=o.vga,hackAuto=o.hackAuto,hackAmp=o.hackAmp,aprs=o.aprs,adsb=o.adsb,ook=o.ook,dtmf=o.dtmf,rds=o.rds,volume=o.volume,squelch=o.squelch,ais=o.ais,live=o.live)==o
     /** What the decoders depend on; another value builds them again. */
     internal val decoders get()=listOf(aprs,adsb,ook,dtmf,rds,ais,live)
     val title:String get()=when(source){"hack"->"HackRF USB";"rtl"->"SDR Driver";"rtl-native"->"RTL-SDR USB";else->"RTL-TCP"}
@@ -42,6 +46,8 @@ data class SdrSnapshot(
 )
 object SdrPlayback {
     @Volatile var snapshot=SdrSnapshot();internal set
+    /** Automatic HackRF gain in use now, LNA and VGA in dB. */
+    @Volatile var hackGain:Pair<Int,Int>?=null;internal set
     @Volatile internal var instance:SdrPlaybackService?=null
     @Volatile var capture:SdrCapture?=null
     /** Satellite whose Doppler shift is applied inside the receiver; stays active when its screen is closed. */
@@ -158,7 +164,7 @@ class SdrPlaybackService:Service(){
             @Suppress("DEPRECATION") val c=intent.getSerializableExtra("config") as? SdrConfig?:error("Configurație absentă")
             current?.cancel();SdrPlayback.capture?.stop()
             releaseFocus()
-            AppLog.event(this,"SDR","pornire ${c.title} · ${c.mode.name} · ${c.hz} Hz · rată ${c.rate} · centru ${c.center} Hz")
+            AppLog.event(this,"SDR","pornire ${c.title} · ${c.mode.name} · ${c.hz} Hz · rată ${c.rate} · centru ${c.center} Hz"+(if(c.source=="hack")" · câștig "+(if(c.hackAuto)"automat" else "LNA ${c.lna} + VGA ${c.vga} dB")+(if(c.hackAmp)" + amplificator" else "") else ""))
             val r=Receiver(SdrPlayback.id(),c);current=r
             SdrPlayback.volume=c.volume;SdrPlayback.squelch=c.squelch;SdrPlayback.tuned=c.hz;SdrPlayback.mode=c.mode;SdrPlayback.playing=false
             SdrPlayback.snapshot=SdrSnapshot(r.id,c,true,false,c.hz,"Pornesc receptorul…")
@@ -264,7 +270,7 @@ class SdrPlaybackService:Service(){
         private val started=System.nanoTime()
         fun cancel(){canceled=true;runCatching{socket?.close()}}
         private fun read(){
-            var seq=0L;var attempts=0
+            var seq=0L;var attempts=0;val auto=HackGain()
             while(!canceled){
                 val begin=System.nanoTime();var at=config
                 var s:Socket?=null;var h:HackRfRx?=null;var rtl:RtlNativeRx?=null
@@ -272,7 +278,7 @@ class SdrPlaybackService:Service(){
                     val input=if(config.source=="hack"){
                         val d=usb.deviceList[at.deviceName]?:error("HackRF deconectat")
                         require(usb.hasPermission(d)){"Permisiune USB absentă"}
-                        h=HackRfRx.open(usb,d,at.center,at.rate,at.lna,at.vga,at.hackPpm);native=h
+                        h=HackRfRx.open(usb,d,at.center,at.rate,if(at.hackAuto)auto.lna else at.lna,if(at.hackAuto)auto.vga else at.vga,at.hackPpm);native=h;if(at.hackAmp)h.amplifier(true);SdrPlayback.hackGain=if(at.hackAuto)auto.lna to auto.vga else null
                         DataInputStream(h)
                     }else if(config.source=="rtl-native"){
                         val d=usb.deviceList[config.deviceName]?:error("RTL-SDR deconectat")
@@ -288,7 +294,8 @@ class SdrPlaybackService:Service(){
                         val want=config
                         if(want!==at){
                             val before=at;at=want
-                            if(want.gain!=before.gain||want.lna!=before.lna||want.vga!=before.vga){h?.gains(want.lna,want.vga);rtl?.gain(want.gain);s?.let{RtlTcp.gain(it,want.gain)}}
+                            if(want.hackAmp!=before.hackAmp)h?.amplifier(want.hackAmp)
+                            if(want.gain!=before.gain||want.lna!=before.lna||want.vga!=before.vga||want.hackAuto!=before.hackAuto){if(want.hackAuto){h?.gains(auto.lna,auto.vga);SdrPlayback.hackGain=auto.lna to auto.vga}else{h?.gains(want.lna,want.vga);SdrPlayback.hackGain=null};rtl?.gain(want.gain);s?.let{RtlTcp.gain(it,want.gain)}}
                             if(want.center!=before.center){
                                 if(h!=null)h.retune(FreqCorrection.command(want.center,want.hackPpm)) else if(rtl!=null)rtl.retune(want.center) else s?.let{RtlTcp.tune(it,want.center)}
                                 // Samples already on the way still belong to the old band.
@@ -298,6 +305,7 @@ class SdrPlaybackService:Service(){
                         }
                         val b=pool.poll()?:queue.poll()?.let{dropped.addAndGet(it.data.size/2L);it.data}?:ByteArray(size)
                         try{input.readFully(b)}catch(e:Exception){pool.offer(b);throw e}
+                        if(h!=null&&at.hackAuto&&auto.feed(b,at.rate)){h.gains(auto.lna,auto.vga);SdrPlayback.hackGain=auto.lna to auto.vga}
                         total.addAndGet(b.size/2L)
                         val block=Block(b,++seq,System.currentTimeMillis(),at.center)
                         if(!queue.offer(block)){queue.poll()?.let{dropped.addAndGet(it.data.size/2L);pool.offer(it.data)}
@@ -309,7 +317,7 @@ class SdrPlaybackService:Service(){
                     attempts++;seq++
                     if(config.source in listOf("hack","rtl-native")&&usb.deviceList[config.deviceName]?.let{usb.hasPermission(it)}!=true){ended="${config.title} deconectat / fără permisiune";break}
                     if(attempts>3){ended="Eroare ${config.title}: ${e.message} (3 încercări de reconectare)";break}
-                    reconnects.incrementAndGet();readerStatus="Reconectare ${attempts}/3: ${e.message}"
+                    reconnects.incrementAndGet();readerStatus="Reconectare ${attempts}/3: ${e.message}";AppLog.event(this@SdrPlaybackService,"SDR","reconectare: ${e.message}")
                     while(true){val old=queue.poll()?:break;dropped.addAndGet(old.data.size/2L);pool.offer(old.data)}
                     publish(this){it.copy(status=readerStatus)}
                 }finally{runCatching{h?.close()};native=null;runCatching{rtl?.close()};runCatching{s?.close()};socket=null}
@@ -388,6 +396,7 @@ class SdrPlaybackService:Service(){
                             val db=demod?.powerDbfs;val stats=audio?.diagnostics()?:"Player oprit"
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
+                                (if(this.config.source=="hack")" • "+(SdrPlayback.hackGain?.let{"câștig automat LNA ${it.first} + VGA ${it.second} dB"}?:"câștig LNA ${this.config.lna} + VGA ${this.config.vga} dB")+(if(this.config.hackAmp)" + amplificator" else "")else "")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val f=frame;val at=frameCenter;val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()

@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.47.1] — 2026-12-26 (build 52)
+- Fixed: HackRF received almost nothing after an update or restart. The gain chosen by hand was not remembered and returned to 16 + 20 dB, which leaves ordinary stations under the last bit of its converter.
+- HackRF gain is now automatic (LNA and VGA) and can be switched to manual at "Sensibilitate". Manual values are remembered.
+- The input amplifier of HackRF (about 11 dB) can be switched on for weak signals, after a warning. It is off at every start of the app; more than -5 dBm can damage the input.
+- The SDR diagnostics sets the gain separately for each tested band.
+- "Sari la cel mai puternic semnal" on the listening tab. A low manual gain is explained in the status line.
+- The log records the gain used and the reason for each reconnection.
+- Checked with simulated signals only.
+
 ## [0.47.0] — 2026-12-26 (build 51)
 - New SDR screen: the graph fills the page from edge to edge, with the frequency, one start/stop button, mode, bands and sound always under it. Settings are in six tabs; touching the open tab gives the whole screen to the graph. On DeX and in landscape the settings stay beside the graph. All earlier functions are kept.
 - One button starts the receiver that is plugged in (HackRF or RTL-SDR); another source can be chosen. The sample rate is corrected by itself when the receiver cannot use it.

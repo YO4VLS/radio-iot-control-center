@@ -4,9 +4,9 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.47.0 (build 51)
+## Sursa curentă: v0.47.1 (build 52)
 
-Ecranul SDR este refăcut: graficul umple pagina, un singur buton pornește receptorul legat, iar frecvența, banda, modul și decodoarele se schimbă fără să oprească recepția. Modul potrivit se alege singur după bandă. Verificat numai cu receptoare simulate.
+HackRF își reglează singur câștigul, iar valorile alese manual sunt memorate. Ecranul SDR este refăcut: graficul umple pagina, un singur buton pornește receptorul legat, iar frecvența, banda, modul și decodoarele se schimbă fără să oprească recepția. Modul potrivit se alege singur după bandă. Verificat numai cu receptoare simulate.
 
 În v0.46: Toate hărțile se deschid cu o hartă de bază din aplicație, fără internet. Toate cardurile se pot restrânge. Adaugă delta loop și alegerea conductorului la lungimile de antenă, conversii de unități, iar la APRS agendă, căutare după indicativ și alertă pentru indicativele urmărite. Verificat prin teste și ecrane simulate, încă nu pe telefon.
 

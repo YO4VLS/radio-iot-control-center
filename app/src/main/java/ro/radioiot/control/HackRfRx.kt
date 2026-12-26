@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 
 /** Native receive-only USB transport, based on the documented HackRF vendor requests.
  * Signed 8-bit IQ is converted to the unsigned format used by the existing DSP.
- * No TX mode, amplifier or antenna bias is enabled by this driver.
+ * No TX mode or antenna bias is enabled by this driver; the receive amplifier only on request.
  */
 class HackRfRx private constructor(
     private val connection: UsbDeviceConnection, private val iface: UsbInterface,
@@ -45,6 +45,9 @@ class HackRfRx private constructor(
     fun retune(hz:Long){require(hz in 1_000_000L..6_000_000_000L);check(!closed){"HackRF închis"};out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))}
     /** Changes both receive gains while the samples keep coming. */
     fun gains(lna:Int,vga:Int){require(lna in 0..40&&lna%8==0&&vga in 0..62&&vga%2==0);check(!closed){"HackRF închis"};gain(19,lna);gain(20,vga)}
+    @Volatile private var amp=false
+    /** Input amplifier, about 11 dB. The firmware switches it off when reception stops. */
+    fun amplifier(on:Boolean){check(!closed){"HackRF închis"};out(17,if(on)1 else 0);amp=on}
     /** Read-only questions for the diagnostics page; null when the firmware does not know the request. */
     fun ask(request:Int,len:Int):ByteArray?{val b=ByteArray(len);val n=connection.controlTransfer(0xc0,request,0,0,b,len,1000);return if(n>0)b.copyOf(n) else null}
     override fun read():Int { val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255 }
@@ -56,7 +59,7 @@ class HackRfRx private constructor(
             val at=System.nanoTime();n=connection.bulkTransfer(endpoint,b,off,minOf(len,if(android.os.Build.VERSION.SDK_INT>=28)131072 else 16384),1800)
             // A transfer that fails at once is a hiccup of the USB host, not silence: the stream is started again.
             if(n>0||closed||System.nanoTime()-at>1_000_000_000L||++tries>4)break
-            Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1)}
+            Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1);if(amp)out(17,1)}
         }
         if(tries in 1..4&&n>0)AppLog.note("HACKRF","Flux reluat după $tries încercări")
         if(n<=0) { if(closed)return -1; error(if(tries>4)"HackRF: transferul USB este respins" else "HackRF: flux IQ absent (USB timeout)") }
@@ -66,6 +69,7 @@ class HackRfRx private constructor(
     @Synchronized override fun close(){
         if(closed)return
         closed=true
+        if(amp)runCatching{out(17,0)}
         runCatching{out(1,0)}
         runCatching{connection.releaseInterface(iface)}
         connection.close()

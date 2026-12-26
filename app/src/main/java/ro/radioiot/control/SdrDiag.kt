@@ -95,12 +95,15 @@ object SdrDiag {
         } finally { c.close() }
         if (x.model.test != SdrTest.HACKRF) return
         val rate = 8_000_000; tell("Flux USB: 4 secunde la 8 MS/s", 200)
-        HackRfRx.open(usb, d, 98_000_000L, rate, 16, 20).use { r -> val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
+        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30).use { r -> val g = HackGain(); val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
             fun lost() = if (x.usbApi >= 0x0106) r.ask(41, 40)?.takeIf { it.size >= 20 }?.let { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xffffffffL } else null
             val before = lost(); val t0 = System.nanoTime(); var n = 0L; while (System.nanoTime() - t0 < 4_000_000_000L) { if (stop) throw InterruptedException(); input.readFully(b); n += b.size }
             val ms = (System.nanoTime() - t0) / 1_000_000; val after = lost(); keep(x.copy(stream = SdrMeasure.Stream(n, 0, ms, rate), shortfalls = if (before != null && after != null) (after - before).coerceAtLeast(0) else null))
             val list = listOf("Unde scurte 41 m" to 7.2, "Radio FM jos" to 91.0, "Radio FM mijloc" to 98.0, "Radio FM sus" to 105.0) + spots + listOf("Wi-Fi 2,4 GHz" to 2440.0); val pts = ArrayList<RadioPoint>()
-            list.forEachIndexed { i, (name, f) -> tell("Recepție: $name", 450 + 520 * i / list.size); r.retune(Math.round(f * 1e6)); Thread.sleep(60); repeat(4) { input.readFully(b) }; pts += RadioPoint(name, f, 2, IqLevel.of(b, rate)); keep(x.copy(points = pts.toList())) }
+            list.forEachIndexed { i, (name, f) -> tell("Recepție: $name", 450 + 520 * i / list.size); r.retune(Math.round(f * 1e6)); Thread.sleep(60); repeat(4) { input.readFully(b) }
+                // The same gain is too much beside a transmitter and too little on a quiet band.
+                for (k in 0 until 5) { val (l, clip) = HackGain.measure(b, b.size / 2); val t = HackGain.next(g.total, l, clip); if (t == g.total) break; g.total = t; r.gains(g.lna, g.vga); Thread.sleep(30); repeat(3) { input.readFully(b) } }
+                pts += RadioPoint(name, f, 2, IqLevel.of(b, rate)); keep(x.copy(points = pts.toList())) }
         } }
 
     private fun prefs(c: Context) = c.getSharedPreferences("sdr_diag", 0)
