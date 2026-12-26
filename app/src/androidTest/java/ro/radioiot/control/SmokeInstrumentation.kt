@@ -470,7 +470,19 @@ class SmokeInstrumentation : Instrumentation() {
             if(bottom)click("nav:group:Radio") else{runOnMainSync{check(a.onKeyShortcut(android.view.KeyEvent.KEYCODE_1,android.view.KeyEvent(0,0,android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_1,0,android.view.KeyEvent.META_CTRL_ON))){"Ctrl+1 not handled"};assertHealthy()};waitForIdleSync()}
             runOnMainSync{for(id in listOf("RoLink Live","HF și propagare","SDR"))check(find(viewRoot()){it.tag=="live:$id"}!=null){"Radio page lacks the live line of $id"}};shows("live:HF și propagare","14,100")
             click("module:Receptoare / Decodoare");Thread.sleep(400);shows("dec:seconds","150");shows("dec:import","Importă audio")
-            runOnMainSync{val sp=find(viewRoot()){it.tag=="dec:source"} as android.widget.Spinner;val names=(0 until sp.count).map{sp.getItemAtPosition(it).toString()};check(names.any{"SDR" in it}&&names.none{"tip " in it}){"Audio sources: $names"};(find(viewRoot()){it.tag=="dec:kind"} as android.widget.Spinner).setSelection(11)};Thread.sleep(400);shows("dec:seconds","130")
+            runOnMainSync{fun one(tag:String)=find(viewRoot()){it.tag==tag}?:error("Missing $tag")
+                check(!one("dec:sources").isShown);one("dec:source").performClick();val names=(0..20).mapNotNull{i->find(viewRoot()){it.tag=="dec:source:$i"}?.contentDescription?.toString()};check(one("dec:sources").isShown&&names.any{"SDR" in it}&&names.none{"tip " in it}){"Audio sources: $names"}
+                one("dec:source").performClick();check(!one("dec:sources").isShown&&!one("dec:result").isShown)
+                one("dec:kind").performClick();check(one("dec:signals").isShown&&(0..11).all{i->find(viewRoot()){it.tag=="dec:kind:$i"}!=null});one("dec:kind:11").performClick();check(!one("dec:signals").isShown)}
+            shows("dec:seconds","130");shows("dec:kind:name","WSPR")
+            // An imported sound is decoded without another step; silence ends with advice, tones with their digits.
+            fun import(kind:Int,pcm:ShortArray){val f=java.io.File(a.cacheDir,"smoke.wav");java.io.DataOutputStream(f.outputStream().buffered()).use{o->fun i4(v:Int){o.writeInt(Integer.reverseBytes(v))};fun i2(v:Int){o.writeShort(java.lang.Short.reverseBytes(v.toShort()).toInt())}
+                o.writeBytes("RIFF");i4(36+pcm.size*2);o.writeBytes("WAVEfmt ");i4(16);i2(1);i2(1);i4(48000);i4(96000);i2(2);i2(16);o.writeBytes("data");i4(pcm.size*2);pcm.forEach{i2(it.toInt())}}
+                runOnMainSync{find(viewRoot()){it.tag=="dec:kind:$kind"}!!.performClick();val p=a.javaClass.getDeclaredField("audioDecoder").apply{isAccessible=true}.get(a) as AudioDecoderPanel
+                    p.fileResult(AudioDecoderPanel.WAV,Activity.RESULT_OK,Intent().setData(android.net.Uri.fromFile(f)))}
+                waitFor("decoded sound"){find(viewRoot()){it.tag=="dec:result"}?.isShown==true};f.delete()}
+            import(2,ShortArray(96000));shows("dec:result:title","nu am găsit nimic");shows("dec:result:text","aproape mut")
+            import(2,ShortArray(48000){i->if(i in 9600..28800)(8000*kotlin.math.sin(2*Math.PI*770*i/48000)+8000*kotlin.math.sin(2*Math.PI*1336*i/48000)).toInt().toShort() else 0});shows("dec:result:text","5");click("dec:kind:0")
             click("dec:time:60");shows("dec:seconds","60")
             val tone=ShortArray(48000){(9000*kotlin.math.sin(2*Math.PI*1000*it/48000)).toInt().toShort()};val m4a=java.io.File(a.cacheDir,"smoke.m4a");encodeM4a(tone,m4a);val back=AudioImport.read(a,android.net.Uri.fromFile(m4a));m4a.delete()
             check(back.size in 40000..56000&&back.copyOfRange(16000,32000).let{x->(1 until x.size).count{x[it-1]<0&&x[it]>=0}} in 330..337){"Compressed audio: ${back.size} samples"}

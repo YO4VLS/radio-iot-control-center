@@ -614,7 +614,7 @@ class MainActivity : Activity() {
                 "Home Assistant" -> ha()
                 "USB diagnostic" -> usb()
                 "SDR" -> sdr()
-                "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body);audioDecoder?.render()}
+                "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body,footer,::listenOn);audioDecoder?.render()}
                 "RF Analyzer" -> {
                     rfPanel=RfPanel(this,body,{count->bleSummary=ScanSummary(count,"BLE",System.currentTimeMillis())},ownInventory){next->stopSdr();requestHackRf(next)}
                     rfPanel?.render(rfInitialTab);rfInitialTab=0
@@ -668,7 +668,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen!="SDR"&&screen!="APRS"&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews()
