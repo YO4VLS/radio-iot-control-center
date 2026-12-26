@@ -46,6 +46,15 @@ object SdrLiveV47Test {
         // MeshCore: a lost first command is asked again, and only then the connection is given up.
         var now = 0L; val sent = ArrayList<Int>(); val node = MeshNode({ now }, { sent += it[0].toInt() }) {}
         node.begin(); repeat(2) { now += 3100; node.tick() }; yes(sent == listOf(22, 22, 22), "retry $sent"); now += 3100; node.tick(); yes(sent.last() != 22 && sent.size == 4, "end of retries $sent")
+        // HackRF gain: the forgotten 16 + 20 dB hid the stations. Simulated noise, a converter of 8 bits and its limits.
+        yes(HackGain.split(62) == (32 to 30) && (HackGain.MIN..HackGain.MAX).all { val (l, v) = HackGain.split(it); l in 0..40 && l % 8 == 0 && v in 0..62 && v % 2 == 0 && l + v == it / 2 * 2 }, "gain steps")
+        val rnd = java.util.Random(7)
+        fun settle(input: Double, start: Int = HackGain.START): Triple<Int, Double, Int> { val g = HackGain(start); var last = 0.0; var moves = 0; var late = 0
+            repeat(120) { n -> val a = Math.pow(10.0, (input + g.total) / 20) * 128 / Math.sqrt(2.0); val b = ByteArray(65536) { Math.round(128 + rnd.nextGaussian() * a).toInt().coerceIn(0, 255).toByte() }; last = HackGain.measure(b).first; if (g.feed(b, 2_400_000)) { moves++; if (n > 90) late++ } }
+            return Triple(g.total, last, late) }
+        for (input in listOf(-90.0, -70.0, -50.0, -35.0)) for (start in listOf(8, 62, 86)) { val (t, l, late) = settle(input, start); yes(l in -34.5..-9.5 && late == 0, "gain for $input from $start: $t dB, $l, $late") }
+        yes(settle(-130.0).first == HackGain.MAX && settle(0.0).first <= 10, "gain limits")
+        yes(c.sameStream(c.copy(hackAuto = true, hackAmp = true)), "automatic gain on the way")
         println("PASS: receiver bands, channels, filters, colour scale and changes without a restart")
     }
 }
