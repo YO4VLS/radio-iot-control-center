@@ -767,3 +767,15 @@ Rămas:
 - [ ] Probă la o trecere reală: ora, direcția, Doppler și recepția ISS sau SO-50.
 - [ ] Busola telefonului pe harta cerului, ca să arate direct încotro te întorci.
 - [ ] Starea AMSAT pentru fiecare satelit; interogarea din 26 decembrie a întors rapoarte numai pentru ISS și PO-101.
+
+### Corecții cerute după raportul de pe un Redmi Note 13 5G (26 decembrie 2026)
+Implementat, verificat prin teste și ecrane simulate:
+- Meteo după poziția telefonului, oriunde în lume; fără loc prestabilit. Alegere manuală din orașele hărții aplicației.
+- Codul APRS se completează singur după confirmarea indicativului și este ținut minte criptat. Zona APRS urmează poziția telefonului.
+- Diagnosticul SDR nu mai ia multiplii de 28,8 MHz drept recepție și cere verificarea antenei când nu se aude niciun post FM.
+- Jurnalul nu mai conține pachete APRS primite și pozițiile lor; „Indisponibil” nu mai este trecut la probleme.
+- Meteo și Stații la distanță spun ce câmp este greșit.
+
+Rămas:
+- [ ] Avertizările meteo cu aplicația închisă folosesc ultimul loc cunoscut; urmărirea poziției în fundal cere o permisiune nouă și acordul proprietarului.
+- [ ] Conectarea Bluetooth la stație pe Redmi Note 13 5G (cod 133): este nevoie de jurnalul complet.

@@ -16,6 +16,11 @@ This is the live changelog; archived version notes and files are unchanged.
 - QO-100 has its own view, calculates while typing and has buttons for the beacons and the emergency frequency.
 - Fixed: opened from a pass notification, the page kept the frequency of the satellite used before.
 - Fixed: the elevation could not be calculated for a satellite exactly overhead, because of rounding.
+- Weather follows the position of the phone while the application is open, anywhere in the world. The built-in Săcele / Constanța place is gone; another place is chosen from the towns of the stored map or typed. The phone's position is used only after a separate agreement and is rounded to about 1 km.
+- APRS code: filled in from the callsign after the owner confirms that it is theirs, and remembered encrypted. The code of one callsign no longer follows another. The internet area is around the phone instead of a fixed region.
+- SDR diagnosis: multiples of the stick's 28.8 MHz oscillator are no longer taken for reception, and a missing FM station leads to "check the antenna". The report names the frequency of each peak.
+- Log: received APRS packets and their positions are left out, and "Indisponibil" as a value is no longer listed as a problem.
+- Weather and remote stations name the field that is wrong and what is expected. "Alege locul" works while a forecast is loading.
 - Checked with tests and simulated screens only.
 
 ## [0.50.0] — 2026-12-26 (build 55)

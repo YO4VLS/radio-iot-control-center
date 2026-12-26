@@ -17,8 +17,8 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
     private val views = HashMap<String, TextView>(); private val base = HashMap<String, String>(); private var glyph: LinearLayout? = null; private var weather: ((String) -> Unit)? = null
     private var closed = false; private var active = false
     private var weatherAt = 0L; private var satAt = 0L; private var countsAt = 0L; private var rolink: RoLinkLive? = null; private var talks: List<RoLinkTalk>? = null; private var talksLive = false; private var symbol: String? = null
-    fun close() { closed = true; rolink?.close(); rolink = null; active = false; main.removeCallbacksAndMessages(null); io.shutdownNow() }
-    fun pause() { active = false; rolink?.close(); rolink = null; talksLive = false; main.removeCallbacks(tick); main.removeCallbacks(connect) }
+    fun close() { closed = true; rolink?.close(); rolink = null; active = false; follower.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
+    fun pause() { active = false; follower.pause(); rolink?.close(); rolink = null; talksLive = false; main.removeCallbacks(tick); main.removeCallbacks(connect) }
     fun resume() { if (closed || active) return; active = true; main.post(tick); main.postDelayed(connect, 1500) }
     /** [description] is shown while there is nothing live to say. */
     fun attach(module: String, line: TextView, description: String) {
@@ -56,16 +56,16 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         work { val r = runCatching { HfLive.refresh(a.applicationContext) }.getOrNull() ?: HfLive.cached(a); val fresh = r != null && System.currentTimeMillis() - r.at < 3_600_000L
             ui { show("HF și propagare", if (fresh) HfLive.short(r!!.rows) + "\nVerificat la " + java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(java.util.Date(r.at)) else beacon()) } }
     }
+    private val follower = MetPlace.Follower(a) { if (active) weather() }
     private fun weather() {
-        val p = a.getSharedPreferences("met-forecast", Activity.MODE_PRIVATE)
-        val lat = p.getString("lat", "44.48")!!; val lon = p.getString("lon", "28.65")!!; val accepted = p.getBoolean("accepted", false)
+        val p = MetPlace.prefs(a); val accepted = MetPlace.accepted(p); follower.tick(); val at = MetPlace.read(p)
         work {
             // MET's own expiry time decides when a new download is allowed; until then this is a local read.
-            val c = if (accepted) runCatching { MetClient.fetch(a.applicationContext, lat, lon) }.getOrNull() ?: MetClient.cached(a, lat, lon) else MetClient.cached(a, lat, lon)
+            val c = if (accepted && at != null) runCatching { MetClient.fetch(a.applicationContext, at.lat, at.lon) }.getOrNull() ?: MetClient.cached(a, at.lat, at.lon) else null
             val station = WeatherData.outdoor(System.currentTimeMillis())
             ui {
                 val point = c?.let { MetMath.nearest(it.data.points, System.currentTimeMillis()) }
-                val text = when { point != null -> weatherLine(point) + (if (station.isBlank()) "" else "\nSenzor: $station"); station.isNotBlank() -> "Senzor: $station"; accepted -> "Prognoză indisponibilă • reîncerc"; else -> "Atinge pentru a activa prognoza" }
+                val text = when { point != null -> weatherLine(point) + "\n" + at!!.name + (if (station.isBlank()) "" else " • Senzor: $station"); station.isNotBlank() -> "Senzor: $station"; accepted && at == null -> if (!MetPlace.auto(p)) "Atinge și alege un loc" else if (StationLocator.allowed(a)) "Caut poziția telefonului…" else "Atinge și permite locația sau alege un oraș"; accepted -> "Prognoză indisponibilă • reîncerc"; else -> "Atinge pentru prognoza din locul tău" }
                 show("Meteo", text, if (point == null && station.isBlank()) ui.muted else ui.fg)
                 if (point != null && symbol != point.symbol) glyph?.let { box -> symbol = point.symbol; box.removeAllViews(); box.addView(MetWeatherGlyph(a, point.symbol), LinearLayout.LayoutParams(ui.dp(58), ui.dp(52))) }
             }

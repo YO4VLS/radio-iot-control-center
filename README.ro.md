@@ -6,7 +6,7 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 ## Sursa curentă: v0.51.0 (build 56)
 
-Pagina Sateliți este refăcută în jurul unui singur satelit: numărătoare inversă până la trecere, harta cerului cu direcția antenei, harta lumii și un buton care acordează receptorul. QO-100 are pagina lui. Verificat prin teste și ecrane simulate, încă nu la o trecere reală.
+Pagina Sateliți este refăcută în jurul unui singur satelit: numărătoare inversă până la trecere, harta cerului cu direcția antenei, harta lumii și un buton care acordează receptorul. QO-100 are pagina lui. Verificat prin teste și ecrane simulate, încă nu la o trecere reală. Prognoza meteo urmează poziția telefonului, oriunde în lume, iar codul APRS se completează din indicativ după confirmare.
 
 În v0.50: Pagina Receptoare / Decodoare este refăcută: semnale descrise pe înțeles, un singur buton care ascultă și apoi decodează, rezultatul sus și sfaturi când nu s-a găsit nimic. Verificat prin teste și ecrane simulate, încă nu cu semnale reale pe telefon.
 

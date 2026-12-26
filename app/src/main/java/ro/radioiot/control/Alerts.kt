@@ -90,12 +90,12 @@ object WeatherAlerts {
     /** [done] receives how many warnings are in the forecast, or null when it could not be read. */
     fun check(context: Context, done: (Int?) -> Unit = {}) { val c = context.applicationContext; io.execute { done(runCatching { step(c) }.onFailure { AppLog.event(c, "METEO", "Avertizări: ${it.message}") }.getOrNull()) } }
     private fun step(c: Context): Int? {
-        val m = c.getSharedPreferences("met-forecast", Context.MODE_PRIVATE); if (!enabled(c) || !m.getBoolean("accepted", false)) return null
-        val now = System.currentTimeMillis(); val data = MetClient.fetch(c, m.getString("lat", "44.48")!!, m.getString("lon", "28.65")!!)
+        val m = c.getSharedPreferences("met-forecast", Context.MODE_PRIVATE); if (!enabled(c) || !MetPlace.accepted(m)) return null; val at = MetPlace.read(m) ?: return null
+        val now = System.currentTimeMillis(); val data = MetClient.fetch(c, at.lat, at.lon)
         // An old copy may come back when the server cannot be reached; it must not raise warnings.
         if (now - data.retrieved > 24 * 3_600_000L) return null
         val all = plan(data.data.points, limits(c), now, TimeZone.getDefault()); val shown = prefs(c).getString("wxShown", "").orEmpty().split(' ').filter { it.isNotBlank() }.toMutableList()
-        for (a in all) if (isNew(a, shown) && AlertCenter.post(c, a.kind, "wx", a.kind.ordinal, a.title, a.text + "\n" + m.getString("name", "Locația aleasă") + " • prognoză MET Norway")) shown += "${a.kind.id}:${a.at / 3_600_000}"
+        for (a in all) if (isNew(a, shown) && AlertCenter.post(c, a.kind, "wx", a.kind.ordinal, a.title, a.text + "\n" + at.name + " • prognoză MET Norway")) shown += "${a.kind.id}:${a.at / 3_600_000}"
         prefs(c).edit().putString("wxShown", shown.takeLast(30).joinToString(" ")).putLong("wxChecked", now).apply(); return all.size
     }
 }
@@ -113,9 +113,9 @@ class AlertsCard(private val a: Activity, private val root: LinearLayout, privat
         if (!AlertCenter.allowed(a)) { ui.put(box, ui.text("Android nu permite acum notificări pentru această aplicație.", 13f).apply { setTextColor(AppTheme.palette.warn) }, 4)
             ui.put(box, ui.button("Permite notificările") { if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !a.getPreferences(0).getBoolean("askedPost", false)) { a.getPreferences(0).edit().putBoolean("askedPost", true).apply(); a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7991) }
                 else a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)) }) }
-        val on = WeatherAlerts.enabled(a); val ok = a.getSharedPreferences("met-forecast", 0).getBoolean("accepted", false)
+        val on = WeatherAlerts.enabled(a); val ok = MetPlace.accepted(MetPlace.prefs(a))
         if (weather || on) {
-            ui.put(box, ui.text(when { !ok -> "Apasă întâi „Actualizează” la prognoză și acceptă serviciul meteo."; !on -> "Oprite. Pornite, aplicația verifică prognoza cam o dată pe oră, și când este închisă."
+            ui.put(box, ui.text(when { !ok -> "Pornește întâi prognoza, mai sus."; !on -> "Oprite. Pornite, aplicația verifică prognoza cam o dată pe oră, și când este închisă, pentru ultimul loc cunoscut."
                 else -> "Pornite • " + (WeatherAlerts.last(a).takeIf { it > 0 }?.let { "ultima verificare " + SimpleDateFormat("dd.MM HH:mm", Locale.ROOT).format(Date(it)) } ?: "aștept prima verificare") }, 14f).apply { tag = "alerts:state" }, 6)
             if (ok || on) ui.put(box, ui.button(if (on) "Oprește avertizările meteo" else "Pornește avertizările meteo", if (on) ButtonKind.NORMAL else ButtonKind.PRIMARY) { WeatherAlerts.enable(a, !on); if (!on) WeatherAlerts.check(a) { a.runOnUiThread { if (box.isAttachedToWindow) render() } }; render() }.apply { tag = "alerts:weather" })
         }

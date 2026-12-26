@@ -528,7 +528,7 @@ class SmokeInstrumentation : Instrumentation() {
             // Passcode vault on the real Android Keystore, two-sided tracker choice, AMSAT reports with or without internet.
             val vault=AprsPasscode(a);check(vault.keep("N0CALL-7","12345")&&vault.load("N0CALL-9")=="12345"&&vault.load("N1CALL")==null){"Passcode vault"}
             check(a.getSharedPreferences("aprs-secret",0).all.values.none{"12345" in it.toString()}){"Passcode is readable"};vault.forget();check(!vault.kept("N0CALL"))
-            runOnMainSync{check((find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).count==3){"Tracker ways"};check(!(find(viewRoot()){it.tag=="aprs:pass:keep"} as android.widget.CheckBox).isChecked){"Passcode kept without consent"}}
+            runOnMainSync{check((find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).count==3){"Tracker ways"};check(!vault.kept("N1CALL")&&a.getSharedPreferences("aprs-secret",0).all.isEmpty()){"Passcode kept before it was given"}}
             waitFor("ISS reports neither shown nor explained"){(find(viewRoot()){it.tag=="aprs:iss:status"} as TextView).text.let{"APRS 437,825" in it||"nu pot fi citite" in it}}
             shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
             click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
@@ -538,7 +538,11 @@ class SmokeInstrumentation : Instrumentation() {
             for(i in 0 until 40){if(gpxFile.exists()&&gpxFile.readText().endsWith("</gpx>\n"))break;Thread.sleep(100)};check(gpxFile.readText().split("<trkpt").size==3){"GPX export is incomplete"};gpxFile.delete()
             // Radio weather sensors: heard first, shown among the readings only after the user's choice; the preset does not start reception.
             WeatherChoice.radio(SensorFrame("Smoke",7,1,true,true,20.5,50.0),System.currentTimeMillis())
-            click("nav:Acasă");click("module:Meteo");waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
+            click("nav:Acasă");click("module:Meteo");
+            // No built-in place: the page asks for the phone's position or a town.
+            shows("met:place","Prognoza din locul tău");shows("met:go","Folosește poziția mea");check(MetPlace.read(MetPlace.prefs(a))==null){"Built-in forecast place"}
+            MetPlace.prefs(a).edit().putBoolean("auto",false).putString("name","Anchorage").putString("lat","61.22").putString("lon","-149.90").commit();check(MetPlace.read(MetPlace.prefs(a))?.name=="Anchorage");MetPlace.prefs(a).edit().clear().commit()
+            waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
             check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}
             runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
             check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)

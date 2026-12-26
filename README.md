@@ -6,7 +6,7 @@ Open-source Android toolkit for amateur radio, SDR and connected devices, design
 
 ## Current source — v0.51.0 (build 56)
 
-The satellite page is rebuilt around one satellite: a countdown to the next pass, a sky chart with the direction of the antenna, a world map and one button that tunes the receiver. QO-100 has its own view. Checked with tests and simulated screens, not yet during a real pass.
+The satellite page is rebuilt around one satellite: a countdown to the next pass, a sky chart with the direction of the antenna, a world map and one button that tunes the receiver. QO-100 has its own view. Checked with tests and simulated screens, not yet during a real pass. The forecast follows the phone anywhere in the world, and the APRS code is filled in from the callsign after confirmation.
 
 In v0.50: The Receptoare / Decodoare page is rebuilt: signals described in plain words, one button that listens and then decodes, the result at the top and advice when nothing is found. Checked with tests and simulated screens, not yet with real signals on a phone.
 

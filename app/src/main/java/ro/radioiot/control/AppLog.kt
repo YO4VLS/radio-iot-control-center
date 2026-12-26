@@ -35,6 +35,7 @@ object AppLog {
         Regex("""\b[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{0,4}){3,7}\b""") to "[IPv6]",
         Regex("""\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.([0-9]{1,3})\b""") to "*.*.*.$1",
         Regex("""-?\b[0-9]{1,2}\.[0-9]{3,}\s*[,;/ ]\s*-?[0-9]{1,3}\.[0-9]{3,}\b""") to "[poziție]",
+        Regex("""\b[0-9]{4}\.[0-9 ]{2}[NSns].[01][0-9]{4}\.[0-9 ]{2}[EWew]""") to "[poziție]",
         Regex("""\b([0-9A-Fa-f]{6})[0-9A-Fa-f]{26,}\b""") to "$1…",
         Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\b""") to "[e-mail]",
     )
@@ -48,11 +49,17 @@ object AppLog {
     private class Seen(var at: Long, var skipped: Int)
     private val recent = LinkedHashMap<String, Seen>()
     private val failure = listOf("eroare", "eșuat", "eșuează", "nereuși", "nu a reușit", "nu a putut", "nu pot ", "nu poate fi", "nu a răspuns", "nu răspunde", "refuzat", "a respins", "s-a întrerupt", "indisponibil", "invalid", "expirat", "nu a fost permis", "nu a fost acordat", "nu s-a putut", "nesalvat", "timeout", "timed out", "unable to", "failed", "exception")
-    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT); return failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
+    /** A value the phone does not offer is not a fault. */
+    private val emptyValues = setOf("indisponibil", "indisponibilă", "indisponibile")
+    /** Received packets carry the callsigns and places of other people; only the messages of the application stay. */
+    private val packet = Regex("""\b[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,2})?>[A-Z0-9]""")
+    fun withoutPackets(s: String) = if ('>' in s) s.lines().filterNot { packet.containsMatchIn(it) }.joinToString("\n") else s
+    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT); return t.trim() !in emptyValues && failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
     fun time(at: Long): String = synchronized(this) { stamp.format(Date(at)).substring(0, 19) }
 
     /** Message seen by the user. MeshCore reports its own states, and its texts may be private conversations. */
-    fun shown(s: CharSequence) { if (app != null && screen !in setOf("MeshCore Companion", "Diagnostice") && s.length < 600 && soundsLikeFailure(s.toString())) problem("ECRAN", "$screen: ${s.toString().replace('\n', ' ').take(220)}") }
+    fun shown(s: CharSequence) { if (app == null || screen in setOf("MeshCore Companion", "Diagnostice") || s.length >= 600) return
+        val own = withoutPackets(s.toString()); if (soundsLikeFailure(own)) problem("ECRAN", "$screen: ${own.replace('\n', ' ').take(220)}") }
     /** Event without a context at hand. */
     fun note(area: String, message: String) { app?.let { event(it, area, message) } }
     /** Something that did not work. Repeats within five minutes are counted, not written again. */

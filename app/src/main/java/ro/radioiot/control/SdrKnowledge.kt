@@ -180,6 +180,8 @@ object SdrAdvice {
     /** Below zero when [mine] is older; null when they cannot be compared. */
     fun compare(mine: String, latest: String): Int? { return (firmware(mine) ?: return null).compareTo(firmware(latest) ?: return null) }
 
+    /** RTL2832U sticks run from a 28.8 MHz crystal, whose multiples are heard inside the stick; cheap crystals are up to 100 ppm off. */
+    fun ownSignal(m: SdrMeasure, mhz: Double): Boolean { if (m.model.test != SdrTest.RTL) return false; val k = Math.round(mhz / 28.8); return k > 0 && kotlin.math.abs(mhz - k * 28.8) < mhz * 1e-4 + .005 }
     fun findings(m: SdrMeasure, latest: String = HACKRF_KNOWN): List<Finding> { val out = ArrayList<Finding>(); fun add(l: Level, t: String, d: String) { out += Finding(l, t, d) }
         if (m.error.isNotEmpty()) add(Level.BAD, "Test întrerupt", m.error + " Încearcă alt cablu OTG sau un hub alimentat, apoi repetă testul.")
         if (m.model.test == SdrTest.RTL && m.tuner >= 0) {
@@ -217,11 +219,14 @@ object SdrAdvice {
             else add(Level.GOOD, "Flux USB fără pierderi", "$rate MS/s timp de ${s.ms / 1000} s.")
             m.single?.let { x -> if (x.gaps > 0 && s.gaps == 0L && x.bytes > 0) add(Level.INFO, "Întreruperi la citirea simplă: ${x.gaps}", "Stickul și cablul sunt bune. Pierderile apar între citirile făcute de aplicație și țin de telefon, nu de aparat.") } }
         val seen = m.points.mapNotNull { p -> p.level?.let { p to it } }
-        if (seen.isNotEmpty()) { val best = seen.maxBy { it.second.peak }; val fm = seen.filter { it.first.mhz in 87.0..109.0 }.maxByOrNull { it.second.peak }
+        if (seen.isNotEmpty()) { val outside = seen.filterNot { ownSignal(m, it.first.mhz + it.second.peakAt / 1e6) }; val own = seen.filter { it !in outside && it.second.peak >= 15 }
+            val best = outside.maxByOrNull { it.second.peak }; val fm = outside.filter { it.first.mhz in 87.0..109.0 }.maxByOrNull { it.second.peak }
+            if (own.isNotEmpty()) add(Level.INFO, "Semnal propriu al stickului", "La ${own.joinToString { n(it.first.mhz + it.second.peakAt / 1e6) }} MHz este un multiplu al oscilatorului de 28,8 MHz din stick. De obicei stickul se aude pe el însuși, deci nu îl socotesc recepție.")
             if (seen.all { it.second.still }) add(Level.BAD, "Semnal mort", "Valorile nu se schimbă deloc, nici zgomotul. Convertorul sau tunerul nu lucrează.")
             else if (fm != null && fm.second.peak >= 15) add(Level.GOOD, "Recepția funcționează", "Cel mai puternic semnal FM: lângă ${n(fm.first.mhz + fm.second.peakAt / 1e6)} MHz, cu ${n(fm.second.peak)} dB peste zgomot.")
-            else if (best.second.peak >= 15) add(Level.GOOD, "Recepția funcționează", "Cel mai puternic semnal: ${best.first.name}, cu ${n(best.second.peak)} dB peste zgomot.")
-            else add(Level.CHECK, "Niciun semnal clar", "Nu înseamnă neapărat defect: fără antenă sau în interior este normal. Leagă o antenă, chiar și un fir de 70 cm, și repetă.")
+            else if (best != null && best.second.peak >= 15) { add(Level.GOOD, "Se aude un semnal", "${best.first.name}, la ${n(best.first.mhz + best.second.peakAt / 1e6)} MHz, cu ${n(best.second.peak)} dB peste zgomot.")
+                if (fm != null) add(Level.CHECK, "Niciun post FM: verifică antena", "Posturile FM locale ar trebui să se audă aproape oriunde. Verifică mufa antenei. Dacă antena este făcută pentru altă bandă, este normal.") }
+            else add(Level.CHECK, "Niciun semnal clar: verifică antena", "Nu înseamnă neapărat defect: fără antenă sau în interior este normal. Verifică mufa antenei, leagă chiar și un fir de 70 cm, lângă fereastră, și repetă.")
             val hot = seen.filter { it.second.clipped > .01 }.map { it.first.name }.distinct(); if (hot.isNotEmpty()) add(Level.CHECK, "Semnal prea puternic", "Convertorul este depășit la: ${hot.take(6).joinToString()}. Scade câștigul sau pune un filtru.") }
         m.shortfalls?.let { if (it > 0) add(Level.CHECK, "HackRF a pierdut date de $it ori", "Placa a semnalat că telefonul nu a citit destul de repede. Încearcă o rată mai mică sau alt cablu.") }
         return out }
@@ -259,7 +264,7 @@ object SdrAdvice {
     fun report(m: SdrMeasure, latest: String, date: String): String = buildString { val f = findings(m, latest)
         appendLine("DIAGNOSTIC SDR • $date"); appendLine("Aparat: ${name(m)}"); appendLine("Cod USB: ${m.id}"); if (m.maker.isNotEmpty() || m.product.isNotEmpty()) appendLine("Se prezintă ca: ${m.maker} ${m.product}".trim()); if (m.serial.isNotEmpty()) appendLine("Serie: …${m.serial.takeLast(4)}")
         appendLine("Rezultat: ${word(verdict(f))}"); if (m.tuner < 0 && m.firmware.isEmpty()) appendLine("Numai recunoaștere după codul USB, fără măsurători."); appendLine(); appendLine("CONSTATĂRI"); f.forEach { appendLine("[${word(it.level)}] ${it.title}. ${it.detail}") }
-        if (m.points.isNotEmpty()) { appendLine(); appendLine("RECEPȚIE (dBFS = nivel relativ, nu dBm)"); m.points.forEach { p -> appendLine("%-28s %9.3f MHz  ".format(Locale.US, p.name, p.mhz) + (p.level?.let { "nivel %.1f dBFS, vârf %.1f dB peste zgomot, depășiri %.2f%%".format(Locale.US, it.dbfs, it.peak, it.clipped * 100) } ?: "neacordat")) } }
+        if (m.points.isNotEmpty()) { appendLine(); appendLine("RECEPȚIE (dBFS = nivel relativ, nu dBm)"); m.points.forEach { p -> appendLine("%-28s %9.3f MHz  ".format(Locale.US, p.name, p.mhz) + (p.level?.let { "nivel %.1f dBFS, vârf %.1f dB peste zgomot la %.3f MHz, depășiri %.2f%%".format(Locale.US, it.dbfs, it.peak, p.mhz + it.peakAt / 1e6, it.clipped * 100) } ?: "neacordat")) } }
         m.eeprom?.let { appendLine(); appendLine("EEPROM SHA-256: ${it.sha256}") }
         val u = uses(spans(m)); if (u.isNotEmpty() && m.model.iq) { appendLine(); appendLine("CE POȚI RECEPȚIONA"); u.forEach { (x, all) -> appendLine("- ${x.name}, ${x.span}" + if (all) "" else " (numai o parte din bandă)") } }
         appendLine(); appendLine("CE SE POATE ÎMBUNĂTĂȚI"); improve(m, latest).forEach { appendLine("- ${it.first}: ${it.second}") }; appendLine(); append("Test numai de citire: fără emisie, fără scriere în EEPROM, fără tensiune pe antenă.") }
