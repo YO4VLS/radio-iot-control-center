@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.45.0] — 2026-12-26 (build 49)
+- New page "Diagnostic SDR": recognises a receiver or TV tuner connected by USB, tells what it can receive and what is worth improving. 44 RTL2832U sticks, HackRF, Airspy, SDRplay, LimeSDR, bladeRF, PlutoSDR, USRP, FUNcube, HydraSDR; TV sticks with other chips are explained too. A chip can also be chosen by hand.
+- RTL-SDR test: tuner type, EEPROM read twice with a 256-byte backup, PLL lock from 25 to 1750 MHz (2200 MHz for the E4000) and again when warm, lost USB data, gain control, reception on FM and the usual bands. Not every tuner reports its lock; this is stated.
+- HackRF test: board, firmware compared with the official version, stored self-test, USB stream with the board's own shortfall counter, reception from 7 MHz to 2.44 GHz. The newest version is asked from GitHub only on request.
+- The tests only receive: no EEPROM or firmware write, antenna power stays off. Levels are relative (dBFS). Report as text; the serial number is shortened. Not yet tried on real receivers.
+- RTL-SDR reception now accepts the older tuners E4000, FC0012, FC0013, FC2580 and R828D sticks other than Blog V4; they were refused before. The native library was rebuilt.
+- Fixed: every stick with an R820T was shown as "V3". The tuner and the name stored in the stick are shown instead.
+- Fixed: saving the mobile signal report as PDF did not work in 0.44.0, because the code scanner used the same request number.
+
 ## [0.44.0] — 2026-12-25 (build 48)
 - New page "Coduri QR": reads QR, Data Matrix, Aztec, EAN, UPC, Code 128 and Code 39 with the camera or from a picture, and creates QR codes for text, Wi-Fi and MeshCore. Works without internet and without Google Play services.
 - New permission: camera, approved by the owner. It is asked at the first scan; reading from a picture works without it. Frames are neither stored nor sent.

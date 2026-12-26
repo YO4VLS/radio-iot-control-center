@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 /** Reads codes with the camera or from a picture. Frames stay in memory, nothing is stored or sent. */
 object CodeScanner {
-    const val PERMISSION = 7991; const val PICTURE = 7992
+    const val PERMISSION = 7991; const val PICTURE = 7997
     private var waiting: ((ReadCode) -> Unit)? = null; internal var view: ScanDialog? = null
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     /** Called only from a button. The permission is asked here, at first use. */

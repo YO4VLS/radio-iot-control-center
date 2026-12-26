@@ -177,7 +177,7 @@ jobs:
             grep -q 'PASS: dashboard status shortcuts' phone-test.log
             grep -q 'PASS: OAuth state, RF trace parser and HackRF byte order' phone-test.log
             grep -q 'PASS: SDR foreground receiver across Activity stop' phone-test.log
-            grep -q 'PASS: dashboard and all 31 modules' phone-test.log
+            grep -q 'PASS: dashboard and all 32 modules' phone-test.log
             adb shell wm size 1280x800
             adb shell wm density 160
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
@@ -191,7 +191,7 @@ jobs:
             grep -q 'PASS: dashboard status shortcuts' wide-test.log
             grep -q 'PASS: OAuth state, RF trace parser and HackRF byte order' wide-test.log
             grep -q 'PASS: SDR foreground receiver across Activity stop' wide-test.log
-            grep -q 'PASS: dashboard and all 31 modules' wide-test.log
+            grep -q 'PASS: dashboard and all 32 modules' wide-test.log
             adb shell wm size reset
             adb shell wm density reset
       - name: Upload emulator evidence even on failure

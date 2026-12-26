@@ -27,6 +27,7 @@ class ModuleIcon(context: Context, private val kind: String, color: Int) : View(
             canvas.drawPath(p, pen)
         }
         when (kind) {
+            "chip" -> { rect(7f,7f,17f,17f); circle(12f,12f,2f); for (k in intArrayOf(9, 12, 15)) { val v = k.toFloat(); line(v,3f,v,7f); line(v,17f,v,21f); line(3f,v,7f,v); line(17f,v,21f,v) } }
             "qr" -> { rect(3f,3f,10f,10f); rect(14f,3f,21f,10f); rect(3f,14f,10f,21f); rect(14f,14f,17f,17f); line(21f,14f,21f,17f); line(14f,21f,17f,21f); line(20f,20.5f,21f,21f) }
             "search" -> { circle(10.5f,10.5f,6.5f); line(15.5f,15.5f,21f,21f) }
             "note" -> { path(4f,20f,5f,15.5f,16f,4.5f,19.5f,8f,8.5f,19f,4f,20f); line(13.5f,7f,17f,10.5f) }

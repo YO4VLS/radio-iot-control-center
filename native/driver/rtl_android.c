@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <pthread.h>
+#include <time.h>
 #include "rtl-sdr.h"
 #include "libusb.h"
 
@@ -25,6 +27,10 @@ static void error(JNIEnv *env, const char *stage, int code){
     jclass cls=(*env)->FindClass(env,"java/io/IOException");
     if(cls) (*env)->ThrowNew(env,cls,msg);
 }
+static const char *tuner_name(int type){
+    switch(type){case RTLSDR_TUNER_E4000:return "E4000";case RTLSDR_TUNER_FC0012:return "FC0012";case RTLSDR_TUNER_FC0013:return "FC0013";
+        case RTLSDR_TUNER_FC2580:return "FC2580";case RTLSDR_TUNER_R820T:return "R820T/R820T2";case RTLSDR_TUNER_R828D:return "R828D";default:return "tuner necunoscut";}
+}
 static void release(receiver *r){
     if (!r) return;
     if(r->dev){rtlsdr_set_bias_tee(r->dev,0);rtlsdr_close(r->dev);}
@@ -33,17 +39,18 @@ static void release(receiver *r){
 }
 JNIEXPORT jlong JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeOpen(JNIEnv *env,jobject thiz,jint fd,jlong hz,jint rate,jint gain,jint ppm,jint direct){
     (void)thiz;
-    if (fd<0||hz<500000||hz>1766000000LL||rate<225001||rate>3200000||ppm< -200||ppm>200||direct<0||direct>2){error(env,"config",EINVAL);return 0;}
+    if (fd<0||hz<500000||hz>2200000000LL||rate<225001||rate>3200000||ppm< -200||ppm>200||direct<0||direct>2){error(env,"config",EINVAL);return 0;}
     receiver *r=calloc(1,sizeof(receiver));if(!r){error(env,"allocation",ENOMEM);return 0;}
     r->fd=dup(fd);if(r->fd<0){error(env,"dup",errno);release(r);return 0;}
     int rc=rtlsdr_open_fd(&r->dev,r->fd);
     if(rc<0||!r->dev){error(env,"open USB",rc);release(r);return 0;}
     enum rtlsdr_tuner type=rtlsdr_get_tuner_type(r->dev);
-    if(type!=RTLSDR_TUNER_R820T&&type!=RTLSDR_TUNER_R828D){error(env,"tuner unsupported",type);release(r);return 0;}
+    /* Without a known tuner only the direct input of the RTL2832U can be used. */
+    if(type==RTLSDR_TUNER_UNKNOWN&&!direct){error(env,"tuner necunoscut",type);release(r);return 0;}
+    if((type==RTLSDR_TUNER_R820T||type==RTLSDR_TUNER_R828D)&&hz>1766000000LL){error(env,"peste limita tunerului",EINVAL);release(r);return 0;}
     char manufacturer[256]={0},product[256]={0};
     rtlsdr_get_usb_strings(r->dev,manufacturer,product,NULL);
     int v4=(type==RTLSDR_TUNER_R828D && strcmp(manufacturer,"RTLSDRBlog")==0 && strcmp(product,"Blog V4")==0);
-    if(type==RTLSDR_TUNER_R828D&&!v4){error(env,"R828D non-Blog-V4 profile unsupported",type);release(r);return 0;}
     if(v4&&direct!=0){error(env,"V4 direct sampling must be off",EINVAL);release(r);return 0;}
     if(direct&&hz>=24000000){error(env,"direct sampling HF only",EINVAL);release(r);return 0;}
     const char *stage="bias tee off";rc=rtlsdr_set_bias_tee(r->dev,0);if(rc<0)goto failed;
@@ -77,8 +84,88 @@ JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeRead(JNIEnv *e
 JNIEXPORT jstring JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeInfo(JNIEnv *env,jobject thiz,jlong handle){
     (void)thiz;receiver *r=(receiver*)(intptr_t)handle;
     if(!r)return (*env)->NewStringUTF(env,"RTL-SDR");
-    int type=rtlsdr_get_tuner_type(r->dev);
-    char desc[160];snprintf(desc,sizeof(desc),"RTL-SDR %s • %u Hz • %u S/s • direct %d",type==RTLSDR_TUNER_R828D?"R828D V4":"R820T/R820T2 V3",rtlsdr_get_center_freq(r->dev),rtlsdr_get_sample_rate(r->dev),rtlsdr_get_direct_sampling(r->dev));
+    /* The tuner is what was measured on the bus; the model name is only what the stick says about itself. */
+    char manufacturer[256]={0},product[256]={0};rtlsdr_get_usb_strings(r->dev,manufacturer,product,NULL);
+    for(char *c=product;*c;c++)if(*c<32||*c>126)*c='?';
+    char desc[240];snprintf(desc,sizeof(desc),"RTL-SDR %s • %.40s • %u Hz • %u S/s • direct %d",tuner_name(rtlsdr_get_tuner_type(r->dev)),product,rtlsdr_get_center_freq(r->dev),rtlsdr_get_sample_rate(r->dev),rtlsdr_get_direct_sampling(r->dev));
     return (*env)->NewStringUTF(env,desc);
 }
 JNIEXPORT void JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeClose(JNIEnv *env,jobject thiz,jlong handle){(void)env;(void)thiz;release((receiver*)(intptr_t)handle);}
+
+/* ---- Diagnostics. Read only: no EEPROM write, no bias tee, no transmission. ---- */
+#define DIAG(name) Java_ro_radioiot_control_RtlDiag_##name
+JNIEXPORT jlong JNICALL DIAG(nativeOpen)(JNIEnv *env,jobject thiz,jint fd,jint rate){
+    (void)thiz;receiver *r=calloc(1,sizeof(receiver));if(!r){error(env,"allocation",ENOMEM);return 0;}
+    r->fd=dup(fd);if(r->fd<0){error(env,"dup",errno);release(r);return 0;}
+    int rc=rtlsdr_open_fd(&r->dev,r->fd);if(rc<0||!r->dev){error(env,"open USB",rc);release(r);return 0;}
+    rtlsdr_set_bias_tee(r->dev,0);
+    rc=rtlsdr_set_sample_rate(r->dev,(uint32_t)rate);if(rc<0){error(env,"sample rate",rc);release(r);return 0;}
+    return (jlong)(intptr_t)r;
+}
+JNIEXPORT jint JNICALL DIAG(nativeTuner)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;return r?(jint)rtlsdr_get_tuner_type(r->dev):0;}
+/* The 256 bytes, or NULL when the memory does not answer. */
+JNIEXPORT jbyteArray JNICALL DIAG(nativeEeprom)(JNIEnv *env,jobject thiz,jlong h){
+    (void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r)return NULL;
+    uint8_t data[256];if(rtlsdr_read_eeprom(r->dev,data,0,256)<0)return NULL;
+    jbyteArray out=(*env)->NewByteArray(env,256);if(out)(*env)->SetByteArrayRegion(env,out,0,256,(jbyte*)data);return out;
+}
+/* 1 locked, 0 not locked, 2 tuned but this tuner does not report a lock, 3 direct input, negative when refused. */
+JNIEXPORT jint JNICALL DIAG(nativeTune)(JNIEnv *env,jobject thiz,jlong h,jlong hz){
+    (void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r||hz<500000||hz>2300000000LL)return -EINVAL;
+    int rc=rtlsdr_set_center_freq(r->dev,(uint32_t)hz);
+    int lock=rtlsdr_get_pll_locked(r->dev);
+    if(lock==-2)return rc<0?rc:3;
+    if(lock==0)return 0;
+    /* The E4000 driver reads the lock bit itself and refuses the frequency without it. */
+    if(rtlsdr_get_tuner_type(r->dev)==RTLSDR_TUNER_E4000)return rc==0?1:0;
+    if(rc!=0)return rc<0?rc:-EIO;
+    return lock==1?1:2;
+}
+JNIEXPORT jintArray JNICALL DIAG(nativeGains)(JNIEnv *env,jobject thiz,jlong h){
+    (void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r)return NULL;int gains[128];int n=rtlsdr_get_tuner_gains(r->dev,NULL);
+    if(n<0||n>128)n=0;
+    if(n)rtlsdr_get_tuner_gains(r->dev,gains);
+    jintArray out=(*env)->NewIntArray(env,n);if(out&&n)(*env)->SetIntArrayRegion(env,out,0,n,(jint*)gains);return out;
+}
+JNIEXPORT jint JNICALL DIAG(nativeGain)(JNIEnv *env,jobject thiz,jlong h,jint tenths){
+    (void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r)return -EINVAL;
+    int rc=rtlsdr_set_tuner_gain_mode(r->dev,1);return rc<0?rc:rtlsdr_set_tuner_gain(r->dev,tenths);
+}
+JNIEXPORT jint JNICALL DIAG(nativeReset)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;return r?rtlsdr_reset_buffer(r->dev):-EINVAL;}
+JNIEXPORT jint JNICALL DIAG(nativeRead)(JNIEnv *env,jobject thiz,jlong h,jbyteArray data,jint off,jint len){return Java_ro_radioiot_control_RtlNativeRx_nativeRead(env,thiz,h,data,off,len);}
+JNIEXPORT void JNICALL DIAG(nativeClose)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;release((receiver*)(intptr_t)h);}
+
+/* The chip sends a counter instead of samples, so every break in the sequence is a place where data was lost. */
+typedef struct {rtlsdr_dev_t *dev;int seen,finished;unsigned char next;long long bytes,gaps;double first,last;double until;pthread_mutex_t lock;pthread_cond_t end;} stream;
+static double seconds(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec/1e9;}
+static void count(stream *s,const unsigned char *b,unsigned n){
+    double now=seconds();
+    /* The first blocks may still hold samples from before the counter was switched on. */
+    if(++s->seen<=4){if(n)s->next=(unsigned char)(b[n-1]+1);s->first=now;return;}
+    for(unsigned i=0;i<n;i++){if(b[i]!=s->next)s->gaps++;s->next=(unsigned char)(b[i]+1);}
+    s->bytes+=n;s->last=now;
+}
+static void on_block(unsigned char *b,uint32_t n,void *ctx){count((stream*)ctx,b,n);}
+static void *stop_later(void *ctx){
+    stream *s=ctx;struct timespec t;clock_gettime(CLOCK_REALTIME,&t);t.tv_sec+=(time_t)s->until;
+    pthread_mutex_lock(&s->lock);while(!s->finished&&pthread_cond_timedwait(&s->end,&s->lock,&t)==0){}
+    int cancel=!s->finished;pthread_mutex_unlock(&s->lock);if(cancel)rtlsdr_cancel_async(s->dev);return NULL;
+}
+/* queued: several transfers wait in the USB host, as in rtl_test. Otherwise one read after another, as the application receives. */
+JNIEXPORT jlongArray JNICALL DIAG(nativeStream)(JNIEnv *env,jobject thiz,jlong h,jint secs,jboolean queued){
+    (void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r||secs<1||secs>30)return NULL;
+    stream s;memset(&s,0,sizeof(s));s.dev=r->dev;s.until=secs;pthread_mutex_init(&s.lock,NULL);pthread_cond_init(&s.end,NULL);
+    int rc=rtlsdr_set_testmode(r->dev,1);if(rc>=0)rc=rtlsdr_reset_buffer(r->dev);
+    if(rc>=0&&queued){
+        pthread_t timer;if(pthread_create(&timer,NULL,stop_later,&s)==0){
+            rc=rtlsdr_read_async(r->dev,on_block,&s,0,65536);
+            pthread_mutex_lock(&s.lock);s.finished=1;pthread_cond_signal(&s.end);pthread_mutex_unlock(&s.lock);pthread_join(timer,NULL);
+        }else rc=-EAGAIN;
+    }else if(rc>=0){
+        double end=seconds()+secs;
+        while(seconds()<end){int n=0;rc=rtlsdr_read_sync_timeout(r->dev,r->buffer,sizeof(r->buffer),&n,1500);if(n>0)count(&s,r->buffer,(unsigned)n);if(rc<0)break;}
+    }
+    rtlsdr_set_testmode(r->dev,0);rtlsdr_reset_buffer(r->dev);pthread_mutex_destroy(&s.lock);pthread_cond_destroy(&s.end);
+    jlong v[4]={s.bytes,s.gaps,(jlong)((s.last-s.first)*1000),rc};
+    jlongArray out=(*env)->NewLongArray(env,4);if(out)(*env)->SetLongArrayRegion(env,out,0,4,v);return out;
+}

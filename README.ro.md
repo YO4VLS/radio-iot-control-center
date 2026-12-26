@@ -4,9 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.44.0 (build 48)
+## Sursa curentă: v0.45.0 (build 49)
 
-Adaugă citirea și crearea codurilor QR și citirea codurilor de bare: contacte și canale MeshCore, rețele Wi-Fi, etichete pentru inventar. Camera pornește numai din butonul de scanare, iar imaginile nu sunt salvate sau trimise. Cititorul nu a fost încercat pe un telefon real.
+Adaugă pagina „Diagnostic SDR”: recunoaște receptoare și tunere TV vechi, testează RTL-SDR și HackRF fără emisie și fără scriere în ele și explică ce poate recepționa fiecare. Recepția acceptă acum și tunerele RTL-SDR vechi. Încă neprobat pe aparate reale.
+
+În v0.44: Adaugă citirea și crearea codurilor QR și citirea codurilor de bare: contacte și canale MeshCore, rețele Wi-Fi, etichete pentru inventar. Camera pornește numai din butonul de scanare, iar imaginile nu sunt salvate sau trimise. Cititorul nu a fost încercat pe un telefon real.
 
 În v0.43: Adaugă repetoarele din România pe hartă și radiosondele Meteomodem M10/M20 și Graw DFM, recunoscute automat lângă RS41, cu estimarea locului de aterizare și export GPX. M10 și M20 sunt verificate numai pe semnale sintetice; DFM-06 și pe o înregistrare reală scurtă.
 

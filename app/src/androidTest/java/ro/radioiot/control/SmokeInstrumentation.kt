@@ -262,7 +262,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR")
+                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -507,6 +507,12 @@ class SmokeInstrumentation : Instrumentation() {
             if(android.os.Build.VERSION.SDK_INT>=28){uiAutomation.grantRuntimePermission(a.packageName,android.Manifest.permission.CAMERA)
                 click("code:scan");waitFor("scanner or picture chooser"){CodeScanner.view!=null||!a.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)}
                 Thread.sleep(2500);runOnMainSync{CodeScanner.close();assertHealthy()};waitFor("scanner closed"){CodeScanner.view==null}}
+            // Receiver diagnostics: the page works without a receiver, explains an old chip and shows a stored result. No USB device is opened.
+            runOnMainSync{val codes=listOf(HardwareReport.OUT,CodeScanner.PICTURE,SignalSurvey.PDF,SignalSurvey.CSV,SdrDiagPanel.REPORT,SdrDiagPanel.EEPROM,SondeExport.GPX,AprsExport.GPX,AprsExport.CSV,EmPanel.NET_OUT,BackupPanel.OUT,BackupPanel.IN,SatPanel.IMPORT,TxPanel.IMAGE,TxPanel.WAV,HamToolsPanel.ADIF_IN,HamToolsPanel.ADIF_OUT,AudioDecoderPanel.WAV,AudioDecoderPanel.PNG,IdentityDatabasePanel.IMPORT)
+                check(codes.toSet().size==codes.size){"Two pages wait for files with the same request code"};check(RtlNativeRx.available){"Native RTL library"}}
+            click("nav:Acasă");click("module:Diagnostic SDR");click("sdrdiag:chip:0");runOnMainSync{check((find(viewRoot()){it.tag=="sdrdiag:manual"} as? android.view.ViewGroup)?.childCount?:0>5){"Old chip explanation"}
+                SdrDiag.result=SdrMeasure(SdrCatalog.find(0x0bda,0x2838)!!,"0bda:2838","Realtek","RTL2838UHIDIR","00000001",3,Eeprom(ByteArray(256){-1}),true,true,listOf(100.0 to 2),stream=SdrMeasure.Stream(24_000_000,0,5000,2_400_000))}
+            click("nav:Acasă");click("module:Diagnostic SDR");runOnMainSync{check(find(viewRoot()){it.tag=="sdrdiag:result"&&it.isShown}!=null){"Diagnosis result"};check(find(viewRoot()){it.tag=="sdrdiag:report"}!=null);SdrDiag.result=null;assertHealthy()}
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
@@ -575,7 +581,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 31 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 32 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
