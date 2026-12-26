@@ -85,7 +85,11 @@ object AprsProtocol{
                 if(m !in 0.0..<60.0)return null;return (d0+m/60)*(if(neg)-1 else 1)
             }
             val lat=degrees(s.substring(0,7),2,s[7]=='S')?:return null;val lon=degrees(s.substring(9,17),3,s[17]=='W')?:return null
-            if(lat in -90.0..90.0&&lon in -180.0..180.0)return AprsPosition(lat,lon,s[8],s[18],s.drop(19))
+            if(lat in -90.0..90.0&&lon in -180.0..180.0){
+                // Course and speed in knots right after the symbol; a weather station keeps its wind there instead.
+                val move=if(s[18]=='_')null else Regex("^([0-9]{3})/([0-9]{3})").find(s.drop(19))
+                return AprsPosition(lat,lon,s[8],s[18],s.drop(19),move?.groupValues?.get(1)?.toInt()?.takeIf{it in 1..360},move?.groupValues?.get(2)?.toInt())
+            }
         }
         if(s.length>=13&&(s[0]=='/'||s[0]=='\\'||s[0] in 'A'..'Z'||s[0] in 'a'..'j')){
             fun b91(v:String):Int?{var n=0;for(c in v){if(c.code !in 33..123)return null;n=n*91+c.code-33};return n}

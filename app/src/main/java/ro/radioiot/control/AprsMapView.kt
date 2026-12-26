@@ -101,17 +101,20 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         invalidate()
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);if(!fitted&&points.isNotEmpty())fit()}
-    fun fit(){
-        if(points.isEmpty()){invalidate();return}
-        val ref=AprsMercator.x(points.first().pos.lon)
-        val xs=points.map{ref+AprsMercator.diff(AprsMercator.x(it.pos.lon),ref)}
-        val ys=points.map{AprsMercator.y(it.pos.lat)}
+    fun fit()=fit(points.map{it.pos})
+    /** Brings the whole observed track of a station on the screen; false when it has a single position. */
+    fun fitTrail(key:String):Boolean{val p=points.firstOrNull{it.key==key}?:return false;if(p.trail.size<2)return false;selected=key;fit(p.trail);return true}
+    private fun fit(at:List<AprsPosition>){
+        if(at.isEmpty()){invalidate();return}
+        val ref=AprsMercator.x(at.first().lon)
+        val xs=at.map{ref+AprsMercator.diff(AprsMercator.x(it.lon),ref)}
+        val ys=at.map{AprsMercator.y(it.lat)}
         cx=AprsMercator.wrap((xs.minOrNull()!!+xs.maxOrNull()!!)/2)
         cy=(ys.minOrNull()!!+ys.maxOrNull()!!)/2
         val sx=(xs.maxOrNull()!!-xs.minOrNull()!!).coerceAtLeast(.0001)
         val sy=(ys.maxOrNull()!!-ys.minOrNull()!!).coerceAtLeast(.0001)
         zoom=floor(log2(min((width*.74).coerceAtLeast(1.0)/(tilePx*sx),(height*.74).coerceAtLeast(1.0)/(tilePx*sy)))).toInt().coerceIn(2,15)
-        if(points.size==1)zoom=12
+        if(at.size==1)zoom=12
         fitted=true;invalidate()
     }
     fun show(key:String):Boolean{

@@ -41,7 +41,9 @@ class AprsBook {
         }
         val m = AprsProtocol.readMessage(p.info) ?: return; if (me == null || AprsProtocol.normalize(m.to) != me) return
         if (m.ack != null) { outgoing[m.ack]?.takeIf { it.recipient == p.source }?.let { it.state = if (m.rejection) "REJ primit" else "ACK primit de la ${p.source}" }; return }
-        val k = p.source + ":" + (m.id ?: "$at"); incoming.remove(k); incoming[k] = AprsIncoming(p.source, m.text, m.id, at)
+        val k = p.source + ":" + (m.id ?: "$at"); val before = incoming.remove(k)
+        // A repeated message keeps its first time, so it does not become unread again.
+        incoming[k] = AprsIncoming(p.source, m.text, m.id, before?.takeIf { it.text == m.text && at - it.at in 0..3_600_000L }?.at ?: at)
         while (incoming.size > 40) incoming.remove(incoming.keys.first())
     }
     /** Own track from GPS: small movements inside the position error are ignored. */

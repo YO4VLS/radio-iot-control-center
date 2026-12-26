@@ -6,6 +6,17 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.48.0] — 2026-12-26 (build 53)
+- New APRS page with five tabs: map, stations, messages, contacts and settings. It opens on the map, which reaches both edges of the screen; on DeX and in landscape the map stays beside the lists. All earlier functions are kept, the rare ones under "Avansat".
+- One button starts and stops the background tracker. When it starts, the user chooses between sending the position and listening only. The passcode is asked for only when it is needed.
+- "Trimite acum" and the message button make the missing connection, then continue by themselves up to the confirmation. Radio transmission is still confirmed every time.
+- Touching a station opens a card under the map: distance and direction, speed or temperature, internet or radio, and buttons to write, follow and see its track.
+- Messages are conversations, with the state of each message, a character counter and an unread counter. An unconfirmed message is sent again by touching it. Letters with marks are replaced, because APRS carries plain ASCII.
+- A message repeated by its sender is no longer treated as a new one.
+- Settings show the way APRS is used, then rows with their current value. Streets on the map can be turned off again.
+- Course and speed are read from uncompressed positions; they were missing before.
+- Checked with tests and simulated screens only; not yet with a radio or on the owner's phone.
+
 ## [0.47.1] — 2026-12-26 (build 52)
 - Fixed: HackRF received almost nothing after an update or restart. The gain chosen by hand was not remembered and returned to 16 + 20 dB, which leaves ordinary stations under the last bit of its converter.
 - HackRF gain is now automatic (LNA and VGA) and can be switched to manual at "Sensibilitate". Manual values are remembered.

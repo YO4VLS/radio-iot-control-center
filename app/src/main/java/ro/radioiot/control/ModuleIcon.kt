@@ -34,6 +34,17 @@ class ModuleIcon(context: Context, kind: String, color: Int) : View(context) {
             "sound" -> { path(4f,9.5f,8f,9.5f,13f,5f,13f,19f,8f,14.5f,4f,14.5f,4f,9.5f); canvas.drawArc(11f,7.5f,18f,16.5f,-55f,110f,false,pen); canvas.drawArc(11f,4f,22f,20f,-55f,110f,false,pen) }
             "mute" -> { path(4f,9.5f,8f,9.5f,13f,5f,13f,19f,8f,14.5f,4f,14.5f,4f,9.5f); line(16.5f,9.5f,21.5f,14.5f); line(21.5f,9.5f,16.5f,14.5f) }
             "star" -> path(12f,3f,14.7f,9f,21f,9.7f,16.3f,14f,17.6f,20.5f,12f,17.2f,6.4f,20.5f,7.7f,14f,3f,9.7f,9.3f,9f,12f,3f)
+            "starred" -> { pen.style = Paint.Style.FILL_AND_STROKE; path(12f,3f,14.7f,9f,21f,9.7f,16.3f,14f,17.6f,20.5f,12f,17.2f,6.4f,20.5f,7.7f,14f,3f,9.7f,9.3f,9f,12f,3f); pen.style = Paint.Style.STROKE }
+            "map" -> { path(3f,6f,9f,3.5f,15f,6f,21f,3.5f,21f,18f,15f,20.5f,9f,18f,3f,20.5f,3f,6f); line(9f,3.5f,9f,18f); line(15f,6f,15f,20.5f) }
+            "list" -> for (y in floatArrayOf(6f, 12f, 18f)) { circle(4.5f,y,.5f); line(8.5f,y,21f,y) }
+            "chat" -> path(4f,4.5f,20f,4.5f,20f,16f,9.5f,16f,5f,20f,5f,16f,4f,16f,4f,4.5f)
+            "person" -> { circle(12f,8f,4f); canvas.drawArc(4.5f,14f,19.5f,28f,-180f,180f,false,pen) }
+            "send" -> { path(3f,11f,21f,3f,14f,21f,11f,13.5f,3f,11f); line(11f,13.5f,21f,3f) }
+            "layers" -> { path(12f,3.5f,21f,8.5f,12f,13.5f,3f,8.5f,12f,3.5f); path(3f,12.5f,12f,17.5f,21f,12.5f); path(3f,16.5f,12f,21.5f,21f,16.5f) }
+            "full" -> { path(4f,9f,4f,4f,9f,4f); path(15f,4f,20f,4f,20f,9f); path(20f,15f,20f,20f,15f,20f); path(9f,20f,4f,20f,4f,15f) }
+            "close" -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }
+            "back" -> path(14.5f,5f,8f,12f,14.5f,19f)
+            "next" -> path(9.5f,5f,16f,12f,9.5f,19f)
             "search" -> { circle(10.5f,10.5f,6.5f); line(15.5f,15.5f,21f,21f) }
             "note" -> { path(4f,20f,5f,15.5f,16f,4.5f,19.5f,8f,8.5f,19f,4f,20f); line(13.5f,7f,17f,10.5f) }
             "power" -> { line(12f,3f,12f,12f); path(7.5f,6f,5f,9f,4.5f,13f,6f,17f,9.5f,19.7f,14.5f,19.7f,18f,17f,19.5f,13f,19f,9f,16.5f,6f) }

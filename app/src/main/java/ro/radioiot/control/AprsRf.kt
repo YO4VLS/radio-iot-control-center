@@ -10,7 +10,7 @@ data class Tnc(val kind: TncKind, val target: String, val port: Int, val name: S
             TncKind.BLE, TncKind.SPP -> target.matches(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))
             TncKind.TCP -> target.isNotBlank() && target.length <= 253 && target.none { it.isWhitespace() || it == '/' || it == '@' } && port in 1..65535
             TncKind.USB -> target.matches(Regex("[0-9]{1,5}:[0-9]{1,5}")) && port in 1200..2_000_000
-        }) { "TNC invalid. Conectează-l din nou din Setări și conexiuni." }
+        }) { "TNC invalid. Conectează-l din nou din APRS → Setări." }
     }
     fun store() = listOf(kind.name, target, port.toString(), name.replace('\t', ' ')).joinToString("\t")
     companion object {

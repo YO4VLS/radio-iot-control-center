@@ -578,7 +578,7 @@ class MainActivity : Activity() {
         put(root,header,12)
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
-            val collapsed=sidebarCollapsed||screen=="SDR"&&resources.configuration.screenWidthDp<1000
+            val collapsed=sidebarCollapsed||(screen=="SDR"||screen=="APRS")&&resources.configuration.screenWidthDp<1000
             fun side(label:String,icon:String,active:Boolean,destination:String)=navItem(if(collapsed)"" else label,icon,active,true,destination).apply{contentDescription=label;tooltipText=label;minimumHeight=dp(44)}
             val nav=col().apply{background=ui.shape(panel,20,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
             put(nav,side("Acasă","home",screen=="Acasă","Acasă"),4)
@@ -668,10 +668,12 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen!="SDR"&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen!="SDR"&&screen!="APRS"&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
-            closePanels();((body.parent as? View)?.parent as? android.view.ViewGroup)?.let{g->for(k in g.childCount-1 downTo 0)if(g.getChildAt(k)!==body.parent)g.removeViewAt(k)};body.removeAllViews()
+            closePanels();body.removeAllViews()
+            // Pages such as SDR and APRS rearrange this area; it returns to a plain scrolling page.
+            (scroll.parent as? android.view.ViewGroup)?.removeView(scroll);content.removeAllViews();content.orientation=LinearLayout.VERTICAL;scroll.visibility=View.VISIBLE;content.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
             title("Modul indisponibil","Celelalte module pot fi folosite. Detaliile sunt în jurnalul local.")
             put(body,button("Încearcă din nou"){draw()})
             put(body,button("Deschide diagnostice"){navigate("Diagnostice")})

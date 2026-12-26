@@ -45,10 +45,14 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
         if (!map.online) {
             lateinit var load: Button
             load = ui.button("Străzi și detalii", ButtonKind.PRIMARY) {
-                AlertDialog.Builder(a).setTitle("Încarci detaliile de pe OpenStreetMap?").setMessage("Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
-                    .setNegativeButton("Renunță", null).setPositiveButton("Încarcă") { _, _ -> accept(); map.online = true; load.visibility = View.GONE }.show()
+                askOnline(a) { accept(); map.online = true; load.visibility = View.GONE }
             }
             view.addView(load, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM).apply { setMargins(ui.dp(8), 0, ui.dp(74), ui.dp(50)) })
         }
+    }
+    companion object {
+        /** Tiles are requested from OpenStreetMap only after this consent. */
+        fun askOnline(a: Activity, yes: () -> Unit) { AlertDialog.Builder(a).setTitle("Încarci detaliile de pe OpenStreetMap?").setMessage("Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
+            .setNegativeButton("Renunță", null).setPositiveButton("Încarcă") { _, _ -> yes() }.show() }
     }
 }

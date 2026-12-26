@@ -99,7 +99,7 @@ object AprsTrackerState {
         c.validate();require(!active&&!starting){"Trackerul rulează deja"}
         require(context.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)){"Activează GPS-ul telefonului"}
         require(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Permite GPS precis"}
-        c.rf?.tnc?.takeIf{it.kind==TncKind.USB}?.let{t->require(trackerUsb(context,t)!=null){"Conectează întâi TNC-ul USB din Setări și conexiuni și permite accesul"}}
+        c.rf?.tnc?.takeIf{it.kind==TncKind.USB}?.let{t->require(trackerUsb(context,t)!=null){"Conectează întâi TNC-ul USB din APRS → Setări și permite accesul"}}
         starting=true;rf=c.rf!=null;net=c.net
         try{
             val i=Intent(context,AprsTrackerService::class.java).apply{
