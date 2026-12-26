@@ -60,7 +60,7 @@ object SdrDiag {
             try { when (m.test) { SdrTest.RTL -> rtl(usb, d, x) { x = it }; SdrTest.HACKRF, SdrTest.VERSION -> hack(usb, d, x) { x = it }; SdrTest.NONE -> {} } }
             catch (e: InterruptedException) { x = x.copy(error = "Oprit de tine înainte de final.") }
             catch (e: Throwable) { x = x.copy(error = (e.message ?: e.javaClass.simpleName).trimEnd('.') + ".") }
-            val f = SdrAdvice.findings(x, latest(app)); time = System.currentTimeMillis(); if (!stop) remember(app, x, f); AppLog.event(app, "DIAGNOSTIC SDR", "${SdrAdvice.name(x)} • ${SdrAdvice.word(SdrAdvice.verdict(f))}" + if (x.error.isEmpty()) "" else " • ${x.error}")
+            val f = SdrAdvice.findings(x, latest(app)); time = System.currentTimeMillis(); if (!stop) remember(app, x, f); AppLog.event(app, "DIAGNOSTIC SDR", "${SdrAdvice.name(x)} • ${SdrAdvice.word(SdrAdvice.verdict(f))}" + f.filter { it.level == Level.CHECK || it.level == Level.BAD }.joinToString("") { " • " + it.title } + if (x.error.isEmpty()) "" else " • ${x.error}")
             result = x; running = false; main.post { changed?.invoke() } }, "RadioIoT-sdr-diag").start() }
 
     private val spots = listOf("Aviație" to 124.0, "Radioamatori 2 m" to 145.0, "Nave AIS" to 162.0, "Radiosonde" to 403.0, "Senzori 433" to 434.0, "Senzori 868" to 868.3, "Avioane ADS-B" to 1090.0)

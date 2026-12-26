@@ -13,6 +13,8 @@ class RtlNativeRx private constructor(private val connection:UsbDeviceConnection
     var description="RTL-SDR USB";private set
     private external fun nativeOpen(fd:Int,hz:Long,rate:Int,gain:Int,ppm:Int,direct:Int):Long
     private external fun nativeRead(handle:Long,data:ByteArray,off:Int,len:Int):Int
+    private external fun nativeTune(handle:Long,hz:Long):Int
+    private external fun nativeGain(handle:Long,tenths:Int):Int
     private external fun nativeInfo(handle:Long):String
     private external fun nativeClose(handle:Long)
     override fun read():Int{val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255}
@@ -22,6 +24,10 @@ class RtlNativeRx private constructor(private val connection:UsbDeviceConnection
         if(handle==0L)return -1
         return nativeRead(handle,b,off,minOf(len,131072))
     }
+    /** Moves the receiver without closing it; called by the reading thread, between two reads. */
+    @Synchronized fun retune(hz:Long){check(handle!=0L){"RTL-SDR închis"};val rc=nativeTune(handle,hz);check(rc==0){"RTL-SDR: acordul pe ${SdrTuning.mhz(hz)} MHz a eșuat ($rc)"}}
+    /** Null gives the gain back to the tuner. */
+    @Synchronized fun gain(tenths:Int?){check(handle!=0L){"RTL-SDR închis"};val rc=nativeGain(handle,tenths?:Int.MIN_VALUE);check(rc>=0){"RTL-SDR: câștigul nu a fost acceptat ($rc)"}}
     @Synchronized override fun close(){val old=handle;handle=0;try{if(old!=0L)nativeClose(old)}finally{connection.close()}}
     companion object{
         val available:Boolean by lazy{runCatching{System.loadLibrary("usb1.0");System.loadLibrary("radio_rtl")}.isSuccess}

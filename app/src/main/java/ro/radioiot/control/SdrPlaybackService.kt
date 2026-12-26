@@ -24,13 +24,21 @@ data class SdrConfig(
     val aprs:Boolean,val adsb:Boolean,val ook:Boolean,val dtmf:Boolean,val rds:Boolean,
     val volume:Float,val squelch:Float,val ais:Boolean=false,val live:LiveMode=LiveMode.OFF,val hackPpm:Double=0.0
 ):Serializable{
+    /** True when [o] needs the same open receiver: only values that can be changed on the way differ. */
+    fun sameStream(o:SdrConfig)=copy(hz=o.hz,center=o.center,mode=o.mode,gain=o.gain,lna=o.lna,vga=o.vga,aprs=o.aprs,adsb=o.adsb,ook=o.ook,dtmf=o.dtmf,rds=o.rds,volume=o.volume,squelch=o.squelch,ais=o.ais,live=o.live)==o
+    /** What the decoders depend on; another value builds them again. */
+    internal val decoders get()=listOf(aprs,adsb,ook,dtmf,rds,ais,live)
     val title:String get()=when(source){"hack"->"HackRF USB";"rtl"->"SDR Driver";"rtl-native"->"RTL-SDR USB";else->"RTL-TCP"}
 }
 data class SdrSnapshot(
     val id:Long=0,val config:SdrConfig?=null,val active:Boolean=false,val playing:Boolean=false,
     val tuned:Long=0,val status:String="Oprit",val frame:FloatArray?=null,val journal:String="",val rds:String="",
     /** CTCSS tone heard now in NFM, Hz. */
-    val tone:Double?=null
+    val tone:Double?=null,
+    /** Band shown by [frame]; it differs from the wanted one for a moment after a move. */
+    val frameCenter:Long=0,
+    /** Power in the received channel, dBFS. */
+    val level:Float?=null
 )
 object SdrPlayback {
     @Volatile var snapshot=SdrSnapshot();internal set
@@ -62,16 +70,16 @@ object SdrPlayback {
         val h=hz.coerceIn(c.center-(c.rate*.36).toLong(),c.center+(c.rate*.36).toLong())
         tuned=h;return h
     }
-    /** Changes the demodulator while receiving. False when the receiver has to move first, see [SdrTuning.recentres]. */
-    fun setMode(m:RxMode):Boolean{
-        val s=snapshot;val c=s.config?:return false
-        if(!s.active||SdrTuning.recentres(c.source,tuned,c.center,c.mode,m))return false
-        if(c.mode!=m){
-            val sound=c.mode==RxMode.SPECTRUM&&m!=RxMode.NFM_DATA
-            if(m==RxMode.SPECTRUM)instance?.setPlayer(false)
-            mode=m;snapshot=snapshot.copy(config=c.copy(mode=m),tone=null)
-            instance?.let{AppLog.event(it,"SDR","mod ${c.mode.name} → ${m.name}");if(c.mode==RxMode.SPECTRUM||m==RxMode.SPECTRUM)it.retype(m);if(sound)it.setPlayer(true)}
-        }
+    /** Applies another frequency, band, mode, gain or decoder without stopping the receiver. False when it has to be started again. */
+    fun change(c:SdrConfig):Boolean{
+        val s=snapshot;val old=s.config?:return false;val service=instance?:return false
+        if(!s.active||!old.sameStream(c))return false
+        val sound=old.mode==RxMode.SPECTRUM&&c.mode!=RxMode.SPECTRUM&&c.mode!=RxMode.NFM_DATA
+        if(c.mode==RxMode.SPECTRUM)service.setPlayer(false)
+        tuned=c.hz;mode=c.mode;snapshot=snapshot.copy(config=c,tuned=c.hz,tone=null)
+        service.apply(c)
+        if(old.mode!=c.mode){AppLog.event(service,"SDR","mod ${old.mode.name} → ${c.mode.name}");if(old.mode==RxMode.SPECTRUM||c.mode==RxMode.SPECTRUM)service.retype(c.mode)}
+        if(sound)service.setPlayer(true)
         return true
     }
     fun record(iq:Boolean):Boolean{
@@ -87,6 +95,9 @@ internal fun sdrErrorText(e:Throwable):String{
     val where=frames.joinToString(" <- "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"}
     return "${e::class.java.simpleName}: ${e.message?:"sem detalii"} [$where]"
 }
+
+/** The oscillator of a HackRF leaves a constant spike in the middle; on the picture it is replaced by its neighbours. */
+internal fun hideSpike(v:FloatArray){val m=v.size/2;val a=v[m-4];val b=v[m+4];for(i in -3..3)v[m+i]=minOf(v[m+i],a+(b-a)*(i+4)/8)}
 
 /** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
 class SdrPlaybackService:Service(){
@@ -172,6 +183,7 @@ class SdrPlaybackService:Service(){
     }
     @android.annotation.TargetApi(29) private fun types(m:RxMode)=ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or (if(m!=RxMode.SPECTRUM)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
     private fun releaseFocus(){focus?.let{audioManager.abandonAudioFocusRequest(it)};focus=null}
+    internal fun apply(c:SdrConfig){current?.config=c}
     internal fun setPlayer(on:Boolean){
         val r=current?:return
         if(SdrPlayback.mode==RxMode.SPECTRUM)return
@@ -236,8 +248,10 @@ class SdrPlaybackService:Service(){
     /** Bounded IQ queue: USB reading is independent of CPU-heavy FFT/demodulation.
      * On overflow drop oldest chunks and reset DSP at the discontinuity rather than block the USB endpoint.
      */
-    private data class Block(val data:ByteArray,val seq:Long,val endMs:Long)
-    private inner class Receiver(val id:Long,val config:SdrConfig){
+    private data class Block(val data:ByteArray,val seq:Long,val endMs:Long,val center:Long)
+    private inner class Receiver(val id:Long,start:SdrConfig){
+        /** What is wanted now; the reading thread brings the receiver there between two blocks. */
+        @Volatile var config=start
         @Volatile private var canceled=false
         @Volatile private var socket:Socket?=null
         @Volatile private var native:HackRfRx?=null
@@ -252,29 +266,40 @@ class SdrPlaybackService:Service(){
         private fun read(){
             var seq=0L;var attempts=0
             while(!canceled){
-                val begin=System.nanoTime()
+                val begin=System.nanoTime();var at=config
                 var s:Socket?=null;var h:HackRfRx?=null;var rtl:RtlNativeRx?=null
                 try{
                     val input=if(config.source=="hack"){
-                        val d=usb.deviceList[config.deviceName]?:error("HackRF deconectat")
+                        val d=usb.deviceList[at.deviceName]?:error("HackRF deconectat")
                         require(usb.hasPermission(d)){"Permisiune USB absentă"}
-                        h=HackRfRx.open(usb,d,config.center,config.rate,config.lna,config.vga,config.hackPpm);native=h
+                        h=HackRfRx.open(usb,d,at.center,at.rate,at.lna,at.vga,at.hackPpm);native=h
                         DataInputStream(h)
                     }else if(config.source=="rtl-native"){
                         val d=usb.deviceList[config.deviceName]?:error("RTL-SDR deconectat")
-                        rtl=RtlNativeRx.open(usb,d,config.center,config.rate,config.gain,config.ppm,config.direct)
+                        rtl=RtlNativeRx.open(usb,d,at.center,at.rate,at.gain,at.ppm,at.direct)
                         readerStatus=rtl.description
                         DataInputStream(rtl)
                     }else{
                         s=Socket();socket=s
-                        RtlTcp.connect(s,config.host,config.port,config.center,config.rate,config.gain,config.ppm,config.direct)
+                        RtlTcp.connect(s,at.host,at.port,at.center,at.rate,at.gain,at.ppm,at.direct)
                     }
                     if(rtl==null)readerStatus="Conectat"
                     while(!canceled){
+                        val want=config
+                        if(want!==at){
+                            val before=at;at=want
+                            if(want.gain!=before.gain||want.lna!=before.lna||want.vga!=before.vga){h?.gains(want.lna,want.vga);rtl?.gain(want.gain);s?.let{RtlTcp.gain(it,want.gain)}}
+                            if(want.center!=before.center){
+                                if(h!=null)h.retune(FreqCorrection.command(want.center,want.hackPpm)) else if(rtl!=null)rtl.retune(want.center) else s?.let{RtlTcp.tune(it,want.center)}
+                                // Samples already on the way still belong to the old band.
+                                var left=want.rate*2L*(if(s!=null)150 else 25)/1000;val waste=ByteArray(size)
+                                while(left>0&&!canceled){input.readFully(waste);left-=size}
+                            }
+                        }
                         val b=pool.poll()?:queue.poll()?.let{dropped.addAndGet(it.data.size/2L);it.data}?:ByteArray(size)
                         try{input.readFully(b)}catch(e:Exception){pool.offer(b);throw e}
                         total.addAndGet(b.size/2L)
-                        val block=Block(b,++seq,System.currentTimeMillis())
+                        val block=Block(b,++seq,System.currentTimeMillis(),at.center)
                         if(!queue.offer(block)){queue.poll()?.let{dropped.addAndGet(it.data.size/2L);pool.offer(it.data)}
                             if(!queue.offer(block)){dropped.addAndGet(b.size/2L);pool.offer(b)}}
                     }
@@ -296,13 +321,16 @@ class SdrPlaybackService:Service(){
             val reader=Thread({try{read()}catch(e:Exception){if(!canceled)ended=e.message?:"Eroare citire"}},"RadioIoT-IQ").apply{isDaemon=true;start()}
             var mode=config.mode
             var audio:SdrAudio?=null
-            val live=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz;if(config.live==LiveMode.RS41)SondeStore.load(this@SdrPlaybackService)} else null
+            // One consistent set of values for the whole processing of a block.
+            var config=this.config;var center=config.center
+            fun newLive()=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz;if(config.live==LiveMode.RS41)SondeStore.load(this@SdrPlaybackService)} else null
+            var live=newLive()
             try{
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
                 var rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
                 var ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null
-                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-config.center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais)
+                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais)
                 var demod=newDemod()
                 var aprs=if(config.aprs)AfskAprs(emit)else null
                 var dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
@@ -310,9 +338,9 @@ class SdrPlaybackService:Service(){
                 var ctcss=newCtcss()
                 var adsb=if(config.adsb)AdsbDecoder(emit)else null
                 var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
-                fun newSensors()=if(config.ook)WeatherRadio(config.rate,(tuned-config.center).toDouble()){f->emit(f.line());WeatherChoice.radio(f,System.currentTimeMillis())}else null
+                fun newSensors()=if(config.ook)WeatherRadio(config.rate,(tuned-center).toDouble()){f->emit(f.line());WeatherChoice.radio(f,System.currentTimeMillis())}else null
                 var sensors=newSensors()
-                val fft=SdrFft();var frame:FloatArray?=null;var nextShift=0L;var shift=0.0
+                val fft=SdrFft(2048);var frame:FloatArray?=null;var frameCenter=center;var nextShift=0L;var shift=0.0
                 while(!canceled){
                     if(!SdrPlayback.playing&&audio!=null){audio.close();audio=null}
                     val block=queue.poll(200,TimeUnit.MILLISECONDS)
@@ -320,9 +348,13 @@ class SdrPlaybackService:Service(){
                         publish(this){it.copy(status=readerStatus)};continue}
                     try{
                         val bytes=block.data
-                        val newTune=SdrPlayback.tuned;val newMode=SdrPlayback.mode
-                        if(newTune!=tuned||newMode!=mode||lastSeq!=0L&&block.seq!=lastSeq+1){
-                            tuned=newTune;mode=newMode;rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
+                        // A frequency outside this block waits for the receiver, which is on its way there.
+                        val newTune=SdrPlayback.tuned.let{if(abs(it-block.center)<config.rate*.45)it else if(block.center!=center)block.center else tuned};val newMode=SdrPlayback.mode;val wanted=this.config
+                        if(newTune!=tuned||newMode!=mode||block.center!=center||wanted.decoders!=config.decoders||lastSeq!=0L&&block.seq!=lastSeq+1){
+                            val other=wanted.live!=config.live;config=wanted;center=block.center
+                            tuned=newTune;mode=newMode;
+                            if(other){live?.close();live=null};if(live==null)live=newLive()
+                            rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
                             ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null;sensors=newSensors()
                             live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
@@ -333,7 +365,7 @@ class SdrPlaybackService:Service(){
                         if(demod!=null){
                             val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);ctcss?.feed(pcm)
                             // Only the loudspeaker is silenced; decoders and recordings keep the whole signal.
-                            val wanted=SdrPlayback.toneFilter;val hushed=wanted!=null&&ctcss!=null&&ctcss.current!=wanted
+                            val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
                             RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit);if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}
                             if(SdrPlayback.playing){
                                 try{if(audio==null)audio=SdrAudio();val v=if(hushed)0f else SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
@@ -342,24 +374,24 @@ class SdrPlaybackService:Service(){
                         }
                         adsb?.feed(bytes);ook?.feed(bytes);sensors?.feed(bytes)
                         val now=System.nanoTime()
-                        // Plot at 6 Hz, even when running offscreen; avoid an unbounded UI queue.
-                        if(now-lastDraw>=160_000_000L){
-                            lastDraw=now;val powers=DoubleArray(1024)
-                            if(bytes.size>=8192+2048){
-                                for(offset in 0 until 8192 step 2048){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
-                                frame=FloatArray(1024){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}
+                        // Plot at 12 Hz, even when running offscreen; avoid an unbounded UI queue.
+                        if(now-lastDraw>=80_000_000L){
+                            lastDraw=now;val powers=DoubleArray(2048)
+                            if(bytes.size>=16384){
+                                for(offset in 0 until 16384 step 4096){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
+                                frame=FloatArray(2048){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}.also{if(config.source=="hack")hideSpike(it)};frameCenter=block.center
                             }else android.util.Log.w("RadioIoT-SDR","Bloc IQ scurt ignorat pentru spectru: ${bytes.size} octeți din ${size}, seq ${block.seq}")
                         }
                         if(now>=nextStats){
-                            nextStats=now+160_000_000L
+                            nextStats=now+80_000_000L
                             if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
                             val db=demod?.powerDbfs;val stats=audio?.diagnostics()?:"Player oprit"
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
-                            val f=frame;val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
+                            val f=frame;val at=frameCenter;val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
-                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing)}
+                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing)}
                         }
                     }finally{pool.offer(block.data)}
                 }

@@ -7,7 +7,9 @@ import android.graphics.Path
 import android.view.View
 
 /** Small monochrome, scalable icons for the local navigation and dashboard. */
-class ModuleIcon(context: Context, private val kind: String, color: Int) : View(context) {
+class ModuleIcon(context: Context, kind: String, color: Int) : View(context) {
+    var kind = kind; set(v) { field = v; invalidate() }
+    fun tint(color: Int) { pen.color = color; invalidate() }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color; style = Paint.Style.STROKE; strokeWidth = 1.65f
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -29,6 +31,9 @@ class ModuleIcon(context: Context, private val kind: String, color: Int) : View(
         when (kind) {
             "chip" -> { rect(7f,7f,17f,17f); circle(12f,12f,2f); for (k in intArrayOf(9, 12, 15)) { val v = k.toFloat(); line(v,3f,v,7f); line(v,17f,v,21f); line(3f,v,7f,v); line(17f,v,21f,v) } }
             "qr" -> { rect(3f,3f,10f,10f); rect(14f,3f,21f,10f); rect(3f,14f,10f,21f); rect(14f,14f,17f,17f); line(21f,14f,21f,17f); line(14f,21f,17f,21f); line(20f,20.5f,21f,21f) }
+            "sound" -> { path(4f,9.5f,8f,9.5f,13f,5f,13f,19f,8f,14.5f,4f,14.5f,4f,9.5f); canvas.drawArc(11f,7.5f,18f,16.5f,-55f,110f,false,pen); canvas.drawArc(11f,4f,22f,20f,-55f,110f,false,pen) }
+            "mute" -> { path(4f,9.5f,8f,9.5f,13f,5f,13f,19f,8f,14.5f,4f,14.5f,4f,9.5f); line(16.5f,9.5f,21.5f,14.5f); line(21.5f,9.5f,16.5f,14.5f) }
+            "star" -> path(12f,3f,14.7f,9f,21f,9.7f,16.3f,14f,17.6f,20.5f,12f,17.2f,6.4f,20.5f,7.7f,14f,3f,9.7f,9.3f,9f,12f,3f)
             "search" -> { circle(10.5f,10.5f,6.5f); line(15.5f,15.5f,21f,21f) }
             "note" -> { path(4f,20f,5f,15.5f,16f,4.5f,19.5f,8f,8.5f,19f,4f,20f); line(13.5f,7f,17f,10.5f) }
             "power" -> { line(12f,3f,12f,12f); path(7.5f,6f,5f,9f,4.5f,13f,6f,17f,9.5f,19.7f,14.5f,19.7f,18f,17f,19.5f,13f,19f,9f,16.5f,6f) }
