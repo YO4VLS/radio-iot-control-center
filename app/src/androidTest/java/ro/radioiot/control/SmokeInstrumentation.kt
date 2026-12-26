@@ -437,11 +437,16 @@ class SmokeInstrumentation : Instrumentation() {
             val orbit=OrbitData.parse("ISS (ZARYA)\n1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537").first()
             TxPanel.draft=TxDraft(145_990_000,TxKind.VOICE,sat=SatTrack("ISS",145_800_000,Sgp4(orbit),45.0,25.0));click("nav:Acasă");click("module:Emisie HackRF");Thread.sleep(1200);shows("tx:drift","Elevație")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
-            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");shows("sat:qo100","elevație");click("sat:qo:calc")
+            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");click("sat:view:pass")
             runOnMainSync{check((find(viewRoot()){it.tag=="sat:auto"} as android.widget.CheckBox).isChecked.not()){"Manual locator did not switch off GPS"}}
             // Linear transponder: tuning one direction moves the other; the transmitter opens with the linked uplink.
             val satDir=java.io.File(a.filesDir,"satellites");satDir.mkdirs();java.io.File(satDir,"gp.csv").writeText(OrbitData.format(listOf(orbit.copy(id=44909,name="RS-44",epochMs=System.currentTimeMillis()))))
             homePrefs.edit().putInt("satId",44909).putBoolean("satAuto",false).putBoolean("satGps",false).commit();click("nav:Acasă");click("module:Sateliți și QO-100");Thread.sleep(800)
+            // The page names the next pass, lists the known satellites and draws a pass chosen from the list.
+            waitFor("satellite passes"){find(viewRoot()){it.tag=="sat:pass:1"}!=null};shows("sat:detail","urcă la");shows("sat:listen","RS-44");shows("sat:name","RS-44")
+            click("sat:choose");waitFor("satellite list"){find(viewRoot()){it.tag=="sat:pick:44909"}?.isShown==true};click("sat:choose")
+            click("sat:pass:1");shows("sat:detail","Trecerea aleasă");runOnMainSync{check("dispare spre" in find(viewRoot()){it.tag=="sat:sky"}!!.contentDescription)};click("sat:pass:0");shows("sat:under","Deasupra")
+            click("sat:use:single");shows("sat:listen","Alege frecvența");click("sat:use:linear");shows("sat:listen","USB")
             shows("sat:lin:dial","LSB");val dialBefore=homePrefs.getLong("satDial:44909",0);click("sat:lin:1000");check(homePrefs.getLong("satDial:44909",0)!=dialBefore){"Transponder dial did not move"}
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
