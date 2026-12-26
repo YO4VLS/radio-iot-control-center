@@ -13,6 +13,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - The Radio and Instrumente menus are lists grouped by purpose, with distinct icons. Rețea and IoT use the same rows.
 - The session status and the official RoLink page can be folded, and the choice is remembered.
 - Checked with tests and simulated screens only.
+- Build: the Kotlin compiler has 3 GB; with 1.5 GB the GitHub build of both variants ran out of memory.
 
 ## [0.48.0] — 2026-12-26 (build 53)
 - New APRS page with five tabs: map, stations, messages, contacts and settings. It opens on the map, which reaches both edges of the screen; on DeX and in landscape the map stays beside the lists. All earlier functions are kept, the rare ones under "Avansat".
