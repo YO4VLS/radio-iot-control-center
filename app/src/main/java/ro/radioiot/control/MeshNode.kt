@@ -140,7 +140,8 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     var arrived: (String, MeshMsg) -> Unit = { _, _ -> }
     fun note(s: String, private: Boolean = false) { log.addLast(s); while (log.size > 300) log.removeFirst(); if (!private) trace(s) }
 
-    fun begin() { send(MeshCoreProtocol.query()) { r -> device = r?.let(MeshFrames::device); refreshSelf { load() } } }
+    /** The first command after a Bluetooth connection is sometimes lost: it is asked again before giving up. */
+    fun begin(again: Int = 2) { send(MeshCoreProtocol.query()) { r -> if (r == null && again > 0) { begin(again - 1); return@send }; device = r?.let(MeshFrames::device); refreshSelf { load() } } }
     fun refreshSelf(then: () -> Unit = {}) = send(MeshCoreProtocol.start()) { r -> val s = r?.let(MeshFrames::self); if (s != null && device != null) { self = s; changed(); then() } else note("Dispozitivul nu răspunde ca un nod MeshCore") }
     fun load() {
         loading = true; send(byteArrayOf(5)) { r -> if (r != null && r[0].toInt() == 9 && r.size >= 5) clockDrift = MeshCoreProtocol.u32(r, 1) - now() / 1000 }
@@ -161,7 +162,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     private fun finish(r: ByteArray?) { val c = current ?: return; current = null; c.reply(r); pump(); changed() }
     /** Call about once a second. */
     fun tick() {
-        current?.let { if (now() - it.at > 8000) { note("Fără răspuns la comanda ${it.bytes[0]}"); finish(null) } }
+        current?.let { val first = it.bytes[0].toInt() == 22 && !ready; if (now() - it.at > (if (first) 3000 else 8000)) { note(if (first) "Nodul încă nu a răspuns; întreb din nou" else "Fără răspuns la comanda ${it.bytes[0]}"); finish(null) } }
         var c = false; for (l in chats.values) for (m in l) if (m.state == MeshMsg.SENT && m.due in 1 until now()) { m.state = MeshMsg.SILENT; c = true }; if (c) changed()
     }
     fun closed() { queue.clear(); current = null; loading = false }

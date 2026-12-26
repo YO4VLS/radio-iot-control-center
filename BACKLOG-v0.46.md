@@ -688,3 +688,4 @@ De făcut sau de confirmat:
 - [ ] Indicativele urmărite intră în filtrul serverului la următoarea conectare.
 - [ ] Harta de bază are detalii pentru Europa; localitățile mici și străzile vin numai din OpenStreetMap.
 - [ ] Hărți OpenStreetMap descărcate pentru folosire fără internet: serverul public nu permite descărcarea în masă, deci ar trebui altă sursă.
+- Reparat în surse, după v0.46.0: numele vechi „Radio & IoT 0.13 Test” al aplicației semnate. Apare în APK de la următoarea versiune.

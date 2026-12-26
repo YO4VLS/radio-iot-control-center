@@ -6,6 +6,19 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.47.0] — 2026-12-26 (build 51)
+- New SDR screen: the graph fills the page from edge to edge, with the frequency, one start/stop button, mode, bands and sound always under it. Settings are in six tabs; touching the open tab gives the whole screen to the graph. On DeX and in landscape the settings stay beside the graph. All earlier functions are kept.
+- One button starts the receiver that is plugged in (HackRF or RTL-SDR); another source can be chosen. The sample rate is corrected by itself when the receiver cannot use it.
+- Changing the frequency, band, mode, gain or decoder no longer restarts the receiver. The graph can be dragged from band to band, and the waterfall slides along instead of being erased. Before, every move outside the band closed the receiver and opened it again.
+- The usual mode is chosen on entering a band (FM broadcast, air band, 2 m, 70 cm, short waves and others), and the button "Benzi" jumps to them. A touch lands on the nearest channel. Both can be turned off.
+- Graph: shaded part that is heard, automatic colours and scale, twice finer lines, 12 pictures a second, round frequency marks. The fixed line in the middle of a HackRF band is hidden on the picture only.
+- Signal bar with the squelch threshold, "Reglează acum" for the squelch, sliders for the gain, and one plain sentence that says why nothing is heard. The technical values are in a folded card.
+- Presets for APRS, aircraft, ships and sensors start reception in one tap, with the results under them. FT8, WSPR, CW and radiosonde pages tune the receiver without leaving the page.
+- The RTL-SDR native library was rebuilt for live tuning and gain.
+- MeshCore: a lost first command after connecting is asked again twice. A Wi-Fi name hidden by a missing permission is no longer written to the log as a problem. The SDR diagnostics log line names the findings to check.
+- Fixed: the signed app was still named "Radio & IoT 0.13 Test" on the phone and in the installer. It is now "Radio & IoT".
+- Checked with simulated receivers only; not yet on the owner's HackRF and RTL-SDR.
+
 ## [0.46.0] — 2026-12-26 (build 50)
 - Every map now opens on a built-in base map: coast, borders, counties, rivers, main roads and towns, detailed for Europe. It needs no internet and no consent. Data: Natural Earth, public domain. OpenStreetMap streets come over it when allowed.
 - Maps: missing details are asked again by themselves after 4, 15 and 60 seconds, a coarser tile fills the gap meanwhile, and the reason is shown and written to the log. Before, a failed tile returned only after the map was moved. A new button enlarges the map in its card.

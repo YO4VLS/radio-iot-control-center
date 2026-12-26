@@ -199,10 +199,13 @@ class SmokeInstrumentation : Instrumentation() {
     }
     /** Local RTL0 source; verify RX ownership is independent of navigation and Activity stop. */
     private fun testSdrBackground(a:Activity){
+        val moved=java.util.concurrent.atomic.AtomicLong();val clients=java.util.concurrent.atomic.AtomicInteger()
         val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
         val mock=Thread({
-            // One client at a time: moving the band closes the first connection and opens another.
+            // Moving the band must reach the open connection as a command, not as a second client.
             while(!server.isClosed)runCatching{server.accept().use{sock->
+                clients.incrementAndGet()
+                Thread{runCatching{val input=java.io.DataInputStream(sock.getInputStream());while(true){val c=input.readByte().toInt();val v=input.readInt().toLong() and 0xffffffffL;if(c==1)moved.set(v)}}}.apply{isDaemon=true;start()}
                 val out=sock.getOutputStream();out.write(byteArrayOf(82,84,76,48)+ByteArray(8));out.flush()
                 val block=ByteArray(16384){i->(128+if(i%2==0)60 else 0).toByte()}
                 while(!sock.isClosed){out.write(block);out.flush();Thread.sleep(33)}
@@ -212,14 +215,18 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{
                 find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()
                 find(a.window.decorView){it.tag=="module:SDR"}?.performClick()
-                check(find(a.window.decorView){it is TextView&&it.text.toString().contains("Player")}!=null){"Player near spectrum absent"}
+                check((find(a.window.decorView){it.tag=="sdr:play"} as? TextView)?.text?.contains("Pornește")==true){"Start button near spectrum absent"}
                 SdrPlayback.start(a,SdrConfig("tcp",null,"127.0.0.1",server.localPort,98500000,98500000,250000,RxMode.NFM,null,0,null,0,0,false,false,false,false,false,.35f,-100f))
             }
             fun until(condition:()->Boolean){repeat(60){if(condition())return;Thread.sleep(100)};error("SDR condition timed out: "+SdrPlayback.snapshot.status)}
             until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.frame!=null}
             val first=SdrPlayback.snapshot.id
             runOnMainSync{repeat(2){find(a.window.decorView){it.tag=="sdr:band:+10"}!!.performClick()}}
-            until{SdrPlayback.snapshot.let{it.active&&it.id!=first&&it.frame!=null&&it.config?.center==118500000L}}
+            until{SdrPlayback.snapshot.let{it.active&&it.frame!=null&&it.config?.center==118500000L&&it.frameCenter==118500000L}}
+            check(SdrPlayback.snapshot.id==first&&clients.get()==1&&moved.get()==118500000L){"Reception was interrupted by the move: clients ${clients.get()}, command ${moved.get()}"}
+            // Another mode and a decoder also reach the running receiver.
+            runOnMainSync{find(a.window.decorView){it.tag=="sdr:mode:AM"}!!.performClick()};until{SdrPlayback.snapshot.config?.mode==RxMode.AM&&SdrPlayback.snapshot.level!=null}
+            check(SdrPlayback.snapshot.id==first&&(find(a.window.decorView){it.tag=="sdr:play"} as TextView).text.contains("Oprește")){"Mode change restarted the receiver"}
             check(SdrTuning.inBand(SdrPlayback.tuned,118500000L,250000)){"Tuned outside the moved band: ${SdrPlayback.tuned}"}
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
@@ -350,6 +357,7 @@ class SmokeInstrumentation : Instrumentation() {
             // Back follows the way the user came, first inside the module and only then to the previous screen.
             fun back(){runOnMainSync{@Suppress("DEPRECATION") a.onBackPressed();assertHealthy()};waitForIdleSync()}
             fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
+            fun sdrShows(s:String)=(find(viewRoot()){it.tag=="sdr:frequency"} as? ViewGroup)?.let{(it.getChildAt(0) as TextView).text.startsWith(s)}==true
             fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
             fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 160){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
             click("nav:Setări");click("nav:Diagnostice");back()
@@ -378,9 +386,13 @@ class SmokeInstrumentation : Instrumentation() {
                 check((find(viewRoot()){it.tag=="sdr:tone"} as android.widget.Spinner).count==TxSignals.ctcss.size+1){"CTCSS filter list"}
                 val wfm=find(viewRoot()){it.tag=="sdr:mode:WFM"}!!;wfm.performClick();check(wfm.isSelected){"SDR mode not selected"}
                 find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.performClick()
-                val play=find(viewRoot()){it is TextView&&it.text.toString()=="▶ Player"}!!
+                val play=find(viewRoot()){it.tag=="sdr:play"}!!
                 check(play.isShown&&play.getGlobalVisibleRect(android.graphics.Rect())){"SDR controls are not on screen"}
             }
+            // Every settings page opens; a second tap on a phone gives its space to the graph.
+            for(k in listOf("Receptor","Ascultare","Decodoare","Memorii","Afișaj","Altele")){var open=false;runOnMainSync{open=find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected};if(!open)click("sdr:tab:$k");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected){"SDR page $k"};val g=find(viewRoot()){it is SdrSpectrumView}!!;check(g.isShown&&g.height>120*a.resources.displayMetrics.density){"Graph is too small beside $k: ${g.height}"}}}
+            // The usual mode of a band is chosen on entering it; a preset without a receiver only prepares the frequency.
+            click("sdr:tab:Decodoare");click("sdr:preset:aprs");runOnMainSync{check(sdrShows("144.800")&&find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.isSelected&&!SdrPlayback.snapshot.active){"APRS preset"}};click("sdr:tab:Altele")
             for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
             // Without the dummy-load confirmation nothing is sent and the reason is shown next to the button.
             click("sdr:tx:start")
@@ -498,7 +510,7 @@ class SmokeInstrumentation : Instrumentation() {
             check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}
             runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
             check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)
-            click("weather-868");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("868.3")}!=null){"Sensor preset frequency"};check(!SdrPlayback.snapshot.active)}
+            click("weather-868");runOnMainSync{assertHealthy();check(sdrShows("868.3")){"Sensor preset frequency"};check(!SdrPlayback.snapshot.active)}
             // FT8: the native library must find a station 18 dB weaker and 30 Hz beside a strong one; a single pass misses it.
             run{val strong=Ft8Encoder.audio("CQ DL1ABC JO62",false,1000.0);val weak=Ft8Encoder.audio("YO4XYZ PA3ABC JO21",false,1030.0);val noise=java.util.Random(1)
                 val slot=ShortArray(720000){i->val k=i-24000;(12000*(strong.getOrElse(k){0f})+1500*(weak.getOrElse(k){0f})+500*noise.nextGaussian()).toInt().coerceIn(-32768,32767).toShort()}
@@ -508,7 +520,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:FT8, WSPR și CW");runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="DL1ABC  CQ"}!=null){"FT8 station list"}}
             click("digi:CW");runOnMainSync{check(find(viewRoot()){it.tag=="digi:cw"}!=null){"CW text"}};waitForIdleSync()
             runOnMainSync{check((find(viewRoot()){it.tag=="digi:band:28060000"}?.height?:0)>30*a.resources.displayMetrics.density){"The last, incomplete button row is hidden"}};click("digi:band:14060000")
-            runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("14.06")}!=null){"CW preset frequency"};check(!SdrPlayback.snapshot.active);DigiStore.clear()}
+            runOnMainSync{assertHealthy();check(sdrShows("14.06")){"CW preset frequency"};check(!SdrPlayback.snapshot.active);DigiStore.clear()}
             // Codes: a code made by the application is read back from its picture; the scanner opens and closes with or without a camera.
             click("nav:Acasă");click("module:Coduri QR");set("code:text","https://example.org/etichetă");click("code:make")
             waitFor("code picture"){windows().any{w->find(w){it.tag=="code:image"&&it.isShown}!=null}}
@@ -536,7 +548,7 @@ class SmokeInstrumentation : Instrumentation() {
             // A falling sonde gets a landing estimate and can be exported.
             runOnMainSync{for(i in 0..40)SondeStore.record(SondeFrame("SMOKEDFM",i,lat=45.0+i*.001,lon=26.0+i*.001,alt=9000.0-i*60,type="DFM-09"),System.currentTimeMillis()-205_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{val c=find(viewRoot()){it.tag=="sonde:SMOKEDFM"}?:error("DFM card");check(c.findViewWithTag<View>("sonde:land:SMOKEDFM")!=null){"Landing estimate"};SondeStore.clear(a)}
-            click("sonde:prepare");runOnMainSync{assertHealthy();check(find(viewRoot()){it is android.widget.EditText&&it.text.toString().startsWith("402.7")}!=null){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
+            click("sonde:prepare");runOnMainSync{assertHealthy();check(sdrShows("402.7")){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             click("log:copy")

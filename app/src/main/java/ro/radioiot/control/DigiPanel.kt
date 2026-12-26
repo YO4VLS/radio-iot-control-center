@@ -26,7 +26,7 @@ class DigiPanel(private val a: Activity, private val root: LinearLayout, private
         list = ui.col(); ui.put(root, list, 0); choose(); tick.run()
     }
     private val tick = object : Runnable { override fun run() { if (closed) return; val s = SdrPlayback.snapshot; val live = s.config?.live
-        status.text = if (!s.active) "Receptorul este oprit. Atinge o bandă, apoi „Pornește” în ecranul SDR." else if (live == null || modes.none { it.first == live }) "Receptorul merge, dar fără acest decodor. Atinge o bandă ca să îl pregătesc." else "Ascult ${mhz(s.tuned)} MHz\n" + s.status.lines().filter { l -> " live • " in l || live == LiveMode.CW && l.startsWith("…") }.joinToString("\n")
+        status.text = if (!s.active) "Receptorul este oprit. Leagă-l prin USB și atinge o bandă: pornește singur." else if (live == null || modes.none { it.first == live }) "Receptorul merge, dar fără acest decodor. Atinge o bandă ca să îl pornesc." else "Ascult ${mhz(s.tuned)} MHz\n" + s.status.lines().filter { l -> " live • " in l || live == LiveMode.CW && l.startsWith("…") }.joinToString("\n")
         val now = System.currentTimeMillis() / 20_000; if (DigiStore.changes != seen || now != minute) { minute = now; draw() }; main.postDelayed(this, 1000) } }
     private fun mhz(hz: Long) = String.format(Locale.US, "%.3f", hz / 1e6).replace('.', ',')
     private fun choose() {

@@ -31,6 +31,14 @@ static const char *tuner_name(int type){
     switch(type){case RTLSDR_TUNER_E4000:return "E4000";case RTLSDR_TUNER_FC0012:return "FC0012";case RTLSDR_TUNER_FC0013:return "FC0013";
         case RTLSDR_TUNER_FC2580:return "FC2580";case RTLSDR_TUNER_R820T:return "R820T/R820T2";case RTLSDR_TUNER_R828D:return "R828D";default:return "tuner necunoscut";}
 }
+/* Sets the step of the tuner nearest to the wanted gain, in tenths of a decibel. */
+static int nearest_gain(rtlsdr_dev_t *dev,int gain){
+    int n=rtlsdr_get_tuner_gains(dev,NULL);int gains[128];
+    if(n<=0||n>128)return -EINVAL;
+    rtlsdr_get_tuner_gains(dev,gains);int best=0;
+    for(int i=1;i<n;i++)if(abs(gains[i]-gain)<abs(gains[best]-gain))best=i;
+    return rtlsdr_set_tuner_gain(dev,gains[best]);
+}
 static void release(receiver *r){
     if (!r) return;
     if(r->dev){rtlsdr_set_bias_tee(r->dev,0);rtlsdr_close(r->dev);}
@@ -61,13 +69,7 @@ JNIEXPORT jlong JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeOpen(JNIEnv *
     if(rtlsdr_get_direct_sampling(r->dev)==0){
         stage="PLL not locked";if(rtlsdr_get_pll_locked(r->dev)==0){rc=-EIO;goto failed;}
         stage="gain mode";rc=rtlsdr_set_tuner_gain_mode(r->dev,gain!=INT32_MIN);if(rc<0)goto failed;
-        if(gain!=INT32_MIN){
-            int n=rtlsdr_get_tuner_gains(r->dev,NULL);int gains[128];
-            if(n<=0||n>128){rc=-EINVAL;goto failed;}
-            rtlsdr_get_tuner_gains(r->dev,gains);int best=0;
-            for(int i=1;i<n;i++)if(abs(gains[i]-gain)<abs(gains[best]-gain))best=i;
-            stage="tuner gain";rc=rtlsdr_set_tuner_gain(r->dev,gains[best]);if(rc<0)goto failed;
-        }
+        if(gain!=INT32_MIN){stage="tuner gain";rc=nearest_gain(r->dev,gain);if(rc<0)goto failed;}
     }
     stage="reset buffer";rc=rtlsdr_reset_buffer(r->dev);if(rc<0)goto failed;
     return (jlong)(intptr_t)r;
@@ -80,6 +82,19 @@ JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeRead(JNIEnv *e
     int actual=0;int rc=rtlsdr_read_sync_timeout(r->dev,r->buffer,len,&actual,1500);
     if(actual>0){(*env)->SetByteArrayRegion(env,data,off,actual,(jbyte*)r->buffer);return actual;}
     error(env,"read USB",rc==0?LIBUSB_ERROR_TIMEOUT:rc);return -1;
+}
+/* Both are called by the thread that reads, between two reads: the stream stays open. */
+JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeTune(JNIEnv *env,jobject thiz,jlong handle,jlong hz){
+    (void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)handle;if(!r||hz<500000||hz>2200000000LL)return -EINVAL;
+    int direct=rtlsdr_get_direct_sampling(r->dev);if(direct&&hz>=24000000)return -EINVAL;
+    enum rtlsdr_tuner type=rtlsdr_get_tuner_type(r->dev);
+    if((type==RTLSDR_TUNER_R820T||type==RTLSDR_TUNER_R828D)&&hz>1766000000LL)return -EINVAL;
+    int rc=rtlsdr_set_center_freq(r->dev,(uint32_t)hz);if(rc<0)return rc;
+    return !direct&&rtlsdr_get_pll_locked(r->dev)==0?-EIO:0;
+}
+JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeGain(JNIEnv *env,jobject thiz,jlong handle,jint gain){
+    (void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)handle;if(!r)return -EINVAL;if(rtlsdr_get_direct_sampling(r->dev))return 0;
+    int rc=rtlsdr_set_tuner_gain_mode(r->dev,gain!=INT32_MIN);return rc<0||gain==INT32_MIN?rc:nearest_gain(r->dev,gain);
 }
 JNIEXPORT jstring JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeInfo(JNIEnv *env,jobject thiz,jlong handle){
     (void)thiz;receiver *r=(receiver*)(intptr_t)handle;

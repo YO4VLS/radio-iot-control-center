@@ -2,156 +2,215 @@ package ro.radioiot.control
 
 import android.content.Context
 import android.graphics.*
-import android.view.KeyEvent
-import android.view.View
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
+import android.view.*
 import java.util.Locale
 import kotlin.math.*
 
-class SdrSpectrumView(context: Context): View(context) {
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line=Paint(Paint.ANTI_ALIAS_FLAG).apply {style=Paint.Style.STROKE;strokeWidth=1.7f;color=AppTheme.palette.accent}
-    private val count=1024
-    private val depth=240
-    private val pixels=IntArray(count*depth){Color.rgb(8,13,28)}
-    private val waterfall=Bitmap.createBitmap(count,depth,Bitmap.Config.ARGB_8888)
-    private var spectrum:FloatArray?=null
-    private var maxTrace:FloatArray?=null
-    var peakHold=false;set(value){field=value;maxTrace=null;invalidate()}
-    var average=false;set(value){field=value;spectrum=null;invalidate()}
-    fun clearPeak(){maxTrace=null;invalidate()}
-    fun peakInView():Pair<Long,Float>?{
-        val v=spectrum?:return null
-        val a=(from*(count-1)).roundToInt();val b=((from+span)*(count-1)).roundToInt().coerceAtMost(count-1)
-        val best=(a..b).maxByOrNull{v[it]}?:return null
-        return (center-rate/2.0+rate*best/count.toDouble()).roundToLong() to v[best]
-    }
-    private var center=439075000L
-    private var rate=1024000
-    private var source="FĂRĂ SEMNAL"
-    private var selected=439075000L
-    private var from=0f;private var span=1f
-    private var downX=0f;private var lastX=0f;private var dragging=false;private var scaled=false
-    var onTune:((Long)->Unit)?=null
-    /** The band was dragged past its edge: the new centre wanted, in Hz. */
-    var onShift:((Long)->Unit)?=null
-    val centerHz get()=center
+/**
+ * Spectrum and waterfall, edge to edge. The visible window is kept in hertz, independent of the received band:
+ * when the receiver moves, the old lines slide with it instead of being erased.
+ */
+class SdrSpectrumView(context: Context) : View(context) {
+    private val d = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.3f * d; strokeJoin = Paint.Join.ROUND }
+    private val area = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private var count = 1024
+    private val depth = 320
+    private var pixels = IntArray(count * depth) { DARK }
+    private var waterfall = Bitmap.createBitmap(count, depth, Bitmap.Config.ARGB_8888)
+    /** Row of the newest line; older ones follow it and wrap around. */
+    private var head = 0
+    private var spectrum: FloatArray? = null
+    private var maxTrace: FloatArray? = null
+    var peakHold = false; set(v) { field = v; maxTrace = null; invalidate() }
+    var average = false; set(v) { field = v; invalidate() }
+    val scale = SdrScale()
+    var autoScale = true; set(v) { field = v; if (v) scale.restart(); invalidate() }
+    private var center = 439_075_000L
+    private var rate = 1_024_000
+    private var source = ""
+    private var selected = 439_075_000L
+    private var lo = center - rate / 2.0
+    private var span = rate.toDouble()
+    /** Shown in the middle while there is no data. */
+    var hint = ""; set(v) { if (field != v) { field = v; invalidate() } }
+    var mode = RxMode.SPECTRUM; set(v) { if (field != v) { field = v; invalidate() } }
+    private var downX = 0f; private var lastX = 0f; private var dragging = false; private var scaled = false
+    var onTune: ((Long) -> Unit)? = null
+    /** The window was dragged past the received band: new centre wanted and whether the finger was lifted. False when it cannot move. */
+    var onShift: ((Long, Boolean) -> Boolean)? = null
+    var onStep: ((Boolean) -> Unit)? = null
+    val centerHz get() = center
     /** Saved frequencies, shown as named flags above the graph; a touch near one reports its place in the list. */
-    var marks:List<Pair<Long,String>> =emptyList();set(v){if(field!=v){field=v;invalidate()}}
-    var onMark:((Int)->Unit)?=null
-    private fun markX(hz:Long):Float{val f=((hz-(center-rate/2.0))/rate-from)/span;return if(f in 0.0..1.0)chartLeft()+(chartRight()-chartLeft())*f.toFloat() else -1f}
-    private fun markAt(x:Float,y:Float):Int{
-        val d=resources.displayMetrics.density;if(onMark==null||y>60*d)return -1
-        return marks.indices.filter{markX(marks[it].first)>=0}.minByOrNull{abs(markX(marks[it].first)-x)}?.takeIf{abs(markX(marks[it].first)-x)<18*d}?:-1
+    var marks: List<Pair<Long, String>> = emptyList(); set(v) { if (field != v) { field = v; invalidate() } }
+    var onMark: ((Int) -> Unit)? = null
+
+    init { isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false; contentDescription = "Spectru și cascadă. Atinge un semnal ca să îl asculți." }
+
+    private fun x(hz: Double) = ((hz - lo) / span * width).toFloat()
+    private fun hzAt(x: Float) = lo + span * x / width.coerceAtLeast(1)
+    private val low get() = center - rate / 2.0
+    private fun markAt(x: Float, y: Float): Int {
+        if (onMark == null || y > 74 * d) return -1
+        return marks.indices.minByOrNull { abs(x(marks[it].first.toDouble()) - x) }?.takeIf { abs(x(marks[it].first.toDouble()) - x) < 18 * d } ?: -1
     }
-    /** Shows another band at once; data follows when the receiver gets there. */
-    fun place(hz:Long){if(center==hz)return;center=hz;spectrum=null;maxTrace=null;resetZoom()}
-    private fun chartLeft()=43*resources.displayMetrics.density
-    private fun chartRight()=width-10*resources.displayMetrics.density
-    private fun fraction(x:Float)=((x-chartLeft())/(chartRight()-chartLeft()).coerceAtLeast(1f)).coerceIn(0f,1f)
-    private val scale=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
-        override fun onScaleBegin(detector:ScaleGestureDetector):Boolean{scaled=true;parent?.requestDisallowInterceptTouchEvent(true);return true}
-        override fun onScale(detector:ScaleGestureDetector):Boolean{zoom(detector.scaleFactor,fraction(detector.focusX));return true}
-    })
-    fun tune(hz:Long){if(selected!=hz){selected=hz;invalidate()}}
+    fun clearPeak() { maxTrace = null; invalidate() }
+    fun peakInView(): Pair<Long, Float>? {
+        val v = spectrum ?: return null
+        val a = ((lo - low) / rate * count).roundToInt().coerceIn(0, count - 1); val b = ((lo + span - low) / rate * count).roundToInt().coerceIn(a, count - 1)
+        val best = (a..b).maxByOrNull { v[it] } ?: return null
+        return (low + rate * best / count.toDouble()).roundToLong() to v[best]
+    }
+    fun tune(hz: Long) { if (selected != hz) { selected = hz; invalidate() } }
     /** Level at the tuned frequency, relative dBFS; null without data. */
-    fun level():Float?=spectrum?.getOrNull(((selected-(center-rate/2.0))*count/rate).roundToInt())
-    /** Arrow keys after a click on the graph; true = up. */
-    var onStep:((Boolean)->Unit)?=null
-    init{isFocusable=true;isFocusableInTouchMode=true;defaultFocusHighlightEnabled=false}
-    override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
-        when(keyCode){
-            KeyEvent.KEYCODE_DPAD_RIGHT->{onStep?.invoke(true);return true}
-            KeyEvent.KEYCODE_DPAD_LEFT->{onStep?.invoke(false);return true}
-        };return super.onKeyDown(keyCode,event)
+    fun level(): Float? = spectrum?.getOrNull(((selected - low) * count / rate).roundToInt())
+    fun label(text: String) { if (source != text) { source = text; invalidate() } }
+    /** Moves the window; the data follow when the receiver gets there. */
+    fun place(hz: Long) { lo = hz - span / 2; invalidate() }
+    /** After the receiver moved: the whole band is shown, or the tuned frequency when the picture is enlarged. */
+    fun follow(centerHz: Long, hz: Long) { if (span > rate * .98) place(centerHz) else if (hz < lo + span * .05 || hz > lo + span * .95) place(hz) }
+    fun reset(frequency: Long, sampleRate: Int, label: String) {
+        center = frequency; selected = frequency; rate = sampleRate; source = label; spectrum = null; maxTrace = null; scale.restart(); resetZoom()
+        pixels.fill(DARK); waterfall.setPixels(pixels, 0, count, 0, 0, count, depth)
+    }
+    fun zoom(factor: Float, focus: Float = .5f) {
+        val anchor = lo + span * focus; span = (span / factor).coerceIn(rate / 32.0, rate.toDouble()); lo = anchor - span * focus
+        lo = lo.coerceIn(low, low + rate - span); invalidate()
+    }
+    fun resetZoom() { span = rate.toDouble(); lo = low; invalidate() }
+
+    /** Slides the stored lines so that they stay at their own frequency after the receiver moved. */
+    private fun move(to: Long) {
+        val by = ((to - center).toDouble() / rate * count).roundToLong(); center = to; spectrum = null; maxTrace = null
+        if (by == 0L) return
+        if (abs(by) >= count) pixels.fill(DARK) else { val n = by.toInt()
+            for (r in 0 until depth) { val at = r * count
+                if (n > 0) { System.arraycopy(pixels, at + n, pixels, at, count - n); pixels.fill(DARK, at + count - n, at + count) }
+                else { System.arraycopy(pixels, at, pixels, at - n, count + n); pixels.fill(DARK, at, at - n) } } }
+        waterfall.setPixels(pixels, 0, count, 0, 0, count, depth)
+    }
+    fun frame(values: FloatArray, at: Long = center) {
+        if (values.size < 64) return
+        if (values.size != count) { count = values.size; pixels = IntArray(count * depth) { DARK }; waterfall = Bitmap.createBitmap(count, depth, Bitmap.Config.ARGB_8888); waterfall.setPixels(pixels, 0, count, 0, 0, count, depth); head = 0; spectrum = null; maxTrace = null }
+        if (at != center) move(at)
+        val old = spectrum
+        spectrum = if (average && old != null) FloatArray(count) { (10 * log10(.8 * 10.0.pow(old[it] / 10.0) + .2 * 10.0.pow(values[it] / 10.0))).toFloat() } else values
+        if (peakHold) { val m = maxTrace; maxTrace = if (m == null) values.copyOf() else FloatArray(count) { max(m[it], values[it]) } }
+        if (autoScale) scale.feed(values)
+        head = (head + depth - 1) % depth; val a = scale.low + 3; val range = (scale.high - a).coerceAtLeast(5f); val row = head * count
+        for (i in 0 until count) pixels[row + i] = colors[(((values[i] - a) / range) * 255).toInt().coerceIn(0, 255)]
+        waterfall.setPixels(pixels, row, count, 0, head, count, 1); invalidate()
+    }
+
+    private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(g: ScaleGestureDetector): Boolean { scaled = true; return true }
+        override fun onScale(g: ScaleGestureDetector): Boolean { zoom(g.scaleFactor, (g.focusX / width.coerceAtLeast(1)).coerceIn(0f, 1f)); return true }
+    })
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) { KeyEvent.KEYCODE_DPAD_RIGHT -> { onStep?.invoke(true); return true }; KeyEvent.KEYCODE_DPAD_LEFT -> { onStep?.invoke(false); return true } }
+        return super.onKeyDown(keyCode, event)
     }
     /** Mouse wheel zoom for DeX, at the pointer. */
-    override fun onGenericMotionEvent(event:MotionEvent):Boolean{
-        if(event.actionMasked==MotionEvent.ACTION_SCROLL){
-            val v=event.getAxisValue(MotionEvent.AXIS_VSCROLL);if(v!=0f){zoom(if(v>0)1.25f else .8f,fraction(event.x));return true}
-        };return super.onGenericMotionEvent(event)
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) { val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL); if (v != 0f) { zoom(if (v > 0) 1.25f else .8f, (event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f)); return true } }
+        return super.onGenericMotionEvent(event)
     }
-    fun zoom(factor:Float,focus:Float=.5f){val anchor=from+span*focus;span=(span/factor).coerceIn(1f/16f,1f);from=(anchor-span*focus).coerceIn(0f,1f-span);invalidate()}
-    fun resetZoom(){from=0f;span=1f;invalidate()}
-    override fun onTouchEvent(event:MotionEvent):Boolean{
-        scale.onTouchEvent(event)
-        when(event.actionMasked){
-            MotionEvent.ACTION_DOWN->{downX=event.x;lastX=event.x;dragging=false;scaled=false;parent?.requestDisallowInterceptTouchEvent(true);return true}
-            MotionEvent.ACTION_MOVE->{if(!scale.isInProgress&&event.pointerCount==1&&!scaled){if(abs(event.x-downX)>8*resources.displayMetrics.density)dragging=true;if(dragging){val delta=(event.x-lastX)/(chartRight()-chartLeft()).coerceAtLeast(1f);from=(from-delta*span).let{if(onShift==null)it.coerceIn(0f,1f-span) else it.coerceIn(-1f,2f-span)};invalidate()}};lastX=event.x;return true}
-            MotionEvent.ACTION_UP->{val out=if(from<0f)from else if(from+span>1f)from+span-1f else 0f
-                if(dragging&&out!=0f){if(abs(out)>span*.08f){val hz=(center+rate*(from+span/2-.5)).roundToLong();onShift?.invoke(hz)};from=from.coerceIn(0f,1f-span);invalidate()}
-                if(!dragging&&!scaled&&event.x in chartLeft()..chartRight()&&event.y>30*resources.displayMetrics.density){val mark=markAt(event.x,event.y);if(mark>=0){onMark?.invoke(mark);performClick();return true};val f=from+span*fraction(event.x);val hz=(center-rate/2.0+rate*f).roundToLong();selected=hz;onTune?.invoke(hz);invalidate();requestFocus();performClick()};parent?.requestDisallowInterceptTouchEvent(false);return true}
-            MotionEvent.ACTION_CANCEL->{from=from.coerceIn(0f,1f-span);invalidate();parent?.requestDisallowInterceptTouchEvent(false);return true}
-        };return true
-    }
-    override fun performClick():Boolean{super.performClick();return true}
-    private val minDb=-85f
-    private val maxDb=0f
-    fun label(text:String){source=text;invalidate()}
-    fun reset(frequency:Long, sampleRate:Int, label:String) {
-        center=frequency;selected=frequency;rate=sampleRate;source=label;spectrum=null;maxTrace=null;resetZoom()
-        pixels.fill(Color.rgb(8,13,28));waterfall.setPixels(pixels,0,count,0,0,count,depth);invalidate()
-    }
-    fun frame(values:FloatArray) {
-        if(values.size!=count) return
-        spectrum=if(average&&spectrum!=null)FloatArray(count){i->(10*log10(.75*10.0.pow(spectrum!![i]/10.0)+.25*10.0.pow(values[i]/10.0))).toFloat()}else values
-        if(peakHold){val old=maxTrace;maxTrace=if(old==null)values.copyOf()else FloatArray(count){max(old[it],values[it])}}
-        System.arraycopy(pixels,0,pixels,count,count*(depth-1))
-        for(i in 0 until count) pixels[i]=palette(values[i])
-        waterfall.setPixels(pixels,0,count,0,0,count,depth)
-        invalidate()
-    }
-    private fun palette(db:Float):Int {
-        val x=((db-minDb)/(maxDb-minDb)).coerceIn(0f,1f)
-        val stops=intArrayOf(Color.rgb(8,13,28),Color.rgb(18,37,105),Color.rgb(17,145,169),Color.rgb(230,196,57),Color.rgb(255,73,55))
-        val a=min(3,(x*4).toInt());val t=x*4-a
-        fun mix(u:Int,v:Int)=(u+(v-u)*t).toInt()
-        return Color.rgb(mix(Color.red(stops[a]),Color.red(stops[a+1])),mix(Color.green(stops[a]),Color.green(stops[a+1])),mix(Color.blue(stops[a]),Color.blue(stops[a+1])))
-    }
-    override fun onDraw(canvas:Canvas) {
-        super.onDraw(canvas);canvas.drawColor(AppTheme.palette.surface)
-        val d=resources.displayMetrics.density
-        val l=43*d;val r=width-10*d;val top=34*d;val bottom=height*0.40f;val wfTop=bottom+37*d;val wfBottom=height-10*d
-        if(r<=l||bottom<=top||wfBottom<=wfTop)return
-        fun label(s:String,x:Float,y:Float,col:Int=AppTheme.palette.muted,size:Float=11f){paint.color=col;paint.style=Paint.Style.FILL;paint.textSize=size*d;canvas.drawText(s,x,y,paint)}
-        label(source,l,19*d,AppTheme.palette.accent,11f)
-        val data=spectrum
-        for(k in 0..4){
-            val y=top+(bottom-top)*k/4;paint.color=AppTheme.palette.stroke;canvas.drawLine(l,y,r,y,paint)
-            label((maxDb-(maxDb-minDb)*k/4).toInt().toString(),3*d,y+4*d)
+    private fun outside() = if (lo < low) lo - low else if (lo + span > low + rate) lo + span - low - rate else 0.0
+    private fun clamp() { lo = lo.coerceIn(low, max(low, low + rate - span)); invalidate() }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        pinch.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; lastX = event.x; dragging = false; scaled = false; parent?.requestDisallowInterceptTouchEvent(true) }
+            MotionEvent.ACTION_MOVE -> {
+                if (!pinch.isInProgress && event.pointerCount == 1 && !scaled) {
+                    if (abs(event.x - downX) > 8 * d) dragging = true
+                    if (dragging) { lo -= (event.x - lastX) / width.coerceAtLeast(1) * span; invalidate(); if (abs(outside()) > span * .03) onShift?.invoke((lo + span / 2).roundToLong(), false) }
+                }
+                lastX = event.x
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragging && outside() != 0.0 && (abs(outside()) < span * .03 || onShift?.invoke((lo + span / 2).roundToLong(), true) != true)) clamp()
+                if (!dragging && !scaled) { val m = markAt(event.x, event.y); if (m >= 0) onMark?.invoke(m) else onTune?.invoke(hzAt(event.x).roundToLong()); requestFocus(); performClick() }
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            MotionEvent.ACTION_CANCEL -> { clamp(); parent?.requestDisallowInterceptTouchEvent(false) }
         }
-        for(k in 0..4){val x=l+(r-l)*k/4;paint.color=AppTheme.palette.stroke;canvas.drawLine(x,top,x,bottom,paint)
-            if(k%2==0){val hz=center-rate/2.0+rate*(from+span*k/4.0);val f=String.format(Locale.US,"%.3f",hz/1e6);paint.textSize=10*d;val tw=paint.measureText(f);label(f,(x-tw/2).coerceIn(l,r-tw),bottom+16*d,size=10f)}
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    private fun write(c: Canvas, s: String, x: Float, y: Float, color: Int, size: Float = 11f) { paint.style = Paint.Style.FILL; paint.color = color; paint.textSize = size * d; c.drawText(s, x, y, paint) }
+    private fun trace(v: FloatArray, bottom: Float, top: Float) {
+        path.reset(); val per = rate.toDouble() / count; val px = width / (span / per)
+        val a = floor((lo - low) / per).toInt().coerceIn(0, count - 1); val b = ceil((lo + span - low) / per).toInt().coerceIn(0, count - 1)
+        val range = (scale.high - scale.low).coerceAtLeast(5f)
+        fun y(db: Float) = bottom - (bottom - top) * ((db - scale.low) / range).coerceIn(0f, 1f)
+        // Several bins share one pixel on a narrow screen: the strongest is drawn, so that no signal disappears.
+        val group = max(1, (1 / px).toInt()); var i = a; var first = true
+        while (i <= b) { var m = v[i]; for (k in i + 1..min(b, i + group - 1)) m = max(m, v[k]); val at = x(low + per * i); if (first) path.moveTo(at, y(m)) else path.lineTo(at, y(m)); first = false; i += group }
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas); canvas.drawColor(DARK); if (width < 20 || height < 60 * d) return
+        val w = width.toFloat(); val bottom = height * .42f; val fallTop = bottom + 19 * d; val top = 4 * d
+        val range = (scale.high - scale.low).coerceAtLeast(5f); val stepDb = if (range > 70) 20 else 10
+        // Vertical and horizontal marks at round values.
+        val tick = SdrBands.tick(span, max(2, (w / (78 * d)).toInt())); var f = ceil(lo / tick) * tick
+        val digits = if (tick >= 1e6) 0 else ceil(-log10(tick / 1e6) - 1e-9).toInt().coerceIn(1, 6)
+        while (f < lo + span) { val at = x(f); paint.color = GRID; canvas.drawRect(at, 0f, at + d * .7f, bottom, paint)
+            val s = String.format(Locale.US, "%.${digits}f", f / 1e6); paint.textSize = 11 * d; val tw = paint.measureText(s); if (at - tw / 2 > 2 * d && at + tw / 2 < w - 2 * d) write(canvas, s, at - tw / 2, bottom + 14 * d, TEXT)
+            f += tick }
+        var db = floor(scale.high / stepDb).toInt() * stepDb
+        val values = ArrayList<Pair<Float, String>>()
+        while (db > scale.low) { val y = bottom - (bottom - top) * (db - scale.low) / range; if (y > 30 * d && y < bottom - 6 * d) { paint.color = GRID; canvas.drawRect(0f, y, w, y + d * .7f, paint); values += y to "$db" }; db -= stepDb }
+        // The part that is heard.
+        val ch = SdrBands.channel(mode); val mid = x(selected.toDouble())
+        if (ch.first != ch.last) { val l = x(selected + ch.first.toDouble()); val r = max(x(selected + ch.last.toDouble()), l + 3 * d); paint.color = CHANNEL; canvas.drawRect(l, 0f, r, bottom, paint) }
+        spectrum?.let { v ->
+            trace(v, bottom, top); line.color = TRACE; canvas.drawPath(path, line)
+            if (area.shader == null || areaFor != bottom) { areaFor = bottom; area.shader = LinearGradient(0f, top, 0f, bottom, 0x9938D6C9.toInt(), 0x1038D6C9, Shader.TileMode.CLAMP) }
+            canvas.save(); canvas.clipRect(0f, top, w, bottom); path.lineTo(min(w, x(low + rate)), bottom); path.lineTo(max(0f, x(low)), bottom); path.close(); canvas.drawPath(path, area); canvas.restore()
+            maxTrace?.let { trace(it, bottom, top); line.color = WARN; canvas.drawPath(path, line) }
         }
-        val target=(selected-(center-rate/2.0))/rate
-        if(target>=from&&target<=from+span){val mid=l+(r-l)*((target-from)/span).toFloat();paint.color=AppTheme.palette.warn;canvas.drawLine(mid,top,mid,bottom,paint)}
-        var free=l
-        marks.indices.sortedBy{marks[it].first}.forEach{i->val x=markX(marks[i].first);if(x>=0){
-            paint.color=AppTheme.palette.good;paint.strokeWidth=1.5f*d;canvas.drawLine(x,top,x,bottom,paint);paint.strokeWidth=0f
-            val name=marks[i].second.take(14);paint.textSize=11*d;val w=paint.measureText(name);val at=(x+3*d).coerceAtMost(r-w)
+        for ((y, s) in values) write(canvas, s, 4 * d, y - 3 * d, TEXT, 10f)
+        // Waterfall: two pieces of the ring, newest on top.
+        val rowH = 1.5f * d; val rows = min(depth, ceil((height - fallTop) / rowH).toInt()); val xl = x(low); val xr = x(low + rate); paint.isFilterBitmap = true; paint.color = Color.BLACK
+        canvas.save(); canvas.clipRect(0f, fallTop, w, height.toFloat()); val one = min(rows, depth - head)
+        canvas.drawBitmap(waterfall, Rect(0, head, count, head + one), RectF(xl, fallTop, xr, fallTop + one * rowH), paint)
+        if (rows > one) canvas.drawBitmap(waterfall, Rect(0, 0, count, rows - one), RectF(xl, fallTop + one * rowH, xr, fallTop + rows * rowH), paint)
+        canvas.restore()
+        var free = 0f
+        marks.indices.sortedBy { marks[it].first }.forEach { i -> val at = x(marks[i].first.toDouble()); if (at in 0f..w) {
+            paint.color = GOOD; canvas.drawRect(at, 34 * d, at + d, bottom, paint); val name = marks[i].second.take(16); paint.textSize = 12 * d; val tw = paint.measureText(name); val tx = (at + 4 * d).coerceAtMost(w - tw)
             // A name that would cover the previous one is left out; its line stays.
-            if(at>=free){label(name,at,top+13*d,AppTheme.palette.good);free=at+w+6*d}}}
-        if(data!=null) {
-            val path=Path()
-            val first=(from*(data.size-1)).roundToInt().coerceAtLeast(0);val last=((from+span)*(data.size-1)).roundToInt().coerceAtMost(data.lastIndex)
-            fun at(i:Int)=l+(r-l)*(i/(data.size-1f)-from)/span
-            for(i in first..last){
-                val x=at(i);val y=bottom-(bottom-top)*((data[i]-minDb)/(maxDb-minDb)).coerceIn(0f,1f)
-                if(i==first)path.moveTo(x,y) else path.lineTo(x,y)
-            }
-            canvas.drawPath(path,line)
-            maxTrace?.let{hold->
-                val p=Path();for(i in first..last){val x=at(i);val y=bottom-(bottom-top)*((hold[i]-minDb)/(maxDb-minDb)).coerceIn(0f,1f)
-                    if(i==first)p.moveTo(x,y)else p.lineTo(x,y)}
-                val old=line.color;line.color=AppTheme.palette.warn;canvas.drawPath(p,line);line.color=old
-            }
-            val k=((selected-(center-rate/2.0))*count/rate).roundToInt().coerceIn(0,count-1)
-            label("%.1f dBFS • FFT Δ %.0f Hz".format(data[k],rate/count.toDouble()),l,top-5*d,size=10f)
-        }else label("Pornește recepția sau modul DEMO",l+8*d,top+25*d)
-        label("WATERFALL  ·  timp ↓",l,wfTop-6*d)
-        paint.isFilterBitmap=false;val a0=from.coerceIn(0f,1f);val a1=(from+span).coerceIn(0f,1f)
-        if(a1-a0>.002f)canvas.drawBitmap(waterfall,Rect((a0*count).toInt(),0,(a1*count).toInt().coerceIn(1,count),depth),RectF(l+(r-l)*(a0-from)/span,wfTop,l+(r-l)*(a1-from)/span,wfBottom),paint)
-        paint.color=AppTheme.palette.stroke;paint.style=Paint.Style.STROKE;canvas.drawRect(l,wfTop,r,wfBottom,paint);paint.style=Paint.Style.FILL
+            if (tx >= free) { write(canvas, name, tx, 46 * d, GOOD, 12f); free = tx + tw + 6 * d } } }
+        if (mid in 0f..w) { paint.color = WARN; canvas.drawRect(mid - d * .6f, 0f, mid + d * .6f, bottom, paint); paint.color = 0x66FFC857; canvas.drawRect(mid - d * .4f, fallTop, mid + d * .4f, fallTop + 14 * d, paint) }
+        if (spectrum == null && hint.isNotEmpty()) hint.lines().forEachIndexed { i, s -> val size = if (i == 0) 17f else 13f; paint.textSize = size * d; write(canvas, s, (w - paint.measureText(s)) / 2, fallTop + (height - fallTop) * .4f + i * 22 * d, if (i == 0) Color.WHITE else TEXT, size) }
+        if (source.isNotEmpty()) { paint.textSize = 11 * d; write(canvas, source, w - paint.measureText(source) - 6 * d, height - 7 * d, FAINT) }
+    }
+    private var areaFor = -1f
+    private companion object {
+        // Always dark, as on an instrument: the colours of the waterfall keep their meaning in every theme.
+        val DARK = Color.rgb(7, 11, 24); const val GRID = 0x26FFFFFF; const val CHANNEL = 0x3DFFC857
+        val TEXT = Color.rgb(196, 208, 226); val FAINT = Color.rgb(132, 146, 170); val TRACE = Color.rgb(86, 226, 214); val WARN = Color.rgb(255, 200, 87); val GOOD = Color.rgb(125, 226, 143)
+        val colors = IntArray(256).also { out ->
+            val stops = arrayOf(0f to DARK, .18f to Color.rgb(16, 32, 92), .38f to Color.rgb(20, 96, 190), .55f to Color.rgb(26, 190, 190), .7f to Color.rgb(240, 214, 70), .87f to Color.rgb(246, 96, 48), 1f to Color.rgb(255, 240, 225))
+            for (i in out.indices) { val v = i / 255f; val k = stops.indexOfLast { it.first <= v }.coerceIn(0, stops.size - 2); val (p, a) = stops[k]; val (q, b) = stops[k + 1]; val t = ((v - p) / (q - p)).coerceIn(0f, 1f)
+                fun m(s: (Int) -> Int) = (s(a) + (s(b) - s(a)) * t).toInt()
+                out[i] = Color.rgb(m(Color::red), m(Color::green), m(Color::blue)) }
+        }
+    }
+}
+
+/** Strength of the received channel, with the squelch threshold as a mark: sound passes only to the right of it. */
+class SdrLevelBar(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG); private var level: Float? = null; private var squelch = -100f
+    fun show(l: Float?, s: Float) { if (l == level && s == squelch) return; level = l; squelch = s; contentDescription = if (l == null) "Fără semnal măsurat" else "Semnal ${l.roundToInt()} dBFS"; invalidate() }
+    override fun onDraw(c: Canvas) {
+        val h = height.toFloat(); val r = h / 2; val p = AppTheme.palette; fun at(db: Float) = ((db + 100) / 100).coerceIn(0f, 1f) * width
+        paint.color = p.surface2; c.drawRoundRect(0f, 0f, width.toFloat(), h, r, r, paint)
+        level?.let { paint.color = if (squelch <= -100f || it >= squelch) p.good else p.muted; c.drawRoundRect(0f, 0f, at(it).coerceAtLeast(h), h, r, r, paint) }
+        if (squelch > -100f) { paint.color = p.warn; val x = at(squelch); c.drawRect(x - h * .3f, 0f, x + h * .3f, h, paint) }
     }
 }

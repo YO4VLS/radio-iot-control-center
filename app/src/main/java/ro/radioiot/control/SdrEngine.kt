@@ -60,6 +60,10 @@ class SdrFft(val size: Int = 1024) {
 
 /** Conventional RTL0 protocol: binary command 1 byte + big-endian uint32. */
 object RtlTcp {
+    /** Commands sent while the samples keep coming. */
+    private fun send(socket:Socket,vararg commands:Pair<Int,Long>){val b=java.nio.ByteBuffer.allocate(5*commands.size);for((c,v) in commands){b.put(c.toByte());b.putInt(v.toInt())};socket.getOutputStream().apply{write(b.array());flush()}}
+    fun tune(socket:Socket,hz:Long){require(hz in 1..4294967295L){"Frecvență RTL-TCP invalidă: $hz"};send(socket,1 to hz)}
+    fun gain(socket:Socket,tenths:Int?){if(tenths==null)send(socket,3 to 0L) else send(socket,3 to 1L,4 to tenths.toLong())}
     fun connect(socket:Socket, host:String, port:Int, frequency:Long, rate:Int, gainTenths:Int?=null, ppm:Int=0, directSampling:Int?=null): DataInputStream {
         require(port in 1..65535 && frequency in 1..4294967295L && rate>0) { "Parametri RTL-TCP invalizi: port $port, frecvență $frequency, rată $rate" }
         socket.connect(InetSocketAddress(host,port),5000)
