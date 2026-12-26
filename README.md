@@ -1,12 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.49.0 (build 54)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.50.0 (build 55)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.49.0 (build 54)
+## Current source — v0.50.0 (build 55)
 
-The home page shows the weather, eight large modules with live information and what runs now; the other modules open from one card. The Radio and tools menus are grouped by purpose. Checked with tests and simulated screens, not yet on a phone.
+The Receptoare / Decodoare page is rebuilt: signals described in plain words, one button that listens and then decodes, the result at the top and advice when nothing is found. Checked with tests and simulated screens, not yet with real signals on a phone.
+
+In v0.49: The home page shows the weather, eight large modules with live information and what runs now; the other modules open from one card. The Radio and tools menus are grouped by purpose. Checked with tests and simulated screens, not yet on a phone.
 
 In v0.48: The APRS page is rebuilt around the map, with five tabs, one button that starts tracking, a card for the touched station, messages shown as conversations and settings that show only what is in use. Checked with tests and simulated screens, not yet on a phone.
 

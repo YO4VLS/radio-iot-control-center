@@ -6,6 +6,15 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.50.0] — 2026-12-26 (build 55)
+- New Receptoare / Decodoare page. The twelve signals are a list with icons, grouped, each with a plain description and how it sounds, instead of a drop-down of abbreviations.
+- One button listens and then decodes by itself; pressing it again stops early and decodes what was heard. It stays at the bottom of the screen with progress, source and level. An imported file is also decoded at once.
+- The result opens at the top: image with save, or text with copy. When nothing is found, the page says what the recording shows (too quiet, distorted, too short) and what usually helps.
+- "Decodează din nou" uses the same recording after changing the signal or the settings.
+- Buttons tune the SDR receiver of the app to usual frequencies for a signal. A receiver that is already running is proposed as the source.
+- Corrections, tones and speeds are under "Reglaje", shown only for signals that have them. The chosen signal is remembered.
+- Checked with tests and simulated screens only.
+
 ## [0.49.0] — 2026-12-26 (build 54)
 - New home page: date, local time and UTC, the weather across the page, and eight large modules with their live line instead of a description. The remaining modules open from one card. On a simulated phone the page went from 4157 to 1586 dp.
 - The user's order, dragging and "Aranjează" are kept; the first eight modules are the large ones. The weather has a fixed place above them.
