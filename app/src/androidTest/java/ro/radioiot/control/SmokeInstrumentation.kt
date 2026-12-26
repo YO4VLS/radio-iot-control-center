@@ -510,6 +510,11 @@ class SmokeInstrumentation : Instrumentation() {
             // Receiver diagnostics: the page works without a receiver, explains an old chip and shows a stored result. No USB device is opened.
             runOnMainSync{val codes=listOf(HardwareReport.OUT,CodeScanner.PICTURE,SignalSurvey.PDF,SignalSurvey.CSV,SdrDiagPanel.REPORT,SdrDiagPanel.EEPROM,SondeExport.GPX,AprsExport.GPX,AprsExport.CSV,EmPanel.NET_OUT,BackupPanel.OUT,BackupPanel.IN,SatPanel.IMPORT,TxPanel.IMAGE,TxPanel.WAV,HamToolsPanel.ADIF_IN,HamToolsPanel.ADIF_OUT,AudioDecoderPanel.WAV,AudioDecoderPanel.PNG,IdentityDatabasePanel.IMPORT)
                 check(codes.toSet().size==codes.size){"Two pages wait for files with the same request code"};check(RtlNativeRx.available){"Native RTL library"}}
+            // Plugging in a known receiver is announced on any page; an unknown device and the page itself stay silent.
+            click("nav:Acasă");runOnMainSync{val main=a as MainActivity
+                check(main.offerDiagnostic(0x0ccd,0x00d7,"")?.isShowing==true){"Receiver announcement"};main.offerDiagnostic(0x0ccd,0x00d7,"")!!.dismiss()
+                check(main.offerDiagnostic(0x046d,0xc31c,"Keyboard")==null){"Announcement for an unknown device"}}
+            click("module:Diagnostic SDR");runOnMainSync{check((a as MainActivity).offerDiagnostic(0x0ccd,0x00d7,"")==null){"Announcement over the page"}}
             click("nav:Acasă");click("module:Diagnostic SDR");click("sdrdiag:chip:0");runOnMainSync{check((find(viewRoot()){it.tag=="sdrdiag:manual"} as? android.view.ViewGroup)?.childCount?:0>5){"Old chip explanation"};(find(viewRoot()){it.tag=="sdrdiag:model"} as android.widget.Spinner).let{s->s.setSelection((0 until s.count).first{i->s.getItemAtPosition(i).toString().startsWith("Hauppauge WinTV 133559")})}};waitForIdleSync()
             runOnMainSync{check(find(viewRoot()){it is TextView&&"MSi001" in it.text}!=null){"Model explanation"}
                 SdrDiag.result=SdrMeasure(SdrCatalog.find(0x0bda,0x2838)!!,"0bda:2838","Realtek","RTL2838UHIDIR","00000001",3,Eeprom(ByteArray(256){-1}),true,true,listOf(100.0 to 2),stream=SdrMeasure.Stream(24_000_000,0,5000,2_400_000))}

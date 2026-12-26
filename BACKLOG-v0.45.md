@@ -665,6 +665,7 @@ De făcut sau de confirmat:
 - [ ] Proba pe aparate reale: RTL-SDR V3, V4, un stick vechi, HackRF cu PortaPack. Pragurile de evaluare sunt alese, nu etalonate.
 - [ ] Eroarea de frecvență în ppm față de un semnal cunoscut; acum se folosește corecția existentă din SDR.
 - [ ] Recepție nativă pentru sticurile Mirics MSi2500 (Hauppauge WinTV 133559 LF, AVerMedia A859, SDRplay RSP1); acum sunt numai recunoscute.
+- [ ] Deschiderea aplicației la conectarea unui receptor când aplicația este închisă; Android ar întreba ce aplicație să pornească, deci cere acordul proprietarului.
 - [ ] Tunerul Si2157 nu este căutat: verificarea din Linux cere resetarea unor pini și este puțin sigură.
 - [ ] Recepție nativă pentru Airspy, SDRplay și altele: fiecare cere driverul propriu.
 - [ ] Restaurarea EEPROM: numai cu acordul proprietarului; o scriere greșită poate face stickul de nerecunoscut.

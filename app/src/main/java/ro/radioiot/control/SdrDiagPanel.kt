@@ -29,6 +29,8 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
         rest.filter { !(it.vendorId == 0x1d50 && it.productId == 0x6018) }.take(6).forEach { look.fact(c, it.productName ?: "Aparat USB", SdrCatalog.id(it.vendorId, it.productId).uppercase()) }
         ui.put(c, ui.button("Caută din nou") { list() }, 0) }
 
+    /** Starts from the message shown when the device was plugged in. */
+    fun begin(vid: Int, pid: Int) { val d = usb.deviceList.values.firstOrNull { it.vendorId == vid && it.productId == pid } ?: return; SdrCatalog.find(vid, pid, d.productName.orEmpty())?.let { test(d, it) } }
     private fun test(d: UsbDevice, m: SdrModel) { if (SdrDiag.running) { toast("Un test este deja pornit"); return }
         if (m.test == SdrTest.NONE) { SdrDiag.result = SdrDiag.plain(d, m); refresh(); return }
         busy()?.let { toast(it); return }; if (usb.hasPermission(d)) { SdrDiag.start(a, d, m); refresh(); return }

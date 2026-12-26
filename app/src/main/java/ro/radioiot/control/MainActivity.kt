@@ -282,7 +282,18 @@ class MainActivity : Activity() {
             AppLog.event(this@MainActivity, "USB", "$kind vid=%04x pid=%04x clasă=%d interfețe=%d nume=%s".format(
                 dev.vendorId, dev.productId, dev.deviceClass, dev.interfaceCount, dev.deviceName))
             sdrDiagPanel?.list()
+            if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) offerDiagnostic(dev.vendorId, dev.productId, dev.productName.orEmpty()) else { sdrOffer?.dismiss(); sdrOffer = null }
         }
+    }
+    private var sdrOffer: AlertDialog? = null
+    /** A known receiver was plugged in: say what it is, on any page. Stays silent while a receiver is in use, because that one may be reconnecting. */
+    internal fun offerDiagnostic(vid: Int, pid: Int, product: String): AlertDialog? {
+        val m = SdrCatalog.find(vid, pid, product) ?: return null
+        if (isFinishing || isDestroyed || screen == "Diagnostic SDR" || SdrDiag.running || sdrDiagBusy() != null) return null
+        sdrOffer?.dismiss()
+        val text = m.about + (if (m.spans.isEmpty()) "" else "\n\nAcoperire declarată: " + m.spans.joinToString(" și ")) + if (m.test == SdrTest.NONE) "" else "\n\nTestul citește aparatul și îți spune dacă merge și ce poți face cu el. Durează cam un minut."
+        return AlertDialog.Builder(this).setTitle(m.name).setMessage(text).setNegativeButton("Nu acum", null)
+            .setPositiveButton(if (m.test == SdrTest.NONE) "Ce pot face cu el" else "Testează") { _, _ -> navigate("Diagnostic SDR"); sdrDiagPanel?.begin(vid, pid) }.show().also { sdrOffer = it }
     }
     override fun onCreate(savedInstanceState:Bundle?) {
         runCatching{AppTheme.apply(this)}
