@@ -1,12 +1,16 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.44.0 (build 48)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.46.0 (build 50)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.44.0 (build 48)
+## Current source — v0.46.0 (build 50)
 
-Adds reading and creating QR codes and reading bar codes: MeshCore contacts and channels, Wi-Fi networks, labels for the inventory. The camera starts only from the scan button, and pictures are neither stored nor sent. The reader has not been tried on a real phone.
+Every map opens on a built-in base map that needs no internet. All cards can be folded. Adds delta loop and conductor choice to antenna lengths, unit conversions, and an APRS callsign book with search and follow alerts. Checked with tests and simulated screens, not yet on a phone.
+
+In v0.45: Adds "Diagnostic SDR", a page that recognises receivers and old TV tuners, tests RTL-SDR and HackRF without transmitting or writing to them, and explains what each can receive. Older RTL-SDR tuners are now accepted for reception. Not yet tried on real receivers.
+
+In v0.44: Adds reading and creating QR codes and reading bar codes: MeshCore contacts and channels, Wi-Fi networks, labels for the inventory. The camera starts only from the scan button, and pictures are neither stored nor sent. The reader has not been tried on a real phone.
 
 In v0.43: Adds the Romanian repeaters on a map and Meteomodem M10/M20 and Graw DFM radiosondes, recognised automatically next to RS41, with a landing estimate and GPX export. M10 and M20 were checked with synthetic signals only; DFM-06 also with one short real recording.
 

@@ -37,7 +37,8 @@ object HostInventory {
             "digirig" in s->"Digirig"
             "hri-200" in s||"hri 200" in s->"Yaesu HRI-200"
             "hackrf" in s||id.equals("1d50:6089",true)->"HackRF One / compatibil"
-            "rtl-sdr" in s||"rtl2832" in s||id.equals("0bda:2838",true)||id.equals("0bda:2832",true)->"RTL-SDR / RTL2832U (versiune neconfirmată)"
+            "rtl-sdr" in s||"rtl2832" in s||Regex("[0-9a-fA-F]{4}:[0-9a-fA-F]{4}").matches(id)&&SdrCatalog.isRtl(id.take(4).toInt(16),id.takeLast(4).toInt(16))->"RTL-SDR / RTL2832U (versiune neconfirmată)"
+            Regex("[0-9a-fA-F]{4}:[0-9a-fA-F]{4}").matches(id)&&SdrCatalog.find(id.take(4).toInt(16),id.takeLast(4).toInt(16))!=null->SdrCatalog.find(id.take(4).toInt(16),id.takeLast(4).toInt(16))!!.name
             "nanovna" in s->"NanoVNA"
             "tinysa" in s->"tinySA"
             "yaesu" in s->"Yaesu • "+product

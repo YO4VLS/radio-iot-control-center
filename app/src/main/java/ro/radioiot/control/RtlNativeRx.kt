@@ -25,11 +25,11 @@ class RtlNativeRx private constructor(private val connection:UsbDeviceConnection
     @Synchronized override fun close(){val old=handle;handle=0;try{if(old!=0L)nativeClose(old)}finally{connection.close()}}
     companion object{
         val available:Boolean by lazy{runCatching{System.loadLibrary("usb1.0");System.loadLibrary("radio_rtl")}.isSuccess}
-        fun matches(d:UsbDevice)=d.vendorId==0x0bda&&d.productId in listOf(0x2832,0x2838)
+        fun matches(d:UsbDevice)=SdrCatalog.isRtl(d.vendorId,d.productId)
         fun open(manager:UsbManager,d:UsbDevice,center:Long,rate:Int,gain:Int?,ppm:Int,direct:Int?):RtlNativeRx{
             require(available){"Driverul nativ lipsește din această versiune"}
             require(matches(d)&&manager.hasPermission(d)){"RTL-SDR: dispozitiv sau permisiune USB invalidă"}
-            require(center in 500000L..1766000000L&&rate in listOf(250000,1024000,2048000,2400000)){"RTL-SDR: frecvență / rată invalidă"}
+            require(center in 500000L..2200000000L&&rate in listOf(250000,1024000,2048000,2400000)){"RTL-SDR: frecvență / rată invalidă"}
             val c=manager.openDevice(d)?:error("Nu pot deschide RTL-SDR USB")
             val rx=RtlNativeRx(c)
             try{rx.handle=rx.nativeOpen(c.fileDescriptor,center,rate,gain?:Int.MIN_VALUE,ppm,direct?:0);check(rx.handle!=0L){"Driverul nu a deschis tunerul"};rx.description=rx.nativeInfo(rx.handle);return rx}

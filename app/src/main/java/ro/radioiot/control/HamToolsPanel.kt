@@ -229,13 +229,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         val swr = field("1.5", true); ui.labeled(c, "SWR", swr)
         calc(c, "Calculează SWR") { val r = HamMath.swr(swr.number()); String.format(Locale.US, "Return loss %.1f dB • reflectat %.1f%% • pierdere prin dezadaptare %.2f dB", r.returnLoss, r.reflectedPercent, r.mismatchLoss) }
 
-        val ant = ui.foldCard(root, "Lungimi de antenă", "ham:antenna")
-        val f = field("145.500", true); val k = field("0.95", true); pair(ant, "Frecvență (MHz)", f, "Factor de scurtare", k)
-        calc(ant, "Calculează antena") {
-            val l = HamMath.wavelength(f.number()); val v = k.number(); require(v in .3..1.0) { "Factor de scurtare între 0,3 și 1" }
-            String.format(Locale.US, "Lungime de undă %.3f m\nDipol λ/2: %.3f m (2 × %.3f m)\nVertical λ/4: %.3f m\nVertical 5/8 λ: %.3f m", l, l / 2 * v, l / 4 * v, l / 4 * v, l * 5 / 8 * v)
-        }
-        ui.put(ant, ui.text("Valori de pornire: taie mai lung și ajustează cu un analizor. Factorul depinde de conductor și de mediu.", 12f), 0)
+        antennas(); conversions()
 
         val link = ui.foldCard(root, "Buget de legătură", "ham:link")
         val lf = field("145.500", true); val km = field("25", true); pair(link, "Frecvență (MHz)", lf, "Distanță (km)", km)
@@ -247,6 +241,28 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
                 if (km.number() > hz) "\nDistanța depășește orizontul radio: nivelul real va fi mult mai mic." else ""
         }
         ui.put(link, ui.text("Calcul ideal, fără relief, clădiri sau zgomot.", 12f), 0)
+    }
+
+    /** Everything is recomputed while typing or choosing. */
+    private fun antennas() {
+        val c = ui.foldCard(root, "Lungimi de antenă", "ham:antenna"); val form = PanelForm(a, ui); val out = ui.text("", 15f, true).apply { tag = "ham:ant:out"; setTextIsSelectable(true) }; val about = ui.text("", 13f); val own = field("0.95", true).apply { tag = "ham:ant:factor" }; val ownBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val types = HamAntenna.Type.entries; val wires = HamAntenna.wires; var type = types.getOrElse(prefs.getInt("antType", 0)) { types[0] }; var wire = prefs.getInt("antWire", 0).coerceIn(0, wires.size); lateinit var f: EditText
+        fun show() { out.text = runCatching { HamAntenna.answer(type, f.number(), if (wire < wires.size) wires[wire].factor else own.number()) }.getOrElse { it.message ?: "Valori invalide" }; ownBox.visibility = if (wire < wires.size) View.GONE else View.VISIBLE
+            about.text = if (wire < wires.size) "Factor de scurtare folosit: ${String.format(Locale.US, "%.2f", wires[wire].factor).replace('.', ',')}. ${wires[wire].note}" else "Factorul scris de tine, între 0,3 și 1." }
+        f = field(prefs.getString("antFreq", "145.500").orEmpty(), true) { prefs.edit().putString("antFreq", it).apply(); show() }.apply { tag = "ham:ant:freq" }
+        own.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) = show() })
+        ui.labeled(c, "Tipul antenei", form.spinner(types.map { it.title }, type.ordinal) { type = types[it]; prefs.edit().putInt("antType", it).apply(); show() }.apply { tag = "ham:ant:type" }); ui.labeled(c, "Frecvență (MHz)", f)
+        ui.labeled(c, "Din ce este făcută", form.spinner(wires.map { it.name } + "Scriu eu factorul", wire) { wire = it; prefs.edit().putInt("antWire", it).apply(); show() }.apply { tag = "ham:ant:wire" }, "Metalul aproape că nu schimbă lungimea: cuprul, oțelul și aluminiul ies la fel. Izolația o scurtează cu câteva procente. Oțelul are însă pierderi mai mari.")
+        ui.labeled(ownBox, "Factor de scurtare", own); ui.put(c, ownBox, 0); ui.put(c, out, 8); ui.put(c, about, 6)
+        ui.put(c, ui.text("Sunt valori de pornire. Taie mai lung și ajustează cu un analizor: solul, clădirile și grosimea conductorului schimbă rezultatul.", 12f), 0); show()
+    }
+    private fun conversions() {
+        val c = ui.foldCard(root, "Conversii", "ham:convert"); val form = PanelForm(a, ui); val out = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; tag = "ham:conv:out" }; val note = ui.text("", 12f); val look = ScanViews(a, ui); val units = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        var g = HamUnits.groups[0]; var from = g.from; lateinit var v: EditText
+        fun show() { out.removeAllViews(); note.text = g.note; runCatching { HamUnits.convert(g, from, v.number()) }.onSuccess { l -> l.forEach { (n, x) -> look.fact(out, n, x) } }.onFailure { ui.put(out, ui.text(it.message ?: "Valoare invalidă", 14f), 0) } }
+        v = field("37", true) { show() }.apply { tag = "ham:conv:value" }
+        fun choose(i: Int) { g = HamUnits.groups[i]; from = g.from; units.removeAllViews(); ui.labeled(units, "Unitatea în care scriu", form.spinner(g.units.map { it.name }, from) { from = it; show() }.apply { tag = "ham:conv:unit" }); v.setText(HamUnits.number(g.start)) }
+        ui.labeled(c, "Ce convertesc", form.spinner(HamUnits.groups.map { it.name }, 0) { choose(it) }.apply { tag = "ham:conv:group" }); ui.labeled(c, "Valoare", v); ui.put(c, units, 0); ui.put(c, out, 6); ui.put(c, note, 0); choose(0)
     }
 
     private fun open(url: String) { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("Browser absent") } }

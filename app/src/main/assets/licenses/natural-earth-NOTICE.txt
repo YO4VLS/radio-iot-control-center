@@ -1,0 +1,5 @@
+Built-in base map (basemap.dat)
+Made with Natural Earth. Free vector map data @ naturalearthdata.com.
+The data is in the public domain: https://www.naturalearthdata.com/about/terms-of-use/
+Source files: https://github.com/nvkelso/natural-earth-vector
+Simplified, cut to cells and with Romanian town names corrected by tools/build-basemap.py.

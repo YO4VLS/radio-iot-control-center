@@ -35,6 +35,8 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
             setOnClickListener { ui.action(area, op) }
         }, LinearLayout.LayoutParams(ui.dp(52), ui.dp(48)).apply { bottomMargin = ui.dp(6) }) }
         tool("+", "Mărește") { map.zoomBy(1) }; tool("−", "Micșorează") { map.zoomBy(-1) }; tool("Toate", "Arată toate punctele") { map.fit() }
+        if (!full) { var normal = 0; tool("⤢", "Hartă mai mare sau mai mică") { val lp = view.layoutParams; if (lp != null && lp.height > 0) { if (normal == 0) normal = lp.height
+            lp.height = if (lp.height == normal) maxOf(normal * 5 / 4, (a.resources.displayMetrics.heightPixels * .72f).toInt()) else normal; view.layoutParams = lp; view.post { view.requestRectangleOnScreen(android.graphics.Rect(0, 0, view.width, view.height), false) } } } }
         view.addView(tools, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.TOP).apply { setMargins(0, ui.dp(8), ui.dp(8), 0) })
         view.addView(ui.text(legend, 11f).apply { setTextColor(ui.fg); background = ui.shape(ui.surface, 10); setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4)) },
             FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP).apply { setMargins(ui.dp(8), ui.dp(8), ui.dp(68), 0) })
@@ -42,8 +44,8 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
         view.addView(me, FrameLayout.LayoutParams(ui.dp(56), ui.dp(56), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, ui.dp(10), ui.dp(28)) })
         if (!map.online) {
             lateinit var load: Button
-            load = ui.button("Încarcă harta online", ButtonKind.PRIMARY) {
-                AlertDialog.Builder(a).setTitle("Încarci harta OpenStreetMap?").setMessage("Aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
+            load = ui.button("Străzi și detalii", ButtonKind.PRIMARY) {
+                AlertDialog.Builder(a).setTitle("Încarci detaliile de pe OpenStreetMap?").setMessage("Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
                     .setNegativeButton("Renunță", null).setPositiveButton("Încarcă") { _, _ -> accept(); map.online = true; load.visibility = View.GONE }.show()
             }
             view.addView(load, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM).apply { setMargins(ui.dp(8), 0, ui.dp(74), ui.dp(50)) })

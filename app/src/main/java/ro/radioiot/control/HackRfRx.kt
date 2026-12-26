@@ -43,6 +43,8 @@ class HackRfRx private constructor(
     }
     /** Moves the receiver without stopping it; samples already on the way belong to the old frequency. */
     fun retune(hz:Long){require(hz in 1_000_000L..6_000_000_000L);check(!closed){"HackRF închis"};out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))}
+    /** Read-only questions for the diagnostics page; null when the firmware does not know the request. */
+    fun ask(request:Int,len:Int):ByteArray?{val b=ByteArray(len);val n=connection.controlTransfer(0xc0,request,0,0,b,len,1000);return if(n>0)b.copyOf(n) else null}
     override fun read():Int { val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255 }
     override fun read(b:ByteArray,off:Int,len:Int):Int{
         if(len==0)return 0

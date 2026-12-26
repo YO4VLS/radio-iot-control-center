@@ -1908,7 +1908,6 @@ found:
 	dev->force_bt = 0;
 	rtlsdr_set_bias_tee(dev, 0);
 
-	if (dev->tuner_type != RTLSDR_TUNER_R820T && dev->tuner_type != RTLSDR_TUNER_R828D) { r = -ENOTSUP; goto err; }
 	if (dev->tuner->init) { r = dev->tuner->init(dev); if (r < 0) goto err; }
 
 	rtlsdr_set_i2c_repeater(dev, 0);

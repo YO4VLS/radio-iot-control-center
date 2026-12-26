@@ -104,12 +104,13 @@ class PanelUi(private val a: Activity) {
         }
         head.setOnClickListener { val v = content.visibility != View.VISIBLE; prefs.edit().putBoolean("fold:$key", v).apply(); show(v) }
         put(box, head, 2); put(box, content, 0); if (detail != null) put(content, text(detail, 13f), 8)
+        box.state = { content.visibility != View.VISIBLE }; box.control = { v -> if (v == (content.visibility == View.VISIBLE)) head.performClick() }
         show(runCatching { prefs.getBoolean("fold:$key", open) }.getOrDefault(open)); put(parent, box, 14); return content
     }
     fun card(p: LinearLayout, title: String): LinearLayout {
         val c = CardLayout(a).apply {
             background = shape(surface, 20, stroke); setPadding(dp(16), dp(16), dp(16), dp(12))
         }
-        put(c, text(title, 18f, true), 10); put(p, c, 14); return c
+        put(c, text(title, 18f, true).also(c::foldBy), 6); put(p, c, 14); return c
     }
 }

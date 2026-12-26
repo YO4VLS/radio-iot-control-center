@@ -6,6 +6,26 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.46.0] — 2026-12-26 (build 50)
+- Every map now opens on a built-in base map: coast, borders, counties, rivers, main roads and towns, detailed for Europe. It needs no internet and no consent. Data: Natural Earth, public domain. OpenStreetMap streets come over it when allowed.
+- Maps: missing details are asked again by themselves after 4, 15 and 60 seconds, a coarser tile fills the gap meanwhile, and the reason is shown and written to the log. Before, a failed tile returned only after the map was moved. A new button enlarges the map in its card.
+- All cards can be folded by touching the title, and one button folds or opens the whole page. The state is remembered for each page.
+- Antenna lengths: delta loop, quad, inverted V and 5/8 wave, with height and matching. The conductor is chosen from a list, or the factor is typed in. Metal hardly changes the length; insulation does.
+- Conversions: power and level with S units, frequency and wavelength, decibels, antenna gain, SWR, lengths, AWG, speed, temperature, pressure.
+- APRS: shortcuts to map, stations, messages and callsign book under the title; the recipient shows whether it was heard recently.
+- Callsign search, from APRS and from the search button of the app: APRS, RoLink, the QSO log and the ANCOM list; WSPR reports only on request. A callsign can be kept in the book and followed, with at most one alert per half hour. Followed callsigns are added to the APRS server filter.
+
+## [0.45.0] — 2026-12-26 (build 49)
+- New page "Diagnostic SDR": recognises a receiver or TV tuner connected by USB, tells what it can receive and what is worth improving. 44 RTL2832U sticks, HackRF, Airspy, SDRplay, LimeSDR, bladeRF, PlutoSDR, USRP, FUNcube, HydraSDR; TV sticks with other chips are explained too. A model or chip can also be chosen by hand.
+- Plugging in a known receiver while the app is open shows what it is and offers the test, on any page.
+- Old sticks: the known tuner of 35 models is compared with the measured one, because the same model was sold with different chips. TV tuners that the RTL-SDR driver cannot use (TUA9001, MT2266, MT2063, MAX3543, MxL5007T, TDA18272) are named. Mirics sticks such as Hauppauge WinTV 133559 LF are recognised as SDR capable.
+- RTL-SDR test: tuner type, EEPROM read twice with a 256-byte backup, PLL lock from 25 to 1750 MHz (2200 MHz for the E4000) and again when warm, lost USB data, gain control, reception on FM and the usual bands. Not every tuner reports its lock; this is stated.
+- HackRF test: board, firmware compared with the official version, stored self-test, USB stream with the board's own shortfall counter, reception from 7 MHz to 2.44 GHz. The newest version is asked from GitHub only on request.
+- The tests only receive: no EEPROM or firmware write, antenna power stays off. Levels are relative (dBFS). Report as text; the serial number is shortened. Not yet tried on real receivers.
+- RTL-SDR reception now accepts the older tuners E4000, FC0012, FC0013, FC2580 and R828D sticks other than Blog V4; they were refused before. The native library was rebuilt.
+- Fixed: every stick with an R820T was shown as "V3". The tuner and the name stored in the stick are shown instead.
+- Fixed: saving the mobile signal report as PDF did not work in 0.44.0, because the code scanner used the same request number.
+
 ## [0.44.0] — 2026-12-25 (build 48)
 - New page "Coduri QR": reads QR, Data Matrix, Aztec, EAN, UPC, Code 128 and Code 39 with the camera or from a picture, and creates QR codes for text, Wi-Fi and MeshCore. Works without internet and without Google Play services.
 - New permission: camera, approved by the owner. It is asked at the first scan; reading from a picture works without it. Frames are neither stored nor sent.

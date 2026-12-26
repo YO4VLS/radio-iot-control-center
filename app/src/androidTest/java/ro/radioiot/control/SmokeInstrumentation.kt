@@ -262,7 +262,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR")
+                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -349,6 +349,8 @@ class SmokeInstrumentation : Instrumentation() {
             }
             // Back follows the way the user came, first inside the module and only then to the previous screen.
             fun back(){runOnMainSync{@Suppress("DEPRECATION") a.onBackPressed();assertHealthy()};waitForIdleSync()}
+            fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
+            fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
             fun waitFor(what:String,ok:()->Boolean){for(i in 0 until 160){var good=false;runOnMainSync{good=ok()};if(good)return;Thread.sleep(250)};error(what)}
             click("nav:Setări");click("nav:Diagnostice");back()
             runOnMainSync{check(find(viewRoot()){it.tag?.toString()?.startsWith("alert:")==true}!=null){"Back did not return to the settings"}}
@@ -390,7 +392,13 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{(find(viewRoot()){it.tag=="qso:call"} as TextView).text="N0CALL";(find(viewRoot()){it.tag=="qso:freq"} as TextView).text="145.500"}
             click("qso:save");Thread.sleep(800)
             check(QsoStore(java.io.File(qsoDir,"log.adi")).load().single().call=="N0CALL"){"QSO not saved"}
-            for(k in listOf("power","antenna","link"))click("fold:ham:$k")
+            for(k in listOf("power","antenna","link","convert"))click("fold:ham:$k")
+            // Antenna types and conversions answer while typing; one tap closes and reopens every card.
+            runOnMainSync{(find(viewRoot()){it.tag=="ham:ant:type"} as android.widget.Spinner).setSelection(HamAntenna.Type.DELTA.ordinal)};waitForIdleSync();set("ham:ant:freq","7.1");shows("ham:ant:out","43,10 m")
+            set("ham:conv:value","30");runOnMainSync{check(find(find(viewRoot()){it.tag=="ham:conv:out"}!!){it is TextView&&it.text.contains("S9+")}!=null){"Conversions"}}
+            click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).all{it.state()}){"Cards still open"};check(CardLayout.all(viewRoot()).maxOf{it.height}<200*a.resources.displayMetrics.density){"Folded card height"}};shows("cards:all","Deschide");click("cards:all");runOnMainSync{check(CardLayout.all(viewRoot()).none{it.state()}){"Cards still closed"}}
+            // Left folded: the steps below open the cards they need.
+            click("cards:all")
             // Repeater list from the package, band plan answer and the tone table.
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
@@ -401,8 +409,6 @@ class SmokeInstrumentation : Instrumentation() {
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             qsoDir.deleteRecursively()
             // Transmitter: every guard answers before USB is touched; the emulator has no HackRF.
-            fun set(tag:String,s:String)=runOnMainSync{(find(viewRoot()){it.tag==tag} as TextView).text=s}
-            fun shows(tag:String,s:String)=runOnMainSync{val x=(find(viewRoot()){it.tag==tag} as TextView).text.toString();check(s in x){"$tag shows: $x"}}
             for(k in TxKind.entries){TxPanel.draft=TxDraft(145_500_000,k);click("nav:Acasă");click("module:Emisie HackRF")}
             TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
             click("tx:start");shows("tx:status","Bifează")
@@ -460,7 +466,12 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
-            for(t in listOf("Mesaje","Jurnal","Stații"))click("aprs:tab:$t")
+            for(t in listOf("Mesaje","Agendă","Jurnal","Stații"))click("aprs:tab:$t")
+            // The built-in map is ready without internet; shortcuts, callsign book and search.
+            waitFor("built-in map"){BaseMap.data!=null}
+            click("aprs:go:Agendă");set("aprs:find:call","N0CALL");AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
+            var sheet:android.app.AlertDialog?=null;runOnMainSync{sheet=CallLookup(a).open("N0CALL")};waitForIdleSync();runOnMainSync{val v=sheet!!.window!!.decorView;check((find(v){it.tag=="call:follow"} as TextView).text=="Nu mai urmări"){"Followed callsign"};sheet!!.dismiss()}
+            click("aprs:go:Mesaje");set("aprs:to","N0CALL");shows("aprs:to:state","neauzit");click("aprs:go:Stații");click("aprs:go:Hartă")
             click("aprs:settings");click("aprs:settings")
             // Guided setup: refuses an example callsign, saves only at the end, starts nothing.
             val aprsPrefs=a.getSharedPreferences("aprs_settings",0);check(aprsPrefs.getString("call","").isNullOrBlank()){"APRS callsign already set"}
@@ -507,6 +518,18 @@ class SmokeInstrumentation : Instrumentation() {
             if(android.os.Build.VERSION.SDK_INT>=28){uiAutomation.grantRuntimePermission(a.packageName,android.Manifest.permission.CAMERA)
                 click("code:scan");waitFor("scanner or picture chooser"){CodeScanner.view!=null||!a.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)}
                 Thread.sleep(2500);runOnMainSync{CodeScanner.close();assertHealthy()};waitFor("scanner closed"){CodeScanner.view==null}}
+            // Receiver diagnostics: the page works without a receiver, explains an old chip and shows a stored result. No USB device is opened.
+            runOnMainSync{val codes=listOf(HardwareReport.OUT,CodeScanner.PICTURE,SignalSurvey.PDF,SignalSurvey.CSV,SdrDiagPanel.REPORT,SdrDiagPanel.EEPROM,SondeExport.GPX,AprsExport.GPX,AprsExport.CSV,EmPanel.NET_OUT,BackupPanel.OUT,BackupPanel.IN,SatPanel.IMPORT,TxPanel.IMAGE,TxPanel.WAV,HamToolsPanel.ADIF_IN,HamToolsPanel.ADIF_OUT,AudioDecoderPanel.WAV,AudioDecoderPanel.PNG,IdentityDatabasePanel.IMPORT)
+                check(codes.toSet().size==codes.size){"Two pages wait for files with the same request code"};check(RtlNativeRx.available){"Native RTL library"}}
+            // Plugging in a known receiver is announced on any page; an unknown device and the page itself stay silent.
+            click("nav:Acasă");runOnMainSync{val main=a as MainActivity
+                check(main.offerDiagnostic(0x0ccd,0x00d7,"")?.isShowing==true){"Receiver announcement"};main.offerDiagnostic(0x0ccd,0x00d7,"")!!.dismiss()
+                check(main.offerDiagnostic(0x046d,0xc31c,"Keyboard")==null){"Announcement for an unknown device"}}
+            click("module:Diagnostic SDR");runOnMainSync{check((a as MainActivity).offerDiagnostic(0x0ccd,0x00d7,"")==null){"Announcement over the page"}}
+            click("nav:Acasă");click("module:Diagnostic SDR");click("sdrdiag:chip:0");runOnMainSync{check((find(viewRoot()){it.tag=="sdrdiag:manual"} as? android.view.ViewGroup)?.childCount?:0>5){"Old chip explanation"};(find(viewRoot()){it.tag=="sdrdiag:model"} as android.widget.Spinner).let{s->s.setSelection((0 until s.count).first{i->s.getItemAtPosition(i).toString().startsWith("Hauppauge WinTV 133559")})}};waitForIdleSync()
+            runOnMainSync{check(find(viewRoot()){it is TextView&&"MSi001" in it.text}!=null){"Model explanation"}
+                SdrDiag.result=SdrMeasure(SdrCatalog.find(0x0bda,0x2838)!!,"0bda:2838","Realtek","RTL2838UHIDIR","00000001",3,Eeprom(ByteArray(256){-1}),true,true,listOf(100.0 to 2),stream=SdrMeasure.Stream(24_000_000,0,5000,2_400_000))}
+            click("nav:Acasă");click("module:Diagnostic SDR");runOnMainSync{check(find(viewRoot()){it.tag=="sdrdiag:result"&&it.isShown}!=null){"Diagnosis result"};check(find(viewRoot()){it.tag=="sdrdiag:report"}!=null);SdrDiag.result=null;assertHealthy()}
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
@@ -575,7 +598,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 31 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 32 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
