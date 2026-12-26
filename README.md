@@ -1,12 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.50.0 (build 55)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.51.0 (build 56)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.50.0 (build 55)
+## Current source — v0.51.0 (build 56)
 
-The Receptoare / Decodoare page is rebuilt: signals described in plain words, one button that listens and then decodes, the result at the top and advice when nothing is found. Checked with tests and simulated screens, not yet with real signals on a phone.
+The satellite page is rebuilt around one satellite: a countdown to the next pass, a sky chart with the direction of the antenna, a world map and one button that tunes the receiver. QO-100 has its own view. Checked with tests and simulated screens, not yet during a real pass. The forecast follows the phone anywhere in the world, and the APRS code is filled in from the callsign after confirmation.
+
+In v0.50: The Receptoare / Decodoare page is rebuilt: signals described in plain words, one button that listens and then decodes, the result at the top and advice when nothing is found. Checked with tests and simulated screens, not yet with real signals on a phone.
 
 In v0.49: The home page shows the weather, eight large modules with live information and what runs now; the other modules open from one card. The Radio and tools menus are grouped by purpose. Checked with tests and simulated screens, not yet on a phone.
 

@@ -40,7 +40,8 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         listOf(host,port,freq,mode).forEach{ui.put(c,it)}
         fun request(command:String, lines:Int=1, onResult:(List<String>)->Unit){
             val h=host.text.toString().trim();val p=port.text.toString().toIntOrNull()
-            if(h.isBlank()||p==null||p !in 1..65535){status.text="Adresă/port invalid";return}
+            if(h.isBlank()){status.text="Scrie adresa stației: IP-ul sau numele calculatorului cu rigctld.";return}
+            if(p==null||p !in 1..65535){status.text="Portul trebuie să fie un număr între 1 și 65535; de obicei 4532.";return}
             save();status.text="Interoghez rigctld…";val chosen=slot
             pool.execute{
                 try{

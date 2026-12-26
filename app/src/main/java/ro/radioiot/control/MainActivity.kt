@@ -356,7 +356,7 @@ class MainActivity : Activity() {
     }
     /** Only screens that alerts really use may be opened from a notification. */
     private fun alertTarget(i:android.content.Intent?):String?{val t=i?.getStringExtra("open_module")?:return null;i.removeExtra("open_module");return t.takeIf{n->AlertKind.entries.any{it.open==n}}}
-    private fun openSat(i:android.content.Intent){val id=i.getIntExtra("open_sat",0);if(id>0)prefs.edit().putInt("satId",id).apply();i.removeExtra("open_sat")}
+    private fun openSat(i:android.content.Intent){val id=i.getIntExtra("open_sat",0);if(id>0)prefs.edit().putInt("satId",id).putBoolean("satGeo",false).apply();i.removeExtra("open_sat")}
     override fun onNewIntent(intent:android.content.Intent){
         super.onNewIntent(intent);setIntent(intent)
         if(intent.getBooleanExtra("open_aprs",false))navigate("APRS")
@@ -632,7 +632,7 @@ class MainActivity : Activity() {
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
-                "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,::listenOn,::prepareTx);satPanel?.render()}
+                "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx);satPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
@@ -668,7 +668,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews()

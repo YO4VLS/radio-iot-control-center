@@ -437,11 +437,16 @@ class SmokeInstrumentation : Instrumentation() {
             val orbit=OrbitData.parse("ISS (ZARYA)\n1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537").first()
             TxPanel.draft=TxDraft(145_990_000,TxKind.VOICE,sat=SatTrack("ISS",145_800_000,Sgp4(orbit),45.0,25.0));click("nav:Acasă");click("module:Emisie HackRF");Thread.sleep(1200);shows("tx:drift","Elevație")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
-            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");shows("sat:qo100","elevație");click("sat:qo:calc")
+            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");click("sat:view:pass")
             runOnMainSync{check((find(viewRoot()){it.tag=="sat:auto"} as android.widget.CheckBox).isChecked.not()){"Manual locator did not switch off GPS"}}
             // Linear transponder: tuning one direction moves the other; the transmitter opens with the linked uplink.
             val satDir=java.io.File(a.filesDir,"satellites");satDir.mkdirs();java.io.File(satDir,"gp.csv").writeText(OrbitData.format(listOf(orbit.copy(id=44909,name="RS-44",epochMs=System.currentTimeMillis()))))
             homePrefs.edit().putInt("satId",44909).putBoolean("satAuto",false).putBoolean("satGps",false).commit();click("nav:Acasă");click("module:Sateliți și QO-100");Thread.sleep(800)
+            // The page names the next pass, lists the known satellites and draws a pass chosen from the list.
+            waitFor("satellite passes"){find(viewRoot()){it.tag=="sat:pass:1"}!=null};shows("sat:detail","urcă la");shows("sat:listen","RS-44");shows("sat:name","RS-44")
+            click("sat:choose");waitFor("satellite list"){find(viewRoot()){it.tag=="sat:pick:44909"}?.isShown==true};click("sat:choose")
+            click("sat:pass:1");shows("sat:detail","Trecerea aleasă");runOnMainSync{check("dispare spre" in find(viewRoot()){it.tag=="sat:sky"}!!.contentDescription)};click("sat:pass:0");shows("sat:under","Deasupra")
+            click("sat:use:single");shows("sat:listen","Alege frecvența");click("sat:use:linear");shows("sat:listen","USB")
             shows("sat:lin:dial","LSB");val dialBefore=homePrefs.getLong("satDial:44909",0);click("sat:lin:1000");check(homePrefs.getLong("satDial:44909",0)!=dialBefore){"Transponder dial did not move"}
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
@@ -523,7 +528,7 @@ class SmokeInstrumentation : Instrumentation() {
             // Passcode vault on the real Android Keystore, two-sided tracker choice, AMSAT reports with or without internet.
             val vault=AprsPasscode(a);check(vault.keep("N0CALL-7","12345")&&vault.load("N0CALL-9")=="12345"&&vault.load("N1CALL")==null){"Passcode vault"}
             check(a.getSharedPreferences("aprs-secret",0).all.values.none{"12345" in it.toString()}){"Passcode is readable"};vault.forget();check(!vault.kept("N0CALL"))
-            runOnMainSync{check((find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).count==3){"Tracker ways"};check(!(find(viewRoot()){it.tag=="aprs:pass:keep"} as android.widget.CheckBox).isChecked){"Passcode kept without consent"}}
+            runOnMainSync{check((find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).count==3){"Tracker ways"};check(!vault.kept("N1CALL")&&a.getSharedPreferences("aprs-secret",0).all.isEmpty()){"Passcode kept before it was given"}}
             waitFor("ISS reports neither shown nor explained"){(find(viewRoot()){it.tag=="aprs:iss:status"} as TextView).text.let{"APRS 437,825" in it||"nu pot fi citite" in it}}
             shows("aprs:iss:next","lista de sateliți");click("aprs:iss:uhf");check(aprsPrefs.getString("path","")=="ARISS"){"ISS profile"}
             click("nav:Acasă");aprsPrefs.edit().clear().commit();click("module:APRS")
@@ -533,7 +538,11 @@ class SmokeInstrumentation : Instrumentation() {
             for(i in 0 until 40){if(gpxFile.exists()&&gpxFile.readText().endsWith("</gpx>\n"))break;Thread.sleep(100)};check(gpxFile.readText().split("<trkpt").size==3){"GPX export is incomplete"};gpxFile.delete()
             // Radio weather sensors: heard first, shown among the readings only after the user's choice; the preset does not start reception.
             WeatherChoice.radio(SensorFrame("Smoke",7,1,true,true,20.5,50.0),System.currentTimeMillis())
-            click("nav:Acasă");click("module:Meteo");waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
+            click("nav:Acasă");click("module:Meteo");
+            // No built-in place: the page asks for the phone's position or a town.
+            shows("met:place","Prognoza din locul tău");shows("met:go","Folosește poziția mea");check(MetPlace.read(MetPlace.prefs(a))==null){"Built-in forecast place"}
+            MetPlace.prefs(a).edit().putBoolean("auto",false).putString("name","Anchorage").putString("lat","61.22").putString("lon","-149.90").commit();check(MetPlace.read(MetPlace.prefs(a))?.name=="Anchorage");MetPlace.prefs(a).edit().clear().commit()
+            waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
             check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}
             runOnMainSync{check((find(viewRoot()){it is android.widget.Button&&it.text.toString()=="Este al meu"}?:error("Missing sensor choice")).performClick())};waitForIdleSync()
             check(WeatherChoice.isMine("Smoke / 7 / canal 1"));WeatherChoice.setMine("Smoke / 7 / canal 1",false)

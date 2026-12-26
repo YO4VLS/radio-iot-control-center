@@ -108,7 +108,7 @@ object SatMath {
     fun look(ecef: DoubleArray, lat: Double, lon: Double, m: Double = 0.0): Look {
         val o = site(lat, lon, m); val x = ecef[0] - o[0]; val y = ecef[1] - o[1]; val z = ecef[2] - o[2]; val p = Math.toRadians(lat); val l = Math.toRadians(lon)
         val s = sin(p) * cos(l) * x + sin(p) * sin(l) * y - cos(p) * z; val e = -sin(l) * x + cos(l) * y; val u = cos(p) * cos(l) * x + cos(p) * sin(l) * y + sin(p) * z; val r = sqrt(x * x + y * y + z * z)
-        return Look((Math.toDegrees(atan2(e, -s)) + 360) % 360, Math.toDegrees(asin(u / r)), r)
+        return Look((Math.toDegrees(atan2(e, -s)) + 360) % 360, Math.toDegrees(asin((u / r).coerceIn(-1.0, 1.0))), r)
     }
     fun gmst(ms: Long): Double { val d = ms / 86400000.0 + 2440587.5 - 2451545.0; val t = d / 36525; val g = 280.46061837 + 360.98564736629 * d + .000387933 * t * t; return Math.toRadians(((g % 360) + 360) % 360) }
     fun ecef(p: DoubleArray, ms: Long): DoubleArray { val g = gmst(ms); return doubleArrayOf(cos(g) * p[0] + sin(g) * p[1], -sin(g) * p[0] + cos(g) * p[1], p[2]) }

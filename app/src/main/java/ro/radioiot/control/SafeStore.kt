@@ -40,7 +40,11 @@ class SafeStore(c: Context, name: String, private val alias: String) {
 /** The APRS passcode belongs to a callsign without SSID; another callsign never receives it. */
 class AprsPasscode(c: Context) {
     private val safe = SafeStore(c, "aprs-secret", "aprs-passcode-v1")
-    companion object { fun owner(call: String) = AprsProtocol.normalize(call).substringBefore('-'); fun valid(s: String) = s.matches(Regex("[0-9]{1,6}")) }
+    companion object { fun owner(call: String) = AprsProtocol.normalize(call).substringBefore('-'); fun valid(s: String) = s.matches(Regex("[0-9]{1,6}"))
+        /** The APRS-IS code is a public checksum of the callsign, not a secret; the network leaves it to the licensed owner of the callsign. */
+        fun of(call: String): String? { val c = owner(call); if (!c.matches(Regex("(?=.*[0-9])(?=.*[A-Z])[A-Z0-9]{3,9}"))) return null
+            var h = 0x73e2; c.forEachIndexed { i, x -> h = h xor (x.code shl (if (i % 2 == 0) 8 else 0)) }; return (h and 0x7fff).toString() }
+    }
     fun load(call: String) = owner(call).ifBlank { null }?.let(safe::load)
     fun kept(call: String) = safe.has(owner(call))
     fun keep(call: String, code: String) = valid(code) && owner(call).isNotBlank() && safe.store(owner(call), code)

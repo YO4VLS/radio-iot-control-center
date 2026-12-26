@@ -17,9 +17,8 @@ import kotlin.math.*
 
 class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     private val ui=PanelUi(a);private val prefs=a.getSharedPreferences("met-forecast",Context.MODE_PRIVATE)
-    private var name=prefs.getString("name","Săcele, Constanța")?:"Săcele, Constanța"
-    private var lat=prefs.getString("lat","44.48")?:"44.48"
-    private var lon=prefs.getString("lon","28.65")?:"28.65"
+    private var at=MetPlace.read(prefs);private var note="";private var allowed=StationLocator.allowed(a)
+    private val follower=MetPlace.Follower(a,{note=it;if(root.isAttachedToWindow&&at==null)reset()}){at=MetPlace.read(prefs);note="";if(root.isAttachedToWindow){showCache();if(!loading)load()}}
     private val zone=ZoneId.systemDefault()
     private val ro=Locale.forLanguageTag("ro-RO")
     private val fmt=DateTimeFormatter.ofPattern("dd MMM HH:mm",ro)
@@ -30,67 +29,95 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     private fun external(url:String){runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}}
     fun render(){
         val header=ui.card(root,"Prognoză meteo")
-        location=ui.text(name,21f,true);ui.put(header,location,3)
+        location=ui.text("",21f,true).apply{tag="met:place"};ui.put(header,location,3)
         ui.put(header,ui.text("Institutul Meteorologic al Norvegiei · MET Norway",12f))
+        status=ui.text("",13f).apply{tag="met:status"};ui.put(header,status,6)
         val controls=LinearLayout(a).apply{orientation=LinearLayout.HORIZONTAL}
-        refresh=ui.button("Actualizează"){consentAndFetch()}
+        refresh=ui.button("Actualizează",ButtonKind.PRIMARY){consentAndFetch()}.apply{tag="met:go"}
         controls.addView(refresh,LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=ui.dp(5)})
-        controls.addView(ui.button("Locație / setări"){settings()},LinearLayout.LayoutParams(0,-2,1f))
-        ui.put(header,controls,8)
-        status=ui.text("Prognoză neîncărcată • apasă Actualizează",12f);ui.put(header,status,2)
+        controls.addView(ui.button("Alege locul"){settings()}.apply{tag="met:choose"},LinearLayout.LayoutParams(0,-2,1f))
+        ui.put(header,controls,2)
         output=ui.col();ui.put(root,output,4)
-        showCache()
+        BaseMap.load(a){};showCache()
         // Checked every minute; a download happens only after the time announced by MET.
+        var next=0L
         val auto=object:Runnable{override fun run(){
-            if(!root.isAttachedToWindow)return
-            if(!loading&&root.windowVisibility==View.VISIBLE&&prefs.getBoolean("accepted",false)&&MetClient.cached(a,lat,lon)?.expires?.let{it<=System.currentTimeMillis()}!=false)load()
-            root.postDelayed(this,60000)
+            if(!root.isAttachedToWindow){follower.close();return}
+            val ok=StationLocator.allowed(a);val fresh=ok&&!allowed;allowed=ok
+            if(root.windowVisibility==View.VISIBLE){follower.tick(fresh);if(fresh&&at==null){note="";reset()}
+                val now=System.currentTimeMillis();if(now>=next){next=now+60000;at?.let{p->if(!loading&&MetPlace.accepted(prefs)&&MetClient.cached(a,p.lat,p.lon)?.expires?.let{it<=now}!=false)load()}}} else follower.pause()
+            root.postDelayed(this,2000)
         }}
         root.post(auto)
     }
-    private fun reset(){output.removeAllViews();location.text=name;status.text="Prognoză neîncărcată"}
-    private fun showCache(){val saved=MetClient.cached(a,lat,lon);if(saved!=null)draw(saved)else reset()}
-    private fun settings(){
-        if(loading)return
-        val content=ui.col();content.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))
-        val field=EditText(a).apply{hint="Denumire locație";setText(name);setSingleLine()}
-        val latitude=EditText(a).apply{hint="Latitudine";setText(lat);setSingleLine();inputType=8194 or 4096}
-        val longitude=EditText(a).apply{hint="Longitudine";setText(lon);setSingleLine();inputType=8194 or 4096}
-        val preset=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Locație editabilă","Săcele, Constanța","Constanța"))}
-        preset.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onNothingSelected(parent:AdapterView<*>?){}
-            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){
-                when(position){1->{field.setText("Săcele, Constanța");latitude.setText("44.48");longitude.setText("28.65")};2->{field.setText("Constanța");latitude.setText("44.17");longitude.setText("28.63")}}
-            }
-        }
-        ui.put(content,preset);ui.put(content,field);ui.put(content,latitude);ui.put(content,longitude)
-        ui.put(content,ui.text("Coordonatele sunt rotunjite la două zecimale (~1 km). Sunt trimise numai la actualizare către MET, împreună cu IP-ul conexiunii. Nu se folosește GPS automat. Cât timp aplicația este deschisă pe Acasă sau Meteo, prognoza se reîmprospătează singură când expiră; cu aplicația închisă nu rulează nimic."))
-        ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
-        ui.put(content,ui.button("Retrage acordul și șterge cache-ul"){prefs.edit().remove("accepted").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};reset();Notice.makeText(a,"Cache și acord șterse",Notice.LENGTH_SHORT).show()})
-        AlertDialog.Builder(a).setTitle("Locație prognoză").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
-            runCatching{val coordinates=MetMath.coords(latitude.text.toString().replace(',','.').toDouble(),longitude.text.toString().replace(',','.').toDouble());lat=coordinates.first;lon=coordinates.second
-                name=field.text.toString().trim().take(80).ifBlank{"Locație selectată"}
-                prefs.edit().putString("name",name).putString("lat",lat).putString("lon",lon).apply();showCache()
-            }.onFailure{status.text="Coordonate invalide"}
-        }.show()
+    private fun reset(){
+        output.removeAllViews();val ok=MetPlace.accepted(prefs);val p=at.takeIf{ok}
+        location.text=p?.name?:"Prognoza din locul tău"
+        status.text=when{p!=null->"Prognoză neîncărcată";!ok->"Apasă „Folosește poziția mea” sau alege un oraș din orice țară.";!MetPlace.auto(prefs)->"Alege un loc.";!StationLocator.allowed(a)->"Locația nu este permisă. Permite-o sau alege un oraș.";else->note.ifBlank{"Caut poziția telefonului…"}}
+        refresh.text=if(p!=null)"Actualizează" else "Folosește poziția mea"
     }
+    private fun showCache(){val p=at;val saved=if(p!=null&&MetPlace.accepted(prefs))MetClient.cached(a,p.lat,p.lon)else null;reset();if(saved!=null)draw(saved)}
+    private fun settings(){
+        val content=ui.col();content.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))
+        val towns=BaseMap.data?.let(MetPlace::towns).orEmpty();val manual=!MetPlace.auto(prefs)
+        fun edit(v:String?,number:Boolean=true)=EditText(a).apply{setText(v.orEmpty());setSingleLine();if(number)inputType=8194 or 4096}
+        val own=CheckBox(a).apply{text="După poziția telefonului, automat";tag="met:auto";minHeight=ui.dp(48);isChecked=!manual};ui.put(content,own,4)
+        val place=ui.col();ui.put(content,place,4)
+        val field=AutoCompleteTextView(a).apply{setText(if(manual)prefs.getString("name","") else "");setSingleLine();threshold=2;tag="met:town"}
+        val latitude=edit(if(manual)prefs.getString("lat","") else "").apply{tag="met:lat"};val longitude=edit(if(manual)prefs.getString("lon","") else "").apply{tag="met:lon"}
+        fun take(t:MetPlace.Town){latitude.setText(String.format(Locale.US,"%.2f",t.lat));longitude.setText(String.format(Locale.US,"%.2f",t.lon));latitude.error=null;longitude.error=null}
+        field.setAdapter(object:ArrayAdapter<String>(a,android.R.layout.simple_list_item_1,ArrayList()){
+            override fun getFilter()=object:Filter(){
+                override fun performFiltering(q:CharSequence?)=FilterResults().apply{val l=MetPlace.find(towns,q?.toString().orEmpty());values=l;count=l.size}
+                override fun publishResults(q:CharSequence?,r:FilterResults?){found=(r?.values as? List<*>)?.filterIsInstance<MetPlace.Town>().orEmpty();clear();addAll(found.map{it.name});notifyDataSetChanged()}
+            }
+        });field.setOnItemClickListener{_,_,i,_->found.getOrNull(i)?.let(::take)}
+        ui.labeled(place,"Oraș",field,"Scrie primele litere și alege din listă. Sunt orașe din toată lumea, din harta aplicației. Pentru alt loc, scrie orice nume și coordonatele.")
+        ui.labeled(place,"Latitudine",latitude,"Nordul este pozitiv, sudul negativ.");ui.labeled(place,"Longitudine",longitude,"Estul este pozitiv, vestul negativ.")
+        fun showPlace(){place.visibility=if(own.isChecked)View.GONE else View.VISIBLE};own.setOnCheckedChangeListener{_,_->showPlace()};showPlace()
+        ui.put(content,ui.text("Coordonatele sunt rotunjite la aproximativ 1 km și sunt trimise numai către MET, împreună cu IP-ul conexiunii. Poziția se citește numai cât este deschis ecranul Acasă sau Meteo; cu aplicația închisă, avertizările folosesc ultimul loc cunoscut."))
+        ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
+        ui.put(content,ui.button("Retrage acordul și șterge datele"){prefs.edit().remove("accepted").remove("gpsOk").remove("gpslat").remove("gpslon").remove("gpsname").remove("gpsAt").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};at=MetPlace.read(prefs);reset();Notice.makeText(a,"Acordul și datele meteo sunt șterse",Notice.LENGTH_SHORT).show()})
+        val d=AlertDialog.Builder(a).setTitle("Locul prognozei").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).show()
+        // The dialog stays open until the values can be used, and the mistake is shown at its field.
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(own.isChecked)prefs.edit().putBoolean("auto",true).apply() else{
+                if(latitude.text.isBlank()&&longitude.text.isBlank())towns.firstOrNull{MetPlace.plain(it.name)==MetPlace.plain(field.text.toString())}?.let{take(it);field.setText(it.name,false)}
+                val y=MetPlace.problem(latitude.text.toString(),90);val x=MetPlace.problem(longitude.text.toString(),180);latitude.error=y;longitude.error=x
+                if(y!=null||x!=null){(if(y!=null)latitude else longitude).requestFocus();return@setOnClickListener}
+                val c=MetMath.coords(latitude.text.toString().trim().replace(',','.').toDouble(),longitude.text.toString().trim().replace(',','.').toDouble())
+                prefs.edit().putBoolean("auto",false).putString("name",field.text.toString().trim().take(80).ifBlank{"Locul ales"}).putString("lat",c.first).putString("lon",c.second).apply()
+            }
+            d.dismiss();at=MetPlace.read(prefs);showCache();consentAndFetch()
+        }
+    }
+    private var found=emptyList<MetPlace.Town>()
     private fun consentAndFetch(){
-        if(loading)return
-        if(prefs.getBoolean("accepted",false)){load();return}
+        // The button names the phone's position while no place is known.
+        if(!MetPlace.auto(prefs)&&at==null)prefs.edit().putBoolean("auto",true).apply()
+        if(MetPlace.accepted(prefs)){start();return}
+        val gps=MetPlace.auto(prefs)
         AlertDialog.Builder(a).setTitle("Prognoză MET Norway")
-            .setMessage("Serviciul primește IP-ul și coordonatele aproximative selectate. Datele sunt prognozate, nu măsurători la stația ta. Consultă condițiile MET înainte de a activa accesul. Aplicația păstrează răspunsul local și îl reîmprospătează singură cât timp este deschisă pe Acasă sau Meteo.")
+            .setMessage((if(gps)"Prognoza urmează poziția telefonului. " else "")+"Serviciul primește IP-ul și coordonatele rotunjite la aproximativ 1 km. Datele sunt prognozate, nu măsurate. Aplicația le reîmprospătează singură cât este deschisă pe Acasă sau Meteo.")
             .setNeutralButton("Citește condițiile"){_,_->external("https://docs.api.met.no/doc/TermsOfService.html")}
             .setNegativeButton("Renunță",null)
-            .setPositiveButton("Accept și actualizez"){_,_->prefs.edit().putBoolean("accepted",true).apply();load()}.show()
+            .setPositiveButton("Accept"){_,_->prefs.edit().putBoolean("accepted",true).apply{if(gps)putBoolean("gpsOk",true)}.apply();start()}.show()
+    }
+    private fun start(){
+        at=MetPlace.read(prefs);if(MetPlace.auto(prefs)){
+            if(!StationLocator.allowed(a)){reset();a.requestPermissions(StationLocator.permissions,7402);return}
+            follower.tick(true)
+        }
+        showCache();if(at!=null)load()
     }
     private fun load(){
-        if(loading)return;loading=true;refresh.isEnabled=false;status.text="Descarc prognoza pentru $name…"
-        val x=lat;val y=lon
+        val p=at?:return;if(loading)return;loading=true;refresh.isEnabled=false;status.text="Descarc prognoza pentru ${p.name}…"
+        val x=p.lat;val y=p.lon
         Thread{
             val r=runCatching{MetClient.fetch(a.applicationContext,x,y)}
             a.runOnUiThread{
                 loading=false;refresh.isEnabled=true
-                if(!a.isFinishing&&root.isAttachedToWindow&&lat==x&&lon==y)r.onSuccess(::draw).onFailure{status.text="MET: "+(it.message?:"conexiune indisponibilă")}
+                if(!a.isFinishing&&root.isAttachedToWindow)if(at?.lat!=x||at?.lon!=y)load() else r.onSuccess(::draw).onFailure{status.text="MET: "+(it.message?:"conexiune indisponibilă")}
             }
         }.start()
     }
@@ -104,7 +131,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         row.addView(metric(c,d),LinearLayout.LayoutParams(0,-2,1f));ui.put(parent,row,7)
     }
     private fun draw(cache:MetClient.Cache){
-        output.removeAllViews();location.text=name
+        output.removeAllViews();location.text=at?.name.orEmpty();refresh.text="Actualizează"
         val now=System.currentTimeMillis();val stale=now>cache.expires
         status.text=cache.label+(if(stale)" • expirat" else "")+" · model "+time(cache.data.updated)+" · citit "+time(cache.retrieved)+(if(cache.deprecated)" · API învechit (203)" else "")
         val points=cache.data.points;val p=MetMath.nearest(points,now)

@@ -6,6 +6,23 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.51.0] — 2026-12-26 (build 56)
+- New satellite page. It shows one satellite: when it comes or how long it stays, how good the pass is, and a sky chart with the path, the direction of flight and the satellite itself, with the antenna direction in words.
+- One button at the bottom tunes the SDR receiver and starts the Doppler correction. Opening the page no longer changes the correction of a receiver tuned to something else.
+- "Schimbă" lists nine known satellites with their next pass, soonest first; the others are behind a search. FM repeaters come with uplink and CTCSS tone, checked against the current AMSAT lists and SatNOGS.
+- World map with the satellite, the area that hears it and its path for 100 minutes, from the map stored in the application.
+- Passes are rows; touching one draws it on the sky chart. A pass already in progress is listed with its real start.
+- Without a position the page asks for it with one button. Alerts, position and the satellite list are folded cards.
+- QO-100 has its own view, calculates while typing and has buttons for the beacons and the emergency frequency.
+- Fixed: opened from a pass notification, the page kept the frequency of the satellite used before.
+- Fixed: the elevation could not be calculated for a satellite exactly overhead, because of rounding.
+- Weather follows the position of the phone while the application is open, anywhere in the world. The built-in Săcele / Constanța place is gone; another place is chosen from the towns of the stored map or typed. The phone's position is used only after a separate agreement and is rounded to about 1 km.
+- APRS code: filled in from the callsign after the owner confirms that it is theirs, and remembered encrypted. The code of one callsign no longer follows another. The internet area is around the phone instead of a fixed region.
+- SDR diagnosis: multiples of the stick's 28.8 MHz oscillator are no longer taken for reception, and a missing FM station leads to "check the antenna". The report names the frequency of each peak.
+- Log: received APRS packets and their positions are left out, and "Indisponibil" as a value is no longer listed as a problem.
+- Weather and remote stations name the field that is wrong and what is expected. "Alege locul" works while a forecast is loading.
+- Checked with tests and simulated screens only.
+
 ## [0.50.0] — 2026-12-26 (build 55)
 - New Receptoare / Decodoare page. The twelve signals are a list with icons, grouped, each with a plain description and how it sounds, instead of a drop-down of abbreviations.
 - One button listens and then decodes by itself; pressing it again stops early and decodes what was heard. It stays at the bottom of the screen with progress, source and level. An imported file is also decoded at once.

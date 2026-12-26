@@ -4,9 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.50.0 (build 55)
+## Sursa curentă: v0.51.0 (build 56)
 
-Pagina Receptoare / Decodoare este refăcută: semnale descrise pe înțeles, un singur buton care ascultă și apoi decodează, rezultatul sus și sfaturi când nu s-a găsit nimic. Verificat prin teste și ecrane simulate, încă nu cu semnale reale pe telefon.
+Pagina Sateliți este refăcută în jurul unui singur satelit: numărătoare inversă până la trecere, harta cerului cu direcția antenei, harta lumii și un buton care acordează receptorul. QO-100 are pagina lui. Verificat prin teste și ecrane simulate, încă nu la o trecere reală. Prognoza meteo urmează poziția telefonului, oriunde în lume, iar codul APRS se completează din indicativ după confirmare.
+
+În v0.50: Pagina Receptoare / Decodoare este refăcută: semnale descrise pe înțeles, un singur buton care ascultă și apoi decodează, rezultatul sus și sfaturi când nu s-a găsit nimic. Verificat prin teste și ecrane simulate, încă nu cu semnale reale pe telefon.
 
 În v0.49: Pagina Acasă arată vremea, opt module mari cu informații live și ce rulează acum; celelalte module se deschid dintr-un singur card. Meniurile Radio și Instrumente sunt grupate după scop. Verificat prin teste și ecrane simulate, încă nu pe telefon.
 

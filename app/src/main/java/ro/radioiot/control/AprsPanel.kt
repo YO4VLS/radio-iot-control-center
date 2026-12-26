@@ -257,16 +257,21 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
 
         // Internet
         isStatus=ui.text("Internet deconectat");ui.put(internet,isStatus)
-        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",if(sessionPass!="-1")sessionPass else vault.load(call.text.toString())?:"-1",true);passField=pass;val area=field("Filtru server",prefs.getString("isFilter","r/44.45/28.55/100")?:"r/44.45/28.55/100")
-        ui.labeled(internet,"Codul APRS, passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Se ține numai până închizi aplicația, dacă nu alegi mai jos să fie păstrat.")
-        keepPass=check("Ține minte passcode-ul pe acest telefon, criptat").apply{tag="aprs:pass:keep";isChecked=vault.kept(call.text.toString());setOnCheckedChangeListener{_,v->if(v)savePass() else vault.forget();showUse()}};ui.put(internet,keepPass!!)
-        ui.labeled(internet,"Ce zonă primesc (filtru)",area,"r/45.0/25.0/100 înseamnă stațiile aflate la cel mult 100 km de punctul 45.0 N, 25.0 E. O zonă mare aduce mult trafic.")
+        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",if(sessionPass!="-1")sessionPass else vault.load(call.text.toString())?:"-1",true);passField=pass;passOwner=AprsPasscode.owner(call.text.toString())
+        call.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,n:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,n:Int){}
+            // The code of one callsign must not follow another one.
+            override fun afterTextChanged(s:android.text.Editable?){val o=AprsPasscode.owner(s.toString());if(o!=passOwner){passOwner=o;sessionPass=vault.load(o)?:"-1";pass.setText(sessionPass)}}})
+        val area=field("Filtru server",prefs.getString("isFilter","").orEmpty().let{if(it==OLD_FILTER)"" else it})
+        ui.labeled(internet,"Codul APRS, passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Aplicația îl completează singură după ce confirmi că indicativul este al tău și îl ține minte.")
+        ui.put(internet,ui.button("Completează codul pentru indicativul meu"){askPasscode("Folosește codul"){}}.apply{tag="aprs:pass:auto"})
+        keepPass=check("Ține minte passcode-ul pe acest telefon, criptat").apply{tag="aprs:pass:keep";isChecked=prefs.getBoolean("passKeep",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("passKeep",v).apply();if(v)savePass() else vault.forget();showUse()}};ui.put(internet,keepPass!!)
+        ui.labeled(internet,"Ce zonă primesc (filtru)",area,"Gol: 100 km în jurul tău, după poziția telefonului. r/45.0/25.0/100 înseamnă stațiile aflate la cel mult 100 km de punctul 45.0 N, 25.0 E. O zonă mare aduce mult trafic.")
         ui.labeled(internet,"Server",ih,"Calculatorul prin care primești stațiile. euro.aprs2.net alege automat un server din Europa.");ui.labeled(internet,"Port",ip,"14580 este portul obișnuit, cu filtru. Schimbă-l numai dacă serverul cere altul.")
         saveConnection={prefs.edit().putString("isHost",ih.text.toString()).putString("isPort",ip.text.toString()).putString("isFilter",area.text.toString()).apply()};setFilter={area.setText(it)}
         ui.put(internet,ui.text("Conexiunea de mai jos ține cât este deschis ecranul APRS. Pentru fundal folosește urmărirea. Conectarea nu trimite poziția ta.",12f))
         ui.rows(internet,listOf(ui.button("Conectează"){connectInternet?.invoke()},ui.button("Deconectează"){disconnectIs()}),2)
         connectInternet={
-            runCatching{sessionPass=pass.text.toString();savePass();val own=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=AprsBuddies.filter(area.text.toString(),AprsBuddies.load(a))
+            runCatching{sessionPass=pass.text.toString();savePass();val own=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=AprsBuddies.filter(zone(area.text.toString()),AprsBuddies.load(a))
                 require(!AprsTrackerState.net||!AprsTrackerState.active&&!AprsTrackerState.starting){"Urmărirea este pornită și folosește deja această conexiune."};require(po in 1..65535&&h.isNotBlank())
                 save();saveConnection();route.setSelection(1);disconnectIs();val gen=isGen;val l=AprsIsLink({p->main.post{if(active&&gen==isGen)receive(p,false)}},{s->AppLog.event(a,"APRS-IS",s);main.post{if(active&&gen==isGen)isStatus.text=s}});isLink=l;l.connect(h,po,own,pw,f)
             }.onFailure{isStatus.text=it.message;Notice.makeText(a,it.message?:"Conectare nereușită",Notice.LENGTH_LONG).show()}
@@ -296,7 +301,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(fixed,ui.button("Oprește trimiterea periodică"){periodic=false;main.removeCallbacks(ticker);say("Trimiterea periodică este oprită")})
         configure={publish->
             val net=way.selectedItemPosition!=1;val rf=if(way.selectedItemPosition>=1)TrackerRf(tnc?:error("Conectează întâi stația sau TNC-ul o dată."),rfPath(),prefs.getInt("profile",0)==1) else null
-            TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString().trim().ifEmpty{"-1"},AprsBuddies.filter(area.text.toString(),AprsBuddies.load(a)),interval.text.toString().toIntOrNull()?:0,symbol.text.toString(),comment.text.toString(),publish,smart.isChecked,rf,net)
+            TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString().trim().ifEmpty{"-1"},AprsBuddies.filter(zone(area.text.toString()),AprsBuddies.load(a)),interval.text.toString().toIntOrNull()?:0,symbol.text.toString(),comment.text.toString(),publish,smart.isChecked,rf,net)
         }
 
         radioPage(radio)
@@ -362,13 +367,24 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         private val profiles=listOf("România • mobil RF","România • fix RF","Europa / Internet","ISS VHF • 145.825 MHz","ISS UHF • 437.825 MHz")
         /** Kept until the application closes; written to storage only by [AprsPasscode], at the owner's choice. */
         private var sessionPass="-1"
+        /** Written by versions up to 0.50 for everybody; it named one region. */
+        private const val OLD_FILTER="r/44.45/28.55/100"
         private const val FERRITE="Radtel RT-950 Pro cu firmware Ferrite, setări în stație: MENU 0921 Bluetooth pornit; MENU 058 Bluetooth; MENU 053 KISS; MENU 054 frecvența 144.800 MHz (slotul C)."
     }
     private var connectInternet:(()->Unit)?=null;private val useCards=ArrayList<LinearLayout>();private var useText:TextView?=null;private var useAction:Button?=null
     private fun use()=prefs.getInt("use",if(prefs.getInt("trackerWay",0)==0)0 else 1).coerceIn(0,2)
-    private var finder:RadioFinder?=null;private var beaconLocator:StationLocator?=null;private var allowing=false;private var passField:EditText?=null;private var keepPass:CheckBox?=null;private val vault by lazy{AprsPasscode(a)}
+    private var finder:RadioFinder?=null;private var beaconLocator:StationLocator?=null;private var allowing=false;private var passField:EditText?=null;private var passOwner="";private var keepPass:CheckBox?=null;private val vault by lazy{AprsPasscode(a)}
     /** Writes the passcode only when the owner ticked the box; a refused write is reported, never replaced by plain text. */
     private fun savePass(){val p=passField?.text?.toString().orEmpty().trim();if(keepPass?.isChecked==true&&AprsPasscode.valid(p)&&!vault.keep(call.text.toString(),p))say("Passcode-ul nu a putut fi păstrat criptat; rămâne numai în memorie.")}
+    /** Empty means around the phone: the last position, then the fixed one, then the locator. */
+    private fun zone(typed:String):String{
+        if(typed.isNotBlank())return typed.trim();val m=a.getSystemService(LocationManager::class.java)
+        val last=here?:if(StationLocator.allowed(a))runCatching{m.getProviders(true).mapNotNull{m.getLastKnownLocation(it)}.maxByOrNull{it.time}}.getOrNull() else null
+        val at=last?.let{it.latitude to it.longitude}?:lat.text.toString().replace(',','.').toDoubleOrNull()?.let{y->lon.text.toString().replace(',','.').toDoubleOrNull()?.let{x->y to x}}
+            ?:runCatching{HamMath.center(a.getSharedPreferences("radio_iot",0).getString("hamLocator","").orEmpty())}.getOrNull()
+        if(at==null)say("Nu știu unde ești, deci serverul nu trimite stații din jur. Permite locația sau scrie zona în Setări → Internet.")
+        return at?.let{String.format(Locale.US,"r/%.1f/%.1f/100",it.first,it.second)}.orEmpty()
+    }
     private var useNow:TextView?=null;private var otherRadio:Button?=null
     private fun trackerHere(rf:Boolean)=AprsTrackerState.active&&(if(rf)AprsTrackerState.rf else AprsTrackerState.net)
     private fun need(rf:Boolean,position:Boolean)=BeaconNeed.of(runCatching{own()}.isSuccess,rf,if(trackerHere(rf))true else if(rf)link?.ready==true else isLink?.isClosed==false,
@@ -433,10 +449,17 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun allowTx(){allowing=true;try{tx.isChecked=true}finally{allowing=false}}
     private var lastBeacon=0L
+    /** The code comes from the callsign; the owner of the callsign confirms once and it stays encrypted on the phone. */
     private fun askPasscode(yes:String,then:()->Unit){
-        val f=field("Passcode APRS","",true);val box=LinearLayout(a).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(f,LinearLayout.LayoutParams(-1,-2))}
-        AlertDialog.Builder(a).setTitle("Passcode APRS").setMessage("Serverul îl cere ca să poți trimite cu indicativul tău. Rămâne în memorie numai până închizi aplicația; îl poți păstra criptat din Setări → Internet.").setView(box).setNegativeButton("Renunță",null)
-            .setPositiveButton(yes){_,_->val v=f.text.toString().trim();if(!v.matches(Regex("[0-9]{1,6}")))say("Passcode invalid: numai cifre.") else{passField?.setText(v);then()}}.show()
+        val me=AprsPasscode.owner(call.text.toString());val code=AprsPasscode.of(me);if(code==null){say("Completează întâi indicativul tău.");return}
+        AlertDialog.Builder(a).setTitle("$me este indicativul tău?").setMessage("Ca să poți trimite, rețeaua APRS cere un cod legat de indicativ. Aplicația îl completează singură"+(if(keepPass?.isChecked==true)" și îl ține minte, criptat, pe acest telefon" else "")+".\n\nContinuă numai dacă $me este al tău și ai autorizație de radioamator.").setNegativeButton("Renunță",null)
+            .setNeutralButton("Scriu eu codul"){_,_->typePasscode(yes,then)}.setPositiveButton(yes){_,_->ui.action("APRS"){usePasscode(code);then()}}.show()
+    }
+    private fun usePasscode(v:String){passField?.setText(v);sessionPass=v;savePass();showUse()}
+    private fun typePasscode(yes:String,then:()->Unit){
+        val f=field("Codul APRS","",true);val box=LinearLayout(a).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(f,LinearLayout.LayoutParams(-1,-2))}
+        val d=AlertDialog.Builder(a).setTitle("Codul APRS").setMessage("Numai cifre, cel mult șase.").setView(box).setNegativeButton("Renunță",null).setPositiveButton(yes,null).show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{val v=f.text.toString().trim();if(!AprsPasscode.valid(v))f.error="Numai cifre, cel mult șase" else{d.dismiss();ui.action("APRS"){usePasscode(v);then()}}}
     }
     private fun choosePath(){
         val all=PathChoice.all
@@ -471,7 +494,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun showUse(){
         val u=use();useCards.forEachIndexed{i,b->if(b.isSelected!=(i==u)||b.background==null)page.mark(b,i==u)};val all=prefs.getBoolean("allSettings",false)
-        useText?.text=when(u){0->"Folosești numai telefonul și internetul. Nu se emite nimic prin radio. Vezi stațiile din zona ta, iar cu passcode poți trimite poziția și mesaje."
+        useText?.text=when(u){0->"Folosești numai telefonul și internetul. Nu se emite nimic prin radio. Vezi stațiile din zona ta, iar după ce confirmi indicativul poți trimite poziția și mesaje."
             1->"Folosești stația Radtel: telefonul vorbește cu ea prin Bluetooth, iar ea emite și recepționează prin radio. $FERRITE"
             else->"Folosești o altă stație sau un TNC care știe KISS, prin Bluetooth, cablu USB sau rețea. Emisia se face prin radio. Frecvența europeană: 144,800 MHz, setată în stație."}
         val on=if(u==0)isLink?.isClosed==false else link?.isClosed==false
