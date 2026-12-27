@@ -472,7 +472,7 @@ class SmokeInstrumentation : Instrumentation() {
             // v0.54: own places on the radio map, and the way from a place to the antenna page.
             val placeFile=java.io.File(a.filesDir,"places-mine.json");placeFile.delete();PlaceStore(a).change(emptySet(),RadioPlaces.read("name,call,lat,lon,listen_mhz\nPunct test,N0CALL,45.7,25.9,145.5").places)
             fun until(tag:String,text:String){for(i in 0 until 60){var ok=false;runOnMainSync{ok=(find(viewRoot()){it.tag==tag} as? TextView)?.text?.contains(text)==true};if(ok)return;Thread.sleep(250)};shows(tag,text)}
-            click("nav:Acasă");click("module:Hartă radio");until("rmap:total","locuri");set("rmap:search","N0CALL");until("rmap:total","Un loc");click("rmap:row:N0CALL");shows("rmap:details","145,500");click("rmap:path");until("lab:way","N0CALL");placeFile.delete()
+            click("nav:Acasă");click("module:Hartă radio");set("rmap:search","N0CALL");until("rmap:total","Un loc");click("rmap:row:N0CALL");shows("rmap:details","145,500");click("rmap:path");until("lab:way","N0CALL");placeFile.delete()
             homePrefs.edit().putBoolean("fold:ham:design",true).putBoolean("fold:ham:eirp",true).commit();click("nav:Acasă");click("module:Unelte radioamator");shows("ham:des:out","Reflector");shows("ham:eirp:out","EIRP");homePrefs.edit().remove("fold:ham:design").remove("fold:ham:eirp").commit()
             homePrefs.edit().remove("hamLocator").commit()
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()

@@ -31,6 +31,7 @@ object RadioMapV54Test {
         val all = RadioPlaces.merge(listOf(off), listOf(twin, dmr, far, dead)); check(all.map { it.id } == listOf("a", "world:2", "3", "4")) { "${all.map { it.id }}" }; check(all[0].tone == "88.5" && "hearham" in all[0].note && all[0].name == "Munte")
         fun ids(f: RadioPlaces.Filter) = RadioPlaces.pick(all, f, o).map { it.id }
         check(ids(RadioPlaces.Filter()) == listOf("a", "world:2", "3")); check(ids(RadioPlaces.Filter(km = 50.0)) == listOf("a")); check(ids(RadioPlaces.Filter(band = "70 cm", off = true)) == listOf("world:2", "4")); check(ids(RadioPlaces.Filter(mode = "C4FM")) == listOf("world:2")); check(ids(RadioPlaces.Filter("145,65")) == listOf("a", "3")); check(ids(RadioPlaces.Filter("munte")) == listOf("a")); check(ids(RadioPlaces.Filter(kinds = setOf(RadioPlace.Kind.SDR))).isEmpty())
+        RadioPlaces.search(all, RadioPlaces.Filter("YO0B", km = 50.0), o).let { (l, wide) -> check(wide && l.single().id == "world:2") }; check(RadioPlaces.search(all, RadioPlaces.Filter("YO0A", km = 50.0), o).let { !it.second && it.first.single().id == "a" }); check(RadioPlaces.search(all, RadioPlaces.Filter(km = 1.0), o).first.isEmpty())
         check("88,5" in all[0].details(o) && "Emiți pe 145,050" in all[0].details(o)) { all[0].details(o) }
 
         // Export and import keep everything, including awkward characters.

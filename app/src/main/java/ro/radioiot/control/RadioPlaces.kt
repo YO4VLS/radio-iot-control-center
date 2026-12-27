@@ -39,7 +39,7 @@ object RadioPlaces {
         return official.map { o -> add[o.id]?.let { w -> o.copy(tone = o.tone.ifBlank { w.tone }, mode = if (w.kind == RadioPlace.Kind.DIGITAL) w.mode else o.mode, note = o.note + if (w.tone.isNotBlank() || w.kind == RadioPlace.Kind.DIGITAL) " Tonul și rețeaua sunt din lista $WORLD." else "") } ?: o } + rest
     }
 
-    class Filter(val text: String = "", val kinds: Set<RadioPlace.Kind> = RadioPlace.Kind.entries.toSet(), val band: String? = null, val mode: String? = null, val km: Double? = null, val off: Boolean = false)
+    class Filter(val text: String = "", val kinds: Set<RadioPlace.Kind> = RadioPlace.Kind.entries.toSet(), val band: String? = null, val mode: String? = null, val km: Double? = null, val off: Boolean = false) { fun anywhere() = Filter(text, kinds, band, mode, null, off) }
     /** Families of modes that the lists write in different ways. */
     val modes = listOf("DMR", "D-STAR", "C4FM", "TETRA", "NXDN", "P25")
     private fun has(p: RadioPlace, m: String): Boolean { val s = (p.mode + " " + p.name).uppercase(Locale.ROOT).replace(" ", "").replace("DSTAR", "D-STAR"); return m in s || m == "C4FM" && ("YSF" in s || "FUSION" in s) }
@@ -49,6 +49,9 @@ object RadioPlaces {
             (q.isEmpty() || q in MetPlace.plain(p.call) || q in MetPlace.plain(p.name) || q in MetPlace.plain(p.note) || n.first().isDigit() && p.listen?.let(HamBands::mhz)?.startsWith(n) == true) }
         return if (own == null) l.sortedBy { it.title } else l.map { it to it.km(own) }.sortedBy { it.second }.map { it.first }
     }
+
+    /** What is searched by text and is not near is looked for everywhere; the second value says that this happened. */
+    fun search(all: List<RadioPlace>, f: Filter, own: Pair<Double, Double>?): Pair<List<RadioPlace>, Boolean> { val l = pick(all, f, own); if (l.isNotEmpty() || f.text.isBlank() || f.km == null || own == null) return l to false; val w = pick(all, f.anywhere(), own); return w to w.isNotEmpty() }
 
     // Own places, stored as JSON; the same form is used for export.
     fun json(p: RadioPlace): JSONObject = JSONObject().put("name", p.name).put("call", p.call).put("kind", p.kind.name).put("lat", p.lat).put("lon", p.lon).apply { p.listen?.let { put("listen_hz", it) }; p.input?.let { put("input_hz", it) }; if (p.tone.isNotBlank()) put("tone", p.tone); if (p.mode.isNotBlank()) put("mode", p.mode); if (p.note.isNotBlank()) put("note", p.note); if (p.url.isNotBlank()) put("url", p.url); put("source", p.source); if (p.dated.isNotBlank()) put("dated", p.dated) }
