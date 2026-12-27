@@ -465,7 +465,7 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().remove("satAlerts").remove("satAlertMin").remove("satAlertQuiet").remove("satAlertLead").remove("satNotified").commit();SatAlerts.refresh(a)
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
-            set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC")
+            set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC");click("hf:band:20 m");shows("hf:listen","14,285");click("hf:use:ft8");shows("hf:listen","FT8 · 14,074");click("hf:band:30 m");shows("hf:listen","30 m · FT8 · 10,136")
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
             check(EmStore(java.io.File(emDir,"log.json")).load().second.single().call=="N0CALL"){"Net entry not saved"};emDir.deleteRecursively()

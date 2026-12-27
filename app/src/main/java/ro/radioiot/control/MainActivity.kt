@@ -472,7 +472,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
-        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
     private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
@@ -635,7 +635,7 @@ class MainActivity : Activity() {
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx);satPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
-                "HF și propagare" -> {hfPanel=HfPanel(this,body,::listenOn,::prepareTx);hfPanel?.render()}
+                "HF și propagare" -> {hfPanel=HfPanel(this,body,footer,::listenOn,::decodeOn,::prepareTx);hfPanel?.render()}
                 "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
@@ -668,7 +668,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews()
@@ -1628,6 +1628,8 @@ class MainActivity : Activity() {
         if(hz !in 1_000_000L..6_000_000_000L){Notice.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Notice.LENGTH_LONG).show();return}
         navigate("SDR");liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;listen(hz,mode)
     }
+    /** The receiver page with a live decoder already chosen. */
+    private fun decodeOn(hz:Long,live:LiveMode){prefs.edit().putInt("sdrTab",2).apply();navigate("SDR");livePreset(hz,live)}
     private fun prepareTx(d:TxDraft){TxPanel.draft=d;navigate("Emisie HackRF")}
     private fun usbNotice(s:String){sdrMessage(s);if(screen!="SDR"&&txPanel==null&&rfPanel==null)Notice.makeText(this,s,Notice.LENGTH_LONG).show();txPanel?.notice(s);rfPanel?.notice(s)}
     private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)
