@@ -327,7 +327,7 @@ class MainActivity : Activity() {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
         AppLog.deviceHeader(this)
-        SatAlerts.refresh(this);runCatching{Station.migrate(this)}
+        SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{WeatherUpdates.keep(this)}
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
@@ -355,6 +355,7 @@ class MainActivity : Activity() {
             if(intent?.hasExtra("open_sat")==true){openSat(intent);screen="Sateliți și QO-100"}
             if(intent?.data?.host=="ha-auth"){screen="Home Assistant";haStatus[haSlot]="Sesiune OAuth absentă. Reia autentificarea.";intent.data=null}
             draw()
+            window.decorView.post{ui.action("Poziție"){OwnPlace.first(this,ownPlace)}}
         } catch(e:Exception) {
             CrashJournal.record(this,"Pornire",e)
             showRecovery()
@@ -378,6 +379,7 @@ class MainActivity : Activity() {
     private fun safeClose(area:String, close:()->Unit) {
         try { close() } catch(e:Exception) { CrashJournal.record(this,area,e) }
     }
+    private val ownPlace by lazy{OwnPlace.Follower(this)}
     private var sdrDiagPanel:SdrDiagPanel?=null
     /** The receiver can serve one task at a time. */
     private fun sdrDiagBusy()=when{txActive->"Oprește mai întâi emisia";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția din SDR";else->null}
@@ -414,14 +416,14 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
-        dashboardResumed=true;BetaWatch.foreground(this,true)
+        dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close()
         BetaWatch.foreground(this,false)
         WeatherData.flush()
-        dashboardResumed=false;homeLive?.pause()
+        dashboardResumed=false;ownPlace.pause();homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
         safeClose("MeshCore — pauză"){meshPanel?.pause()}
         dashboardHandler.removeCallbacks(dashboardTicker)
@@ -473,6 +475,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         permissions.forEachIndexed{i,p->AppLog.event(this,"PERMISIUNE",p.substringAfterLast('.')+if(grantResults.getOrNull(i)==android.content.pm.PackageManager.PERMISSION_GRANTED)": acordată" else ": refuzată")}
+        ui.action("Permisiune poziție"){OwnPlace.permissionResult(this,ownPlace,requestCode)}
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiune cameră"){CodeScanner.permissionResult(this,requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
@@ -664,7 +667,7 @@ class MainActivity : Activity() {
                 "Diagnostice" -> diagnostics()
                 "Setări" -> {
                     title("Setări","Pentru toată aplicația. Schimbările se păstrează imediat.")
-                    val set=SettingsPanel(this,body);settingsPanel=set;set.header()
+                    val set=SettingsPanel(this,body){OwnPlace.ask(this,ownPlace)};settingsPanel=set;set.header()
                     put(body,button("Închide aplicația complet"){exitApp()}.apply{tag="set:exit"},8)
                     set.section("Stația mea"){set.station()};set.section("Radio"){set.radio()};set.section("Aspect"){}
                     ThemeSettingsPanel(this,body){

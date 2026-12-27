@@ -264,7 +264,7 @@ class SmokeInstrumentation : Instrumentation() {
                 check(open==LanSweep.Answer.OPEN&&refused==LanSweep.Answer.REFUSED){"Sweep on Android: open=$open refused=$refused"}}
             check(HackRfRx.le(0x12345678).contentEquals(byteArrayOf(0x78,0x56,0x34,0x12)))
             val homePrefs=targetContext.getSharedPreferences("radio_iot",0)
-            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("satAuto",false).commit()
+            homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("placeAsked",true).putBoolean("satGps",false).putBoolean("satAuto",false).commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
@@ -449,7 +449,7 @@ class SmokeInstrumentation : Instrumentation() {
             fun qoAimed():Boolean{fun t(x:String)=(find(viewRoot()){it.tag==x} as? TextView)?.text?.toString().orEmpty()
                 val at=Regex("Locul tău: ([A-R]{2}[0-9]{2}[A-X]{0,2})",RegexOption.IGNORE_CASE).find(t("lab:place"))?.groupValues?.get(1)?:return false;val shown=Regex("elevație (-?[0-9]+)°").find(t("lab:facts"))?.groupValues?.get(1)?.toInt()?:return false
                 val (y,x)=HamMath.center(at.uppercase());return kotlin.math.abs(SatMath.geo(y,x,SatMath.QO100_LON).elevation-shown)<=1}
-            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");shows("sat:qo:aim","Îndreaptă antena");click("sat:qo:aim");waitFor("QO-100 in the compass"){qoAimed()};shows("lab:target","QO-100");set("lab:search","q100");click("lab:pick:QO-100");shows("lab:facts","Azimut");click("nav:Acasă");click("module:Sateliți și QO-100");click("sat:view:pass")
+            homePrefs.edit().putBoolean("satGps",true).commit();click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");shows("sat:qo:aim","Îndreaptă antena");click("sat:qo:aim");waitFor("QO-100 in the compass"){qoAimed()};shows("lab:target","QO-100");set("lab:search","q100");click("lab:pick:QO-100");shows("lab:facts","Azimut");click("nav:Acasă");click("module:Sateliți și QO-100");click("sat:view:pass")
             runOnMainSync{check((find(viewRoot()){it.tag=="sat:auto"} as android.widget.CheckBox).isChecked.not()){"Manual locator did not switch off GPS"}}
             // Linear transponder: tuning one direction moves the other; the transmitter opens with the linked uplink.
             val satDir=java.io.File(a.filesDir,"satellites");satDir.mkdirs();java.io.File(satDir,"gp.csv").writeText(OrbitData.format(listOf(orbit.copy(id=44909,name="RS-44",epochMs=System.currentTimeMillis()))))
@@ -475,7 +475,7 @@ class SmokeInstrumentation : Instrumentation() {
             for(i in 0 until 60){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="sat:alert:next"} as TextView).text.contains("RS-44")};if(ready)break;Thread.sleep(250)}
             shows("sat:alert:next","RS-44");shows("sat:alert:exact",if(SatAlerts.exact(a))"exactă" else "aproximativă")
             homePrefs.edit().remove("satAlerts").remove("satAlertMin").remove("satAlertQuiet").remove("satAlertLead").remove("satNotified").commit();SatAlerts.refresh(a)
-            satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
+            satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").putBoolean("satGps",false).commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC");click("hf:band:20 m");shows("hf:listen","14,285");click("hf:use:ft8");shows("hf:listen","FT8 · 14,074");click("hf:band:30 m");shows("hf:listen","30 m · FT8 · 10,136")
             homePrefs.edit().putString("hamLocator","KN25").commit()
@@ -574,6 +574,10 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:Meteo");
             // No built-in place: the page asks for the phone's position or a town.
             shows("met:place","Prognoza din locul tău");shows("met:go","Folosește poziția mea");check(MetPlace.read(MetPlace.prefs(a))==null){"Built-in forecast place"}
+            // v0.60: the background update needs the agreement for MET, runs every 30 minutes and ends with it.
+            run{val s=a.getSystemService(android.app.job.JobScheduler::class.java);val p=MetPlace.prefs(a);WeatherUpdates.enable(a,true);check(s.getPendingJob(WeatherUpdates.JOB)==null){"Background forecast without agreement"}
+                p.edit().putBoolean("accepted",true).putBoolean("gpsOk",true).commit();WeatherUpdates.keep(a);check(s.getPendingJob(WeatherUpdates.JOB)?.let{it.isPersisted&&it.intervalMillis==1_800_000L}==true){"Background forecast job"}
+                WeatherUpdates.enable(a,false);check(s.getPendingJob(WeatherUpdates.JOB)==null){"Background forecast still scheduled"};p.edit().clear().commit()}
             MetPlace.prefs(a).edit().putBoolean("auto",false).putString("name","Anchorage").putString("lat","61.22").putString("lon","-149.90").commit();check(MetPlace.read(MetPlace.prefs(a))?.name=="Anchorage");MetPlace.prefs(a).edit().clear().commit()
             waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
             check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}
@@ -647,7 +651,23 @@ class SmokeInstrumentation : Instrumentation() {
             // Station data are entered once and reach the other modules.
             click("nav:Setări");set("set:call","n1call");set("set:locator","kn34ab")
             check(homePrefs.getString("hamCall","")=="N1CALL"&&homePrefs.getString("hamLocator","")=="KN34AB"&&aprsPrefs.getString("call","").orEmpty().startsWith("N1CALL")){"Station data"}
+            check(!OwnPlace.following(a)){"A typed locator must not follow the phone"}
             for(n in listOf("Permisiuni","Stația mea"))click("set:go:$n")
+            // v0.60: one question for the position; refusing leaves every service off, agreeing covers the services it names.
+            run{val asks=OwnPlace.Follower(a);fun window(t:String)=windows().firstOrNull{w->find(w){it is TextView&&it.text.toString()==t}!=null}
+                fun press(t:String,id:Int){waitFor("Window \"$t\" did not open"){window(t)!=null};runOnMainSync{find(window(t)!!){it.id==id}!!.performClick()};waitForIdleSync()}
+                val q="Folosești poziția telefonului?";homePrefs.edit().putBoolean("placeAsked",false).commit();MetPlace.prefs(a).edit().clear().commit();HfLive.accept(a,false);PropStore.accept(a,false)
+                runOnMainSync{OwnPlace.first(a,asks)};press(q,android.R.id.button2);waitFor("Answer not kept"){OwnPlace.asked(a)}
+                check(!MetPlace.accepted(MetPlace.prefs(a))&&!HfLive.accepted(a)&&!PropStore.accepted(a)&&!OwnPlace.following(a)){"Services on after refusal"}
+                // Android's own window is outside this process, so the permission is given here before agreeing. The second run on the wide screen already has both.
+                for(p in StationLocator.permissions.reversed())uiAutomation.grantRuntimePermission(a.packageName,p);waitFor("Location permission"){StationLocator.allowed(a)};val always=OwnPlace.always(a)
+                runOnMainSync{OwnPlace.first(a,asks);check(window(q)==null){"Position asked twice"};OwnPlace.ask(a,asks)};press(q,android.R.id.button1)
+                waitFor("Agreement not applied"){MetPlace.accepted(MetPlace.prefs(a))&&WeatherUpdates.on(a)&&HfLive.accepted(a)&&PropStore.accepted(a)&&OwnPlace.following(a)}
+                val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);check(jobs.getPendingJob(WeatherUpdates.JOB)!=null){"Background update not scheduled"}
+                if(!always){press("Și cu aplicația închisă?",android.R.id.button2);check(!OwnPlace.background(a)){"Background position without permission"}
+                    uiAutomation.grantRuntimePermission(a.packageName,"android.permission.ACCESS_BACKGROUND_LOCATION");waitFor("Background position"){OwnPlace.background(a)}}
+                WeatherUpdates.enable(a,false);check(!OwnPlace.needed(a)&&jobs.getPendingJob(WeatherUpdates.JOB)==null){"Position read without need"}
+                MetPlace.prefs(a).edit().clear().commit();HfLive.accept(a,false);PropStore.accept(a,false);homePrefs.edit().putBoolean("satGps",false).putString("hamLocator","KN34AB").commit()}
             click("nav:Acasă");click("module:APRS");click("aprs:use:1");shows("aprs:path","WIDE1-1");shows("aprs:use:now","Neconectat");check(!AprsTrackerState.active);aprsPrefs.edit().clear().commit()
             click("nav:Acasă")
             // Every theme, accent and size must apply immediately, persist and keep modules reachable.

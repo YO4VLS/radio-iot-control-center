@@ -61,15 +61,19 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         val p = MetPlace.prefs(a); val accepted = MetPlace.accepted(p); follower.tick(); val at = MetPlace.read(p)
         work {
             // MET's own expiry time decides when a new download is allowed; until then this is a local read.
-            val c = if (accepted && at != null) runCatching { MetClient.fetch(a.applicationContext, at.lat, at.lon) }.getOrNull() ?: MetClient.cached(a, at.lat, at.lon) else null
+            // The stored forecast is shown at once; a slow or missing connection does not leave the card empty.
+            val old = if (accepted && at != null) MetClient.cached(a, at.lat, at.lon) else null; if (old != null) write(old, at, p, accepted)
+            if (accepted && at != null && (old == null || old.expires <= System.currentTimeMillis())) write(runCatching { MetClient.fetch(a.applicationContext, at.lat, at.lon) }.getOrNull() ?: old, at, p, accepted) else if (old == null) write(null, at, p, accepted)
+        }
+    }
+    private fun write(c: MetClient.Cache?, at: MetPlace.Place?, p: android.content.SharedPreferences, accepted: Boolean) {
             val station = WeatherData.outdoor(System.currentTimeMillis())
             ui {
-                val point = c?.let { MetMath.nearest(it.data.points, System.currentTimeMillis()) }
-                val text = when { point != null -> weatherLine(point) + "\n" + at!!.name + (if (station.isBlank()) "" else " • Senzor: $station"); station.isNotBlank() -> "Senzor: $station"; accepted && at == null -> if (!MetPlace.auto(p)) "Atinge și alege un loc" else if (StationLocator.allowed(a)) "Caut poziția telefonului…" else "Atinge și permite locația sau alege un oraș"; accepted -> "Prognoză indisponibilă • reîncerc"; else -> "Atinge pentru prognoza din locul tău" }
+                val now = System.currentTimeMillis(); val point = c?.let { MetMath.nearest(it.data.points, now) }?.takeIf { kotlin.math.abs(it.time - now) <= WeatherUpdates.NEAR }
+                val text = when { point != null -> weatherLine(point) + "\n" + at!!.name + " • actualizat la " + WeatherUpdates.time(c!!.retrieved, now) + (if (station.isBlank()) "" else " • Senzor: $station"); station.isNotBlank() -> "Senzor: $station"; accepted && at == null -> if (!MetPlace.auto(p)) "Atinge și alege un loc" else if (StationLocator.allowed(a)) "Caut poziția telefonului…" else "Atinge și permite locația sau alege un oraș"; accepted && c != null -> "Prognoza salvată este veche, de la ${WeatherUpdates.time(c.retrieved, now)} • reîncerc"; accepted -> "Prognoză indisponibilă • reîncerc"; else -> "Atinge pentru prognoza din locul tău" }
                 show("Meteo", text, if (point == null && station.isBlank()) ui.muted else ui.fg)
                 if (point != null && symbol != point.symbol) glyph?.let { box -> symbol = point.symbol; box.removeAllViews(); box.addView(MetWeatherGlyph(a, point.symbol), LinearLayout.LayoutParams(ui.dp(58), ui.dp(52))) }
             }
-        }
     }
     private fun satellites() {
         val prefs = a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE); val loc = prefs.getString("hamLocator", "").orEmpty(); val id = prefs.getInt("satId", 25544)

@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.59.0 (build 64)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.60.0 (build 65)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.59.0 (build 64)
+## Current source — v0.60.0 (build 65)
+The weather forecast is also refreshed in the background, about every 30 minutes, for the last known place. The Meteo card shows the time of the last update, and the log records where a forecast stopped, without coordinates. Android may delay background checks.
+
+### Previous — v0.59.0 (build 64)
 APRS can be received directly with an RTL-SDR or HackRF connected to the phone; with a HackRF or PortaPack a prepared packet can also be transmitted, only after the owner confirms it. The SDR page starts with the bands, the waterfall is smaller and adjustable, and FT8 lists show the country. Not tried yet with a real receiver or on the air.
 
 ### Previous — v0.58.0 (build 63)

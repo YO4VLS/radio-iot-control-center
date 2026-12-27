@@ -20,7 +20,7 @@ object AppExit {
         return listOfNotNull(
             "Atenție: este în curs o emisie sau o scriere. Dacă scrii firmware, așteaptă să se termine; întreruperea poate lăsa dispozitivul nefuncțional.".takeIf { busy },
             (if (stops.isEmpty()) "Se opresc toate conexiunile." else "Se opresc ${stops.dropLast(1).joinToString(", ").let { if (it.isEmpty()) stops.last() else it + " și " + stops.last() }}, împreună cu toate conexiunile.") + " Setările se păstrează.",
-            "Alertele meteo și de sateliți rămân active: Android pornește aplicația scurt pentru ele. Le poți opri din Setări și din Sateliți.".takeIf { alerts }
+            "Alertele meteo și de sateliți și actualizarea prognozei din fundal rămân active: Android pornește aplicația scurt pentru ele. Le poți opri din Meteo, din Setări și din Sateliți.".takeIf { alerts }
         ).joinToString("\n\n")
     }
 
@@ -29,7 +29,7 @@ object AppExit {
 
     fun ask(a: Activity, writing: Boolean) {
         val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
-        val alerts = WeatherAlerts.enabled(a) || SatAlerts.rules(a).ids.isNotEmpty()
+        val alerts = WeatherAlerts.enabled(a) || WeatherUpdates.on(a) || SatAlerts.rules(a).ids.isNotEmpty()
         AlertDialog.Builder(a).setTitle("Închizi aplicația complet?")
             .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy }))
             .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()

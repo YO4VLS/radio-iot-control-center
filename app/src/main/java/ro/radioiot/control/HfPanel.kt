@@ -48,7 +48,7 @@ class HfPanel(private val a: Activity, private val root: LinearLayout, private v
         ui.put(live, ui.text(say, 15f).apply { tag = "hf:live" }, 10)
         if (l == null) { ui.put(live, ui.button("Folosește poziția telefonului", ButtonKind.PRIMARY) { position() }.apply { tag = "hf:where" }, 4)
             if (!typing) ui.put(live, ui.button("Scriu locatorul", ButtonKind.NORMAL) { typing = true; showLive() }.apply { tag = "hf:type" }, 6)
-            else { val f = form.field("", caps = true).apply { tag = "hf:locator" }; ui.labeled(live, "Locatorul meu (de exemplu KN34)", f); ui.put(live, ui.button("Salvează locatorul", ButtonKind.NORMAL) { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) place(v) else { f.error = "Exemplu: KN34 sau KN34AB"; f.requestFocus() } }.apply { tag = "hf:save" }, 6) }
+            else { val f = form.field("", caps = true).apply { tag = "hf:locator" }; ui.labeled(live, "Locatorul meu (de exemplu KN34)", f); ui.put(live, ui.button("Salvează locatorul", ButtonKind.NORMAL) { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) { OwnPlace.typed(a, v); place(v) } else { f.error = "Exemplu: KN34 sau KN34AB"; f.requestFocus() } }.apply { tag = "hf:save" }, 6) }
             if (status.isNotBlank()) ui.put(live, ui.text(status, 13f), 6) }
         val seen = if (wide) open else open.filterIndexed { i, b -> i < FEW || b.name == band }
         for (b in seen) ui.put(live, row(b), 6)
