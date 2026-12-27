@@ -40,12 +40,14 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout, pri
         note = ui.text("", 13f); ui.put(c, note!!, 4); place(Station.locator(a))
         ui.rows(c, listOf(ui.button("Ia locatorul din GPS", ButtonKind.NORMAL) { gps() }.apply { tag = "set:gps" }, ui.button("Folosește-l și la Meteo", ButtonKind.NORMAL) { weather() }.apply { tag = "set:weather" }), 2, 2)
         follow = android.widget.CheckBox(a).apply { text = "Locatorul urmează telefonul"; tag = "set:follow"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = OwnPlace.following(a); setOnCheckedChangeListener { _, v -> if (!own) { OwnPlace.follow(a, v); if (v && StationLocator.allowed(a)) gps(); showFollow() } } }; ui.put(c, follow!!, 0)
-        followText = ui.text("", 13f).apply { tag = "set:place" }; ui.put(c, followText!!, 4); allow = ui.button("", ButtonKind.NORMAL) { if (StationLocator.allowed(a) && OwnPlace.asked(a)) OwnPlace.askAlways(a) else ask() }.apply { tag = "set:allow" }; ui.put(c, allow!!, 0); showFollow()
+        followText = ui.text("", 13f).apply { tag = "set:place" }; ui.put(c, followText!!, 4); allow = ui.button("", ButtonKind.NORMAL) { if (StationLocator.allowed(a) && OwnPlace.asked(a)) OwnPlace.askAlways(a) else ask() }.apply { tag = "set:allow" }; ui.put(c, allow!!, 0)
+        homeCard = HomePlaceCard(a, ui, root, ask) { own = true; try { locator?.setText(Station.locator(a)) } finally { own = false }; showFollow() }; showFollow()
     }
+    private var homeCard: HomePlaceCard? = null
     private var own = false; private var follow: android.widget.CheckBox? = null; private var followText: TextView? = null; private var allow: android.widget.Button? = null
     /** Also called when the user returns from Android's permission screen. */
     fun showFollow() { val ok = StationLocator.allowed(a); val always = OwnPlace.always(a); val on = OwnPlace.following(a); own = true; follow?.isChecked = on; own = false
-        followText?.text = OwnPlace.state(ok, always, on, OwnPlace.needed(a)); allow?.text = if (ok) "Permite și cu aplicația închisă" else "Permite poziția"; allow?.visibility = if (always) View.GONE else View.VISIBLE }
+        followText?.text = OwnPlace.state(ok, always, on, OwnPlace.needed(a)); allow?.text = if (ok) "Permite și cu aplicația închisă" else "Permite poziția"; allow?.visibility = if (always) View.GONE else View.VISIBLE; homeCard?.show() }
     private fun place(s: String) { note?.text = when { s.isBlank() -> "Locator necompletat."; HamMath.validLocator(s.trim()) -> HamMath.center(s.trim()).let { String.format(Locale.ROOT, "Centrul zonei: %.3f, %.3f", it.first, it.second) }; else -> "Locator incomplet. Exemplu: KN34 sau KN34AB." } }
     private fun gps() {
         if (!StationLocator.allowed(a)) { a.requestPermissions(StationLocator.permissions, LOCATION); return }

@@ -19,7 +19,7 @@ class PropPanel(private val a: Activity, private val root: LinearLayout, private
     private lateinit var top: LinearLayout; private lateinit var place: FrameLayout; private lateinit var filters: LinearLayout; private lateinit var card: LinearLayout; private lateinit var list: LinearLayout; private lateinit var map: AprsMapView; private lateinit var mapView: View; private lateinit var alerts: LinearLayout
     private var links = emptyList<RadioLink>(); private var result: PropStore.Result? = null; private var band: String? = null; private var way = 0; private var chosen: RadioLink? = null; private var rows = 10; private var busy = false; private var error: String? = null; private var note = ""; private var refit = true; private var turn = 0
     private var link: DxLink? = null; private var online = false; private var dxState = ""; private var drawing = false
-    private val finder = StationLocator(a, { l, _ -> if (!closed) runCatching { HamMath.locator(l.latitude, l.longitude) }.onSuccess { a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).edit().putString("hamLocator", it).apply(); note = ""; refit = true; load() } }) { s -> if (!closed) { note = s; draw() } }
+    private val finder = StationLocator(a, { l, _ -> if (!closed) runCatching { OwnPlace.square(a, l.latitude, l.longitude) }.onSuccess { a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).edit().putString("hamLocator", it).apply(); note = ""; refit = true; load() } }) { s -> if (!closed) { note = s; draw() } }
     private val again = Runnable { if (!closed) load() }
 
     fun close() { closed = true; finder.stop(); link?.close(); link = null; if (::map.isInitialized) map.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }

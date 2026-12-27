@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "ro.radioiot.control"
     compileSdk = 35
-    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 65; versionName = "0.60.0"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
+    defaultConfig { applicationId = "ro.radioiot.control"; minSdk = 26; targetSdk = 35; versionCode = 66; versionName = "0.61.0"; testInstrumentationRunner = "ro.radioiot.control.SmokeInstrumentation" }
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))

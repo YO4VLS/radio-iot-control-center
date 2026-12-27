@@ -109,7 +109,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     }
     fun permissionResult(code: Int) { if (code == NOTIFY && !closed && ::alerts.isInitialized) { showAlerts(); return }; if (code != LOCATION || closed || !::gps.isInitialized) return; if (StationLocator.allowed(a)) { if (auto.isChecked) position(false) } else gps.text = "Locația nu este permisă. Completează locatorul manual." }
     private fun located(l: android.location.Location, fresh: Boolean) {
-        if (closed || !auto.isChecked) return; val s = runCatching { HamMath.locator(l.latitude, l.longitude) }.getOrNull() ?: return
+        if (closed || !auto.isChecked) return; val s = runCatching { OwnPlace.square(a, l.latitude, l.longitude) }.getOrNull() ?: return
         gpsFrom = "Poziția telefonului, ${AprsGeo.age(l.time, System.currentTimeMillis())}${if (fresh) "" else " (ultima cunoscută)"}"; gps.text = gpsFrom
         if (locator.text.toString().trim().uppercase(Locale.ROOT) != s) { own = true; try { locator.setText(s) } finally { own = false } }
     }

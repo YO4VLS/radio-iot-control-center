@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 
 /** Contact log with ADIF exchange, locators and RF calculators. Works offline; nothing is uploaded. */
 class HamToolsPanel(private val a: Activity, private val root: LinearLayout, private val listen: (Long, RxMode) -> Unit = { _, _ -> }, private val go: (String) -> Unit = {}) {
-    companion object { const val ADIF_IN = 7961; const val ADIF_OUT = 7962 }
+    companion object { const val ADIF_IN = 7961; const val ADIF_OUT = 7962; /** Set by the home card, to open the page at the nearest repeaters. */ var near = false }
     private val ui = PanelUi(a)
     private val prefs = a.getSharedPreferences(AppTheme.PREFS, Activity.MODE_PRIVATE)
     private val store = QsoStore(File(a.filesDir, "qso/log.adi"))
@@ -33,7 +33,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
     private lateinit var list: LinearLayout
     private lateinit var count: TextView
     private lateinit var worked: TextView
-    private val utc = object : Runnable { override fun run() { if (closed) return; clock?.text = "UTC " + format("dd.MM.yyyy HH:mm:ss"); heard(); main.postDelayed(this, 1000) } }
+    private val utc = object : Runnable { override fun run() { if (closed) return; clock?.text = "UTC " + format("dd.MM.yyyy HH:mm:ss"); heard(); follow?.invoke(); main.postDelayed(this, 1000) } }
     private var clock: TextView? = null
     private fun format(p: String, at: Date = Date()) = SimpleDateFormat(p, Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(at)
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
@@ -63,11 +63,31 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
     fun render() {
         ui.put(root, ui.text("Unelte radioamator", 26f, true), 4)
         clock = ui.text("", 15f).also { ui.put(root, it, 12) }; utc.run()
-        qsoForm(); qsoList(); locators(); repeaters(); plan(); tones(); calculators()
+        nearby(); qsoForm(); qsoList(); locators(); repeaters(); plan(); tones(); calculators()
         io.execute {
             val result = runCatching { store.load() }
             main.post { if (!closed) result.onSuccess { log = it; ready = true; refresh() }.onFailure { count.text = "Jurnalul QSO nu poate fi citit: ${it.message}. Nu se salvează nimic peste el." } }
         }
+    }
+
+    private var follow: (() -> Unit)? = null
+    private fun nearby() {
+        if (near) { near = false; prefs.edit().putBoolean("fold:ham:near", true).apply() }
+        val c = ui.foldCard(root, "Repetoare aproape de tine", "ham:near", open = true); val state = ui.text("Se citește lista…", 13f).apply { tag = "ham:near:state" }; val out = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; tag = "ham:near:list" }; ui.put(c, state, 4); ui.put(c, out, 0)
+        var all: List<Repeater>? = null; var seen: Any? = this
+        follow = { val at = OwnPlace.position(a); val l = all; if (l != null && at != seen) { seen = at; out.removeAllViews(); val today = format("yyyy-MM-dd")
+            val near = at?.let { Repeater.near(l, it, 5) }.orEmpty()
+            state.text = if (at == null) "Permite poziția sau completează „Locatorul meu” ca să le vezi pe cele apropiate." else if (near.isEmpty()) Repeater.NONE else if (OwnPlace.following(a)) "Lista se schimbă pe măsură ce te deplasezi. Atinge un repetor pentru ascultare și hartă." else "Față de locatorul ${Station.locator(a)}. Atinge un repetor pentru ascultare și hartă."
+            near.forEach { r -> ui.put(out, ui.button(r.nearLine(at, today), ButtonKind.NORMAL) { showRepeater(r, at) }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) } } }
+        io.execute { val r = runCatching { Repeater.load(a) }; main.post { if (!closed) r.onSuccess { all = it; follow?.invoke() }.onFailure { state.text = "Lista nu poate fi citită: ${it.message}" } } }
+    }
+    private fun showRepeater(r: Repeater, from: Pair<Double, Double>?) { val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; lateinit var d: AlertDialog
+        fun act(name: String, t: String, main: Boolean = false, f: () -> Unit) = ui.button(name, if (main) ButtonKind.PRIMARY else ButtonKind.NORMAL) { d.dismiss(); f() }.apply { tag = t }
+        val m = if (r.kind == Repeater.Kind.BEACON) RxMode.USB else RxMode.NFM; val hear = r.listen in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ; val id = r.mine.ifBlank { r.id }
+        ui.put(box, ui.text(r.details(from, format("yyyy-MM-dd")), 14.5f).apply { tag = "ham:rep:details"; setTextIsSelectable(true) }, 10)
+        ui.rows(box, listOfNotNull(if (hear) act("Ascultă în SDR", "ham:rep:listen", true) { listen(r.listen, m) } else null, if (hear) act("Salvează în SDR", "ham:rep:keep") { remember(r.title, r.listen, m) } else null,
+            act("Corectează", "ham:rep:fix") { RadioMapPanel.start = id to true; go("Hartă radio") }, act("Pe hartă, cu direcția", "ham:rep:onmap") { RadioMapPanel.start = id to false; go("Hartă radio") }), 2, 4)
+        d = AlertDialog.Builder(a).setTitle(r.title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); d.show()
     }
 
     private fun qsoForm() {
@@ -297,13 +317,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         fun from() = prefs.getString("hamLocator", "").orEmpty().takeIf { HamMath.validLocator(it) }?.let { HamMath.center(it) }
         val find = EditText(a).apply { setSingleLine(true); hint = "Agigea, YO3KRL sau 439,025"; tag = "ham:rep:find" }
         val old = CheckBox(a).apply { text = "Arată și autorizațiile expirate"; tag = "ham:rep:old"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("repOld", true) }
-        fun show(r: Repeater) { val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; lateinit var d: AlertDialog
-            fun act(name: String, t: String, main: Boolean = false, f: () -> Unit) = ui.button(name, if (main) ButtonKind.PRIMARY else ButtonKind.NORMAL) { d.dismiss(); f() }.apply { tag = t }
-            val m = if (r.kind == Repeater.Kind.BEACON) RxMode.USB else RxMode.NFM; val hear = r.listen in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ; val id = r.mine.ifBlank { r.id }
-            ui.put(box, ui.text(r.details(from(), format("yyyy-MM-dd")), 14.5f).apply { tag = "ham:rep:details"; setTextIsSelectable(true) }, 10)
-            ui.rows(box, listOfNotNull(if (hear) act("Ascultă în SDR", "ham:rep:listen", true) { listen(r.listen, m) } else null, if (hear) act("Salvează în SDR", "ham:rep:keep") { remember(r.title, r.listen, m) } else null,
-                act("Corectează", "ham:rep:fix") { RadioMapPanel.start = id to true; go("Hartă radio") }, act("Pe hartă, cu direcția", "ham:rep:onmap") { RadioMapPanel.start = id to false; go("Hartă radio") }), 2, 4)
-            d = AlertDialog.Builder(a).setTitle(r.title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); d.show() }
+        fun show(r: Repeater) = showRepeater(r, from())
         // The map is built on first use: it holds threads and a tile cache.
         var sites = emptyList<Repeater.Site>(); var onMap = false; var gps: Pair<Double, Double>? = null; val mapBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "ham:rep:map" }
         fun mark(l: List<Repeater>, today: String) { val m = repeaterMap ?: return; sites = Repeater.sites(l); val now = System.currentTimeMillis()

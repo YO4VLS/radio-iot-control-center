@@ -6,6 +6,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.61.0] — 2026-12-27 (build 66)
+- Home and road: a home locator (six or eight characters, typed or taken with "Aici este acasă") is used near home, and the phone is followed elsewhere. Modes Automat, Acasă and Pe drum on the home page and in Settings. Leaving home needs a little more distance than arriving, so the locator does not swing at the edge.
+- "Unde sunt" card on the home page: locator, nearest town, altitude, sunrise and sunset, nearest repeater. Altitude is above sea level on Android 14 or newer; on older phones it is the GPS height and is marked so.
+- "Repetoare aproape de tine" at the top of the amateur radio tools: the five nearest with shift, distance, direction and tone when known. The list follows the position; the ANCOM list covers only Romania and does not publish tones.
+- With the application on the screen, a new position is requested every 5 minutes, or every minute while moving; before, one up to 10 minutes old was accepted.
+- Checked with tests and simulated screens only.
+
 ## [0.60.0] — 2026-12-27 (build 65)
 - One question at the first start for the position of the phone, requested by the owner. It names the services that receive something (MET Norway: coordinates rounded to about 1 km; WSPR.live and PSK Reporter: the four-character square) and replaces their separate questions. Refusing keeps the earlier behaviour. APRS position is still published only at the user's command.
 - The station locator follows the phone in the whole application, not only in Satellites; a locator written by hand switches this off. State and buttons in Settings. After this update a locator written earlier follows the phone again if the option in Satellites was on.

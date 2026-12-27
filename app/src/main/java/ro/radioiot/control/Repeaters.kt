@@ -32,6 +32,7 @@ data class Repeater(val call: String, val name: String, val tx: Long?, val rx: L
     fun km(from: Pair<Double, Double>) = AprsProtocol.distance(from.first, from.second, lat, lon)
     fun line(from: Pair<Double, Double>?, today: String) = "${mhz(listen)} MHz • $title\n" + listOfNotNull(if (beacon) "radiobaliză" else shift(), if (kind == Kind.BEACON) null else kind.title.takeIf { kind != Kind.OTHER },
         from?.let { val k = km(it); if (k < 3) "sub 3 km" else "${Math.round(k)} km spre ${AprsGeo.compass(AprsGeo.bearing(it.first, it.second, lat, lon))}" }, tone.takeIf { it.isNotBlank() }?.let { "ton ${it.replace('.', ',')}" }, net.takeIf { it.isNotBlank() }, when (works) { true -> "funcționează, notat de tine"; false -> "oprit, notat de tine"; null -> if (valid(today)) null else "autorizație expirată în listă" }).joinToString(" • ")
+    fun nearLine(from: Pair<Double, Double>?, today: String) = line(from, today) + if (kind == Kind.FM && tone.isBlank()) " • tonul nu este în listă" else ""
     fun details(from: Pair<Double, Double>?, today: String): String { val d = until.split('-').reversed().joinToString("."); return listOfNotNull(
         tx?.let { "Emite pe ${mhz(it)} MHz: aici asculți." }, rx?.let { "Ascultă pe ${mhz(it)} MHz: aici emiți tu." }, if (beacon) null else "Diferență: ${shift()}.",
         if (swapped) "Atenție: în listă, intrarea și ieșirea par inversate față de planul IARU. Verifică ascultând pe ambele." else null,
@@ -65,6 +66,9 @@ data class Repeater(val call: String, val name: String, val tx: Long?, val rx: L
         fun load(c: android.content.Context, own: Boolean = true): List<Repeater> { fun <T> lines(n: String, f: (Sequence<String>) -> T) = c.assets.open(n).bufferedReader().useLines(f)
             val raw = lines(ASSET) { parse(it) }; val l = lines(PLACES) { p -> lines(NOTES) { n -> book(raw, p, n) } }
             return if (own) corrected(l, runCatching { PlaceStore(c).all().fixes }.getOrDefault(emptyMap())) else l }
+        const val NONE = "Niciun repetor din listă la mai puțin de 200 km. Lista cuprinde numai România."
+        /** Voice and digital repeaters around a place; those the owner noted as stopped are left out. */
+        fun near(all: List<Repeater>, from: Pair<Double, Double>, count: Int, limit: Double = 200.0) = all.filter { !it.beacon && it.kind != Kind.APRS && it.kind != Kind.BEACON && it.works != false }.map { it to it.km(from) }.filter { it.second <= limit }.sortedWith(compareBy({ it.second }, { it.first.listen })).take(count).map { it.first }
         /** Search by call sign, name or frequency; nearest first when a position is known. */
         fun pick(all: List<Repeater>, text: String, band: String?, kind: Kind?, expired: Boolean, today: String, from: Pair<Double, Double>?): List<Repeater> { val q = MetPlace.plain(text.trim()); val l = select(all, text, band, kind, expired, today, from)
             // Those at the typed town come before those that only have it in the neighbourhood.

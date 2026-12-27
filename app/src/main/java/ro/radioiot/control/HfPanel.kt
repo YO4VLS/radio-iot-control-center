@@ -25,7 +25,7 @@ class HfPanel(private val a: Activity, private val root: LinearLayout, private v
     // Position
     private fun position() { if (StationLocator.allowed(a)) { status = "Caut poziția…"; showLive(); finder.start() } else a.requestPermissions(StationLocator.permissions, LOCATION) }
     fun permissionResult(code: Int) { if (code != LOCATION || closed) return; if (StationLocator.allowed(a)) position() else { status = "Locația nu este permisă. Scrie locatorul."; typing = true; showLive() } }
-    private fun located(l: android.location.Location, fresh: Boolean) { if (closed) return; if (!fresh && HfLive.locator(a) != null) return; runCatching { HamMath.locator(l.latitude, l.longitude) }.onSuccess { place(it) } }
+    private fun located(l: android.location.Location, fresh: Boolean) { if (closed) return; if (!fresh && HfLive.locator(a) != null) return; runCatching { OwnPlace.square(a, l.latitude, l.longitude) }.onSuccess { place(it) } }
     private fun place(s: String) { prefs.edit().putString("hamLocator", s).apply(); status = ""; typing = false; showLive(); sun(); refreshLive() }
     private fun height(): Double? = HfLive.locator(a)?.let { l -> val (y, x) = HamMath.center(l); SunMath.elevation(System.currentTimeMillis(), y, x) }
 
