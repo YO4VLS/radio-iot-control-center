@@ -418,6 +418,9 @@ class SmokeInstrumentation : Instrumentation() {
             // Repeater list from the package, band plan answer and the tone table.
             for(k in listOf("repeaters","plan","ctcss"))click("fold:ham:$k")
             waitFor("repeater list"){(find(viewRoot()){it.tag=="ham:rep:count"} as TextView).text.contains("stații")}
+            // v0.58: an expired entry is found by its town, whatever the band filter; the tone and the network are in the line.
+            fun repText()=(find(viewRoot()){it is android.widget.Button&&it.text.contains("YO3KRL-2")} as? TextView)?.text?.toString().orEmpty()
+            runOnMainSync{(find(viewRoot()){it.tag=="ham:rep:find"} as TextView).text="agigea"};waitFor("Agigea repeater"){repText().let{"439,025" in it&&"ton 103,5" in it&&"expirată în listă" in it}};runOnMainSync{(find(viewRoot()){it.tag=="ham:rep:find"} as TextView).text=""}
             // The repeater map shows one marker per place and goes back to the list.
             click("ham:rep:asmap");runOnMainSync{check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Repeater map"};assertHealthy()};click("ham:rep:aslist");runOnMainSync{check(find(viewRoot()){it is AprsMapView&&it.isShown}==null){"Repeater list again"}}
             runOnMainSync{(find(viewRoot()){it.tag=="ham:plan:freq"} as TextView).text="145,500"};click("ham:plan:ask")

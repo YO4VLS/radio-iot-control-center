@@ -1,0 +1,134 @@
+# Localitățile din jurul repetoarelor, calculate din GeoNames (https://www.geonames.org), CC BY 4.0, prin pachetul cities.json 1.1.67. Modificat: numai România, diacritice cu virgulă.
+# latitudine, longitudine, localitatea cea mai apropiată, km, județ, altele în jur
+43.81	28.58	Mangalia	1	Constanța	Limanu, Dulcești, 23 August
+43.96	28.65	Costinești	2	Constanța	Schitu, Tuzla, Eforie Sud
+43.97	25.97	Frătești	0	Giurgiu	Remuș, Daia, Cetatea
+43.99	28.61	Tuzla	2	Constanța	Costinești, Eforie Sud, Schitu
+44.10	28.64	Agigea	2	Constanța	Eforie Nord, Cumpăna, Techirghiol
+44.11	24.35	Caracal	1	Olt	Comanca, Deveselu, Redea
+44.12	28.58	Cumpăna	1	Constanța	Agigea, Eforie Nord, Techirghiol
+44.18	28.63	Constanța	0	Constanța	Palazu Mare, Cumpăna, Agigea
+44.18	28.65	Constanța	1	Constanța	Palazu Mare, Cumpăna, Agigea
+44.28	26.07	1 Decembrie	2	Ilfov	Copăceni, Adunații-Copăceni, Sintești
+44.31	23.82	Craiova	2	Dolj	Popoveni, Făcăi, Mofleni
+44.31	23.88	Cârcea	5	Dolj	Preajba, Pieleștí, Făcăi
+44.31	26.19	Berceni	1	Ilfov	Crețești, Sintești, Vidra
+44.40	26.13	Sector 4	3	București	Popești-Leordeni, Sector 3, București
+44.41	25.95	Olteni	2	Ilfov	Domnești, Domnești-Sârbi, Clinceni
+44.41	26.07	Sector 5	2	București	Odăi, București, Sector 6
+44.41	26.12	București	3	București	Sector 4, Sector 3, Sector 5
+44.41	26.17	Sector 3	1	București	Popești-Leordeni, Cățelu, Dobroești
+44.42	26.00	Sector 6	2	București	Roșu, Odăi, Chiajna
+44.42	26.15	Sector 3	2	București	București, Sector 2, Dobroești
+44.43	26.06	Sector 6	4	București	București, Roșu, Odăi
+44.43	26.15	Sector 3	2	București	Sector 2, Fundeni, Dobroești
+44.46	26.13	Sector 2	1	București	Fundeni, București, Dobroești
+44.48	26.11	Sector 2	4	București	Fundeni, Sector 1, Voluntari
+44.49	26.09	Sector 1	3	București	Sector 2, București, Voluntari
+44.55	26.08	Otopeni	1	Ilfov	Tunari, Corbeanca, Mogoșoaia
+44.56	27.38	Slobozia	1	Ialomița	Ciulnița, Cosâmbești, Amara
+44.60	22.82	Bistrița	3	Mehedinți	Hinova, Prunișor, Husnicioara
+44.73	22.40	Orșova	1	Mehedinți	Eșelnița, Ilovița, Topleț
+44.78	21.71	Padina Matei	4	Caraș-Severin	Moldova Nouă, Cărbunari, Gârnic
+44.78	21.72	Padina Matei	3	Caraș-Severin	Gârnic, Moldova Nouă, Cărbunari
+44.81	24.90	Geamăna	1	Argeș	Bradu, Albota, Pitești
+44.86	21.96	Dalboșeț	0	Caraș-Severin	Lăpușnicu Mare, Bănia, Bozovici
+44.86	24.87	Pitești	1	Argeș	Valea Mare-Podgoria, Mărăcineni, Geamăna
+44.86	24.88	Pitești	2	Argeș	Valea Mare-Podgoria, Mărăcineni, Geamăna
+44.94	26.04	Ploiești	2	Prahova	Bucov, Tătărani, Corlătești
+45.03	25.94	Găgeni	1	Prahova	Plopeni, Țintea, Păulești
+45.06	21.73	Oravița	4	Caraș-Severin	Ciclova-Română, Greoni, Steierdorf
+45.10	23.48	Săcelu	4	Gorj	Voiteștii din Vale, Mușetești, Crasna
+45.10	25.79	Urleta	1	Prahova	Bănești, Mislea, Telega
+45.12	25.74	Câmpina	1	Prahova	Poiana Câmpina, Bobolia, Bănești
+45.12	26.54	Breaza	2	Buzău	Pietroasele, Greceanca, Năeni
+45.16	26.83	Buzău	1	Buzău	Căpățânești, Mărăcineni, Vadu Pașii
+45.18	22.53	Cornereva	15	Caraș-Severin	
+45.19	22.04	Văliug	5	Caraș-Severin	Brebu Nou, Carașova
+45.23	25.07	Mățău	1	Argeș	Poienari, Jugur, Câmpulung
+45.24	26.87	Poșta Câlnău	2	Buzău	Sudiți, Fundeni, Zărnești
+45.25	28.13	Măcin	1	Tulcea	Jijila, Carcaliu, Văcăreni
+45.27	27.97	Brăila	0	Brăila	Smârdan, Cazasu, Baldovinești
+45.28	22.54	Vârciorova	16	Caraș-Severin	
+45.32	24.34	Brezoi	7	Vâlcea	Perișani, Sălătrucel, Jiblea Veche
+45.35	25.73	Trăisteni	1	Prahova	Teșila, Secăria, Posada
+45.36	25.50	Sinaia	4	Prahova	Poiana Țapului, Bușteni, Azuga
+45.38	23.47	Petrila	9	Hunedoara	Petroșani, Iscroni, Aninoasa
+45.40	25.47	Bușteni	5	Prahova	Poiana Țapului, Sinaia, Azuga
+45.42	22.24	Caransebeș	2	Caraș-Severin	Buchin, Obreja, Păltiniș
+45.43	23.24	Bănița	3	Hunedoara	Vulcan, Aninoasa, Baru
+45.43	28.04	Galați	1	Galați	I. C. Brătianu, Șendreni, Smârdan
+45.45	25.46	Azuga	7	Prahova	Bușteni, Poiana Țapului, Șimon
+45.47	22.83	Brazi	2	Hunedoara	Râu de Mori, Sarmizegetusa, Sălașu de Sus
+45.50	25.97	Crivina	9	Brașov	Vama Buzăului
+45.54	23.56	Petrila	15	Hunedoara	
+45.54	24.56	Boișoara	18	Vâlcea	
+45.60	26.41	Gura Teghii	13	Buzău	
+45.64	23.45	Șugag	20	Alba	
+45.64	23.94	Râu Sadului	10	Sibiu	Gura Râului, Rășinari, Poplaca
+45.66	25.60	Brașov	1	Brașov	Sânpetru, Ghimbav, Hărman
+45.66	25.62	Brașov	2	Brașov	Sânpetru, Hărman, Săcele
+45.67	25.63	Brașov	3	Brașov	Sânpetru, Hărman, Săcele
+45.71	27.19	Focșani	1	Vrancea	Slobozia-Câmpineanca, Câmpineanca, Ceardac
+45.74	21.21	Timișoara	2	Timiș	Chișoda, Giroc, Dumbrăvița
+45.75	21.23	Timișoara	1	Timiș	Chișoda, Dumbrăvița, Ghiroda
+45.77	21.23	Timișoara	2	Timiș	Dumbrăvița, Ghiroda, Giarmata-Vii
+45.77	21.29	Ghiroda	1	Timiș	Giarmata-Vii, Dumbrăvița, Moșnița Veche
+45.81	21.23	Dumbrăvița	2	Timiș	Giarmata-Vii, Timișoara, Sânandrei
+45.82	26.37	Comandău	10	Covasna	Covasna
+45.87	22.86	Cârjiți	3	Hunedoara	Deva, Vețel, Șoimuș
+46.05	26.14	Sânzieni	1	Covasna	Poian, Târgu Secuiesc, Lunga
+46.07	23.57	Alba Iulia	1	Alba	Bărăbanț, Micești, Oarda
+46.13	22.79	Brad	1	Hunedoara	Barza, Luncoiu de Jos, Crișcior
+46.15	27.17	Adjudu Vechi	2	Vrancea	Homocea, Lespezi, Adjud
+46.18	21.06	Pecica	2	Arad	Sânpetru German, Felnac, Turnu
+46.20	21.32	Arad	2	Arad	Livada, Vladimirescu, Șofronea
+46.25	26.77	Onesti	2	Bacău	Răcăuți, Gura Văii, Buciumi
+46.27	21.66	Șiria	2	Arad	Galșa, Mâsca, Măderat
+46.41	25.62	Căpâlnița	9	Harghita	Siculeni, Vlăhița, Racu
+46.44	22.69	Arieșeni	7	Alba	Avram Iancu, Gârda de Sus, Nucet
+46.44	26.89	Faraoaní	1	Bacău	Cleja, Valea Seacă, Dămoc
+46.47	21.70	Chereluș	1	Arad	Țipar, Șicula, Gurba
+46.52	24.58	Corunca	3	Mureș	Târgu Mureș, Crăciunești, Livezeni
+46.53	26.84	Luizi-Călugăra	1	Bacău	Osebiți, Sărata, Măgura
+46.53	26.92	Ungureni	3	Bacău	Letea Veche, Bacău, Sărata
+46.54	24.51	Nazna	1	Mureș	Sâncraiu de Mureș, Pănet, Târgu Mureș
+46.54	24.58	Târgu Mureș	2	Mureș	Sângeorgiu de Mureș, Corunca, Sântana de Mureș
+46.54	24.59	Târgu Mureș	3	Mureș	Corunca, Sângeorgiu de Mureș, Livezeni
+46.55	26.92	Bacău	2	Bacău	Letea Veche, Ungureni, Barați
+46.56	23.81	Turda	2	Cluj	Mihai Viteazu, Câmpia Turzii, Copăceni
+46.56	24.54	Sântana de Mureș	1	Mureș	Sâncraiu de Mureș, Târgu Mureș, Remetea
+46.57	23.80	Turda	1	Cluj	Copăceni, Mihai Viteazu, Săndulești
+46.64	27.72	Vaslui	1	Vaslui	Rediu, Brodoc, Moara Grecilor
+46.69	24.40	Râciu	1	Mureș	Șincai, Pogăceaua, Crăiești
+46.70	23.57	Feleacu	4	Cluj	Ciurila, Florești, Cluj-Napoca
+46.72	23.60	Feleacu	1	Cluj	Cluj-Napoca, Gheorghieni, Florești
+46.72	23.61	Feleacu	1	Cluj	Cluj-Napoca, Gheorghieni, Ciurila
+46.73	23.48	Florești	2	Cluj	Luna de Sus, Săvădisla, Suceagu
+46.75	23.59	Cluj-Napoca	2	Cluj	Feleacu, Florești, Baciu
+46.76	22.79	Săcuieu	10	Cluj	Mărgău
+46.76	23.57	Cluj-Napoca	2	Cluj	Feleacu, Florești, Baciu
+46.78	24.68	Reghin	2	Mureș	Reghin-Sat, Apalina, Iernuțeni
+46.90	22.73	Bulz	4	Bihor	Negreni, Ciucea, Bratca
+46.92	26.94	Roman	1	Neamț	Cotu Vameș, Horia, Gâdinți
+46.98	25.95	Ceahlău	8	Neamț	Hangu, Grințieș, Tașca
+47.06	21.97	Oradea	4	Bihor	Sânmartin, Paleu, Oșorhei
+47.10	21.93	Paleu	3	Bihor	Biharia, Oradea, Sântandrei
+47.10	25.25	Stânceni	13	Mureș	
+47.10	27.67	Tomești	2	Iași	Goruni, Bârnova, Holboca
+47.13	22.48	Șinteu	2	Bihor	Pădurea Neagră, Peștiș, Groși
+47.15	27.55	Miroslava	3	Iași	Iași, Valea Lupului, Lunca Cetățuii
+47.16	27.63	Iași	2	Iași	Dancu, Aroneanu, Holboca
+47.17	27.57	Iași	2	Iași	Aroneanu, Miroslava, Valea Lupului
+47.28	24.74	Leșu	4	Bistrița-Năsăud	Lunca Leșului, Tiha Bârgăului, Prundu Bârgăului
+47.46	25.58	Câmpulung Moldovenesc	8	Suceava	Sadova, Pojorâta, Crucea
+47.63	23.68	Șisești	2	Maramureș	Tăuții de Sus, Baia Sprie, Dumbrăvița
+47.65	26.25	Scheia	1	Suceava	Suceava, Ipotești, Moara Nica
+47.68	22.47	Carei	0	Satu Mare	Căpleni, Cămin, Lucăceni
+47.75	26.67	Botoșani	0	Botoșani	Răchiți, Curtești, Roșiori
+47.79	22.87	Satu Mare	1	Satu Mare	Păulești, Lazuri, Botiz
+47.79	22.88	Satu Mare	2	Satu Mare	Păulești, Lazuri, Botiz
+47.80	22.89	Satu Mare	2	Satu Mare	Păulești, Botiz, Lazuri
+47.80	23.52	Vama	10	Satu Mare	Negrești-Oaș, Nistru, Băița
+47.82	23.27	Orașu Nou	2	Satu Mare	Racșa, Seini, Apa
+48.06	26.36	Ibănești	1	Botoșani	Pomârla, Cristinești, Dumbrăvița

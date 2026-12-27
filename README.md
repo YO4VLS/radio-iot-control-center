@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.57.0 (build 62)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.58.0 (build 63)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.57.0 (build 62)
+## Current source — v0.58.0 (build 63)
+Repeaters can be found by town, county or network, and those whose authorisation looks expired in the ANCOM list are shown too, marked as such. Known tones are listed with who gave them, and every entry can be corrected by the owner. RoLink Live opens four RoLink pages. Town names are derived from GeoNames (CC BY 4.0).
+
+### Previous — v0.57.0 (build 62)
 QO-100 is now a destination of the compass, with left/right and up/down guidance, and its page has a button that opens the compass directly. Not tried yet with a real dish.
 
 ### Previous — v0.56.0 (build 61)

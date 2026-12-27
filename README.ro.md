@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.57.0 (build 62)
+## Sursa curentă: v0.58.0 (build 63)
+Repetoarele se găsesc după localitate, județ sau rețea. Cele cu autorizația expirată în lista ANCOM apar și ele, cu această mențiune. Tonurile cunoscute arată cine le-a dat, iar orice repetor poate fi corectat. RoLink Live deschide patru pagini RoLink. Localitățile sunt derivate din GeoNames (CC BY 4.0).
+
+### Versiunea anterioară: v0.57.0 (build 62)
 QO-100 este acum în busolă, cu îndrumare la stânga–dreapta și sus–jos, iar pagina lui are un buton care deschide direct busola. Încă neîncercat cu o parabolă reală.
 
 ### Versiunea anterioară: v0.56.0 (build 61)

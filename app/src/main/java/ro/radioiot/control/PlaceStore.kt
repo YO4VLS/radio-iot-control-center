@@ -18,10 +18,10 @@ class PlaceStore(private val c: Context) {
         fun target(p: RadioPlace) = LabTarget(LabTarget.Kind.POINT, p.title, listOfNotNull(p.name.takeIf { it.isNotBlank() && it != p.title }, p.listen?.let { Repeater.mhz(it) + " MHz" }, p.source).joinToString(" · "), p.lat, p.lon, p.listen, rough = if (p.source.startsWith("lista ANCOM")) 1.0 else 0.0)
     }
     private val own = File(c.filesDir, "places-mine.json"); private val world = File(c.filesDir, "places-world.tsv")
-    class Mine(val places: List<RadioPlace>, val replaced: Set<String>)
+    class Mine(val places: List<RadioPlace>, val fixes: Map<String, RadioPlace>) { val replaced get() = fixes.keys }
     /** Entries of the public lists that the owner has corrected; [replaced] hides the original while the correction exists. */
-    fun all(): Mine = synchronized(lock) { if (!own.exists()) return Mine(emptyList(), emptySet()); val o = JSONObject(own.readText()); val a = o.optJSONArray("places"); val l = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { j -> RadioPlaces.of(j)?.let { it to j.optString("replaces") } } }
-        Mine(l.map { it.first }, l.map { it.second }.filter { it.isNotBlank() }.toSet()) }
+    fun all(): Mine = synchronized(lock) { if (!own.exists()) return Mine(emptyList(), emptyMap()); val o = JSONObject(own.readText()); val a = o.optJSONArray("places"); val l = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { j -> RadioPlaces.of(j)?.let { it to j.optString("replaces") } } }
+        Mine(l.map { it.first }, l.filter { it.second.isNotBlank() }.associate { it.second to it.first }) }
     fun mine(): List<RadioPlace> = runCatching { all().places }.getOrDefault(emptyList())
     /** Removes [drop], then adds [add]. An unreadable file is an error here, so that it is never overwritten. */
     fun change(drop: Set<String>, add: List<RadioPlace>, replaces: String = "") = synchronized(lock) {

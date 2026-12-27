@@ -6,6 +6,17 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.58.0] — 2026-12-27 (build 63)
+- Repeaters with an authorisation expired in the ANCOM list are shown by default, marked "autorizație expirată în listă"; before, 78 of 217 were hidden, among them working ones reported by the owner.
+- Nearest town, county and neighbouring towns for every repeater and beacon, calculated from the rounded position (GeoNames, CC BY 4.0). Search by town, county, network, call sign or frequency, with or without Romanian letters and with several words.
+- The list no longer starts with only the 2 m band; when the filters hide what was typed, it is looked for without them.
+- Tones given by the owner: 103.5 Hz (YO3KRL-2, Agigea) and 173.8 Hz (YO3KRL-1, Constanța), with their source. The RoLink network is marked for the entries whose holder in the ANCOM list is the RoLink association.
+- "Corectează" in the repeater list opens the correction on the radio map, which also has "Cum este acum" (works, stopped, unknown). Corrections stay on the phone, survive updates and now apply to the list, the compass and the callsign search.
+- RoLink Live: last ten transmissions, fixed nodes, node map and rolink.network, shown as web pages. Nothing is copied from them; the fixed nodes page asks not to be read automatically.
+- RoLink nodes in the repeater list: the public frequency table of rolink.network (place, frequency, shift, tone) is downloaded only at the owner's touch, kept on the phone and searched together with the ANCOM list. It is not bundled and the names of the people responsible are not stored.
+- A renewed authorisation no longer appears twice in the list.
+- Checked with tests and simulated screens only.
+
 ## [0.57.0] — 2026-12-27 (build 62)
 - QO-100 in the compass of the Antenna & Propagation Lab: listed first under "Sateliți" and found by typing "QO-100", "q100" or "Es'hail". Azimuth and elevation are calculated from the fixed position, without orbital elements.
 - "Îndreaptă antena" button on the QO-100 page. Without a known place the same button asks for the position of the phone; before, that page asked for a locator but the field was hidden.
