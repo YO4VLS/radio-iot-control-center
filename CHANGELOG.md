@@ -6,6 +6,17 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.56.0] — 2026-12-27 (build 61)
+- Propagation alerts in "Propagare live", off until the owner starts them and working also while the application is closed.
+- Watched callsigns: up to 20, a star means any continuation, portable forms are recognised. Announced only after two reports that agree, at most once in six hours on the same band. The list is compared on the phone and never sent.
+- While a DX Cluster node is connected and the page is open, its announcements of the last half hour are compared with the same list.
+- Unusual distances on chosen bands (6 m, 4 m, 2 m, 70 cm, 23 cm), from stations within 400 km of the user.
+- Two new kinds in the alert settings, each off, silent or with sound; the silent night hours apply to them too.
+- The check runs about every 15 minutes, the shortest period Android allows; Android may delay it. For the high bands only the 20 by 10 degree field is sent and the answer is small.
+- The last alert stays visible on the page, because a second check right after it finds nothing new.
+- Withdrawing the PSK Reporter consent stops the alerts as well. No new permission.
+- Checked with tests and simulated screens only.
+
 ## [0.55.0] — 2026-12-27 (build 60)
 - New module "Propagare live" (live propagation), also reachable from the HF page. "Zona mea" shows which distant stations are heard around the user and which hear the area, from PSK Reporter: bands with the number of stations, the farthest one, a map with great-circle lines coloured by band, filters by band and direction, and a card with distance, azimuth, frequency and the last time.
 - A station seen in a single report is marked, listed last and never called the farthest one, because it can be a wrong decode.

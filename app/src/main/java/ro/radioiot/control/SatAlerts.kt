@@ -67,6 +67,7 @@ class SatAlertReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent?) {
         if (i?.action !in setOf(SatAlerts.ACTION, Intent.ACTION_BOOT_COMPLETED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED", Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.TIME_SET")) return
         if (i?.action == Intent.ACTION_MY_PACKAGE_REPLACED && WeatherAlerts.enabled(c)) WeatherAlerts.enable(c, true)
+        if (i?.action == Intent.ACTION_MY_PACKAGE_REPLACED && PropWatch.enabled(c)) PropWatch.enable(c, true)
         val wait = goAsync(); SatAlerts.refresh(c) { wait.finish() }
     }
 }
