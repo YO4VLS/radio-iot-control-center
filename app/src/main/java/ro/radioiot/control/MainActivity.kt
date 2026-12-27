@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,c.title);lastFrame=null;lastSdrId=state.id}
             if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it,state.frameCenter)};lastFrame=state.frame}
             sdrView?.tune(SdrPlayback.tuned);sdrView?.mode=c.mode;showFrequency(SdrPlayback.tuned)
-            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().ifEmpty{"Încă nimic. Rezultatele apar aici imediat ce sunt recunoscute."};if(it.text.toString()!=t)it.text=t}
+            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().lines().takeLast(14).joinToString("\n").ifEmpty{NOTHING_YET};if(it.text.toString()!=t)it.text=t}
         }else if(lastSdrActive&&!sdrDemo&&!sdrIsSweep)sdrMessage(state.status)
         val running=on||sdrDemo||sdrIsSweep
         player?.let{val t=if(running)"■ Oprește" else "▶ Pornește";if(it.text.toString()!=t){it.text=t;sdrView?.hint=if(running)"" else "Apasă ▶ Pornește"}}
@@ -245,7 +245,7 @@ class MainActivity : Activity() {
             !state.playing->"Recepția merge, sunetul este oprit."
             sdrMuted()->"Volumul telefonului este la zero."
             SdrPlayback.squelch>-100f&&(state.level?:0f)<SdrPlayback.squelch->"Liniște: semnalul este sub pragul squelch."
-            c.source=="hack"&&!c.hackAuto&&c.lna+c.vga<50->"Câștigul HackRF este mic. Bifează reglarea automată la Ascultare."
+            c.source=="hack"&&!c.hackAuto&&c.lna+c.vga<50->"Câștigul HackRF este mic. Bifează reglarea automată la Sunet."
             else->"Ascult ${SdrBands.modeName(c.mode)} cu ${c.title}"+(if(c.live!=LiveMode.OFF)" · ${c.live.name}" else "")}
         sdrStatus?.let{if(it.text.toString()!=s)it.text=s}
     }
@@ -268,7 +268,7 @@ class MainActivity : Activity() {
         }
         refreshSdr()
     }
-    private fun playerAction(){if(SdrPlayback.snapshot.active||sdrDemo||sdrIsSweep)stopSdr() else startReceiver()}
+    private fun playerAction(){sdrSilent=false;if(SdrPlayback.snapshot.active||sdrDemo||sdrIsSweep)stopSdr() else startReceiver()}
     private var sweepPending:((android.hardware.usb.UsbDevice)->Unit)?=null
     private val usbLock=Any()
     /** Not remembered: the input amplifier is off again at every start of the app. */
@@ -632,7 +632,7 @@ class MainActivity : Activity() {
                     networkPanel?.render()
                 }
                 "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
-                "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")});aprsPanel?.render()}
+                "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")},::aprsReceiver,::prepareTx);aprsPanel?.render()}
                 "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
                 "SDR Online" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render()}
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
@@ -1293,7 +1293,9 @@ class MainActivity : Activity() {
         return if(b==null||b.name==before||!prefs.getBoolean("sdrAuto",true)||liveMode!=LiveMode.OFF||decodeOok||decodeAdsb)null else b.mode
     }
     private fun tuneTo(hz:Long,mode:RxMode?=null){
-        val m=mode?:bandMode(hz);if(mode!=null)sdrBand=SdrBands.at(hz)?.name
+        // The decoder of radiosondes works only in their band; elsewhere the usual mode of the place comes back.
+        val left=mode==null&&hz !in 400_000_000L..406_100_000L&&liveMode==LiveMode.RS41;if(left)liveMode=LiveMode.OFF
+        val m=mode?:if(left)SdrBands.at(hz)?.mode?:RxMode.NFM else bandMode(hz);if(mode!=null||left)sdrBand=SdrBands.at(hz)?.name
         val state=SdrPlayback.snapshot;val c=state.config
         if(state.active&&c!=null){applySdr(shape(c,hz,m?:c.mode));return}
         if(m!=null)rxMode=m
@@ -1343,12 +1345,13 @@ class MainActivity : Activity() {
         // The graph takes all the space that is not needed by the controls; the page itself no longer scrolls.
         val scroll=body.parent as ScrollView;val content=scroll.parent as LinearLayout;content.removeView(scroll);content.removeView(footer)
         scroll.addOnLayoutChangeListener{v,l,t,r,b,_,_,_,_->v.clipBounds=Rect(0,0,r-l,b-t)}
-        val graph=FrameLayout(this).apply{addView(view,FrameLayout.LayoutParams(-1,-1))}
-        sdrStatus=text("",12f,Color.WHITE).apply{tag="sdr:status";setShadowLayer(4f,0f,0f,Color.BLACK);setPadding(dp(30),dp(5),dp(8),0);maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
-        graph.addView(sdrStatus,FrameLayout.LayoutParams(-1,-2))
+        view.fall=prefs.getFloat("sdrFall",.32f);view.onFall={prefs.edit().putFloat("sdrFall",it).apply();sdrSync?.invoke()}
+        sdrStatus=text("",12f,Color.WHITE).apply{tag="sdr:status";setPadding(dp(14),dp(4),dp(14),dp(4));maxLines=if(resources.configuration.screenHeightDp<700)1 else 2;ellipsize=android.text.TextUtils.TruncateAt.END}
+        // The message has its own line, so that it never covers the signals.
+        val graph=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(7,11,24));addView(sdrStatus,LinearLayout.LayoutParams(-1,-2));addView(view,LinearLayout.LayoutParams(-1,0,1f))}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(side){content.orientation=LinearLayout.HORIZONTAL
-            graph.background=ui.shape(Color.BLACK,16);graph.clipToOutline=true
+            graph.background=ui.shape(Color.rgb(7,11,24),16);graph.clipToOutline=true
             content.addView(graph,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=dp(14)});content.addView(panel,LinearLayout.LayoutParams(minOf(dp(400),(resources.displayMetrics.widthPixels*.42f).toInt()),-1))
         }else{
             // From one edge of the screen to the other.
@@ -1386,19 +1389,16 @@ class MainActivity : Activity() {
         modeButton=ui.chip(SdrBands.modeName(rxMode)){
             val l=RxMode.values();AlertDialog.Builder(this).setTitle("Ce fel de semnal asculți?").setItems(l.map{SdrBands.modeName(it)+"\n"+SdrBands.explain(it)}.toTypedArray()){_,i->ui.action("Mod SDR"){setMode(l[i])}}.setNegativeButton("Renunță",null).show()
         }.apply{tag="sdr:mode";contentDescription="Mod de recepție"}
-        val bandsButton=ui.chip("Benzi"){
-            val l=SdrBands.quick;AlertDialog.Builder(this).setTitle("Mergi la o bandă").setItems(l.map{"${it.name}\n${SdrTuning.mhz(it.low).trimEnd('0').trimEnd('.')}–${SdrTuning.mhz(it.high).trimEnd('0').trimEnd('.')} MHz · ${SdrBands.modeName(it.mode)}"}.toTypedArray()){_,i->ui.action("Bandă SDR"){liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;tuneTo(l[i].start,l[i].mode)}}.setNegativeButton("Renunță",null).show()
-        }.apply{tag="sdr:bands"}
         soundIcon=ModuleIcon(this,"mute",fg);soundButton=LinearLayout(this).apply{gravity=Gravity.CENTER;tag="sdr:sound";isClickable=true;isFocusable=true;background=android.graphics.drawable.InsetDrawable(ui.ripple(ui.surface2,14),dp(3),dp(2),dp(3),dp(2))
             addView(soundIcon,LinearLayout.LayoutParams(dp(23),dp(23)));setOnClickListener{ui.action("Sunet SDR"){SdrPlayback.toggle();refreshSdr()}}}
-        controls.addView(player,LinearLayout.LayoutParams(0,-1,1.7f));controls.addView(modeButton,LinearLayout.LayoutParams(0,-1,1.1f));controls.addView(bandsButton,LinearLayout.LayoutParams(0,-1,1f));controls.addView(soundButton,LinearLayout.LayoutParams(0,-1,.7f))
+        controls.addView(player,LinearLayout.LayoutParams(0,-1,1.7f));controls.addView(modeButton,LinearLayout.LayoutParams(0,-1,1.2f));controls.addView(soundButton,LinearLayout.LayoutParams(0,-1,.7f))
         put(panel,controls,2)
 
         // Tabs: one tap opens a page of settings, a second one gives the whole screen back to the graph.
-        val names=listOf("Receptor" to "usb","Ascultare" to "sound","Decodoare" to "wave","Memorii" to "star","Afișaj" to "sun","Altele" to "more")
+        val names=listOf("Benzi" to "star","Sunet" to "sound","Decodoare" to "wave","Receptor" to "usb","Mai multe" to "more")
         val tabs=names.map{ui.col()};val heads=row().apply{background=ui.shape(this@MainActivity.panel,14,ui.stroke);setPadding(dp(3),dp(3),dp(3),dp(3))};val shown=ArrayList<LinearLayout>()
         fun showTab(n:Int){
-            prefs.edit().putInt("sdrTab",n).apply()
+            prefs.edit().putInt("sdrPage",n).apply()
             tabs.forEachIndexed{i,t->t.visibility=if(i==n)View.VISIBLE else View.GONE}
             shown.forEachIndexed{i,h->h.isSelected=i==n;h.background=ui.ripple(if(i==n)ui.accentSoft else Color.TRANSPARENT,12);(h.getChildAt(0) as ModuleIcon).tint(if(i==n)accent else muted);(h.getChildAt(1) as TextView).setTextColor(if(i==n)accent else muted)}
             scroll.visibility=if(n<0)View.GONE else View.VISIBLE;scroll.scrollTo(0,0)
@@ -1407,7 +1407,7 @@ class MainActivity : Activity() {
                 setOnClickListener{val open=isSelected;showTab(if(open&&!side)-1 else i)}}
             h.addView(ModuleIcon(this,icon,muted),LinearLayout.LayoutParams(dp(20),dp(20)));h.addView(text(n,10f,muted).apply{maxLines=1;gravity=Gravity.CENTER});shown+=h;heads.addView(h,LinearLayout.LayoutParams(0,-2,1f))}
         put(panel,heads,4)
-        if(side)panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)) else content.addView(scroll,LinearLayout.LayoutParams(-1,0,.85f))
+        if(side)panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)) else content.addView(scroll,LinearLayout.LayoutParams(-1,0,if(resources.configuration.screenHeightDp<700).6f else .85f)) // short screens keep a readable graph
         body.setPadding(0,dp(6),0,dp(10));(body as? ResponsiveColumn)?.maxColumns=1;tabs.forEach{put(body,it,0)}
 
         fun control(parent:LinearLayout,label:String,min:Int,max:Int,value:Int,show:(Int)->String,change:(Int)->Unit){
@@ -1420,17 +1420,17 @@ class MainActivity : Activity() {
         }
 
         // 1. Receiver
-        val source=card(tabs[0],"Receptor")
+        val source=card(tabs[3],"Receptor")
         val found=text("",14f,muted).apply{tag="sdr:found"};put(source,found,4)
         sdrDevices={
             val l=(getSystemService(USB_SERVICE) as UsbManager).deviceList.values;val n=l.mapNotNull{when{HackRfRx.matches(it)->"HackRF";RtlNativeRx.matches(it)->SdrCatalog.find(it.vendorId,it.productId,it.productName.orEmpty())?.let{_->"RTL-SDR"}?:"RTL-SDR";it.vendorId==0x1d50&&it.productId==0x6018->"PortaPack în meniul lui (alege HackRF pe ecranul lui)";else->null}}
             val t=if(n.isEmpty())"Niciun receptor USB conectat acum." else "Conectat: "+n.joinToString();if(found.text.toString()!=t){found.text=t;found.setTextColor(if(n.isEmpty())muted else goodStatus)}
         }
         val picks=linkedMapOf("auto" to "Automat","hack" to "HackRF","rtl-native" to "RTL-SDR","tcp" to "Rețea (RTL-TCP)","rtl" to "Driver extern","demo" to "DEMO").filterKeys{it!="rtl-native"||RtlNativeRx.available};val pickChips=LinkedHashMap<String,Button>()
-        picks.forEach{(k,n)->pickChips[k]=ui.chip(n,prefString("sdrPick","auto")==k){prefs.edit().putString("sdrPick",k).apply();pickChips.forEach{(x,b)->ui.mark(b,x==k)};if(k=="tcp"&&sdrHost.isBlank())showTab(5);if(SdrPlayback.snapshot.active||sdrDemo)stopSdr()}.apply{tag="sdr:source:$k"}}
+        picks.forEach{(k,n)->pickChips[k]=ui.chip(n,prefString("sdrPick","auto")==k){prefs.edit().putString("sdrPick",k).apply();pickChips.forEach{(x,b)->ui.mark(b,x==k)};if(k=="tcp"&&sdrHost.isBlank())showTab(4);if(SdrPlayback.snapshot.active||sdrDemo)stopSdr()}.apply{tag="sdr:source:$k"}}
         ui.rows(source,pickChips.values.toList(),3,4)
         put(source,text("„Automat” folosește receptorul legat prin USB. DEMO arată semnale simulate, fără receptor.",12f,muted),4)
-        val adv=ui.foldCard(tabs[0],"Reglaje fine","sdr:adv")
+        val adv=ui.foldCard(tabs[3],"Reglaje fine","sdr:adv")
         val rate=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0,25 MHz (RTL-SDR)","1 MHz (RTL-SDR)","2 MHz","2,4 MHz","8 MHz (HackRF)","10 MHz (HackRF)","20 MHz (HackRF)"));setSelection(sdrRate)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
@@ -1445,13 +1445,10 @@ class MainActivity : Activity() {
         put(adv,CheckBox(this).apply{text="Unde scurte prin intrarea directă (RTL-SDR V3, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
         put(adv,button("Diagnostic SDR"){navigate("Diagnostic SDR")},4)
         put(adv,button("Test audio 1 kHz (fără receptor)"){playSdrTone()},4)
-        val tech=ui.foldCard(tabs[0],"Detalii tehnice","sdr:tech");sdrActionStatus=text(SdrPlayback.snapshot.status,13f,muted).apply{setTextIsSelectable(true)};put(tech,sdrActionStatus!!)
+        val tech=ui.foldCard(tabs[3],"Detalii tehnice","sdr:tech");sdrActionStatus=text(SdrPlayback.snapshot.status,13f,muted).apply{setTextIsSelectable(true)};put(tech,sdrActionStatus!!)
 
         // 2. Listening
-        val hear=card(tabs[1],"Ce asculți")
-        ui.rows(hear,RxMode.values().map{m->ui.chip(SdrBands.modeName(m),m==rxMode){setMode(m)}.also{modeChips[m]=it;it.tag="sdr:mode:${m.name}"}},4,2)
-        val explain=text("",12f,muted);put(hear,explain,4)
-        put(hear,CheckBox(this).apply{text="Alege singur modul potrivit benzii";tag="sdr:auto";isChecked=prefs.getBoolean("sdrAuto",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("sdrAuto",v).apply()}},2)
+        val hear=card(tabs[1],"Sunet")
         control(hear,"Volum",0,100,(rxVolume*100).toInt(),{"$it%"}){rxVolume=it/100f;SdrPlayback.volume=rxVolume;prefs.edit().putFloat("sdrVolume",rxVolume).apply()}
         val squelchAt=hear.childCount
         control(hear,"Squelch (oprește foșnetul)",-100,-20,rxSquelch.toInt(),{if(it==-100)"oprit" else "$it dBFS"}){rxSquelch=it.toFloat();SdrPlayback.squelch=rxSquelch;prefs.edit().putFloat("sdrSquelch",rxSquelch).apply()}
@@ -1477,6 +1474,10 @@ class MainActivity : Activity() {
             else if(!hackAmp){isChecked=false;val box=this
                 AlertDialog.Builder(this@MainActivity).setTitle("Pornești amplificatorul de intrare?").setMessage("Ajută la semnale slabe. Un semnal puternic, peste −5 dBm, poate strica definitiv intrarea HackRF-ului. Nu îl folosi lângă o stație care emite sau cu o antenă de emisie. Se oprește singur la repornirea aplicației.").setNegativeButton("Nu",null).setPositiveButton("Pornește"){_,_->hackAmp=true;box.isChecked=true;hackGain()}.show()}}},2)
         put(gains,text("Mai mult nu înseamnă mereu mai bine. Dacă apar semnale false peste tot, micșorează.",12f,muted),2)
+        val kindOf=ui.foldCard(tabs[1],"Fel de semnal","sdr:kinds")
+        ui.rows(kindOf,RxMode.values().map{m->ui.chip(SdrBands.modeName(m),m==rxMode){setMode(m)}.also{modeChips[m]=it;it.tag="sdr:mode:${m.name}"}},4,2)
+        val explain=text("",12f,muted);put(kindOf,explain,4)
+        put(kindOf,CheckBox(this).apply{text="Alege singur modul potrivit benzii";tag="sdr:auto";isChecked=prefs.getBoolean("sdrAuto",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("sdrAuto",v).apply()}},2)
         val tone=ui.foldCard(tabs[1],"Acord și ton","sdr:tone")
         val stepNames=listOf("Automat, după bandă")+steps.map{SdrTuning.stepLabel(it)}
         ui.labeled(tone,"Pasul butoanelor − și +",PanelForm(this,ui).spinner(stepNames,steps.indexOf(prefs.getInt("sdrStep",0))+1){i->if(i==0)prefs.edit().remove("sdrStep").apply() else prefs.edit().putInt("sdrStep",steps[i-1]).apply()}.apply{tag="sdr:step"})
@@ -1487,6 +1488,8 @@ class MainActivity : Activity() {
             "Oprește sunetul până când se aude tonul ales. Tonul este recunoscut după aproximativ două secunde, deci începutul emisiei nu se aude. Tonul auzit apare lângă nivel, sus.")
 
         // 3. Decoders
+        val got=card(tabs[2],"Primite");decoderLog=text(NOTHING_YET,13f,accent).apply{setTextIsSelectable(true);tag="sdr:results"};put(got,decoderLog!!)
+        put(got,ui.chip("Copiază tot"){val t=SdrPlayback.snapshot.journal.trim();if(t.isEmpty())Notice.makeText(this,"Încă nu este nimic de copiat.",Notice.LENGTH_SHORT).show() else{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodoare",t));Notice.makeText(this,"Copiat.",Notice.LENGTH_SHORT).show()}}.apply{tag="sdr:results:copy"},0)
         val dec=card(tabs[2],"Ce vrei să primești?")
         fun preset(hz:Long,mode:RxMode,rate:Int?=null,set:()->Unit){decodeAprs=false;decodeAdsb=false;decodeOok=false;decodeAis=false;liveMode=LiveMode.OFF;set();listen(hz,mode,rate)}
         ui.rows(dec,listOf(
@@ -1496,7 +1499,6 @@ class MainActivity : Activity() {
             ui.chip("Senzori\n433,92"){preset(433_920_000L,RxMode.SPECTRUM,3){decodeOok=true}},ui.chip("Senzori\n868,3"){preset(868_300_000L,RxMode.SPECTRUM,3){decodeOok=true}},
             ui.chip("FT8, WSPR\nși CW"){navigate("FT8, WSPR și CW")},ui.chip("Radiosonde\npe hartă"){navigate("Radiosonde")},ui.chip("Imagini\nSSTV, fax"){navigate("Receptoare / Decodoare")}),3,2)
         put(dec,text("O atingere alege frecvența și decodorul și pornește receptorul legat.",12f,muted),4)
-        put(dec,text("Primite",15f,fg,true),4);decoderLog=text("Încă nimic. Rezultatele apar aici imediat ce sunt recunoscute.",13f,accent).apply{setTextIsSelectable(true);tag="sdr:results"};put(dec,decoderLog!!)
         val now=ui.foldCard(tabs[2],"Decodoare pe frecvența curentă","sdr:dec","Alege ce să recunoască aplicația pe frecvența pe care ești. Se aplică imediat.")
         val livePicker=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,LiveMode.values().map{it.label})
@@ -1520,7 +1522,10 @@ class MainActivity : Activity() {
         put(now,text("FT8, FT4 și WSPR au nevoie de ora exactă a telefonului. WSPR arată stațiile o dată la 2 minute. DMR: numai date despre convorbire, fără voce.",12f,muted))
 
         // 4. Memories
-        val mem=card(tabs[3],"Memorii")
+        val go=card(tabs[0],"Unde mergi?")
+        val bandChips=SdrBands.quick.map{b->b to ui.chip(b.name){liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;tuneTo(b.start,b.mode)}.apply{tag="sdr:goto:${b.name}";contentDescription="${b.name}, ${SdrTuning.mhz(b.low)}–${SdrTuning.mhz(b.high)} MHz"}}
+        ui.rows(go,bandChips.map{it.second},3,2);put(go,button("Scriu eu frecvența"){askFrequency()}.apply{tag="sdr:write"},4)
+        val mem=card(tabs[0],"Memorii")
         fun recall(m:SdrMemory)=tuneTo(m.hz,m.mode)
         val memList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         var memories=SdrMemory.parse(prefString("sdrMemories",""))
@@ -1549,7 +1554,8 @@ class MainActivity : Activity() {
         put(mem,text("Memoriile aflate în banda recepționată apar cu verde pe spectru. Atinge numele ca să treci pe frecvența și modul lor.",12f,muted),0)
 
         // 5. Display
-        val look=card(tabs[4],"Spectru și cascadă")
+        val look=ui.foldCard(tabs[4],"Spectru și cascadă","sdr:look",open=true)
+        val fallAt=look.childCount;control(look,"Înălțimea cascadei",0,70,(view.fall*100).toInt(),{if(it<6)"ascunsă" else "$it%"}){view.fall=it/100f;prefs.edit().putFloat("sdrFall",view.fall).apply()};val fallBar=(look.getChildAt(fallAt+1) as SeekBar).apply{tag="sdr:fall"}
         lateinit var hold:Button;lateinit var average:Button
         hold=ui.chip("Ține maximele"){view.peakHold=!view.peakHold;ui.mark(hold,view.peakHold)}
         average=ui.chip("Netezește",prefs.getBoolean("sdrAverage",false)){view.average=!view.average;prefs.edit().putBoolean("sdrAverage",view.average).apply();ui.mark(average,view.average)};view.average=prefs.getBoolean("sdrAverage",false)
@@ -1566,19 +1572,20 @@ class MainActivity : Activity() {
         put(look,text("Atinge un semnal ca să îl asculți. Trage graficul stânga sau dreapta ca să mergi mai departe în bandă. Depărtează două degete ca să mărești. "+(if(wide)"Rotița mouse-ului mărește, săgețile schimbă frecvența. " else "")+"Atinge frecvența ca să o scrii.",12f,muted),2)
 
         // 6. The rest
-        val rec=ui.foldCard(tabs[5],"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
+        val rec=ui.foldCard(tabs[4],"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
         put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Notice.makeText(this,"Înregistrare audio pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Notice.makeText(this,"Înregistrare I/Q pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Oprește înregistrarea și exportă"){val r=SdrPlayback.capture;if(r==null||r.size()==0){sdrMessage("Nicio înregistrare");return@button};r.stop();exportCapture=r;startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply{type=if(r.iq)"application/octet-stream" else "audio/wav";addCategory(android.content.Intent.CATEGORY_OPENABLE);putExtra(android.content.Intent.EXTRA_TITLE,r.name())},7861)})
-        val sweep=ui.foldCard(tabs[5],"Analizor RF • scanare HackRF","sdr:sweep","Scanare pe ferestre suprapuse, maxim relativ dBFS; nu dBm calibrat și nu recepție audio în timpul scanării.")
+        val sweep=ui.foldCard(tabs[4],"Analizor RF • scanare HackRF","sdr:sweep","Scanare pe ferestre suprapuse, maxim relativ dBFS; nu dBm calibrat și nu recepție audio în timpul scanării.")
         val sweepStart=edit("De la MHz", "430");val sweepEnd=edit("Până la MHz", "440");put(sweep,sweepStart);put(sweep,sweepEnd)
         put(sweep,button("Scanează intervalul HackRF"){
             val a=sweepStart.text.toString().replace(',','.').toDoubleOrNull();val b=sweepEnd.text.toString().replace(',','.').toDoubleOrNull()
             if(a==null||b==null||!a.isFinite()||!b.isFinite()||a<1||b>6000||b<=a||b-a>1000){sdrMessage("Interval valid 1–6000 MHz, maxim 1000 MHz pe scanare");return@button}
             showTab(-1);stopSdr();requestHackRf{device->startSweep(device,(a*1e6).toLong(),(b*1e6).toLong())}
         })
+        put(sweep,text("Trecerile se repetă până apeși Oprește. Fiecare trecere completă adaugă un rând în cascadă.",12f,muted),2)
         put(sweep,button("Oprește scanarea / recepția"){stopSdr()})
-        val tcp=ui.foldCard(tabs[5],"RTL-TCP și driver extern","sdr:tcp")
+        val tcp=ui.foldCard(tabs[4],"RTL-TCP și driver extern","sdr:tcp")
         val host=edit("IP sau hostname",sdrHost);watch(host){sdrHost=it}
         val port=edit("1234",sdrPort).apply{inputType=InputType.TYPE_CLASS_NUMBER};watch(port){sdrPort=it}
         ui.labeled(tcp,"Server RTL-TCP (IP sau hostname)",host);ui.labeled(tcp,"Port",port)
@@ -1586,7 +1593,7 @@ class MainActivity : Activity() {
         val rtlVersion=runCatching{packageManager.getPackageInfo("marto.rtl_tcp_andro",0).versionName}.getOrNull()
         put(tcp,text(if(rtlVersion!=null)"SDR Driver instalat: $rtlVersion • V4 necesită o versiune actualizată" else "SDR Driver nu este detectat; instalează-l pentru RTL-SDR",12f,muted))
         put(tcp,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
-        val tx=ui.foldCard(tabs[5],"HackRF • test TX pe banc (experimental)","sdr:tx","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
+        val tx=ui.foldCard(tabs[4],"HackRF • test TX pe banc (experimental)","sdr:tx","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
         val txFreq=edit("MHz în banda autorizată","");put(tx,txFreq)
         val txOk=CheckBox(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
         fun txMessage(m:String){txStatus?.text=m;sdrMessage(m);AppLog.event(this,"TX",m)}
@@ -1614,16 +1621,17 @@ class MainActivity : Activity() {
         put(tx,button("Oprește test TX"){txToken++;txActive=false;txMessage("Oprire TX solicitată")})
         txStatus=text("Test neefectuat",14f,accent).apply{tag="sdr:tx:status"};put(tx,txStatus!!)
         put(tx,text("Semnalul este intenționat foarte slab: verifică-l pe un receptor aflat lângă HackRF, în NFM, unde se aude un ton scurt de 1 kHz. PortaPack afișează frecvența oscilatorului, cu 10 kHz sub cea emisă.",12f,muted),0)
-        val ext=ui.foldCard(tabs[5],"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
+        val ext=ui.foldCard(tabs[4],"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
         listOf("SSTV • Robot36 (WAV)" to "https://f-droid.org/packages/xdsopl.robot36/","AIS • AIS-catcher" to "https://github.com/jvde-github/AIS-catcher","ACARS • acarsdec" to "https://github.com/TLeconte/acarsdec","DMR/P25/NXDN • DSD-FME" to "https://github.com/lwvmobile/dsd-fme","FT8/WSPR • WSJT-X" to "https://wsjt.sourceforge.io/","SSTV / NAVTEX / PSK • fldigi" to "https://sourceforge.net/projects/fldigi/").forEach{(n,u)->put(ext,button(n){startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
-        put(tabs[5],button("Deschide Receptoare / Decodoare • SSTV"){navigate("Receptoare / Decodoare")})
-        put(tabs[5],text("Nivelurile sunt relative (dBFS), nu dBm calibrați. WFM este mono. Fără voce digitală DMR, C4FM sau DAB. La HackRF, linia fixă din mijlocul benzii este ascunsă pe grafic.",12f,muted))
+        put(tabs[4],button("Deschide Receptoare / Decodoare • SSTV"){navigate("Receptoare / Decodoare")})
+        put(tabs[4],text("Nivelurile sunt relative (dBFS), nu dBm calibrați. WFM este mono. Fără voce digitală DMR, C4FM sau DAB. La HackRF, linia fixă din mijlocul benzii este ascunsă pe grafic.",12f,muted))
 
         sdrSync={
+            bandChips.forEach{(b,v)->ui.mark(v,SdrBands.at(sdrShown)?.name==b.name)};if(fallBar.progress!=(view.fall*100).toInt())fallBar.progress=(view.fall*100).toInt()
             modeChips.forEach{(k,b)->ui.mark(b,k==rxMode)};modeButton.text=SdrBands.modeName(rxMode);explain.text=SdrBands.explain(rxMode);checks.forEach{(b,get)->b.isChecked=get()}
             if(livePicker.selectedItemPosition!=liveMode.ordinal)livePicker.setSelection(liveMode.ordinal);if(rate.selectedItemPosition!=sdrRate)rate.setSelection(sdrRate)
         }
-        showTab(prefs.getInt("sdrTab",0).coerceIn(if(side)0 else -1,tabs.lastIndex))
+        showTab(prefs.getInt("sdrPage",0).coerceIn(if(side)0 else -1,tabs.lastIndex))
         view.tune(here);showFrequency(here);sdrSync?.invoke();sdrStatus?.text=if(SdrPlayback.snapshot.config!=null&&!SdrPlayback.snapshot.active&&SdrPlayback.snapshot.status!="Oprit")SdrPlayback.snapshot.status else ""
         refreshSdr();startSdrPoll()
     }
@@ -1640,7 +1648,18 @@ class MainActivity : Activity() {
         navigate("SDR");liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;listen(hz,mode)
     }
     /** The receiver page with a live decoder already chosen. */
-    private fun decodeOn(hz:Long,live:LiveMode){prefs.edit().putInt("sdrTab",2).apply();navigate("SDR");livePreset(hz,live)}
+    private fun decodeOn(hz:Long,live:LiveMode){prefs.edit().putInt("sdrPage",2).apply();navigate("SDR");livePreset(hz,live)}
+    /** Receives APRS with the connected receiver while its page stays open. Returns what is missing, or null. */
+    private fun aprsReceiver(on:Boolean):String?{
+        if(!on){stopSdr();return null}
+        if(receiver()==null)return "Niciun receptor conectat. Leagă un HackRF, un PortaPack în modul HackRF sau un RTL-SDR prin USB."
+        if(SdrDiag.running)return "Diagnosticul SDR folosește receptorul. Așteaptă finalul sau oprește-l."
+        decodeAprs=true;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=!SdrPlayback.snapshot.active
+        listen(SdrAprs.HZ,RxMode.NFM);return null
+    }
+    /** The next start only decodes: the noise of an empty packet channel is not played. */
+    private var sdrSilent=false
+    private val NOTHING_YET="Încă nimic. Rezultatele apar aici imediat ce sunt recunoscute."
     private fun prepareTx(d:TxDraft){TxPanel.draft=d;navigate("Emisie HackRF")}
     private fun usbNotice(s:String){sdrMessage(s);if(screen!="SDR"&&txPanel==null&&rfPanel==null)Notice.makeText(this,s,Notice.LENGTH_LONG).show();txPanel?.notice(s);rfPanel?.notice(s)}
     private fun requestHackRf(next:(android.hardware.usb.UsbDevice)->Unit)=requestSdrUsb(false,next)
@@ -1700,20 +1719,25 @@ class MainActivity : Activity() {
     private fun startSweep(device:android.hardware.usb.UsbDevice,low:Long,high:Long){
         stopSdr();val current=sdrGeneration;sdrIsSweep=true
         val rate=8000000;val plan=RfSweep.plan(low,high,rate);val lna=if(hackAuto)32 else hackLna;val vga=if(hackAuto)30 else hackVga
-        sdrView?.reset((low+high)/2,(high-low).toInt(),"HackRF SWEEP · dBFS relativ")
-        worker.execute{try{
-            val data=RfSweep(low,high,rate);val manager=getSystemService(USB_SERVICE) as UsbManager;val bytes=ByteArray(32768);val fft=SdrFft()
-            plan.forEachIndexed{index,hz->
-                if(current!=sdrGeneration)return@execute
-                val hr=synchronized(usbLock){hackRx?.close();HackRfRx.open(manager,device,hz,rate,lna,vga).also{hackRx=it}}
-                try{val input=java.io.DataInputStream(hr);repeat(2){input.readFully(bytes)};input.readFully(bytes)
+        sdrView?.reset((low+high)/2,(high-low).toInt(),"HackRF SWEEP · dBFS relativ");refreshSdr()
+        worker.execute{var rx:HackRfRx?=null;try{
+            val manager=getSystemService(USB_SERVICE) as UsbManager;val bytes=ByteArray(32768);val fft=SdrFft();var passes=0
+            val hr=synchronized(usbLock){hackRx?.close();HackRfRx.open(manager,device,plan[0],rate,lna,vga).also{hackRx=it;rx=it}};val input=java.io.DataInputStream(hr)
+            // Passes repeat until the owner stops them. Only a complete pass becomes a line of the waterfall.
+            while(current==sdrGeneration){
+                val data=RfSweep(low,high,rate)
+                plan.forEachIndexed{index,hz->
+                    if(current!=sdrGeneration)return@execute
+                    // Samples of the previous window are still on the way after the receiver moved.
+                    hr.retune(hz);repeat(8){input.readFully(bytes)};input.readFully(bytes)
                     val maxima=FloatArray(1024){-160f};for(offset in bytes.indices step 2048){val s=fft.spectrum(bytes,offset);for(i in s.indices)maxima[i]=maxOf(maxima[i],s[i])}
-                    data.add(hz,maxima)
-                }finally{hr.close();if(hackRx===hr)hackRx=null}
-                val frame=data.frame();runOnUiThread{if(current==sdrGeneration){sdrView?.frame(frame);sdrMessage("Sweep ${index+1}/${plan.size} • %.3f MHz".format(hz/1e6))}}
+                    data.add(hz,maxima);val done=index==plan.lastIndex
+                    if(done||passes==0){val frame=data.frame();if(done)passes++;val n=passes
+                        runOnUiThread{if(current==sdrGeneration){sdrView?.frame(frame,row=done);sdrMessage(if(n==0)"Scanez ${index+1} din ${plan.size} • ${SdrTuning.mhz(hz)} MHz" else "Scanare HackRF • $n treceri • nivel relativ, fără sunet")}}}
+                }
             }
-            runOnUiThread{if(current==sdrGeneration){sdrIsSweep=false;sdrMessage("Sweep finalizat • ${plan.size} ferestre · dBFS relativ · apasă pentru frecvență")}}
-        }catch(e:Exception){runOnUiThread{if(current==sdrGeneration){sdrIsSweep=false;sdrMessage("Sweep: ${e.message}")}}}}
+        }catch(e:Exception){runOnUiThread{if(current==sdrGeneration){sdrIsSweep=false;sdrMessage("Scanare oprită: ${e.message}");refreshSdr()}}}
+        finally{rx?.let{it.close();if(hackRx===it)hackRx=null}}}
     }
     @Deprecated("Driver uses activity result contract")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
@@ -1763,7 +1787,7 @@ class MainActivity : Activity() {
         val hackPpm=FreqCorrection.parse(prefString("hackPpm","0"))
         if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
         val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){Notice.makeText(this,"Decodorul „${liveMode.label}” s-a oprit: cere modul ${liveMode.required}.",Notice.LENGTH_LONG).show();liveMode=LiveMode.OFF};val direct=if(sdrDirectQ&&hz<24000000L)2 else null
-        stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text="";val current=sdrGeneration
+        stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text=NOTHING_YET;val current=sdrGeneration
         val center=SdrTuning.center(hz,sampleRate,(mode!=RxMode.SPECTRUM||ook&&sampleRate>=1000000)&&!adsb&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(center,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(isHack)"HackRF USB" else if(isRtl)"RTL-SDR USB" else if(local)"SDR Driver" else "RTL-TCP")
@@ -1788,7 +1812,7 @@ class MainActivity : Activity() {
         val config=SdrConfig(source,native?.deviceName,host,port!!,hz,center,sampleRate,mode,gain?.let{(it*10).toInt()},ppm?:0,direct,
             hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode,hackPpm?:0.0,hackAuto,hackAmp)
         try{
-            SdrPlayback.start(this,config)
+            SdrPlayback.start(this,config,quiet=sdrSilent);sdrSilent=false
             sdrMessage("Pornesc receptorul…")
             if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("sdrNotifyAsked",false)){
                 prefs.edit().putBoolean("sdrNotifyAsked",true).apply()

@@ -60,7 +60,10 @@ object HackRfTx {
             var sent = 0L; val limit = plan.maxSeconds.toLong() * TxModulator.RATE * 2
             val deadline = System.nanoTime() + (plan.maxSeconds + 3) * 1_000_000_000L
             out(1, 2)
-            val blocks = TxBlocks(chunk) { b -> val n = c.bulkTransfer(ep, b, b.size, 1000); check(n == b.size) { "Transfer TX incomplet ($n din ${b.size} octeți)" }; sent += n }
+            val blocks = TxBlocks(chunk) { b -> val at = System.nanoTime(); var n = c.bulkTransfer(ep, b, b.size, 1000)
+                // Refused at once and entirely: the phone has no memory for one large transfer. The same block goes in small pieces.
+                if (n < 0 && b.size > 16384 && System.nanoTime() - at < 100_000_000L) { n = 0; while (n < b.size) { val k = c.bulkTransfer(ep, b, n, 16384, 1000); if (k != 16384) break; n += k } }
+                check(n == b.size) { "Transfer TX incomplet ($n din ${b.size} octeți)" }; sent += n }
             while (active() && sent < limit && System.nanoTime() < deadline) {
                 val data = queue.poll(300, TimeUnit.MILLISECONDS); if (data == null) { failure?.let { throw it }; error("Sursa audio s-a întrerupt") }
                 if (data === end) { failure?.let { throw it }; break }

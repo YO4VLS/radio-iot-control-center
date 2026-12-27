@@ -47,7 +47,7 @@ object DigiStore {
         return AprsProtocol.distance(a.first, a.second, b.first, b.second) to AprsGeo.bearing(a.first, a.second, b.first, b.second).roundToInt() % 360 }
     fun where(own: String, grid: String) = path(own, grid)?.let { (km, deg) -> "${km.roundToInt()} km • $deg° ${side(deg)}" }.orEmpty()
     fun side(deg: Int) = listOf("nord", "nord-est", "est", "sud-est", "sud", "sud-vest", "vest", "nord-vest")[((deg + 22) / 45) % 8]
-    fun line(s: DigiSpot, own: String) = listOf("%+d dB".format(s.snr), "${s.audioHz.roundToInt()} Hz", s.text, where(own, s.grid)).filter { it.isNotBlank() }.joinToString(" • ")
+    fun line(s: DigiSpot, own: String) = listOf("%+d dB".format(s.snr), "${s.audioHz.roundToInt()} Hz", s.text, CallCountry.of(s.from), where(own, s.grid)).filter { it.isNotBlank() }.joinToString(" • ")
 
     /** Text received in Morse, for the page and the receiver status. */
     private val cw = StringBuilder(); private var held = ""; private var lastNoise = false

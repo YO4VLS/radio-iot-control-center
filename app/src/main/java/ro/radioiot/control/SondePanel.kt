@@ -29,7 +29,10 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
         here = runCatching { HamMath.center(a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).getString("hamLocator", "").orEmpty()) }.getOrNull(); if (StationLocator.allowed(a)) locate {}
         tick.run()
     }
-    fun close() { closed = true; main.removeCallbacksAndMessages(null); locator?.stop(); map?.close(); map = null }
+    /** What the receiver was doing before the search moved it. */
+    private var earlier: Pair<SdrConfig, Boolean>? = null
+    private fun giveBack() { val (c, sound) = earlier ?: return; earlier = null; if (SdrPlayback.snapshot.let { it.active && it.config?.live == LiveMode.RS41 }) SdrPlayback.start(a, c, quiet = !sound && c.mode != RxMode.SPECTRUM) }
+    fun close() { if (searching) { searching = false; giveBack() }; closed = true; main.removeCallbacksAndMessages(null); locator?.stop(); map?.close(); map = null }
     private fun locate(done: () -> Unit) { locator?.stop(); locator = StationLocator(a, { l, _ -> here = l.latitude to l.longitude; if (!closed) { draw(true); done() } }, { if (!closed) done() }).also { it.start() } }
 
     private val tick = object : Runnable { override fun run() { if (closed) return; if (searching) runCatching { search() }.onFailure { stop("Căutarea s-a oprit: ${it.message ?: it.javaClass.simpleName}") }; buttons(); draw(false); main.postDelayed(this, 250) } }
@@ -52,8 +55,9 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
         val rate = if (c.source == "hack" && c.rate < 2_000_000 || c.rate < 1_000_000) 2_400_000 else c.rate
         SdrPlayback.start(a, c.copy(hz = hz, center = center ?: SdrTuning.center(hz, rate, true), rate = rate, mode = RxMode.NFM_DATA, live = LiveMode.RS41, aprs = false, adsb = false, ook = false, dtmf = false, rds = false, ais = false), quiet = true) }
 
-    private fun begin() { searching = true; step = -1; signals.clear(); found.removeAllViews(); before = SondeStore.changes; AppLog.note("RADIOSONDE", "Căutare pornită"); next() }
-    private fun stop(s: String) { searching = false; layout = ""; status.text = s; AppLog.note("RADIOSONDE", "$s • semnale ${signals.size}"); show() }
+    private fun begin() { SdrPlayback.snapshot.let { s -> s.config?.takeIf { it.live != LiveMode.RS41 }?.let { earlier = it.copy(hz = if (s.tuned > 0) s.tuned else it.hz) to s.playing } }; searching = true; step = -1; signals.clear(); found.removeAllViews(); before = SondeStore.changes; AppLog.note("RADIOSONDE", "Căutare pornită"); next() }
+    /** Without a sonde the receiver returns to the frequency and mode it had. */
+    private fun stop(s: String, keep: Boolean = false) { searching = false; if (keep) earlier = null else giveBack(); layout = ""; status.text = s; AppLog.note("RADIOSONDE", "$s • semnale ${signals.size}"); show() }
     private fun next() { step++; spectra.clear(); lastFrame = SdrPlayback.snapshot.frame; val w = SondeFinder.windows
         if (step < w.size) { tune(w[step] + 300_000, w[step]); until = SystemClock.elapsedRealtime() + 12_000; status.text = "Măsor ${mhz(w[step] - 850_000)}–${mhz(w[step] + 850_000)} MHz (${step + 1} din ${w.size})…"; return }
         if (step == w.size) { val l = signals.sortedByDescending { it.second }; signals.clear(); for (x in l) if (signals.none { Math.abs(it.first - x.first) < 15_000 }) signals += x; while (signals.size > 8) signals.removeAt(signals.size - 1); show() }
@@ -65,7 +69,7 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
             if (s.active && c.center == SondeFinder.windows[step]) s.frame?.let { if (it !== lastFrame) { lastFrame = it; spectra += it } }
             if (spectra.size >= 14 || now > until) { if (spectra.size > 4) SondeFinder.average(spectra.drop(3))?.let { signals += SondeFinder.peaks(it, c.center, c.rate) }; next() }; return }
         // Some receivers are a few kilohertz off; the FM decoder accepts that, so one position per signal is enough.
-        if (SondeStore.changes != before && SondeStore.list().firstOrNull()?.let { Math.abs(it.tuned - wanted) < 1000 && System.currentTimeMillis() - it.at < 6000 } == true) { stop("Am găsit o radiosondă pe ${mhz(wanted)} MHz."); return }
+        if (SondeStore.changes != before && SondeStore.list().firstOrNull()?.let { Math.abs(it.tuned - wanted) < 1000 && System.currentTimeMillis() - it.at < 6000 } == true) { stop("Am găsit o radiosondă pe ${mhz(wanted)} MHz.", true); return }
         if (now > until) next()
     }
     private fun show() { found.removeAllViews(); if (signals.isEmpty()) return; ui.put(found, ui.text("Semnale găsite • atinge ca să asculți", 13f), 4)

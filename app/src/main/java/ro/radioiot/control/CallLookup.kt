@@ -33,6 +33,7 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
         var buddies = AprsBuddies.load(a); fun mine() = buddies.firstOrNull { it.call == call }
         val heard = AprsStore.book.stations.entries.filter { AprsBuddy(base).matches(it.value.packet.source) }.sortedByDescending { it.value.time }
 
+        CallCountry.of(base).let { if (it.isNotEmpty()) ui.put(box, ui.text("$it • după prefixul indicativului", 14f).apply { tag = "call:country" }, 10) }
         val aprs = part("APRS"); if (heard.isEmpty()) look.note(aprs, "Neauzit în ultimele 7 zile de acest telefon. Apar aici numai stațiile primite prin radio sau din zona cerută serverului.")
         heard.take(6).forEach { (key, s) -> look.fact(aprs, AprsMapPoint.label(s.packet), AprsBuddies.status(s, now)); s.position?.let { q -> look.note(aprs, AprsSymbols.name(q.table, q.symbol) + (if (q.comment.isBlank()) "" else " • " + AprsText.show(q.comment).take(80))); if (onMap != null) ui.put(aprs, ui.button("Arată pe hartă") { dialog.dismiss(); onMap.invoke(key) }, 4) } }
 

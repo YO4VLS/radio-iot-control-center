@@ -250,7 +250,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
                     }
                     shown={result(k,result.take(24000),null,samples)}
                 }else{val out=StringBuilder();val emit:(String)->Unit={if(out.length<24000)out.append(it).append('\n')}
-                    val aprs=if(k==1)AfskAprs(emit)else null;val dtmf=if(k==2)DtmfDecoder(emit)else null
+                    val aprs=if(k==1)AfskAprs(emit=emit)else null;val dtmf=if(k==2)DtmfDecoder(emit)else null
                     for(i in samples.indices step 48000){if(!active||Thread.currentThread().isInterrupted)break;val p=samples.copyOfRange(i,min(i+48000,samples.size));aprs?.feed(p);dtmf?.feed(p)}
                     shown={result(k,out.toString().trim(),null,samples)}
                 }

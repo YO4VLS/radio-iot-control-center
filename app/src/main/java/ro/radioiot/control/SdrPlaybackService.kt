@@ -340,7 +340,7 @@ class SdrPlaybackService:Service(){
                 var ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null
                 fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais)
                 var demod=newDemod()
-                var aprs=if(config.aprs)AfskAprs(emit)else null
+                var aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null
                 var dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null
                 fun newCtcss()=if(mode==RxMode.NFM)CtcssDetector{if(config.dtmf)emit(it)} else null
                 var ctcss=newCtcss()
@@ -363,7 +363,7 @@ class SdrPlaybackService:Service(){
                             tuned=newTune;mode=newMode;
                             if(other){live?.close();live=null};if(live==null)live=newLive()
                             rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
-                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
+                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null;sensors=newSensors()
                             live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
                         }
