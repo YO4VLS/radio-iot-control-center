@@ -529,7 +529,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:APRS");click("aprs:tab:Setări");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
             // v0.59: packets of the receiver appear in the APRS page; without a HackRF nothing can be sent and nothing starts.
             click("aprs:use:3");shows("aprs:use:text","144,800");shows("aprs:use:go","Ascultă APRS");click("aprs:use:go");check(!SdrPlayback.snapshot.active)
-            SdrAprs.add(AprsProtocol.encode(AprsPacket("N0CALL-5","APZRIO",emptyList(),"!4400.00N/02800.00E>proba SDR")));waitFor("SDR packet"){AprsStore.book.stations.values.any{it.packet.source=="N0CALL-5"&&it.source=="RF"}};click("aprs:use:0")
+            SdrAprs.add(AprsProtocol.encode(AprsPacket("N7TEST-5","APZRIO",emptyList(),"!4400.00N/02800.00E>proba SDR")));waitFor("SDR packet"){AprsStore.book.stations.values.any{it.packet.source=="N7TEST-5"&&it.source=="RF"}};click("aprs:use:0");runOnMainSync{AprsStore.clear()}
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
             // The guided setup opens first and leaves at a touch of any tab; only the chosen tab is visible.
