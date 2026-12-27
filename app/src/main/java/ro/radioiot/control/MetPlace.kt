@@ -30,15 +30,18 @@ object MetPlace {
     /** What is wrong with a typed coordinate, or null. */
     fun problem(text: String, limit: Int): String? { val v = text.trim().replace(',', '.'); return if (v.isEmpty()) "Lipsește. Scrie un număr sau alege un oraș din listă." else v.toDoubleOrNull()?.takeIf { it.isFinite() }.let { n -> if (n == null) "Scrie numai un număr, de exemplu ${if (limit == 90) "61.22" else "-149.90"}." else if (abs(n) > limit) "Trebuie să fie între -$limit și $limit." else null } }
 
-    /** Keeps the place in step with the phone while a screen with the forecast is open. Nothing runs with the application closed. */
+    /** Stores the position for the forecast, if it follows the phone. [done] gets true when the place changed. */
+    fun take(c: Context, lat: Double, lon: Double, at: Long, done: (Boolean) -> Unit) { BaseMap.load(c) { Handler(Looper.getMainLooper()).post { val p = prefs(c)
+        if (!auto(p) || !accepted(p) || at < p.getLong("gpsAt", 0)) { done(false); return@post }; p.edit().putLong("gpsAt", at).apply(); if (!moved(read(p), lat, lon)) { done(false); return@post }
+        val (y, x) = MetMath.coords(lat, lon); p.edit().putString("gpslat", y).putString("gpslon", x).putString("gpsname", name(BaseMap.data?.let(::towns).orEmpty(), lat, lon)).apply(); done(true) } } }
+
+    /** Keeps the place in step with the phone while a screen with the forecast is open. With the application closed, see OwnPlace.update. */
     class Follower(private val c: Context, private val state: (String) -> Unit = {}, private val changed: () -> Unit) {
         private val main = Handler(Looper.getMainLooper()); private var last = 0L; private var closed = false
         private val finder = StationLocator(c, { l, fresh -> WeatherUpdates.search(c, if (fresh) "Poziție nouă găsită" else "Folosesc ultima poziție cunoscută de telefon"); use(l.latitude, l.longitude, l.time) }, { WeatherUpdates.search(c, "Poziția: $it"); if (!closed) state(it) })
         fun tick(now: Boolean = false) { val p = prefs(c); if (closed || !auto(p) || !accepted(p) || !StationLocator.allowed(c)) return
             val t = android.os.SystemClock.elapsedRealtime(); if (!now && last != 0L && t - last < 300_000L) return; last = t; finder.start() }
-        private fun use(lat: Double, lon: Double, at: Long) { BaseMap.load(c) { main.post { val p = prefs(c); if (closed || !auto(p) || at < p.getLong("gpsAt", 0)) return@post
-            p.edit().putLong("gpsAt", at).apply(); if (!moved(read(p), lat, lon)) return@post
-            val (y, x) = MetMath.coords(lat, lon); p.edit().putString("gpslat", y).putString("gpslon", x).putString("gpsname", name(BaseMap.data?.let(::towns).orEmpty(), lat, lon)).apply(); changed() } } }
+        private fun use(lat: Double, lon: Double, at: Long) = take(c, lat, lon, at) { if (it && !closed) changed() }
         fun pause() { finder.stop(); last = 0 }
         fun close() { closed = true; finder.stop() }
     }

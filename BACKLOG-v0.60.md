@@ -833,11 +833,13 @@ Rămas:
 
 ## v0.60.0 (build 65) — actualizarea prognozei, 27 decembrie 2026
 Cerere a proprietarului: Meteo nu se actualiza pe un telefon din America; jurnal pentru Meteo, ora actualizării, „actualizări în fundal la 30 minute”. Implementat, verificat prin teste și ecrane simulate, inclusiv cu poziție simulată în New York:
-- Actualizare din fundal la 30 de minute, pentru ultimul loc cunoscut; ora ultimei actualizări pe cardul Meteo; pașii prognozei în jurnal, fără coordonate; „Folosește-l și la Meteo” din Setări funcționează.
+- Cererea următoare a proprietarului: acord pentru poziție o singură dată, la pornire, folosit de toate serviciile, inclusiv în fundal, și actualizare după locație. Implementat: o singură întrebare, locator comun care urmează telefonul, permisiunea „tot timpul” cerută separat, citire în fundal numai pentru prognoză și alerte pornite.
+- Actualizare din fundal la 30 de minute; ora ultimei actualizări pe cardul Meteo; pașii prognozei în jurnal, fără coordonate; „Folosește-l și la Meteo” din Setări funcționează.
 
 Rămas:
 - [ ] Cauza de pe telefonul din America nu este dovedită: jurnalul v0.59 nu nota pașii Meteo. De verificat cu un jurnal v0.60.
 - [ ] Probă: cât întârzie Android actualizarea cu ecranul stins.
+- [ ] Probă: poziția citită cu aplicația închisă, după „Permite tot timpul”, pe un telefon adevărat.
 
 ## v0.59.0 (build 64) — APRS prin receptor, pagina SDR, țara, reparații, 27 decembrie 2026
 Cereri ale proprietarului: pachete APRS primite cu SDR direct în ecranul APRS și emisie cu PortaPack; navigare mai ușoară în SDR; cascadă mai mică; țara la indicativele FT8. Implementat, verificat prin teste și ecrane simulate:

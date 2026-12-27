@@ -13,7 +13,7 @@ import android.widget.TextView
 import java.util.Locale
 
 /** Values used by several modules, entered once, and the phone permissions they depend on. */
-class SettingsPanel(private val a: Activity, private val root: LinearLayout) {
+class SettingsPanel(private val a: Activity, private val root: LinearLayout, private val ask: () -> Unit) {
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val prefs = a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE)
     private var finder: StationLocator? = null; private var note: TextView? = null; private var locator: android.widget.EditText? = null; private var closed = false
     private val anchors = ArrayList<Pair<String, View>>()
@@ -35,17 +35,22 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout) {
         ui.labeled(c, "Indicativul meu", call, "Indicativul de bază, fără numărul APRS. Dacă lucrezi portabil, poți scrie și forma cu /P; APRS folosește numai forma acceptată de protocol.")
         val list = AprsSetup.ssids.let { s -> val now = Station.ssid(a); if (s.any { it.first == now }) s else s + (now to "ales anterior") }
         ui.labeled(c, "Numărul APRS (SSID)", form.spinner(list.map { (n, t) -> if (n == 0) t else "-$n • $t" }, list.indexOfFirst { it.first == Station.ssid(a) }) { Station.setSsid(a, list[it].first) }.apply { tag = "set:ssid" }, "Deosebește stațiile tale în APRS. Semnificațiile sunt convenții.")
-        locator = form.field(Station.locator(a), caps = true) { Station.setLocator(a, it); place(it) }.apply { tag = "set:locator" }
+        locator = form.field(Station.locator(a), caps = true) { if (own) Station.setLocator(a, it) else { OwnPlace.typed(a, it); showFollow() }; place(it) }.apply { tag = "set:locator" }
         ui.labeled(c, "Locatorul meu", locator!!, "Poziția aproximativă, de exemplu KN34AB. Folosit la distanțe, sateliți și propagare.")
         note = ui.text("", 13f); ui.put(c, note!!, 4); place(Station.locator(a))
         ui.rows(c, listOf(ui.button("Ia locatorul din GPS", ButtonKind.NORMAL) { gps() }.apply { tag = "set:gps" }, ui.button("Folosește-l și la Meteo", ButtonKind.NORMAL) { weather() }.apply { tag = "set:weather" }), 2, 2)
-        ui.put(c, ui.text("Opțiunea „Locator automat din GPS” din Sateliți poate actualiza singură locatorul.", 12f), 0)
+        follow = android.widget.CheckBox(a).apply { text = "Locatorul urmează telefonul"; tag = "set:follow"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = OwnPlace.following(a); setOnCheckedChangeListener { _, v -> if (!own) { OwnPlace.follow(a, v); if (v && StationLocator.allowed(a)) gps(); showFollow() } } }; ui.put(c, follow!!, 0)
+        followText = ui.text("", 13f).apply { tag = "set:place" }; ui.put(c, followText!!, 4); allow = ui.button("", ButtonKind.NORMAL) { if (StationLocator.allowed(a) && OwnPlace.asked(a)) OwnPlace.askAlways(a) else ask() }.apply { tag = "set:allow" }; ui.put(c, allow!!, 0); showFollow()
     }
+    private var own = false; private var follow: android.widget.CheckBox? = null; private var followText: TextView? = null; private var allow: android.widget.Button? = null
+    /** Also called when the user returns from Android's permission screen. */
+    fun showFollow() { val ok = StationLocator.allowed(a); val always = OwnPlace.always(a); val on = OwnPlace.following(a); own = true; follow?.isChecked = on; own = false
+        followText?.text = OwnPlace.state(ok, always, on, OwnPlace.needed(a)); allow?.text = if (ok) "Permite și cu aplicația închisă" else "Permite poziția"; allow?.visibility = if (always) View.GONE else View.VISIBLE }
     private fun place(s: String) { note?.text = when { s.isBlank() -> "Locator necompletat."; HamMath.validLocator(s.trim()) -> HamMath.center(s.trim()).let { String.format(Locale.ROOT, "Centrul zonei: %.3f, %.3f", it.first, it.second) }; else -> "Locator incomplet. Exemplu: KN34 sau KN34AB." } }
     private fun gps() {
         if (!StationLocator.allowed(a)) { a.requestPermissions(StationLocator.permissions, LOCATION); return }
         note?.text = "Caut poziția…"; finder?.stop()
-        finder = StationLocator(a, { l, _ -> if (!closed) locator?.setText(HamMath.locator(l.latitude, l.longitude)) }, { if (!closed) note?.text = it }).also { it.start() }
+        finder = StationLocator(a, { l, _ -> if (!closed) { own = true; try { locator?.setText(HamMath.locator(l.latitude, l.longitude)) } finally { own = false } } }, { if (!closed) note?.text = it }).also { it.start() }
     }
     fun permissionResult(code: Int) { if (code == LOCATION && !closed) { if (StationLocator.allowed(a)) gps() else note?.text = "Locația nu este permisă. Scrie locatorul manual." } }
     private fun weather() {

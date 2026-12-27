@@ -200,7 +200,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
 
     private fun locators() {
         val c = ui.card(root, "Locator, distanță și azimut")
-        val own = field(prefs.getString("hamLocator", "").orEmpty()) { prefs.edit().putString("hamLocator", it.trim().uppercase(Locale.ROOT)).apply(); refill?.invoke() }.apply { tag = "ham:own" }
+        val own = field(prefs.getString("hamLocator", "").orEmpty()) { OwnPlace.typed(a, it); refill?.invoke() }.apply { tag = "ham:own" }
         val other = field(); val out = ui.text("", 15f, true)
         pair(c, "Locatorul meu", own, "Locator corespondent", other)
         ui.put(c, ui.button("Calculează distanța și azimutul") { out.text = runCatching { path(own.text.toString(), other.text.toString()) }.getOrElse { it.message ?: "Locator invalid" } })

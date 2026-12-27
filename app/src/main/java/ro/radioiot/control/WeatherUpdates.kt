@@ -11,7 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Forecast refreshed while the application is closed, for the last known place. The phone's position is not read here. */
+/** Forecast refreshed while the application is closed, . The position is read again only if the user allowed it for a closed application. */
 object WeatherUpdates {
     const val JOB = 7993; const val PERIOD = 30 * 60_000L; private const val WINDOW = 10 * 60_000L
     /** A model point farther than this from now does not describe the present weather. */
@@ -21,13 +21,15 @@ object WeatherUpdates {
     fun on(c: Context) = MetPlace.prefs(c).getBoolean("background", false)
     /** The work starts only with the user's agreement for MET; it ends with the switch or with the agreement. */
     fun enable(c: Context, on: Boolean) { MetPlace.prefs(c).edit().putBoolean("background", on).apply(); AppLog.event(c, "METEO", if (on) "Actualizare din fundal: pornită, la ${PERIOD / 60_000} minute" else "Actualizare din fundal: oprită"); keep(c, true) }
+    private fun forecast(c: Context) = on(c) && MetPlace.accepted(MetPlace.prefs(c))
     /** Makes the schedule agree with the settings; an existing one is left alone, so that its period does not start again. */
     fun keep(c: Context, renew: Boolean = false) {
-        val s = c.getSystemService(JobScheduler::class.java); if (!on(c) || !MetPlace.accepted(MetPlace.prefs(c))) { s.cancel(JOB); return }
+        val s = c.getSystemService(JobScheduler::class.java); if (!forecast(c) && !OwnPlace.background(c)) { s.cancel(JOB); return }
         if (!renew && s.getPendingJob(JOB) != null) return
         s.schedule(JobInfo.Builder(JOB, ComponentName(c, WeatherUpdateJob::class.java)).setPeriodic(PERIOD, WINDOW).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
     }
-    fun run(context: Context, done: () -> Unit) { val c = context.applicationContext; io.execute { runCatching { step(c) }; done() } }
+    fun run(context: Context, done: () -> Unit) { val c = context.applicationContext; fun work() { io.execute { runCatching { step(c) }; done() } }
+        if (OwnPlace.background(c)) OwnPlace.update(c) { work() } else work() }
     private fun step(c: Context) {
         val p = MetPlace.prefs(c); if (!on(c) || !MetPlace.accepted(p)) return
         val at = MetPlace.read(p); val now = System.currentTimeMillis()
@@ -36,8 +38,8 @@ object WeatherUpdates {
     }
     fun result(r: MetClient.Cache, now: Long) = when { r.retrieved >= now -> "date noi"; r.expires > now -> "datele sunt încă valabile până la ${time(r.expires, now)}"; else -> "nu am putut lua date noi; le păstrez pe cele de la ${time(r.retrieved, now)}" }
     /** One line for the forecast page. */
-    fun state(on: Boolean, at: Long, said: String, now: Long) = if (!on) "În fundal: oprit. Prognoza se actualizează numai cu aplicația deschisă." else
-        "În fundal: cam la ${PERIOD / 60_000} de minute, pentru ultimul loc cunoscut" + if (at > 0) " • ${time(at, now)}: $said" else " • aștept prima verificare"
+    fun state(on: Boolean, at: Long, said: String, now: Long, follows: Boolean = false) = if (!on) "În fundal: oprit. Prognoza se actualizează numai cu aplicația deschisă." else
+        "În fundal: cam la ${PERIOD / 60_000} de minute, ${if (follows) "după poziția telefonului" else "pentru ultimul loc cunoscut"}" + if (at > 0) " • ${time(at, now)}: $said" else " • aștept prima verificare"
     /** Hour alone for the last half day, otherwise with the date. */
     fun time(at: Long, now: Long): String = SimpleDateFormat(if (kotlin.math.abs(now - at) < 12 * 3_600_000L) "HH:mm" else "dd.MM HH:mm", Locale.ROOT).format(Date(at))
     /** Plain cause of a failed download, without addresses or coordinates. */
