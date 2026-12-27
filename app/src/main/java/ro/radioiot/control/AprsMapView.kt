@@ -58,7 +58,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     private val tilePx=256.0*density
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     /** Distance circles in kilometres, the antenna beam (direction, width, length) and one direct line, drawn under the stations. */
-    class Overlay(val center:Pair<Double,Double>,val rings:List<Double>,val beam:Triple<Double,Double,Double>?=null,val to:Pair<Double,Double>?=null)
+    class Overlay(val center:Pair<Double,Double>,val rings:List<Double>,val beam:Triple<Double,Double,Double>?=null,val to:Pair<Double,Double>?=null,val lines:List<Triple<Double,Double,Int>> = emptyList())
     var overlay:Overlay?=null;set(value){field=value;invalidate()}
     /** A long press gives the latitude and longitude under the finger. */
     var hold:((Double,Double)->Unit)?=null
@@ -217,6 +217,9 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         fun at(q:Pair<Double,Double>)=PointF((width/2.0+AprsMercator.diff(AprsMercator.x(q.second),cx)*world).toFloat(),(height/2.0+(AprsMercator.y(q.first)-cy)*world).toFloat())
         fun point(az:Double,km:Double)=at(Terrain.away(o.center,az,km))
         val me=at(o.center)
+        // Long links follow the great circle; a jump over the edge of the map starts a new piece.
+        for((y,x,colour)in o.lines){val az=AprsGeo.bearing(o.center.first,o.center.second,y,x);val km=AprsProtocol.distance(o.center.first,o.center.second,y,x);val n=(km/250).toInt().coerceIn(2,48);val q=Path();var last=me.x;q.moveTo(me.x,me.y)
+            for(i in 1..n){val z=point(az,km*i/n);if(abs(z.x-last)>world/2)q.moveTo(z.x,z.y)else q.lineTo(z.x,z.y);last=z.x};paint.style=Paint.Style.STROKE;paint.strokeWidth=(if(o.lines.size==1)3f else 1.4f)*density;paint.color=if(o.lines.size==1)colour else(colour and 0xffffff)or(0xa0 shl 24);c.drawPath(q,paint)}
         o.beam?.let{(az,w,km)->val q=Path();q.moveTo(me.x,me.y);for(i in 0..24){val z=point(az-w/2+w*i/24,km);q.lineTo(z.x,z.y)};q.close();paint.style=Paint.Style.FILL;paint.color=0x5525b987;c.drawPath(q,paint);paint.style=Paint.Style.STROKE;paint.strokeWidth=1.5f*density;paint.color=0xff0b7a57.toInt();c.drawPath(q,paint)}
         paint.style=Paint.Style.STROKE;paint.strokeWidth=1.6f*density
         for(r in o.rings){val q=Path();for(i in 0..72){val z=point(i*5.0,r);if(i==0)q.moveTo(z.x,z.y)else q.lineTo(z.x,z.y)};paint.color=0xff2f6fd0.toInt();c.drawPath(q,paint)}

@@ -1,10 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.54.0 (build 59)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.55.0 (build 60)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.54.0 (build 59)
+## Current source — v0.55.0 (build 60)
+New "Live propagation" page: who hears whom around the user, from PSK Reporter, on a map with great-circle lines, by band and direction; who hears the owner's own signal, only at a button; and the announcements of a chosen DX Cluster node, read only. Nothing the application receives is sent to any of them. Public DX Cluster nodes were not reachable from the development environment, so the client was tested only against a local test node.
+
+### Previous — v0.54.0 (build 59)
+
 New "Radio map" page: repeaters, beacons, heard APRS stations, MeshCore contacts, web receivers and the owner's own places on one map, with filters, distance circles, antenna lobe and CSV, JSON, KML and GPX import and export. The world repeater list of hearham.com is downloaded only on request and is not bundled. New calculators: Yagi, J-pole, Slim Jim, end-fed, helical and parabolic antennas, cable loss, ERP and EIRP. The Yagi, J-pole, Slim Jim and helix values come from NEC2 simulation, not from measured antennas.
 
 ### Previous — v0.53.0 (build 58)

@@ -22,7 +22,7 @@ object HomePlan {
             "Ascultă" to listOf("SDR", "Receptoare / Decodoare", "SDR Online", "RoLink Live", "FT8, WSPR și CW", "Radiosonde"),
             "Poziții și mesaje" to listOf("APRS", "MeshCore Companion", "EmComm și VARA"),
             "Emite și comandă stația" to listOf("Emisie HackRF", "Stații la distanță", "Radio Manager"),
-            "Pregătește legătura" to listOf("Hartă radio", "Antenna & Propagation Lab", "Sateliți și QO-100", "HF și propagare", "Unelte radioamator"),
+            "Pregătește legătura" to listOf("Hartă radio", "Antenna & Propagation Lab", "Sateliți și QO-100", "HF și propagare", "Propagare live", "Unelte radioamator"),
             "Ce semnale sunt în jur" to listOf("RF Analyzer")),
         "Instrumente" to listOf(
             "Echipamentele mele" to listOf("Echipamente", "Coduri QR", "Diagnostic SDR", "Instrumente RF"),

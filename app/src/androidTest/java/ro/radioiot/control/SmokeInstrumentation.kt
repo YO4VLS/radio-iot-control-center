@@ -269,7 +269,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -473,6 +473,11 @@ class SmokeInstrumentation : Instrumentation() {
             val placeFile=java.io.File(a.filesDir,"places-mine.json");placeFile.delete();PlaceStore(a).change(emptySet(),RadioPlaces.read("name,call,lat,lon,listen_mhz\nPunct test,N0CALL,45.7,25.9,145.5").places)
             fun until(tag:String,text:String){for(i in 0 until 60){var ok=false;runOnMainSync{ok=(find(viewRoot()){it.tag==tag} as? TextView)?.text?.contains(text)==true};if(ok)return;Thread.sleep(250)};shows(tag,text)}
             click("nav:Acasă");click("module:Hartă radio");set("rmap:search","N0CALL");until("rmap:total","Un loc");click("rmap:row:N0CALL");shows("rmap:details","145,500");click("rmap:path");until("lab:way","N0CALL");placeFile.delete()
+            // v0.55: reception reports from a stored answer; the pause between requests keeps the test away from the network.
+            val propPrefs=a.getSharedPreferences("prop-live",android.content.Context.MODE_PRIVATE);val propFile=java.io.File(a.cacheDir,"prop-area.xml");val propNow=System.currentTimeMillis()
+            propFile.writeText("<receptionReports>"+(0..1).joinToString(""){"<receptionReport receiverCallsign=\"N0CALL\" receiverLocator=\"KN25aa\" senderCallsign=\"K1TEST\" senderLocator=\"FN42\" frequency=\"14075200\" flowStartSeconds=\"${propNow/1000-60*it}\" mode=\"FT8\" senderDXCC=\"United States\" sNR=\"-9\" />"}+"</receptionReports>")
+            click("nav:Acasă");click("module:Propagare live");shows("prop:consent","pskreporter.info");propPrefs.edit().putBoolean("accepted",true).putLong("tried:false",propNow).putLong("at:false",propNow).putString("who:false","KN25").commit()
+            click("nav:Acasă");click("module:Propagare live");until("prop:best","20 m");click("prop:row:K1TEST");shows("prop:details","14,0752 MHz");click("prop:tab:2");shows("prop:dx:about","numai citește");click("prop:tab:0");propPrefs.edit().clear().commit();propFile.delete()
             homePrefs.edit().putBoolean("fold:ham:design",true).putBoolean("fold:ham:eirp",true).commit();click("nav:Acasă");click("module:Unelte radioamator");shows("ham:des:out","Reflector");shows("ham:eirp:out","EIRP");homePrefs.edit().remove("fold:ham:design").remove("fold:ham:eirp").commit()
             homePrefs.edit().remove("hamLocator").commit()
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
@@ -655,7 +660,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 34 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 35 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

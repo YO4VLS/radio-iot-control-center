@@ -10,7 +10,7 @@ import java.util.*
 import java.util.concurrent.Executors
 
 /** Short waves: which band works now, what can be heard on it and one button that tunes the receiver. */
-class HfPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val decode: (Long, LiveMode) -> Unit, private val transmit: (TxDraft) -> Unit) {
+class HfPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val decode: (Long, LiveMode) -> Unit, private val transmit: (TxDraft) -> Unit, private val open: (String) -> Unit) {
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val parts = AprsPage(a, ui); private val prefs = a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); @Volatile private var closed = false; private val rows = ArrayList<TextView>(); private lateinit var clock: TextView
     private val utc = SimpleDateFormat("HH:mm:ss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }; private val local = SimpleDateFormat("HH:mm", Locale.ROOT)
@@ -62,6 +62,7 @@ class HfPanel(private val a: Activity, private val root: LinearLayout, private v
         if (r != null) ui.put(live, ui.text("Zona ${r.square}, raza ${HfLive.RADIUS} km · verificat la ${local.format(Date(r.at))} · se reîmprospătează singur" + (liveError?.let { "\nUltima încercare: $it" } ?: ""), 12f), 2)
         if (HfLive.accepted(a) && l != null) { ui.explained(live, "Cum citesc rezultatul", "WSPR folosește semnale foarte slabe, de obicei sub 5 W. „Deschisă” înseamnă multe legături sau multe distanțe mari; FT8 are șanse bune, iar vocea cere semnal mai puternic.\n\nDistanța arătată vine numai din recepții repetate sau clare, pentru că una singură, foarte slabă, poate fi o decodare greșită.\n\nO bandă fără recepții poate fi închisă sau pur și simplu puțin folosită acum. Direcțiile sunt din centrul pătratului tău.")
             ui.put(live, parts.link("Oprește căutarea și șterge datele", "hf:live:off") { HfLive.accept(a, false); main.removeCallbacks(again); showLive() }, 0) }
+        ui.put(live, parts.link("Vezi cine pe cine aude, pe hartă", "hf:links") { open("Propagare live") }, 2)
         showSignals()
     }
     private fun row(b: BandReport) = parts.line().apply {
