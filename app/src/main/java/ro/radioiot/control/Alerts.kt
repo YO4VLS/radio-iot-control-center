@@ -23,7 +23,9 @@ enum class AlertKind(val id: String, val label: String, val detail: String, val 
     HEAT("wx_heat", "Caniculă", "Temperatură peste limita aleasă.", 1, "Meteo"),
     APRS("aprs_msg", "Mesaj APRS primit", "Mesaje pentru indicativul tău, cât timp rulează trackerul.", 2, "APRS"),
     MESH("mesh_msg", "Mesaj MeshCore primit", "Cât timp nodul este conectat, și cu ecranul stins.", 2, "MeshCore Companion"),
-    FOLLOW("aprs_follow", "Indicativ urmărit", "Când este auzit pe APRS un indicativ pe care îl urmărești.", 2, "APRS")
+    FOLLOW("aprs_follow", "Indicativ urmărit", "Când este auzit pe APRS un indicativ pe care îl urmărești.", 2, "APRS"),
+    PROP_DX("prop_dx", "Indicativ urmărit pe unde scurte", "Din rapoarte și DX Cluster. Le pornești în Propagare live.", 2, "Propagare live"),
+    PROP_OPEN("prop_open", "Distanțe mari pe 6 m, 2 m, 70 cm", "Posibile deschideri ale benzilor înalte. Le pornești în Propagare live.", 2, "Propagare live")
 }
 
 /** 0 = off, 1 = shown without sound, 2 = with sound. */
@@ -37,6 +39,9 @@ object AlertCenter {
     /** What really happens now: at night a sound alert becomes a silent one if the user wants so. */
     fun effective(mode: Int, night: Boolean, nightSilent: Boolean) = if (mode == 2 && night && nightSilent) 1 else mode
     fun allowed(c: Context) = c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    /** Asks for the permission once; afterwards only the system settings can change it. */
+    fun ask(a: Activity) { if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !a.getPreferences(0).getBoolean("askedPost", false)) { a.getPreferences(0).edit().putBoolean("askedPost", true).apply(); a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7991) }
+        else a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)) }
     /** Android fixes the sound of a channel when it is created, so each alert has one channel with sound and one without. */
     fun channel(c: Context, k: AlertKind, mode: Int): String {
         val id = if (mode == 2) k.id else k.id + "_silent"
@@ -111,8 +116,7 @@ class AlertsCard(private val a: Activity, private val root: LinearLayout, privat
     fun render() {
         box.removeAllViews()
         if (!AlertCenter.allowed(a)) { ui.put(box, ui.text("Android nu permite acum notificări pentru această aplicație.", 13f).apply { setTextColor(AppTheme.palette.warn) }, 4)
-            ui.put(box, ui.button("Permite notificările") { if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !a.getPreferences(0).getBoolean("askedPost", false)) { a.getPreferences(0).edit().putBoolean("askedPost", true).apply(); a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7991) }
-                else a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)) }) }
+            ui.put(box, ui.button("Permite notificările") { AlertCenter.ask(a) }) }
         val on = WeatherAlerts.enabled(a); val ok = MetPlace.accepted(MetPlace.prefs(a))
         if (weather || on) {
             ui.put(box, ui.text(when { !ok -> "Pornește întâi prognoza, mai sus."; !on -> "Oprite. Pornite, aplicația verifică prognoza cam o dată pe oră, și când este închisă, pentru ultimul loc cunoscut."

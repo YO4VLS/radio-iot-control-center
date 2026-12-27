@@ -52,12 +52,19 @@ object PropReports {
         return s.take(3).joinToString(", ") { "${it.band}: ${HfGuide.count(it.links, "o stație", "stații")}" } + "." + if (far == null) "" else "\nCel mai departe: ${far.call}, ${km(far.km)} spre ${side(far.azimuth)}, pe ${far.band}." }
 
     /** Bands where distance itself is news. Words stay careful: distance alone does not prove the way it travelled. */
-    fun openings(l: List<RadioLink>): List<String> = buildList {
+    fun openings(l: List<RadioLink>) = opening(l).map { (b, t) -> "$b: $t" }
+    fun opening(l: List<RadioLink>): List<Pair<String, String>> = buildList {
         fun on(b: String) = l.filter { it.band == b && it.sure }
         fun say(g: List<RadioLink>) = g.maxBy { it.km }.let { "${HfGuide.count(g.size, "o stație", "stații")}, până la ${km(it.km)} spre ${side(it.azimuth)}" }
-        for (b in listOf("6 m", "4 m")) { val g = on(b).filter { it.km >= 500 }; if (g.isNotEmpty()) add("$b: ${say(g)}. " + if (g.any { it.km <= 2400 }) "Posibil sporadic E." else "Distanță foarte mare; poate fi mai multe salturi.") }
+        for (b in listOf("6 m", "4 m")) { val g = on(b).filter { it.km >= 500 }; if (g.isNotEmpty()) add(b to "${say(g)}. " + if (g.any { it.km <= 2400 }) "Posibil sporadic E." else "Distanță foarte mare; poate fi mai multe salturi.") }
         for ((b, least) in listOf("2 m" to 400.0, "70 cm" to 300.0, "23 cm" to 300.0)) { val g = on(b).filter { it.km >= least }; val normal = g.filter { q -> listOf("MSK", "FSK4", "JT6", "Q65").none { q.mode.startsWith(it) } }
-            if (normal.isNotEmpty()) add("$b: ${say(normal)}. Posibil troposferic" + if (b == "2 m" && normal.any { it.km > 1000 }) " sau sporadic E." else ".") else if (g.isNotEmpty()) add("$b: ${say(g)}, în ${g[0].mode}. Poate fi reflexie pe meteoriți sau pe Lună, nu o deschidere obișnuită.") } }
+            if (normal.isNotEmpty()) add(b to "${say(normal)}. Posibil troposferic" + if (b == "2 m" && normal.any { it.km > 1000 }) " sau sporadic E." else ".") else if (g.isNotEmpty()) add(b to "${say(g)}, în ${g[0].mode}. Poate fi reflexie pe meteoriți sau pe Lună, nu o deschidere obișnuită.") } }
+    /** Links of stations within [around] km of the user, in any square. Distance and direction are those of the reported path itself. */
+    fun nearby(l: List<HeardReport>, own: Pair<Double, Double>, around: Double): List<RadioLink> {
+        class End(val call: String, val at: String, val land: String) { val pos = HamMath.center(at); val near = AprsProtocol.distance(own.first, own.second, pos.first, pos.second) }
+        return l.filter { it.txAt.isNotEmpty() && it.rxAt.isNotEmpty() && band(it.hz) != null }.mapNotNull { r -> val t = End(r.tx, r.txAt, r.txLand); val x = End(r.rx, r.rxAt, r.rxLand); val here = x.near <= t.near; val (n, f) = if (here) x to t else t to x
+            if (n.near > around) null else RadioLink(f.call, f.land, f.at, setOf(n.call), here, band(r.hz)!!, r.hz, r.mode, r.snr, r.at, f.pos.first, f.pos.second, AprsProtocol.distance(n.pos.first, n.pos.second, f.pos.first, f.pos.second), AprsGeo.bearing(n.pos.first, n.pos.second, f.pos.first, f.pos.second), 1) }
+            .groupBy { it.key }.values.map { g -> g.maxBy { it.km }.copy(near = g.flatMap { it.near }.toSortedSet(), reports = g.size) }.sortedByDescending { it.km } }
     /** The general day and night rule next to what was reported. */
     fun compare(l: List<RadioLink>, sun: Double): String? { val s = summary(l).filter { b -> HfLive.bands.containsValue(b.band) }; if (s.isEmpty()) return null; val usual = HfGuide.usual(sun); val top = s[0].band
         return "Regula generală pentru ${HfGuide.light(sun)}: ${usual.joinToString(", ")}. " + if (top in usual) "Rapoartele o confirmă." else "Rapoartele arată altceva: $top." }
@@ -79,13 +86,17 @@ object PropStore {
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun file(c: Context, own: Boolean) = File(c.cacheDir, if (own) "prop-own.xml" else "prop-area.xml")
     fun accepted(c: Context) = prefs(c).getBoolean("accepted", false)
-    fun accept(c: Context, v: Boolean) { prefs(c).edit().putBoolean("accepted", v).apply(); if (!v) forget(c) }
+    /** Without the permission the background alerts stop too. */
+    fun accept(c: Context, v: Boolean) { prefs(c).edit().putBoolean("accepted", v).apply(); if (!v) { PropWatch.enable(c, false); forget(c) } }
     fun forget(c: Context) { listOf(true, false).forEach { file(c, it).delete() }; prefs(c).edit().remove("who:true").remove("who:false").remove("at:true").remove("at:false").apply() }
     fun url(who: String, own: Boolean): String { require(if (own) who.matches(Regex("[A-Z0-9/]{3,14}")) else who.matches(Regex("[A-R]{2}[0-9]{2}"))) { "Indicativ sau locator greșit" }; val q = java.net.URLEncoder.encode(who, "UTF-8")
         return "https://retrieve.pskreporter.info/query?" + (if (own) "senderCallsign=$q&flowStartSeconds=-21600" else "callsign=$q&modify=grid&flowStartSeconds=-1800") + "&rronly=1&noactive=1" }
     fun cached(c: Context, who: String, own: Boolean): Result? { val p = prefs(c); if (p.getString("who:$own", "") != who) return null; return runCatching { Result(p.getLong("at:$own", 0), who, PropReports.parse(file(c, own).readText())) }.getOrNull() }
     /** Milliseconds until the next request is allowed; failed requests count too. */
     fun wait(c: Context, own: Boolean, now: Long = System.currentTimeMillis()): Long { val t = prefs(c).getLong("tried:$own", 0); return if (now - t in 0 until PAUSE) PAUSE - (now - t) else 0 }
+    /** High bands of the whole field, 20 by 10 degrees: a small answer and a vaguer position. */
+    fun highUrl(field: String): String { require(field.matches(Regex("[A-R]{2}"))) { "Locator greșit" }; return "https://retrieve.pskreporter.info/query?callsign=$field&modify=grid&flowStartSeconds=-1800&frange=50000000-1300000000&rronly=1&noactive=1" }
+    @Synchronized fun high(c: Context, field: String): List<HeardReport> { val u = highUrl(field); val now = System.currentTimeMillis(); if (!accepted(c) || now - prefs(c).getLong("tried:high", 0) in 0 until PAUSE) return emptyList(); prefs(c).edit().putLong("tried:high", now).apply(); return PropReports.parse(PanelForm.download(u, LIMIT)) }
     /** Call on a worker thread. Without permission, or too early, only the stored answer is returned. */
     @Synchronized fun refresh(c: Context, who: String, own: Boolean): Result? { if (!own && !accepted(c)) return null; if (wait(c, own) > 0) return cached(c, who, own); val u = url(who, own); val now = System.currentTimeMillis(); prefs(c).edit().putLong("tried:$own", now).apply()
         val raw = PanelForm.download(u, LIMIT); val l = PropReports.parse(raw); if (!own && !accepted(c)) return null; file(c, own).writeText(raw); prefs(c).edit().putString("who:$own", who).putLong("at:$own", now).apply(); return Result(now, who, l) }

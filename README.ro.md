@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.55.0 (build 60)
+## Sursa curentă: v0.56.0 (build 61)
+Alerte de propagare, oprite până le pornești: notificare când un indicativ urmărit este raportat în zona ta sau anunțat în DX Cluster și când apar distanțe neobișnuite pe 6 m, 4 m, 2 m, 70 cm sau 23 cm. Fiecare fel poate fi oprit, fără sunet sau cu sunet. Android poate întârzia verificarea din fundal, deci o deschidere scurtă poate fi pierdută. Încă neîncercate pe un telefon real.
+
+### Versiunea anterioară: v0.55.0 (build 60)
 Pagină nouă „Propagare live”: cine pe cine aude în zona ta, din PSK Reporter, pe hartă, după bandă și sens; cine îți aude semnalul, numai la buton; și anunțurile unui nod DX Cluster ales de tine, numai pentru citire. Aplicația nu trimite nicăieri ce recepționează. Nodurile DX Cluster publice nu au putut fi încercate din mediul de dezvoltare; clientul a fost verificat numai cu un nod local de test.
 
 ### Versiunea anterioară: v0.54.0 (build 59)
