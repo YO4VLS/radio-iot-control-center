@@ -22,7 +22,7 @@ object LabTargets {
         SatGuide.all.filter { q in MetPlace.plain(it.name) }.forEach { out += satellite(it) }
         fun near(y: Double, x: Double) = own?.let { AprsProtocol.distance(it.first, it.second, y, x) } ?: 0.0
         out += heard.filter { q in MetPlace.plain(it.name) }.take(8)
-        out += repeaters.filter { q in MetPlace.plain(it.call) || q in MetPlace.plain(it.name) }.sortedBy { near(it.lat, it.lon) }.take(12).map(::repeater)
+        out += repeaters.filter { it.has(t) }.sortedBy { near(it.lat, it.lon) }.take(12).map(::repeater)
         out += MetPlace.find(towns, t).sortedBy { near(it.lat, it.lon) }.take(8).map { LabTarget(LabTarget.Kind.PLACE, it.name, "Localitate", it.lat, it.lon, rough = 2.0) }
         return out.distinctBy { it.key + it.lat }.take(24)
     }
@@ -33,8 +33,8 @@ object LabTargets {
     fun satellites() = listOf(qo100) + SatGuide.all.map(::satellite)
     fun satellite(s: SatInfo) = LabTarget(LabTarget.Kind.SATELLITE, s.name, s.plain, 0.0, 0.0, s.uses.firstOrNull()?.down, s.id)
     /** Positions in the public list are rounded to about 1 km. */
-    fun repeater(r: Repeater) = LabTarget(LabTarget.Kind.REPEATER, r.call.ifBlank { r.name }.ifBlank { Repeater.mhz(r.listen) }, listOf(r.name, Repeater.mhz(r.listen) + " MHz").filter { it.isNotBlank() }.joinToString(" · "), r.lat, r.lon, r.listen, rough = 1.0)
-    fun nearest(l: List<Repeater>, own: Pair<Double, Double>, today: String) = l.filter { it.valid(today) }.sortedBy { it.km(own) }.take(15).map(::repeater)
+    fun repeater(r: Repeater) = LabTarget(LabTarget.Kind.REPEATER, r.call.ifBlank { r.name }.ifBlank { Repeater.mhz(r.listen) }, listOf(r.label, Repeater.mhz(r.listen) + " MHz").filter { it.isNotBlank() }.joinToString(" · "), r.lat, r.lon, r.listen, rough = 1.0)
+    fun nearest(l: List<Repeater>, own: Pair<Double, Double>, today: String) = l.filter { it.works != false }.sortedBy { it.km(own) }.take(15).map(::repeater)
     fun write(l: List<LabTarget>) = JSONArray().apply { l.forEach { t -> put(JSONObject().put("k", t.kind.name).put("n", t.name).put("d", t.detail).put("y", t.lat).put("x", t.lon).put("r", t.rough).apply { t.hz?.let { put("f", it) }; t.sat?.let { put("s", it) } }) } }.toString()
     fun read(s: String): List<LabTarget> = runCatching { val a = JSONArray(s); (0 until a.length()).mapNotNull { i -> runCatching { val o = a.getJSONObject(i); LabTarget(LabTarget.Kind.valueOf(o.getString("k")), o.getString("n"), o.optString("d"), o.getDouble("y"), o.getDouble("x"), if (o.has("f")) o.getLong("f") else null, if (o.has("s")) o.getInt("s") else null, o.optDouble("r", 0.0)) }.getOrNull() } }.getOrDefault(emptyList())
 }

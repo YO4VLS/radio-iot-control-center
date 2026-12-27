@@ -28,21 +28,27 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
     private var full:android.app.Dialog?=null
     private var playing:LinearLayout?=null
     private var pageWidth=0
-    companion object{ /** Opened as soon as the page is shown; set by the radio map. */ var start:WebReceiver?=null }
+    companion object{
+        /** Official RoLink pages, shown as they are; the application copies nothing from them. */
+        val rolinkPages=listOf("Ultimele 10" to "https://admin.rolink-net.ro/status10/","Noduri fixe" to "https://admin.rolink-net.ro/fixe/","Harta nodurilor" to "https://admin.rolink-net.ro/map/","rolink.network" to "https://rolink.network/?m=ref")
+        var page=0
+         /** Opened as soon as the page is shown; set by the radio map. */ var start:WebReceiver?=null }
     private val cache=java.io.File(a.filesDir,"sdr-directory.json")
     fun close(){full?.dismiss();full=null;closed=true;io.shutdownNow();web?.let{it.stopLoading();it.onPause();(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};web=null}
     fun render(rolink:Boolean=false,compact:Boolean=false){
         if(!rolink)picker()
         val c=ui.card(root,if(rolink)"RoLink Live" else "Receptor deschis")
         webCard=c
-        status=ui.text(if(rolink)"Sursa oficială • ultimele 10 transmisii" else "Alege un receptor din listă sau deschide un catalog.")
+        status=ui.text(if(rolink)if(compact)"Sursa oficială • ultimele 10 transmisii" else "Pagini ale rețelei RoLink • alege una" else "Alege un receptor din listă sau deschide un catalog.")
         ui.put(c,status!!)
         val w=newPage(rolink)
         web=w
         if(rolink){
-            ui.put(c,ui.button("Reîncarcă RoLink"){load("https://admin.rolink-net.ro/status10/")})
+            val first=if(compact)0 else page.coerceIn(0,rolinkPages.size-1);if(!compact){page=0
+                val tabs=ArrayList<Button>();rolinkPages.forEachIndexed{i,p->tabs+=ui.chip(p.first,i==first){tabs.forEachIndexed{j,b->ui.mark(b,j==i)};load(p.second)}.apply{tag="rolink:$i"}};ui.rows(c,tabs,2,6)}
+            ui.put(c,ui.button("Reîncarcă RoLink"){load(current.ifBlank{rolinkPages[first].second})})
             c.addView(w,LinearLayout.LayoutParams(-1,ui.dp(if(compact)260 else 540)))
-            load("https://admin.rolink-net.ro/status10/")
+            load(rolinkPages[first].second)
         }else{
             val now=ui.col().apply{visibility=android.view.View.GONE;tag="sdr:playing"};playing=now;ui.put(c,now,0)
             ui.put(now,ui.button("Deschide pe tot ecranul",ButtonKind.PRIMARY){fullScreen()},4)

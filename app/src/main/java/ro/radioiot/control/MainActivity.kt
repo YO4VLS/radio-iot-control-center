@@ -638,7 +638,7 @@ class MainActivity : Activity() {
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
-                "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn);hamPanel?.render()}
+                "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn,::navigate);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}

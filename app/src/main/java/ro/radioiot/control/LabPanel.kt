@@ -180,7 +180,7 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
         val s = ui.card(p2, "Măsurători salvate"); files = parts.column(); ui.put(s, files, 0); list(); words()
 
         placed(); clearPath(); sensor.start(); view(wanted); wanted = 0; main.post(tick)
-        BaseMap.load(a) {}; val sats = File(a.filesDir, "satellites/gp.csv"); io.execute { val l = runCatching { a.assets.open(Repeater.ASSET).bufferedReader().useLines { Repeater.parse(it) } }.getOrDefault(emptyList()); val o = runCatching { if (sats.exists()) OrbitData.parse(sats.readText()) else emptyList() }.getOrDefault(emptyList())
+        BaseMap.load(a) {}; val sats = File(a.filesDir, "satellites/gp.csv"); io.execute { val l = runCatching { Repeater.load(a) }.getOrDefault(emptyList()); val o = runCatching { if (sats.exists()) OrbitData.parse(sats.readText()) else emptyList() }.getOrDefault(emptyList())
             val mine = PlaceStore(a).mine().map(PlaceStore::target); later { own = mine; repeaters = l; orbits = o; target?.takeIf { it.kind == LabTarget.Kind.SATELLITE }?.let { t -> orbit = o.firstOrNull { it.id == t.sat }?.let { x -> runCatching { Sgp4(x) }.getOrNull() } }; describe() } }
         if (fixed == null && StationLocator.allowed(a)) finder.start()
     }
