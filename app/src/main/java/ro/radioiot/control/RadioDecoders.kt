@@ -18,7 +18,8 @@ object Ax25 {
         return calls[1]+">"+calls[0]+calls.drop(2).joinToString(separator=",",prefix=if(calls.size>2)"," else "")+":"+b.copyOfRange(i+2,b.size-2).toString(Charsets.UTF_8)
     }
 }
-class AfskAprs(private val emit:(String)->Unit){
+/** [frame] receives the same packet as bytes, without the checksum. */
+class AfskAprs(private val frame:(ByteArray)->Unit={},private val emit:(String)->Unit){
     private val ring=DoubleArray(40);private var pos=0;private var count=0L
     private val c1=DoubleArray(40){cos(2*PI*1200*it/48000)};private val s1=DoubleArray(40){sin(2*PI*1200*it/48000)}
     private val c2=DoubleArray(40){cos(2*PI*2200*it/48000)};private val s2=DoubleArray(40){sin(2*PI*2200*it/48000)}
@@ -29,18 +30,21 @@ class AfskAprs(private val emit:(String)->Unit){
             if(seen)data.add(b)
             if(shift==0x7e){
                 if(seen&&data.size>8){val packet=Ax25.frame(data.subList(0,data.size-8));val text=packet?.let{Ax25.text(it)}
-                    if(text!=null&&(text!=last||count-lastTime>48000)){last=text;lastTime=count;emit(text)}}
+                    if(packet!=null&&text!=null&&(text!=last||count-lastTime>48000)){last=text;lastTime=count;frame(packet.copyOf(packet.size-2));emit(text)}}
                 seen=true;data.clear()
             }else if(data.size>2800){seen=false;data.clear()}
         }
     }
-    private val phases=Array(4){Phase()}
+    // FM receivers and transmitters often leave one of the two tones weaker; each comparison expects another balance.
+    private val balance=doubleArrayOf(1.0,3.0,1/3.0)
+    private val phases=Array(balance.size){Array(4){Phase()}}
     fun feed(pcm:ShortArray){
         for(sample in pcm){ring[pos]=sample.toDouble();pos=(pos+1)%40;count++
             if(count<40||count%10!=0L)continue
             var a=0.0;var b=0.0;var c=0.0;var d=0.0
             for(i in 0..39){val v=ring[(pos+i)%40];a+=v*c1[i];b+=v*s1[i];c+=v*c2[i];d+=v*s2[i]}
-            phases[((count/10)%4).toInt()].tone(if(a*a+b*b>c*c+d*d)1 else 0)
+            val mark=a*a+b*b;val space=c*c+d*d;val at=((count/10)%4).toInt()
+            for(k in balance.indices)phases[k][at].tone(if(mark>space*balance[k])1 else 0)
         }
     }
 }

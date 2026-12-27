@@ -37,6 +37,11 @@ class SdrSpectrumView(context: Context) : View(context) {
     /** Shown in the middle while there is no data. */
     var hint = ""; set(v) { if (field != v) { field = v; invalidate() } }
     var mode = RxMode.SPECTRUM; set(v) { if (field != v) { field = v; invalidate() } }
+    /** Share of the height given to the waterfall; the scale between the two pictures can be dragged. */
+    var fall = .32f; set(v) { val n = v.coerceIn(0f, .7f); if (field != n) { field = n; invalidate() } }
+    var onFall: ((Float) -> Unit)? = null
+    private val split get() = if (fall < .06f) height - 19 * d else (height - 19 * d) * (1 - fall)
+    private var resizing = false
     private var downX = 0f; private var lastX = 0f; private var dragging = false; private var scaled = false
     var onTune: ((Long) -> Unit)? = null
     /** The window was dragged past the received band: new centre wanted and whether the finger was lifted. False when it cannot move. */
@@ -91,17 +96,19 @@ class SdrSpectrumView(context: Context) : View(context) {
                 else { System.arraycopy(pixels, at, pixels, at - n, count + n); pixels.fill(DARK, at, at - n) } } }
         waterfall.setPixels(pixels, 0, count, 0, 0, count, depth)
     }
-    fun frame(values: FloatArray, at: Long = center) {
+    /** With [row] false only the graph changes: used while a scan is still incomplete. */
+    fun frame(values: FloatArray, at: Long = center, row: Boolean = true) {
         if (values.size < 64) return
         if (values.size != count) { count = values.size; pixels = IntArray(count * depth) { DARK }; waterfall = Bitmap.createBitmap(count, depth, Bitmap.Config.ARGB_8888); waterfall.setPixels(pixels, 0, count, 0, 0, count, depth); head = 0; spectrum = null; maxTrace = null }
         if (at != center) move(at)
+        if (!row) { spectrum = values; if (autoScale) scale.feed(values); invalidate(); return }
         val old = spectrum
         spectrum = if (average && old != null) FloatArray(count) { (10 * log10(.8 * 10.0.pow(old[it] / 10.0) + .2 * 10.0.pow(values[it] / 10.0))).toFloat() } else values
         if (peakHold) { val m = maxTrace; maxTrace = if (m == null) values.copyOf() else FloatArray(count) { max(m[it], values[it]) } }
         if (autoScale) scale.feed(values)
-        head = (head + depth - 1) % depth; val a = scale.low + 3; val range = (scale.high - a).coerceAtLeast(5f); val row = head * count
-        for (i in 0 until count) pixels[row + i] = colors[(((values[i] - a) / range) * 255).toInt().coerceIn(0, 255)]
-        waterfall.setPixels(pixels, row, count, 0, head, count, 1); invalidate()
+        head = (head + depth - 1) % depth; val a = scale.low + 3; val range = (scale.high - a).coerceAtLeast(5f); val line = head * count
+        for (i in 0 until count) pixels[line + i] = colors[(((values[i] - a) / range) * 255).toInt().coerceIn(0, 255)]
+        waterfall.setPixels(pixels, line, count, 0, head, count, 1); invalidate()
     }
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -120,6 +127,8 @@ class SdrSpectrumView(context: Context) : View(context) {
     private fun outside() = if (lo < low) lo - low else if (lo + span > low + rate) lo + span - low - rate else 0.0
     private fun clamp() { lo = lo.coerceIn(low, max(low, low + rate - span)); invalidate() }
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y > split - 6 * d && event.y < split + 25 * d) { resizing = true; parent?.requestDisallowInterceptTouchEvent(true); return true }
+        if (resizing) { when (event.actionMasked) { MotionEvent.ACTION_MOVE -> fall = 1 - event.y / (height - 19 * d); MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { resizing = false; onFall?.invoke(fall); parent?.requestDisallowInterceptTouchEvent(false) } }; return true }
         pinch.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = event.x; lastX = event.x; dragging = false; scaled = false; parent?.requestDisallowInterceptTouchEvent(true) }
@@ -153,7 +162,7 @@ class SdrSpectrumView(context: Context) : View(context) {
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas); canvas.drawColor(DARK); if (width < 20 || height < 60 * d) return
-        val w = width.toFloat(); val bottom = height * .42f; val fallTop = bottom + 19 * d; val top = 4 * d
+        val w = width.toFloat(); val bottom = split; val fallTop = bottom + 19 * d; val top = 4 * d
         val range = (scale.high - scale.low).coerceAtLeast(5f); val stepDb = if (range > 70) 20 else 10
         // Vertical and horizontal marks at round values.
         val tick = SdrBands.tick(span, max(2, (w / (78 * d)).toInt())); var f = ceil(lo / tick) * tick
@@ -174,6 +183,7 @@ class SdrSpectrumView(context: Context) : View(context) {
             maxTrace?.let { trace(it, bottom, top); line.color = WARN; canvas.drawPath(path, line) }
         }
         for ((y, s) in values) write(canvas, s, 4 * d, y - 3 * d, TEXT, 10f)
+        paint.color = FAINT; canvas.drawRoundRect(w / 2 - 14 * d, bottom + 1.5f * d, w / 2 + 14 * d, bottom + 4 * d, 2 * d, 2 * d, paint)
         // Waterfall: two pieces of the ring, newest on top.
         val rowH = 1.5f * d; val rows = min(depth, ceil((height - fallTop) / rowH).toInt()); val xl = x(low); val xr = x(low + rate); paint.isFilterBitmap = true; paint.color = Color.BLACK
         canvas.save(); canvas.clipRect(0f, fallTop, w, height.toFloat()); val one = min(rows, depth - head)
@@ -186,7 +196,7 @@ class SdrSpectrumView(context: Context) : View(context) {
             // A name that would cover the previous one is left out; its line stays.
             if (tx >= free) { write(canvas, name, tx, 46 * d, GOOD, 12f); free = tx + tw + 6 * d } } }
         if (mid in 0f..w) { paint.color = WARN; canvas.drawRect(mid - d * .6f, 0f, mid + d * .6f, bottom, paint); paint.color = 0x66FFC857; canvas.drawRect(mid - d * .4f, fallTop, mid + d * .4f, fallTop + 14 * d, paint) }
-        if (spectrum == null && hint.isNotEmpty()) hint.lines().forEachIndexed { i, s -> val size = if (i == 0) 17f else 13f; paint.textSize = size * d; write(canvas, s, (w - paint.measureText(s)) / 2, fallTop + (height - fallTop) * .4f + i * 22 * d, if (i == 0) Color.WHITE else TEXT, size) }
+        if (spectrum == null && hint.isNotEmpty()) hint.lines().forEachIndexed { i, s -> val size = if (i == 0) 17f else 13f; paint.textSize = size * d; write(canvas, s, (w - paint.measureText(s)) / 2, bottom * .5f + i * 22 * d, if (i == 0) Color.WHITE else TEXT, size) }
         if (source.isNotEmpty()) { paint.textSize = 11 * d; write(canvas, source, w - paint.measureText(source) - 6 * d, height - 7 * d, FAINT) }
     }
     private var areaFor = -1f

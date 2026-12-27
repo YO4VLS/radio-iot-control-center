@@ -49,12 +49,12 @@ object AppLog {
     private class Seen(var at: Long, var skipped: Int)
     private val recent = LinkedHashMap<String, Seen>()
     private val failure = listOf("eroare", "eșuat", "eșuează", "nereuși", "nu a reușit", "nu a putut", "nu pot ", "nu poate fi", "nu a răspuns", "nu răspunde", "refuzat", "a respins", "s-a întrerupt", "indisponibil", "invalid", "expirat", "nu a fost permis", "nu a fost acordat", "nu s-a putut", "nesalvat", "timeout", "timed out", "unable to", "failed", "exception")
-    /** A value the phone does not offer is not a fault. */
+    /** A ship that does not send its position is not a fault either. A value the phone does not offer is not a fault. */
     private val emptyValues = setOf("indisponibil", "indisponibilă", "indisponibile")
     /** Received packets carry the callsigns and places of other people; only the messages of the application stay. */
     private val packet = Regex("""\b[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,2})?>[A-Z0-9]""")
     fun withoutPackets(s: String) = if ('>' in s) s.lines().filterNot { packet.containsMatchIn(it) }.joinToString("\n") else s
-    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT); return t.trim() !in emptyValues && failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
+    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT).replace("poziție indisponibilă", ""); return t.trim() !in emptyValues && failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
     fun time(at: Long): String = synchronized(this) { stamp.format(Date(at)).substring(0, 19) }
 
     /** Message seen by the user. MeshCore reports its own states, and its texts may be private conversations. */

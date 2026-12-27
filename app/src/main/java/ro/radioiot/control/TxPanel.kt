@@ -36,7 +36,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
     private lateinit var kinds: LinearLayout; private lateinit var plain: TextView; private lateinit var usual: LinearLayout; private var allKinds = false; private var shownKind: TxKind? = null
     private lateinit var amp: CheckBox; private lateinit var resume: CheckBox; private lateinit var limit: EditText; private lateinit var go: Button
     private var text: EditText? = null; private var number: EditText? = null; private var extra: EditText? = null; private var grid: EditText? = null; private var latch: CheckBox? = null; private var preview: ImageView? = null
-    private var sstv = TxSignals.sstvModes.first(); private var aprsType = 0; private var sat: SatTrack? = null; private var doppler: CheckBox? = null; private var drift: TextView? = null; private var linked: CheckBox? = null
+    private var sstv = TxSignals.sstvModes.first(); private var aprsType = 0; private var ready: AprsPacket? = null; private var sat: SatTrack? = null; private var doppler: CheckBox? = null; private var drift: TextView? = null; private var linked: CheckBox? = null
     private val follow = object : Runnable { override fun run() { if (closed) return; pull(); showDrift(); main.postDelayed(this, 1000) } }
 
     fun close() { stop("Emisie oprită la închiderea ecranului"); closed = true; main.removeCallbacksAndMessages(null); io.shutdown() }
@@ -48,6 +48,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
         val d = draft; draft = null
         kind = d?.kind ?: runCatching { TxKind.valueOf(prefs.getString("txKind", "VOICE")!!) }.getOrDefault(TxKind.VOICE)
         modulation = d?.modulation ?: kind.fixed ?: runCatching { TxModulation.valueOf(prefs.getString("txMod", "FM")!!) }.getOrDefault(TxModulation.FM); tone = d?.tone
+        ready = d?.packet; if (ready != null) aprsType = 3 else if (aprsType == 3) aprsType = 0
         vga = prefs.getInt("txVga", 0).coerceIn(0, 47); sat = d?.sat; main.removeCallbacks(follow); doppler = null; drift = null; linked = null
         val s = CardLayout(a).apply { background = ui.shape(ui.surface, 20, ui.accent); setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(10)) }; ui.put(root, s, 14); s.foldBy(ui.text("Ce trimiți", 18f, true).also { ui.put(s, it, 8) })
         kinds = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(s, kinds, 2); plain = ui.text("", 14f).apply { tag = "tx:plain" }; ui.put(s, plain, 8)
@@ -123,7 +124,10 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
             TxKind.RTTY, TxKind.PSK31 -> { message("Text", "CQ CQ CQ de $my $my $my pse k", 3); if (kind == TxKind.PSK31) { number = form.field("1000", true); ui.labeled(o, "Ton audio (Hz)", number!!) } else ui.put(o, ui.text("Frecvența afișată este cea USB; mark se află la +2295 Hz, space la +2125 Hz.", 12f)) }
             TxKind.FT8, TxKind.FT4 -> { message("Mesaj", "CQ $my ${loc.take(4)}".trim(), 1); number = form.field("1500", true); ui.labeled(o, "Ton audio (Hz)", number!!); ui.put(o, ui.text("Emisia așteaptă începutul intervalului de ${if (kind == TxKind.FT8) "15" else "7,5"} s. Ora telefonului trebuie să fie exactă la sub o secundă. Un singur mesaj la fiecare apăsare.", 12f)) }
             TxKind.WSPR -> { grid = form.field(loc.take(4), caps = true); extra = form.field("10", true); form.pair(o, "Locator (4 caractere)", grid!!, "Putere declarată (dBm)", extra!!); number = form.field("1500", true); ui.labeled(o, "Ton audio (Hz)", number!!); ui.put(o, ui.text("Durează 111 s și pornește la minut par. Eroarea de frecvență a HackRF fără TCXO poate depăși fereastra WSPR de 200 Hz.", 12f)) }
-            TxKind.APRS -> { val types = listOf("Poziție din locator", "Stare", "Mesaj"); ui.labeled(o, "Tip pachet", form.spinner(types, aprsType) { if (it != aprsType) { aprsType = it; showOptions(null) } }); message(if (aprsType == 0) "Comentariu" else "Text", "", 1); if (aprsType == 2) { grid = form.field("", caps = true); ui.labeled(o, "Destinatar", grid!!) }
+            TxKind.APRS -> if (aprsType == 3 && ready != null) { val p = ready!!; val m = AprsProtocol.readMessage(p.info)
+                ui.put(o, ui.text((if (m != null) "Mesaj către ${m.to}: „${m.text}”" else "Poziția ta și comentariul") + "\nDe la: ${p.source} • cale: ${p.path.joinToString(",").ifBlank { "direct" }}\n\nPachetul vine din pagina APRS. După emisie, Înapoi te duce la APRS.", 14f).apply { tag = "tx:packet" }, 4)
+                ui.put(o, ui.button("Scriu alt pachet") { ready = null; aprsType = 0; showOptions(null) }, 4) }
+            else { val types = listOf("Poziție din locator", "Stare", "Mesaj"); ui.labeled(o, "Tip pachet", form.spinner(types, aprsType) { if (it != aprsType) { aprsType = it; showOptions(null) } }); message(if (aprsType == 0) "Comentariu" else "Text", "", 1); if (aprsType == 2) { grid = form.field("", caps = true); ui.labeled(o, "Destinatar", grid!!) }
                 extra = form.field("WIDE1-1", caps = true); ui.labeled(o, "Cale (gol = direct; ARISS pentru satelit)", extra!!) }
             TxKind.SSTV -> { ui.labeled(o, "Mod SSTV", form.spinner(TxSignals.sstvModes.map { "${it.label} • ${Math.round(it.lineMs * it.height / (if (it.pair) 2 else 1) / 1000)} s" }, TxSignals.sstvModes.indexOf(sstv)) { val m = TxSignals.sstvModes[it]; if (m != sstv) { sstv = m; loadImage() } })
                 ui.put(o, ui.button("Alege imaginea") { a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), IMAGE) }); preview = ImageView(a).apply { adjustViewBounds = true; maxHeight = ui.dp(260); setImageBitmap(bitmap); contentDescription = "Imaginea SSTV pregătită" }; ui.put(o, preview!!); ui.put(o, ui.text("Indicativul este scris automat pe imagine.", 12f)) }
@@ -171,7 +175,8 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
             TxKind.RTTY -> { require(s.isNotEmpty()) { "Mesaj gol" }; { TxSignals.rtty(s) } }; TxKind.PSK31 -> { require(s.isNotEmpty()) { "Mesaj gol" }; { TxSignals.psk31(s, n) } }
             TxKind.FT8, TxKind.FT4 -> { Ft8Encoder.pack(s); require(own.substringBefore('/') in s.uppercase(Locale.ROOT)) { "Mesajul trebuie să conțină indicativul tău" }; val ft4 = kind == TxKind.FT4; { Ft8Encoder.audio(s, ft4, n) } }
             TxKind.WSPR -> { val dbm = e.toIntOrNull() ?: error("Putere WSPR invalidă"); TxSignals.wsprSymbols(own, g, dbm); { TxSignals.wspr(own, g, dbm, n) } }
-            TxKind.APRS -> { val aprs = a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty().uppercase(Locale.ROOT); val from = if (aprs.substringBefore('-') == own) aprs else own; require(AprsProtocol.validCall(from)) { "Indicativ APRS invalid" }
+            TxKind.APRS -> if (aprsType == 3 && ready != null) { val p = ready!!; require(p.source.substringBefore('-') == own.substringBefore('/')) { "Pachetul este semnat ${p.source}, dar indicativul de aici este $own" }; val frame = AprsProtocol.encode(p); { TxSignals.afsk1200(frame) } }
+            else { val aprs = a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty().uppercase(Locale.ROOT); val from = if (aprs.substringBefore('-') == own) aprs else own; require(AprsProtocol.validCall(from)) { "Indicativ APRS invalid" }
                 val info = when (aprsType) { 0 -> { val l = prefs.getString("hamLocator", "").orEmpty(); require(HamMath.validLocator(l)) { "Completează locatorul în Unelte radioamator" }; val (y, x) = HamMath.center(l); AprsProtocol.beacon(y, x, '/', '-', TxSignals.ascii(s).take(43)) }; 1 -> { require(s.isNotEmpty()) { "Mesaj gol" }; ">" + TxSignals.ascii(s).take(62) }; else -> AprsProtocol.message(g, TxSignals.ascii(s), (System.currentTimeMillis() / 1000 % 1000).toString()) }
                 val frame = AprsProtocol.encode(AprsPacket(from, "APRS", e.split(',', ' ').filter { it.isNotBlank() }, info)); { TxSignals.afsk1200(frame) } }
             TxKind.SSTV -> { val p = pixels ?: error("Alege întâi imaginea"); val m = sstv; { TxSignals.sstv(m, p) } }
@@ -181,7 +186,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
     }
     private fun transmit(manager: UsbManager, device: UsbDevice, plan: HackRfTx.Plan, make: () -> FloatArray?) {
         val id = token.incrementAndGet(); on = true; showGo(); a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); status.text = "Pregătesc semnalul…"
-        val what = kind; val active = { on && token.get() == id && !closed }; val again = SdrPlayback.snapshot.takeIf { it.active && it.config?.source == "hack" }?.config
+        val what = kind; val packet = ready.takeIf { kind == TxKind.APRS && aprsType == 3 }; val active = { on && token.get() == id && !closed }; val again = SdrPlayback.snapshot.takeIf { it.active && it.config?.source == "hack" }?.config
         if (again != null) reception = again.copy(hz = if (SdrPlayback.tuned > 0) SdrPlayback.tuned else again.hz)
         stopLocal(); if (again != null) SdrPlayback.stop(a)
         fun say(s: String) = main.post { if (!closed && token.get() == id) status.text = s }
@@ -205,6 +210,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
             mic?.let { m -> runCatching { m.stop() }; m.release() }
             val message = result.fold({ "Emisie încheiată: ${String.format(Locale.US, "%.1f", it)} s trimise prin USB. Nivelul RF nu este măsurat." }, { "Emisie eșuată: ${it.message}" }); AppLog.event(a, "TX", message)
             main.post {
+                if (packet != null && result.getOrDefault(0.0) > 0.0 && active()) SdrAprs.sent(a, packet)
                 if (closed) return@post
                 if (token.get() == id) { on = false; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 if (!on) { status.text = message; showGo(); val back = reception; reception = null; if (back != null && resume.isChecked) runCatching { SdrPlayback.start(a, back) }.onFailure { status.text = "$message Recepția nu a fost reluată: ${it.message}" } }

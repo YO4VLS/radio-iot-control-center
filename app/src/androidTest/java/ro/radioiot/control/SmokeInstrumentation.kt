@@ -394,9 +394,13 @@ class SmokeInstrumentation : Instrumentation() {
                 check(play.isShown&&play.getGlobalVisibleRect(android.graphics.Rect())){"SDR controls are not on screen"}
             }
             // Every settings page opens; a second tap on a phone gives its space to the graph.
-            for(k in listOf("Receptor","Ascultare","Decodoare","Memorii","Afișaj","Altele")){var open=false;runOnMainSync{open=find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected};if(!open)click("sdr:tab:$k");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected){"SDR page $k"};val g=find(viewRoot()){it is SdrSpectrumView}!!;check(g.isShown&&g.height>120*a.resources.displayMetrics.density){"Graph is too small beside $k: ${g.height}"}}}
+            for(k in listOf("Benzi","Sunet","Decodoare","Receptor","Mai multe")){var open=false;runOnMainSync{open=find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected};if(!open)click("sdr:tab:$k");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:tab:$k"}!!.isSelected){"SDR page $k"};val g=find(viewRoot()){it is SdrSpectrumView}!!;check(g.isShown&&g.height>120*a.resources.displayMetrics.density){"Graph is too small beside $k: ${g.height}"}}}
             // The usual mode of a band is chosen on entering it; a preset without a receiver only prepares the frequency.
-            click("sdr:tab:Decodoare");click("sdr:preset:aprs");runOnMainSync{check(sdrShows("144.800")&&find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.isSelected&&!SdrPlayback.snapshot.active){"APRS preset"}};click("sdr:tab:Altele")
+            click("sdr:tab:Decodoare");click("sdr:preset:aprs");runOnMainSync{check(sdrShows("144.800")&&find(viewRoot()){it.tag=="sdr:mode:NFM"}!!.isSelected&&!SdrPlayback.snapshot.active){"APRS preset"}}
+            // v0.59: a band of the first page is one touch away, and the waterfall keeps the height chosen by the owner.
+            click("sdr:tab:Benzi");click("sdr:goto:Aviație");runOnMainSync{check(find(viewRoot()){it.tag=="sdr:mode:AM"}!!.isSelected&&find(viewRoot()){it.tag=="sdr:goto:Aviație"}!!.isSelected){"Band page"}}
+            runOnMainSync{(find(viewRoot()){it.tag=="sdr:fall"} as android.widget.SeekBar).progress=50;check((find(viewRoot()){it is SdrSpectrumView} as SdrSpectrumView).fall==.5f){"Waterfall height"};(find(viewRoot()){it.tag=="sdr:fall"} as android.widget.SeekBar).progress=32}
+            click("sdr:tab:Mai multe")
             for(k in listOf("tcp","sweep","tx","rec","ext"))click("fold:sdr:$k")
             // Without the dummy-load confirmation nothing is sent and the reason is shown next to the button.
             click("sdr:tx:start")
@@ -523,6 +527,9 @@ class SmokeInstrumentation : Instrumentation() {
             val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);WeatherAlerts.enable(a,true);check(jobs.getPendingJob(WeatherAlerts.JOB)?.isPersisted==true){"Weather job"};WeatherAlerts.enable(a,false);check(jobs.getPendingJob(WeatherAlerts.JOB)==null){"Weather job still active"}
             val sample=SignalSample(System.currentTimeMillis(),"Pod","4G LTE","Exemplu","B3 • 1800 MHz",-90,-10,12,"celula 1",null,null);val pdf=SignalSurvey.pdf(SignalSurvey.report(List(400){sample.copy(place="Loc ${it%60}")},SignalSurvey.Header("Telefon","SIM","Rețea","","",false),System.currentTimeMillis()));check(String(pdf,0,5,Charsets.US_ASCII)=="%PDF-"&&pdf.size>3000){"PDF ${pdf.size}"}
             click("nav:Acasă");click("module:APRS");click("aprs:tab:Setări");click("aprs:use:1");shows("aprs:use:text","Bluetooth");shows("aprs:use:go","Radtel");click("aprs:use:0");shows("aprs:use:text","Nu se emite nimic");check(!AprsTrackerState.active)
+            // v0.59: packets of the receiver appear in the APRS page; without a HackRF nothing can be sent and nothing starts.
+            click("aprs:use:3");shows("aprs:use:text","144,800");shows("aprs:use:go","Ascultă APRS");click("aprs:use:go");check(!SdrPlayback.snapshot.active)
+            SdrAprs.add(AprsProtocol.encode(AprsPacket("N0CALL-5","APZRIO",emptyList(),"!4400.00N/02800.00E>proba SDR")));waitFor("SDR packet"){AprsStore.book.stations.values.any{it.packet.source=="N0CALL-5"&&it.source=="RF"}};click("aprs:use:0")
             a.getSharedPreferences("aprs_settings",0).edit().clear().commit()
             click("nav:Acasă");click("module:APRS")
             // The guided setup opens first and leaves at a touch of any tab; only the chosen tab is visible.

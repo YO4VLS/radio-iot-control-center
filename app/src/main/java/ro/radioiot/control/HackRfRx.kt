@@ -56,9 +56,11 @@ class HackRfRx private constructor(
         if(closed)return -1
         var n=0;var tries=0
         while(true){
-            val at=System.nanoTime();n=connection.bulkTransfer(endpoint,b,off,minOf(len,if(android.os.Build.VERSION.SDK_INT>=28)131072 else 16384),1800)
+            val at=System.nanoTime();val size=if(android.os.Build.VERSION.SDK_INT>=28)chunk else SMALL;n=connection.bulkTransfer(endpoint,b,off,minOf(len,size),1800)
             // A transfer that fails at once is a hiccup of the USB host, not silence: the stream is started again.
             if(n>0||closed||System.nanoTime()-at>1_000_000_000L||++tries>4)break
+            // Some phones have no memory for one large USB transfer; a smaller one passes. The size stays for the next openings.
+            if(size>SMALL&&len>SMALL){chunk=size/2;AppLog.note("HACKRF","Transfer USB de $size octeți refuzat; încerc ${size/2}")}
             Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1);if(amp)out(17,1)}
         }
         if(tries in 1..4&&n>0)AppLog.note("HACKRF","Flux reluat după $tries încercări")
@@ -75,6 +77,8 @@ class HackRfRx private constructor(
         connection.close()
     }
     companion object {
+        private const val SMALL=16384
+        @Volatile private var chunk=131072
         fun matches(d:UsbDevice)=d.vendorId==0x1d50&&d.productId==0x6089
         fun le(vararg ints:Int):ByteArray=ByteBuffer.allocate(4*ints.size).order(ByteOrder.LITTLE_ENDIAN).apply{ints.forEach{putInt(it)}}.array()
         fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0):HackRfRx{

@@ -95,7 +95,9 @@ object SdrDiag {
         } finally { c.close() }
         if (x.model.test != SdrTest.HACKRF) return
         val rate = 8_000_000; tell("Flux USB: 4 secunde la 8 MS/s", 200)
-        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30).use { r -> val g = HackGain(); val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
+        // The interface was closed a moment ago; some phones need a short time before it opens again.
+        fun again(): HackRfRx { for (n in 1..5) { try { return HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30) } catch (e: Exception) { if (n == 5) throw e; Thread.sleep(350) } }; error("HackRF ocupat") }
+        Thread.sleep(200); again().use { r -> val g = HackGain(); val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
             fun lost() = if (x.usbApi >= 0x0106) r.ask(41, 40)?.takeIf { it.size >= 20 }?.let { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xffffffffL } else null
             val before = lost(); val t0 = System.nanoTime(); var n = 0L; while (System.nanoTime() - t0 < 4_000_000_000L) { if (stop) throw InterruptedException(); input.readFully(b); n += b.size }
             val ms = (System.nanoTime() - t0) / 1_000_000; val after = lost(); keep(x.copy(stream = SdrMeasure.Stream(n, 0, ms, rate), shortfalls = if (before != null && after != null) (after - before).coerceAtLeast(0) else null))

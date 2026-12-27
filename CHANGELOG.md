@@ -6,6 +6,19 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.59.0] — 2026-12-27 (build 64)
+- APRS through the receiver: fourth way in "Cum folosesc APRS". An RTL-SDR or HackRF connected by USB listens on 144.800 MHz and the packets appear in the APRS map, stations and messages, also with the screen off.
+- APRS transmission with HackRF or PortaPack (in HackRF mode): position, message or answer opens the transmit page with the packet ready. Nothing is transmitted until the owner confirms and starts it.
+- APRS decoder tries three balances between the two tones, so packets weakened by the audio filter of a receiver are recognised.
+- SDR page: bands and memories first, five pages instead of six, volume and squelch first in "Sunet", received results first in "Decodoare". The message line no longer covers the spectrum.
+- Waterfall smaller by default (32%); its height can be changed by dragging the scale or from "Mai multe", and is kept.
+- Country of the callsign in FT8, FT4, WSPR and CW lists, live propagation, callsign search and APRS stations. Compared with the DXCC list and with cty.dat, which are not bundled. Some islands share a prefix and are shown together.
+- HackRF: when the phone refuses a large USB transfer, smaller ones are tried and the size is remembered; the diagnostic waits and tries again. The cause seen in the owner's log is assumed, not proven.
+- HackRF range scan draws one complete row per pass; before, the waterfall showed partial windows.
+- After a radiosonde search that finds nothing, the receiver returns to the previous frequency and mode.
+- AIS ships without a position are no longer noted as problems.
+- Checked with tests and simulated screens only; not tried on a real receiver or on the air.
+
 ## [0.58.0] — 2026-12-27 (build 63)
 - Repeaters with an authorisation expired in the ANCOM list are shown by default, marked "autorizație expirată în listă"; before, 78 of 217 were hidden, among them working ones reported by the owner.
 - Nearest town, county and neighbouring towns for every repeater and beacon, calculated from the rounded position (GeoNames, CC BY 4.0). Search by town, county, network, call sign or frequency, with or without Romanian letters and with several words.

@@ -18,5 +18,6 @@ class RfSweep(val low:Long,val high:Long,val rate:Int){
             if(index in 205..819&&index !in 510..514)bins[i]=maxOf(bins[i],fft[index])
         }
     }
-    fun frame():FloatArray=bins.copyOf()
+    /** Parts not measured yet are drawn at the lowest measured level, so that they do not stretch the scale. */
+    fun frame():FloatArray{val low=bins.filter{it>-159f}.minOrNull()?:-160f;return FloatArray(bins.size){if(bins[it]>-159f)bins[it] else low}}
 }
