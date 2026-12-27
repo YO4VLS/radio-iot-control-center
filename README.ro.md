@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.56.0 (build 61)
+## Sursa curentă: v0.57.0 (build 62)
+QO-100 este acum în busolă, cu îndrumare la stânga–dreapta și sus–jos, iar pagina lui are un buton care deschide direct busola. Încă neîncercat cu o parabolă reală.
+
+### Versiunea anterioară: v0.56.0 (build 61)
 Alerte de propagare, oprite până le pornești: notificare când un indicativ urmărit este raportat în zona ta sau anunțat în DX Cluster și când apar distanțe neobișnuite pe 6 m, 4 m, 2 m, 70 cm sau 23 cm. Fiecare fel poate fi oprit, fără sunet sau cu sunet. Android poate întârzia verificarea din fundal, deci o deschidere scurtă poate fi pierdută. Încă neîncercate pe un telefon real.
 
 ### Versiunea anterioară: v0.55.0 (build 60)

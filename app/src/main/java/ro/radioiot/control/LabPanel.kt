@@ -52,12 +52,13 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
 
     // Destination
     private fun direction(now: Long): Look? { val t = target ?: return null; val o = own() ?: return null
+        if (t.sat == LabTargets.QO100) return SatMath.geo(o.first, o.second, SatMath.QO100_LON)
         if (t.kind == LabTarget.Kind.SATELLITE) return orbit?.let { SatMath.look(it, now, o.first, o.second) }
         val km = AprsProtocol.distance(o.first, o.second, t.lat, t.lon); val g = ground?.takeIf { groundKey == key() }; val up = if (g == null) 0.0 else AntennaAim.rise(km, g.first().ground + num(fOwn, 10.0), g.last().ground + num(fOther, 10.0)); return Look(AprsGeo.bearing(o.first, o.second, t.lat, t.lon), up, km) }
     private fun choose(t: LabTarget) {
         target = t; last = t; ground = null; orbit = null; found.removeAllViews(); search.text = null; search.clearFocus(); if (::verdict.isInitialized) clearPath()
         a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
-        if (t.kind == LabTarget.Kind.SATELLITE) { orbit = orbits.firstOrNull { it.id == t.sat }?.let { o -> runCatching { Sgp4(o) }.getOrNull() }; if (orbit == null) say("Descarcă întâi lista în pagina Sateliți.") else say("") }
+        if (t.kind == LabTarget.Kind.SATELLITE) { orbit = orbits.firstOrNull { it.id == t.sat }?.let { o -> runCatching { Sgp4(o) }.getOrNull() }; if (orbit == null && t.sat != LabTargets.QO100) say("Descarcă întâi lista în pagina Sateliți.") else say("") }
         t.hz?.let { if (::fMhz.isInitialized) fMhz.setText(SdrTuning.mhz(it)) }; describe(); point()
         if (tab == 0) main.post { if (!closed) advice.requestRectangleOnScreen(android.graphics.Rect(0, 0, compass.width, advice.height + compass.height), false) }
     }
@@ -150,7 +151,7 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
 
         val p0 = page(); val c = CardLayout(a).apply { background = ui.shape(ui.surface, 20, ui.accent); setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(10)) }; ui.put(p0, c, 14)
         search = form.field("") { if (!closed) lookFor(it) }.apply { tag = "lab:search"; hint = "Oraș, repetor, locator, satelit…" }; ui.labeled(c, "Unde îndrepți antena", search)
-        ui.rows(c, listOf(ui.chip("Repetoare") { val o = own(); if (o == null) say("Am nevoie de locul tău.") else options(LabTargets.nearest(repeaters, o, SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())), "Lista repetoarelor se încarcă.") }.apply { tag = "lab:repeaters" }, ui.chip("Sateliți") { options(SatGuide.all.map(LabTargets::satellite), "") }.apply { tag = "lab:satellites" }, ui.chip("Salvate") { options(saved, "Nicio destinație salvată.") }.apply { tag = "lab:saved" }), 3, 4)
+        ui.rows(c, listOf(ui.chip("Repetoare") { val o = own(); if (o == null) say("Am nevoie de locul tău.") else options(LabTargets.nearest(repeaters, o, SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())), "Lista repetoarelor se încarcă.") }.apply { tag = "lab:repeaters" }, ui.chip("Sateliți") { options(LabTargets.satellites(), "") }.apply { tag = "lab:satellites" }, ui.chip("Salvate") { options(saved, "Nicio destinație salvată.") }.apply { tag = "lab:saved" }), 3, 4)
         found = parts.column().apply { tag = "lab:found" }; ui.put(c, found, 4); head = ui.text("", 20f, true).apply { tag = "lab:target" }; ui.put(c, head, 2); facts = ui.text("", 14.5f).apply { tag = "lab:facts" }; ui.put(c, facts, 6); starRow = parts.column(); ui.put(c, starRow, 0)
         place = ui.text("", 13f).apply { tag = "lab:place" }; ui.put(c, place, 2); ui.put(c, parts.link("Folosește poziția telefonului", "lab:where") { locate() }, 0); ui.put(c, parts.link("Alege pe hartă", "lab:map") { open("Hartă radio") }, 0)
 

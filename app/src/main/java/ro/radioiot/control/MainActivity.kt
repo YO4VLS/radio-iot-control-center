@@ -516,7 +516,7 @@ class MainActivity : Activity() {
     private fun lookup(call:String){CallLookup(this,{key->navigate("APRS");aprsPanel?.showOnMap(key)},{to->navigate("APRS");aprsPanel?.write(to)}).open(call)}
     private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
     private fun searchModules(){
-        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"}+("Setări" to "temă culoare aspect DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
+        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"+if(m.name=="Sateliți și QO-100")" q100 qo100 es'hail" else ""}+("Setări" to "temă culoare aspect DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
         fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
         var shown=all.map{it.first};val seek="Caută indicativul "
         val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
@@ -642,7 +642,7 @@ class MainActivity : Activity() {
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}
-                "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx);satPanel?.render()}
+                "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "Propagare live" -> {propPanel=PropPanel(this,body,::listenOn,::decodeOn,::navigate,::lookup);propPanel?.render()}

@@ -18,6 +18,7 @@ object LabTargets {
         val t = text.trim(); val q = MetPlace.plain(t); if (q.length < 2) return emptyList(); val out = ArrayList<LabTarget>()
         coordinates(t)?.let { (y, x) -> out += LabTarget(LabTarget.Kind.POINT, String.format(Locale.US, "%.4f, %.4f", y, x), "Punct introdus de tine", y, x) }
         val u = t.uppercase(Locale.ROOT); if (HamMath.validLocator(u) && u.length >= 4) { val (y, x) = HamMath.center(u); out += LabTarget(LabTarget.Kind.LOCATOR, u, "Mijlocul pătratului", y, x, rough = if (u.length == 4) 70.0 else if (u.length == 6) 5.0 else .5) }
+        q.filter { it.isLetterOrDigit() }.let { n -> if (n.length >= 2 && qoNames.any { it.startsWith(n) }) out += qo100 }
         SatGuide.all.filter { q in MetPlace.plain(it.name) }.forEach { out += satellite(it) }
         fun near(y: Double, x: Double) = own?.let { AprsProtocol.distance(it.first, it.second, y, x) } ?: 0.0
         out += heard.filter { q in MetPlace.plain(it.name) }.take(8)
@@ -25,6 +26,11 @@ object LabTargets {
         out += MetPlace.find(towns, t).sortedBy { near(it.lat, it.lon) }.take(8).map { LabTarget(LabTarget.Kind.PLACE, it.name, "Localitate", it.lat, it.lon, rough = 2.0) }
         return out.distinctBy { it.key + it.lat }.take(24)
     }
+    /** Catalogue number of Es'hail-2. It never moves for an observer, so no orbital elements are needed. */
+    const val QO100 = 43700
+    val qo100 = LabTarget(LabTarget.Kind.SATELLITE, "QO-100", "Stă fix pe cer. Fasciculul unei parabole offset pleacă mai sus decât pare: la înălțime urmează scala suportului, nu înclinarea farfuriei.", 0.0, SatMath.QO100_LON, null, QO100)
+    private val qoNames = listOf("qo100", "q100", "oscar100", "eshail2")
+    fun satellites() = listOf(qo100) + SatGuide.all.map(::satellite)
     fun satellite(s: SatInfo) = LabTarget(LabTarget.Kind.SATELLITE, s.name, s.plain, 0.0, 0.0, s.uses.firstOrNull()?.down, s.id)
     /** Positions in the public list are rounded to about 1 km. */
     fun repeater(r: Repeater) = LabTarget(LabTarget.Kind.REPEATER, r.call.ifBlank { r.name }.ifBlank { Repeater.mhz(r.listen) }, listOf(r.name, Repeater.mhz(r.listen) + " MHz").filter { it.isNotBlank() }.joinToString(" · "), r.lat, r.lon, r.listen, rough = 1.0)

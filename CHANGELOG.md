@@ -6,6 +6,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.57.0] — 2026-12-27 (build 62)
+- QO-100 in the compass of the Antenna & Propagation Lab: listed first under "Sateliți" and found by typing "QO-100", "q100" or "Es'hail". Azimuth and elevation are calculated from the fixed position, without orbital elements.
+- "Îndreaptă antena" button on the QO-100 page. Without a known place the same button asks for the position of the phone; before, that page asked for a locator but the field was hidden.
+- The QO-100 page also shows the azimuth for an ordinary magnetic compass, and a note about offset dishes appears in the compass.
+- The general search finds the satellite page by "q100".
+- Checked with tests and simulated screens only.
+
 ## [0.56.0] — 2026-12-27 (build 61)
 - Propagation alerts in "Propagare live", off until the owner starts them and working also while the application is closed.
 - Watched callsigns: up to 20, a star means any continuation, portable forms are recognised. Announced only after two reports that agree, at most once in six hours on the same band. The list is compared on the phone and never sent.

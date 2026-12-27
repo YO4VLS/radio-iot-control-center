@@ -438,7 +438,11 @@ class SmokeInstrumentation : Instrumentation() {
             val orbit=OrbitData.parse("ISS (ZARYA)\n1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537").first()
             TxPanel.draft=TxDraft(145_990_000,TxKind.VOICE,sat=SatTrack("ISS",145_800_000,Sgp4(orbit),45.0,25.0));click("nav:Acasă");click("module:Emisie HackRF");Thread.sleep(1200);shows("tx:drift","Elevație")
             homePrefs.edit().remove("hamCall").remove("txFreq").commit()
-            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");click("sat:view:pass")
+            // The compass prefers the position of the phone to the saved locator, so the expected direction is worked out for the place it shows.
+            fun qoAimed():Boolean{fun t(x:String)=(find(viewRoot()){it.tag==x} as? TextView)?.text?.toString().orEmpty()
+                val at=Regex("Locul tău: ([A-R]{2}[0-9]{2}[A-X]{0,2})",RegexOption.IGNORE_CASE).find(t("lab:place"))?.groupValues?.get(1)?:return false;val shown=Regex("elevație (-?[0-9]+)°").find(t("lab:facts"))?.groupValues?.get(1)?.toInt()?:return false
+                val (y,x)=HamMath.center(at.uppercase());return kotlin.math.abs(SatMath.geo(y,x,SatMath.QO100_LON).elevation-shown)<=1}
+            click("nav:Acasă");click("module:Sateliți și QO-100");set("sat:locator","KN34");click("sat:view:qo");shows("sat:qo100","elevație");set("sat:qo:down","10489.700");shows("sat:qo:out","2400,200 MHz");shows("sat:listen","QO-100");shows("sat:qo:aim","Îndreaptă antena");click("sat:qo:aim");waitFor("QO-100 in the compass"){qoAimed()};shows("lab:target","QO-100");set("lab:search","q100");click("lab:pick:QO-100");shows("lab:facts","Azimut");click("nav:Acasă");click("module:Sateliți și QO-100");click("sat:view:pass")
             runOnMainSync{check((find(viewRoot()){it.tag=="sat:auto"} as android.widget.CheckBox).isChecked.not()){"Manual locator did not switch off GPS"}}
             // Linear transponder: tuning one direction moves the other; the transmitter opens with the linked uplink.
             val satDir=java.io.File(a.filesDir,"satellites");satDir.mkdirs();java.io.File(satDir,"gp.csv").writeText(OrbitData.format(listOf(orbit.copy(id=44909,name="RS-44",epochMs=System.currentTimeMillis()))))

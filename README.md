@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.56.0 (build 61)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.57.0 (build 62)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.56.0 (build 61)
+## Current source — v0.57.0 (build 62)
+QO-100 is now a destination of the compass, with left/right and up/down guidance, and its page has a button that opens the compass directly. Not tried yet with a real dish.
+
+### Previous — v0.56.0 (build 61)
 Propagation alerts, off until the owner starts them: a notification when a watched callsign is reported around the user or announced by the connected DX Cluster, and when unusual distances appear on 6 m, 4 m, 2 m, 70 cm or 23 cm. Each kind can be off, silent or with sound. Android may delay the background check, so a short opening can be missed. Not tried yet on a real phone.
 
 ### Previous — v0.55.0 (build 60)
