@@ -37,6 +37,7 @@
         <service android:name=".AprsTrackerService" android:exported="false" android:foregroundServiceType="location|connectedDevice" />
         <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".WeatherAlertJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".WeatherUpdateJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".PropAlertJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".SatAlertReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter>

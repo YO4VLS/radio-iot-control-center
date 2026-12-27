@@ -51,7 +51,7 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout) {
     private fun weather() {
         val l = Station.locator(a); if (!HamMath.validLocator(l)) { note?.text = "Completează întâi locatorul."; return }; val (y, x) = HamMath.center(l)
         AlertDialog.Builder(a).setTitle("Schimbi locul prognozei?").setMessage("Prognoza va fi cerută pentru centrul locatorului $l.").setNegativeButton("Renunță", null).setPositiveButton("Schimbă") { _, _ ->
-            a.getSharedPreferences("met-forecast", Context.MODE_PRIVATE).edit().putString("lat", String.format(Locale.ROOT, "%.2f", y)).putString("lon", String.format(Locale.ROOT, "%.2f", x)).putString("name", "Zona $l").apply(); note?.text = "Meteo folosește acum zona $l." }.show()
+            a.getSharedPreferences("met-forecast", Context.MODE_PRIVATE).edit().putBoolean("auto", false).putString("lat", String.format(Locale.ROOT, "%.2f", y)).putString("lon", String.format(Locale.ROOT, "%.2f", x)).putString("name", "Zona $l").apply(); note?.text = "Meteo folosește acum zona $l și nu mai urmează telefonul. Schimbi din Meteo, la „Alege locul”." }.show()
     }
     fun radio() {
         val c = ui.card(root, "Receptoare și emisie"); val aprs = a.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE)

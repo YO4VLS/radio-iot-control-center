@@ -140,7 +140,7 @@ object MetClient{
                     val cacheControl=conn.getHeaderField("Cache-Control").orEmpty();val maxAge=Regex("max-age=(\\d+)").find(cacheControl)?.groupValues?.get(1)?.toLongOrNull()?.coerceAtMost(86400)
                     val expires=max(date+15*60_000,if(maxAge!=null)date+maxAge*1000 else if(exp>date)exp else date+15*60_000)
                     if(code==304&&previous!=null){
-                        val s=previous.copy(retrieved=date,expires=expires);save(f,s);return present(s,"Cache reconfirmat MET")
+                        val s=previous.copy(retrieved=date,expires=expires);save(f,s);AppLog.event(c,"METEO","Prognoză confirmată de server, valabilă până la "+WeatherUpdates.time(expires,date));return present(s,"Cache reconfirmat MET")
                     }
                     if(code==429||code==503){
                         val wait=conn.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(600,86400)?:900L
@@ -153,9 +153,10 @@ object MetClient{
                     }
                     val data=MetParser.parse(raw)
                     val s=Stored(raw,date,expires,conn.getHeaderField("Last-Modified").orEmpty(),code==203);save(f,s)
+                    AppLog.event(c,"METEO","Prognoză descărcată: ${data.points.size} momente, valabilă până la "+WeatherUpdates.time(expires,date))
                     return Cache(data,date,expires,"Actualizat online",code==203)
                 }finally{conn.disconnect()}
             }
-        }catch(e:Exception){return previous?.let{present(it,"Cache vechi • "+(e.message?:"Eroare conexiune").take(100))}?:throw e}
+        }catch(e:Exception){val why=WeatherUpdates.reason(e);AppLog.problem("METEO","Prognoza nu s-a putut descărca: $why");return previous?.let{present(it,"Cache vechi • $why")}?:throw java.io.IOException(why,e)}
     }
 }

@@ -327,7 +327,7 @@ class MainActivity : Activity() {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
         AppLog.deviceHeader(this)
-        SatAlerts.refresh(this);runCatching{Station.migrate(this)}
+        SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{WeatherUpdates.keep(this)}
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }

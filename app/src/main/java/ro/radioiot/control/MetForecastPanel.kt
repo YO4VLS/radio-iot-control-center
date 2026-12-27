@@ -37,6 +37,8 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         controls.addView(refresh,LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=ui.dp(5)})
         controls.addView(ui.button("Alege locul"){settings()}.apply{tag="met:choose"},LinearLayout.LayoutParams(0,-2,1f))
         ui.put(header,controls,2)
+        background=ui.text("",12f).apply{tag="met:bg:state"};switch=ui.chip("",false){val on=!WeatherUpdates.on(a);WeatherUpdates.enable(a,on);showBackground()}.apply{tag="met:bg"}
+        ui.put(header,background,4);ui.put(header,switch,0);showBackground()
         output=ui.col();ui.put(root,output,4)
         BaseMap.load(a){};showCache()
         // Checked every minute; a download happens only after the time announced by MET.
@@ -45,16 +47,23 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
             if(!root.isAttachedToWindow){follower.close();return}
             val ok=StationLocator.allowed(a);val fresh=ok&&!allowed;allowed=ok
             if(root.windowVisibility==View.VISIBLE){follower.tick(fresh);if(fresh&&at==null){note="";reset()}
-                val now=System.currentTimeMillis();if(now>=next){next=now+60000;at?.let{p->if(!loading&&MetPlace.accepted(prefs)&&MetClient.cached(a,p.lat,p.lon)?.expires?.let{it<=now}!=false)load()}}} else follower.pause()
+                val now=System.currentTimeMillis();if(now>=next){next=now+60000;showBackground();at?.let{p->if(!loading&&MetPlace.accepted(prefs)&&MetClient.cached(a,p.lat,p.lon)?.expires?.let{it<=now}!=false)load()}}} else follower.pause()
             root.postDelayed(this,2000)
         }}
         root.post(auto)
+    }
+    private lateinit var background:TextView;private lateinit var switch:Button
+    private fun showBackground(){
+        val ok=MetPlace.accepted(prefs);val on=WeatherUpdates.on(a)
+        listOf(background,switch).forEach{it.visibility=if(ok)View.VISIBLE else View.GONE}
+        background.text=WeatherUpdates.state(on,prefs.getLong("bgAt",0),prefs.getString("bgSaid","").orEmpty(),System.currentTimeMillis());switch.text=if(on)"Oprește actualizarea din fundal" else "Actualizează și din fundal, la 30 de minute"
     }
     private fun reset(){
         output.removeAllViews();val ok=MetPlace.accepted(prefs);val p=at.takeIf{ok}
         location.text=p?.name?:"Prognoza din locul tău"
         status.text=when{p!=null->"Prognoză neîncărcată";!ok->"Apasă „Folosește poziția mea” sau alege un oraș din orice țară.";!MetPlace.auto(prefs)->"Alege un loc.";!StationLocator.allowed(a)->"Locația nu este permisă. Permite-o sau alege un oraș.";else->note.ifBlank{"Caut poziția telefonului…"}}
         refresh.text=if(p!=null)"Actualizează" else "Folosește poziția mea"
+        showBackground()
     }
     private fun showCache(){val p=at;val saved=if(p!=null&&MetPlace.accepted(prefs))MetClient.cached(a,p.lat,p.lon)else null;reset();if(saved!=null)draw(saved)}
     private fun settings(){
@@ -75,9 +84,9 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         ui.labeled(place,"Oraș",field,"Scrie primele litere și alege din listă. Sunt orașe din toată lumea, din harta aplicației. Pentru alt loc, scrie orice nume și coordonatele.")
         ui.labeled(place,"Latitudine",latitude,"Nordul este pozitiv, sudul negativ.");ui.labeled(place,"Longitudine",longitude,"Estul este pozitiv, vestul negativ.")
         fun showPlace(){place.visibility=if(own.isChecked)View.GONE else View.VISIBLE};own.setOnCheckedChangeListener{_,_->showPlace()};showPlace()
-        ui.put(content,ui.text("Coordonatele sunt rotunjite la aproximativ 1 km și sunt trimise numai către MET, împreună cu IP-ul conexiunii. Poziția se citește numai cât este deschis ecranul Acasă sau Meteo; cu aplicația închisă, avertizările folosesc ultimul loc cunoscut."))
+        ui.put(content,ui.text("Coordonatele sunt rotunjite la aproximativ 1 km și sunt trimise numai către MET, împreună cu IP-ul conexiunii. Poziția se citește numai cât este deschis ecranul Acasă sau Meteo; cu aplicația închisă, actualizarea din fundal și avertizările folosesc ultimul loc cunoscut."))
         ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
-        ui.put(content,ui.button("Retrage acordul și șterge datele"){prefs.edit().remove("accepted").remove("gpsOk").remove("gpslat").remove("gpslon").remove("gpsname").remove("gpsAt").apply();a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};at=MetPlace.read(prefs);reset();Notice.makeText(a,"Acordul și datele meteo sunt șterse",Notice.LENGTH_SHORT).show()})
+        ui.put(content,ui.button("Retrage acordul și șterge datele"){prefs.edit().remove("accepted").remove("gpsOk").remove("gpslat").remove("gpslon").remove("gpsname").remove("gpsAt").remove("background").remove("bgAt").remove("bgSaid").apply();WeatherUpdates.keep(a);AppLog.event(a,"METEO","Acordul pentru prognoză a fost retras");a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};at=MetPlace.read(prefs);reset();Notice.makeText(a,"Acordul și datele meteo sunt șterse",Notice.LENGTH_SHORT).show()})
         val d=AlertDialog.Builder(a).setTitle("Locul prognozei").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).show()
         // The dialog stays open until the values can be used, and the mistake is shown at its field.
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -98,10 +107,10 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         if(MetPlace.accepted(prefs)){start();return}
         val gps=MetPlace.auto(prefs)
         AlertDialog.Builder(a).setTitle("Prognoză MET Norway")
-            .setMessage((if(gps)"Prognoza urmează poziția telefonului. " else "")+"Serviciul primește IP-ul și coordonatele rotunjite la aproximativ 1 km. Datele sunt prognozate, nu măsurate. Aplicația le reîmprospătează singură cât este deschisă pe Acasă sau Meteo.")
+            .setMessage((if(gps)"Prognoza urmează poziția telefonului. " else "")+"Serviciul primește IP-ul și coordonatele rotunjite la aproximativ 1 km. Datele sunt prognozate, nu măsurate. Aplicația le reîmprospătează singură cât este deschisă pe Acasă sau Meteo, iar din fundal cam la 30 de minute, pentru ultimul loc cunoscut. Actualizarea din fundal se poate opri din pagina Meteo.")
             .setNeutralButton("Citește condițiile"){_,_->external("https://docs.api.met.no/doc/TermsOfService.html")}
             .setNegativeButton("Renunță",null)
-            .setPositiveButton("Accept"){_,_->prefs.edit().putBoolean("accepted",true).apply{if(gps)putBoolean("gpsOk",true)}.apply();start()}.show()
+            .setPositiveButton("Accept"){_,_->prefs.edit().putBoolean("accepted",true).apply{if(gps)putBoolean("gpsOk",true)}.apply();AppLog.event(a,"METEO","Acord dat pentru prognoză, "+(if(gps)"după poziția telefonului" else "pentru un loc ales"));WeatherUpdates.enable(a,true);start()}.show()
     }
     private fun start(){
         at=MetPlace.read(prefs);if(MetPlace.auto(prefs)){
@@ -117,7 +126,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
             val r=runCatching{MetClient.fetch(a.applicationContext,x,y)}
             a.runOnUiThread{
                 loading=false;refresh.isEnabled=true
-                if(!a.isFinishing&&root.isAttachedToWindow)if(at?.lat!=x||at?.lon!=y)load() else r.onSuccess(::draw).onFailure{status.text="MET: "+(it.message?:"conexiune indisponibilă")}
+                if(!a.isFinishing&&root.isAttachedToWindow)if(at?.lat!=x||at?.lon!=y)load() else r.onSuccess(::draw).onFailure{status.text="Prognoza nu s-a putut descărca: "+(it.message?:"conexiune indisponibilă")}
             }
         }.start()
     }

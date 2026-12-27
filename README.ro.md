@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.59.0 (build 64)
+## Sursa curentă: v0.60.0 (build 65)
+Prognoza meteo se actualizează și din fundal, cam la 30 de minute, pentru ultimul loc cunoscut. Cardul Meteo arată ora ultimei actualizări, iar jurnalul notează unde s-a oprit prognoza, fără coordonate. Android poate întârzia verificările din fundal.
+
+### Versiunea anterioară: v0.59.0 (build 64)
 APRS se poate primi direct cu un RTL-SDR sau HackRF legat la telefon, iar cu HackRF sau PortaPack pachetul pregătit se poate și emite, numai după confirmarea ta. Pagina SDR începe cu benzile, cascada este mai mică și reglabilă, iar la FT8 apare și țara. Încă neîncercat cu un receptor real sau în emisie.
 
 ### Versiunea anterioară: v0.58.0 (build 63)

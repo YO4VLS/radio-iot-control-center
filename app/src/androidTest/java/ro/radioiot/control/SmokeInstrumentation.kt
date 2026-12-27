@@ -574,6 +574,10 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("module:Meteo");
             // No built-in place: the page asks for the phone's position or a town.
             shows("met:place","Prognoza din locul tău");shows("met:go","Folosește poziția mea");check(MetPlace.read(MetPlace.prefs(a))==null){"Built-in forecast place"}
+            // v0.60: the background update needs the agreement for MET, runs every 30 minutes and ends with it.
+            run{val s=a.getSystemService(android.app.job.JobScheduler::class.java);val p=MetPlace.prefs(a);WeatherUpdates.enable(a,true);check(s.getPendingJob(WeatherUpdates.JOB)==null){"Background forecast without agreement"}
+                p.edit().putBoolean("accepted",true).putBoolean("gpsOk",true).commit();WeatherUpdates.keep(a);check(s.getPendingJob(WeatherUpdates.JOB)?.let{it.isPersisted&&it.intervalMillis==1_800_000L}==true){"Background forecast job"}
+                WeatherUpdates.enable(a,false);check(s.getPendingJob(WeatherUpdates.JOB)==null){"Background forecast still scheduled"};p.edit().clear().commit()}
             MetPlace.prefs(a).edit().putBoolean("auto",false).putString("name","Anchorage").putString("lat","61.22").putString("lon","-149.90").commit();check(MetPlace.read(MetPlace.prefs(a))?.name=="Anchorage");MetPlace.prefs(a).edit().clear().commit()
             waitFor("radio sensor heard"){find(viewRoot()){it is TextView&&it.text.toString()=="Smoke / 7 / canal 1"}!=null}
             check(WeatherData.latest().none{it.source=="Radio"}){"Radio sensor used without a choice"}

@@ -33,7 +33,7 @@ object MetPlace {
     /** Keeps the place in step with the phone while a screen with the forecast is open. Nothing runs with the application closed. */
     class Follower(private val c: Context, private val state: (String) -> Unit = {}, private val changed: () -> Unit) {
         private val main = Handler(Looper.getMainLooper()); private var last = 0L; private var closed = false
-        private val finder = StationLocator(c, { l, _ -> use(l.latitude, l.longitude, l.time) }, { if (!closed) state(it) })
+        private val finder = StationLocator(c, { l, fresh -> WeatherUpdates.search(c, if (fresh) "Poziție nouă găsită" else "Folosesc ultima poziție cunoscută de telefon"); use(l.latitude, l.longitude, l.time) }, { WeatherUpdates.search(c, "Poziția: $it"); if (!closed) state(it) })
         fun tick(now: Boolean = false) { val p = prefs(c); if (closed || !auto(p) || !accepted(p) || !StationLocator.allowed(c)) return
             val t = android.os.SystemClock.elapsedRealtime(); if (!now && last != 0L && t - last < 300_000L) return; last = t; finder.start() }
         private fun use(lat: Double, lon: Double, at: Long) { BaseMap.load(c) { main.post { val p = prefs(c); if (closed || !auto(p) || at < p.getLong("gpsAt", 0)) return@post

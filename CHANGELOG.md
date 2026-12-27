@@ -6,6 +6,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.60.0] — 2026-12-27 (build 65)
+- Forecast refreshed in the background about every 30 minutes for the last known place, requested by the owner. New agreements include it and say so; with an older agreement it is started with one button in Meteo. It can be stopped there. The position is not read with the application closed. Android may delay it, and MET data are not requested again before the time given by the server.
+- Meteo card on the home page shows the time of the last update, appears at once from the stored forecast, and no longer presents a forecast older than three hours as present weather.
+- Log: agreement, position search, download result and background checks of the forecast, without coordinates or place. Before, a forecast that did not arrive left no trace.
+- Failed downloads name a plain cause (no internet, slow server, wrong date of the phone, server answer).
+- Fixed: "Folosește-l și la Meteo" in Settings had no effect while the forecast followed the phone.
+- Checked with tests and simulated screens only, also with a simulated phone in New York.
+
 ## [0.59.0] — 2026-12-27 (build 64)
 - APRS through the receiver: fourth way in "Cum folosesc APRS". An RTL-SDR or HackRF connected by USB listens on 144.800 MHz and the packets appear in the APRS map, stations and messages, also with the screen off.
 - APRS transmission with HackRF or PortaPack (in HackRF mode): position, message or answer opens the transmit page with the packet ready. Nothing is transmitted until the owner confirms and starts it.
