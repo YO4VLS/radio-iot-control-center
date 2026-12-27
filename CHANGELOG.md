@@ -6,6 +6,16 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.53.0] — 2026-12-27 (build 58)
+- New module "Antenna & Propagation Lab", first part. It never transmits.
+- Radio compass: true and magnetic azimuth, elevation and polarisation from the phone's sensors, with words, optional voice and optional vibration that say which way to turn. Other mounting positions, offsets and a calibration on a known place. Warning when metal or a magnet disturbs the compass.
+- One search field for the destination: town, repeater, heard APRS station, locator, coordinates or satellite; an address is looked up online only after its own button. Destinations can be saved.
+- Path: terrain profile up to 500 km with the curve of the Earth, first Fresnel zone, free-space loss, diffraction (ITU-R P.526, Bullington), estimated level and the extra height needed. Marked as calculated, not measured. Elevation tiles come from the public Terrain Tiles archive only when the owner asks, and stay on the phone (at most 80 MB).
+- Antenna pattern: relative reception pattern from the SDR level while the antenna turns, with peak, -3 dB width, front to back and second lobe; saving, comparison and CSV export. It refuses to measure with automatic gain.
+- HackRF transmit page in the simple style: what to send, on which frequency, how much power. All checks before transmitting are unchanged.
+- New normal permission: vibration, used only when the owner ticks it.
+- Checked with tests and simulated screens only.
+
 ## [0.52.0] — 2026-12-26 (build 57)
 - New HF and propagation page. The answer is at the top: the band that works now, from real WSPR reports around the user. Without consent or data it shows the general day and night rule and says that it is not a measurement.
 - Choose the band, then what to hear: voice, Morse, FT8, FT4, WSPR, SSTV, beacons or the emergency frequency. One button at the bottom tunes the receiver and, for Morse and digital signals, opens the SDR page with the decoder already on.

@@ -69,6 +69,7 @@ class MainActivity : Activity() {
             Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","gear"),
             Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","list"),
             Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","mic"),
+            Module("Antenna & Propagation Lab","Busolă, teren, diagrama antenei","globe"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
             Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
@@ -112,6 +113,7 @@ class MainActivity : Activity() {
     private var txPanel:TxPanel?=null
     private var satPanel:SatPanel?=null
     private var hfPanel:HfPanel?=null
+    private var labPanel:LabPanel?=null
     private var digiPanel:DigiPanel?=null
     private var sondePanel:SondePanel?=null
     private var emPanel:EmPanel?=null
@@ -392,6 +394,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
+        safeClose("Laborator"){labPanel?.close()};labPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
         safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
@@ -408,7 +411,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true;BetaWatch.foreground(this,true)
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close()
@@ -420,6 +423,7 @@ class MainActivity : Activity() {
         dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
+        safeClose("Laborator — pauză"){labPanel?.pause()}
         safeClose("Emisie HackRF — pauză"){txPanel?.pause()}
         safeClose("RF — pauză"){rfPanel?.pause()}
         safeClose("Rețea — pauză"){networkPanel?.close()}
@@ -472,7 +476,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
-        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)};ui.action("Permisiuni laborator"){labPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
     private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
@@ -632,6 +636,7 @@ class MainActivity : Activity() {
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
+                "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx);satPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
@@ -668,7 +673,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare","Antenna & Propagation Lab")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews()
@@ -1717,6 +1722,7 @@ class MainActivity : Activity() {
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}
+        if(requestCode==LabPanel.CSV){ui.action("Diagrama antenei"){labPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SondeExport.GPX){if(resultCode==RESULT_OK)data?.data?.let{SondeExport.save(this,it)};return}
         if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}

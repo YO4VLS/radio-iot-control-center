@@ -1,12 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.52.0 (build 57)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.53.0 (build 58)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.52.0 (build 57)
+## Current source — v0.53.0 (build 58)
 
-The HF and propagation page starts with the answer: the band that works now, from real WSPR reports around the user. Then you choose what to hear and one button tunes the receiver and starts the decoder. Checked with tests and simulated screens, not yet with a receiver on short waves.
+New Antenna & Propagation Lab, first part: a radio compass that says which way to turn the antenna, the terrain profile with an estimated loss, and a relative antenna pattern measured with the SDR receiver. The HackRF transmit page is rebuilt in the simple style. Checked with tests and simulated screens, not yet on an antenna.
+
+In v0.52: The HF and propagation page starts with the answer: the band that works now, from real WSPR reports around the user. Then you choose what to hear and one button tunes the receiver and starts the decoder. Checked with tests and simulated screens, not yet with a receiver on short waves.
 
 In v0.51: The satellite page is rebuilt around one satellite: a countdown to the next pass, a sky chart with the direction of the antenna, a world map and one button that tunes the receiver. QO-100 has its own view. Checked with tests and simulated screens, not yet during a real pass. The forecast follows the phone anywhere in the world, and the APRS code is filled in from the callsign after confirmation.
 
