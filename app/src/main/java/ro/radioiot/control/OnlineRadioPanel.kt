@@ -28,6 +28,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
     private var full:android.app.Dialog?=null
     private var playing:LinearLayout?=null
     private var pageWidth=0
+    companion object{ /** Opened as soon as the page is shown; set by the radio map. */ var start:WebReceiver?=null }
     private val cache=java.io.File(a.filesDir,"sdr-directory.json")
     fun close(){full?.dismiss();full=null;closed=true;io.shutdownNow();web?.let{it.stopLoading();it.onPause();(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};web=null}
     fun render(rolink:Boolean=false,compact:Boolean=false){
@@ -54,6 +55,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
             address.tag="sdr:url";ui.put(c,ui.button("Deschide URL"){load(address.text.toString())}.apply{tag="sdr:open"})
             ui.put(c,ui.button("Salvează receptor curent ca favorit"){if(valid(current)){prefs.edit().putString("onlineFavorite",current).apply();address.setText(current);val u=current;if(favorites.none{it.url==u}){favorites=favorites+(all.firstOrNull{it.url==u}?:WebReceiver(Uri.parse(u).host.orEmpty(),u,"",0.0,0.0));saveFavorites();show()};status?.text="Favorit salvat"}})
         }
+        if(!rolink)start?.let{r->start=null;w.post{if(!closed)listen(r)}}
         ui.put(c,ui.button("Deschide în browser"){if(valid(current))a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(current)))})
     }
     /** A receiver page; also used to replace one whose process Android has stopped. */

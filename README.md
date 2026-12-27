@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.53.0 (build 58)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.54.0 (build 59)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.53.0 (build 58)
+## Current source — v0.54.0 (build 59)
+New "Radio map" page: repeaters, beacons, heard APRS stations, MeshCore contacts, web receivers and the owner's own places on one map, with filters, distance circles, antenna lobe and CSV, JSON, KML and GPX import and export. The world repeater list of hearham.com is downloaded only on request and is not bundled. New calculators: Yagi, J-pole, Slim Jim, end-fed, helical and parabolic antennas, cable loss, ERP and EIRP. The Yagi, J-pole, Slim Jim and helix values come from NEC2 simulation, not from measured antennas.
+
+### Previous — v0.53.0 (build 58)
 
 New Antenna & Propagation Lab, first part: a radio compass that says which way to turn the antenna, the terrain profile with an estimated loss, and a relative antenna pattern measured with the SDR receiver. The HackRF transmit page is rebuilt in the simple style. Checked with tests and simulated screens, not yet on an antenna.
 
