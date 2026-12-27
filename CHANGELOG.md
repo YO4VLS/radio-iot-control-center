@@ -6,6 +6,16 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.54.0] — 2026-12-27 (build 59)
+- New module "Hartă radio" (radio map). One map and one list, nearest first, for the ANCOM repeaters and beacons, heard APRS stations, MeshCore contacts, web receivers already loaded in SDR Online and the owner's own places. Filters by kind, distance, band, mode and text; a text that is not found nearby is looked for everywhere; distance circles, direct line and the antenna lobe towards the chosen place.
+- From a place: listen, save in the SDR memories, open the web receiver, turn the antenna, look at the terrain on the way, correct. A long press on the map adds a place or points the antenna there.
+- Own places and corrections stay on the phone. Import and export as CSV, JSON, KML and GPX, with a preview before importing. XML files with DOCTYPE or entities are refused.
+- Optional world list of about 25,000 repeaters from hearham.com, downloaded only after its own button. The site shows no licence for the data, so the list is not bundled; entries that match the ANCOM list only add the tone and the network to it.
+- A renewed authorisation no longer appears twice on the radio map; the newest one is used.
+- New calculators: Yagi with 3 to 8 elements, J-pole, Slim Jim, end-fed half wave, axial helix, parabolic dish, cable loss with SWR, ERP and EIRP, gain from beam width. Yagi, J-pole, Slim Jim and helix values come from NEC2 simulation in free space. Cable loss is fitted to data sheet values within about 6 % at VHF and UHF and about 10 % near 10 MHz and 3 GHz.
+- Antenna & Propagation Lab: the destination can be chosen on the map, and own places are found by its search.
+- Checked with tests and simulated screens only; no antenna was built from these dimensions.
+
 ## [0.53.0] — 2026-12-27 (build 58)
 - New module "Antenna & Propagation Lab", first part. It never transmits.
 - Radio compass: true and magnetic azimuth, elevation and polarisation from the phone's sensors, with words, optional voice and optional vibration that say which way to turn. Other mounting positions, offsets and a calibration on a known place. Warning when metal or a magnet disturbs the compass.

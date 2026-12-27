@@ -269,7 +269,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Antenna & Propagation Lab","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -469,6 +469,11 @@ class SmokeInstrumentation : Instrumentation() {
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC");click("hf:band:20 m");shows("hf:listen","14,285");click("hf:use:ft8");shows("hf:listen","FT8 · 14,074");click("hf:band:30 m");shows("hf:listen","30 m · FT8 · 10,136")
             homePrefs.edit().putString("hamLocator","KN25").commit()
             click("nav:Acasă");click("module:Antenna & Propagation Lab");Thread.sleep(1500);set("lab:search","45.0000, 26.0000");click("lab:pick:45.0000, 26.0000");shows("lab:facts","azimut");click("lab:tab:2");click("lab:go");shows("lab:state","receptorul SDR");click("lab:tab:1");shows("lab:way","45.0000");click("lab:tab:0")
+            // v0.54: own places on the radio map, and the way from a place to the antenna page.
+            val placeFile=java.io.File(a.filesDir,"places-mine.json");placeFile.delete();PlaceStore(a).change(emptySet(),RadioPlaces.read("name,call,lat,lon,listen_mhz\nPunct test,N0CALL,45.7,25.9,145.5").places)
+            fun until(tag:String,text:String){for(i in 0 until 60){var ok=false;runOnMainSync{ok=(find(viewRoot()){it.tag==tag} as? TextView)?.text?.contains(text)==true};if(ok)return;Thread.sleep(250)};shows(tag,text)}
+            click("nav:Acasă");click("module:Hartă radio");set("rmap:search","N0CALL");until("rmap:total","Un loc");click("rmap:row:N0CALL");shows("rmap:details","145,500");click("rmap:path");until("lab:way","N0CALL");placeFile.delete()
+            homePrefs.edit().putBoolean("fold:ham:design",true).putBoolean("fold:ham:eirp",true).commit();click("nav:Acasă");click("module:Unelte radioamator");shows("ham:des:out","Reflector");shows("ham:eirp:out","EIRP");homePrefs.edit().remove("fold:ham:design").remove("fold:ham:eirp").commit()
             homePrefs.edit().remove("hamLocator").commit()
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
@@ -650,7 +655,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 33 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 34 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

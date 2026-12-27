@@ -229,7 +229,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         val swr = field("1.5", true); ui.labeled(c, "SWR", swr)
         calc(c, "Calculează SWR") { val r = HamMath.swr(swr.number()); String.format(Locale.US, "Return loss %.1f dB • reflectat %.1f%% • pierdere prin dezadaptare %.2f dB", r.returnLoss, r.reflectedPercent, r.mismatchLoss) }
 
-        antennas(); conversions()
+        antennas(); designs(); radiated(); conversions()
 
         val link = ui.foldCard(root, "Buget de legătură", "ham:link")
         val lf = field("145.500", true); val km = field("25", true); pair(link, "Frecvență (MHz)", lf, "Distanță (km)", km)
@@ -243,6 +243,27 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         ui.put(link, ui.text("Calcul ideal, fără relief, clădiri sau zgomot.", 12f), 0)
     }
 
+    private fun watch(l: List<EditText>, f: () -> Unit) = l.forEach { it.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, b: Int, x: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) = f() }) }
+    private fun designs() {
+        val c = ui.foldCard(root, "Yagi, J-pole, parabolică și altele", "ham:design"); val form = PanelForm(a, ui); val out = ui.text("", 15f, true).apply { tag = "ham:des:out"; setTextIsSelectable(true) }; val types = HamDesign.Type.entries; var type = types.getOrElse(prefs.getInt("desType", 0)) { types[0] }; var n = prefs.getInt("desYagi", 2).coerceIn(0, HamDesign.yagis.size - 1)
+        val f = field(prefs.getString("desFreq", "145.000").orEmpty(), true).apply { tag = "ham:des:freq" }; val v = field("", true).apply { tag = "ham:des:second" }; val label = ui.text("", 12f); val second = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; val yagi = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        fun show() { out.text = runCatching { val m = f.number(); require(m in .1..300_000.0) { "Frecvență greșită" }; HamDesign.answer(type, m, if (type.second == null) 0.0 else v.number(), HamDesign.yagis[n].elements) }.getOrElse { it.message ?: "Valori invalide" } }
+        fun choose(t: HamDesign.Type) { type = t; second.visibility = if (t.second == null) View.GONE else View.VISIBLE; yagi.visibility = if (t == HamDesign.Type.YAGI) View.VISIBLE else View.GONE; label.text = t.second.orEmpty(); v.setText(prefs.getString("des:${t.name}", t.start)); show() }
+        ui.labeled(c, "Tipul antenei", form.spinner(types.map { it.title }, type.ordinal) { prefs.edit().putInt("desType", it).apply(); choose(types[it]) }.apply { tag = "ham:des:type" }); ui.labeled(c, "Frecvență (MHz)", f)
+        ui.labeled(yagi, "Câte elemente", form.spinner(HamDesign.yagis.map { "${it.elements} elemente, ${HamDesign.num(it.dbi, 1)} dBi" }, n) { n = it; prefs.edit().putInt("desYagi", it).apply(); show() }.apply { tag = "ham:des:elements" }); ui.put(c, yagi, 0); ui.put(second, label, 0); ui.put(second, v, 8); ui.put(c, second, 0); ui.put(c, out, 8)
+        ui.put(c, ui.text("Dimensiunile Yagi, J-pole, Slim Jim și elicoidală vin din simulare NEC2, în spațiu liber. Sunt puncte de pornire: verifică întâi cu un analizor, la putere mică.", 12f), 0)
+        watch(listOf(f, v)) { prefs.edit().putString("desFreq", f.text.toString()).putString("des:${type.name}", v.text.toString()).apply(); show() }; choose(type)
+    }
+    private fun radiated() {
+        val c = ui.foldCard(root, "Pierderi în cablu, ERP și EIRP", "ham:eirp"); val form = PanelForm(a, ui); val out = ui.text("", 15f, true).apply { tag = "ham:eirp:out"; setTextIsSelectable(true) }; val cables = HamDesign.cables; var k = prefs.getInt("eirpCable", 4).coerceIn(0, cables.size)
+        val names = listOf("w" to "5", "f" to "145", "g" to "6", "m" to "15", "s" to "1.2", "o" to "0.5"); val (w, f, g, m, s) = names.take(5).map { (n, d) -> field(prefs.getString("eirp:$n", d).orEmpty(), true).apply { tag = "ham:eirp:$n" } }; val o = field(prefs.getString("eirp:o", "0.5").orEmpty(), true)
+        fun show() { out.text = runCatching { val mhz = f.number(); require(mhz in .1..6000.0) { "Frecvență între 0,1 și 6000 MHz" }; HamDesign.radiated(w.number(), g.number(), cables.getOrNull(k), m.number(), mhz, s.number(), o.number()) + cables.getOrNull(k)?.let { "\n${it.name}: ${HamDesign.num(it.loss(mhz), 1)} dB la 100 m" }.orEmpty() }.getOrElse { it.message ?: "Valori invalide" } }
+        form.pair(c, "Puterea stației (W)", w, "Frecvență (MHz)", f); form.pair(c, "Câștig antenă (dBi)", g, "Lungime cablu (m)", m); ui.labeled(c, "Cablul", form.spinner(cables.map { it.name } + "Fără cablu", k) { k = it; prefs.edit().putInt("eirpCable", it).apply(); show() }.apply { tag = "ham:eirp:cable" }); form.pair(c, "SWR la antenă", s, "Mufe și filtre (dB)", o); ui.put(c, out, 8)
+        ui.put(c, ui.text("Pierderile sunt calculate după fișele producătorilor, la 20 °C, cu o abatere de câteva procente; la frecvențe mici abaterea este mai mare. Cablul vechi sau umed pierde mai mult. ERP compară cu un dipol, EIRP cu o antenă ideală.", 12f), 4)
+        val h = field("40", true).apply { tag = "ham:beam:h" }; val v = field("45", true); val gain = ui.text("", 15f, true).apply { tag = "ham:beam:out" }; fun beam() { gain.text = runCatching { "Câștig: cel mult ${HamDesign.num(HamDesign.directivity(h.number(), v.number()), 1)} dBi" }.getOrElse { it.message ?: "Valori invalide" } }
+        ui.put(c, ui.text("Câștigul, din lățimea lobului", 16f, true), 4); form.pair(c, "Orizontal (°)", h, "Vertical (°)", v); ui.put(c, gain, 4); ui.put(c, ui.text("Este o limită estimată, fără pierderi și lobi secundari.", 12f), 0)
+        watch(listOf(w, f, g, m, s, o)) { prefs.edit().apply { listOf(w, f, g, m, s, o).forEachIndexed { i, e -> putString("eirp:${names[i].first}", e.text.toString()) } }.apply(); show() }; watch(listOf(h, v)) { beam() }; show(); beam()
+    }
     /** Everything is recomputed while typing or choosing. */
     private fun antennas() {
         val c = ui.foldCard(root, "Lungimi de antenă", "ham:antenna"); val form = PanelForm(a, ui); val out = ui.text("", 15f, true).apply { tag = "ham:ant:out"; setTextIsSelectable(true) }; val about = ui.text("", 13f); val own = field("0.95", true).apply { tag = "ham:ant:factor" }; val ownBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -307,6 +328,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         fun choose(map: Boolean) { onMap = map; ui.mark(views[0], !map); ui.mark(views[1], map); mapBox.visibility = if (map) View.VISIBLE else View.GONE; if (map && repeaterMap == null) build(); fill() }
         views = listOf(ui.chip("Listă", true) { choose(false) }.apply { tag = "ham:rep:aslist" }, ui.chip("Hartă") { choose(true) }.apply { tag = "ham:rep:asmap" }); ui.rows(c, views, 2, 6)
         ui.put(c, mapBox, 0); ui.put(c, out, 4); refill = { fill() }
+        ui.put(c, ui.text("Pentru toate locurile pe o singură hartă, cu filtre și direcția antenei, deschide „Hartă radio” din meniul Radio.", 13f), 4)
         ui.rows(c, listOf(ui.button("Pagina ANCOM") { open(Repeater.ANCOM) }, ui.button("radioamator.ro") { open(Repeater.RADIOAMATOR) }), 2)
         io.execute { val r = runCatching { a.assets.open(Repeater.ASSET).bufferedReader().useLines { Repeater.parse(it) } }; main.post { if (!closed) r.onSuccess { all = it; fill() }.onFailure { total.text = "Lista nu poate fi citită: ${it.message}" } } }
     }

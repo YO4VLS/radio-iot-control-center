@@ -20,11 +20,14 @@ import kotlin.math.*
 
 /** Antenna & Propagation Lab: turning an antenna, the terrain on the way and the measured pattern. It never transmits. */
 class LabPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val open: (String) -> Unit) {
-    companion object { const val LOCATION = 8161; const val CSV = 8162; private val samples = ArrayList<AntennaPattern.Sample>(); private var measuredHz = 0L; private var last: LabTarget? = null; private var fixed: Pair<Double, Double>? = null }
+    companion object { const val LOCATION = 8161; const val CSV = 8162; private val samples = ArrayList<AntennaPattern.Sample>(); private var measuredHz = 0L; private var last: LabTarget? = null; internal var fixed: Pair<Double, Double>? = null; private var wanted = 0
+        /** The next opening of the page starts with this destination. */
+        fun request(t: LabTarget, tab: Int) { last = t; wanted = tab } }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val parts = AprsPage(a, ui); private val prefs = a.getSharedPreferences("antenna_lab", Context.MODE_PRIVATE); private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); @Volatile private var closed = false
     private val sensor = AimSensor(a) { aimed() }; private val smooth = AntennaAim.Smooth(); private var aim: AntennaAim.Aim? = null; private var drawn = 0L
     private val finder = StationLocator(a, { l, _ -> if (!closed) { fixed = l.latitude to l.longitude; placed() } }) { s -> if (!closed) say(s) }
     private var target: LabTarget? = last; private var orbit: Sgp4? = null; private var orbits = emptyList<Orbit>(); private var repeaters = emptyList<Repeater>(); private var saved = LabTargets.read(prefs.getString("saved", "").orEmpty())
+    private var own = emptyList<LabTarget>()
     private var tab = 0; private val chips = ArrayList<Button>(); private val pages = ArrayList<LinearLayout>()
     private lateinit var go: Button; private lateinit var state: TextView; private lateinit var search: EditText; private lateinit var found: LinearLayout; private lateinit var head: TextView; private lateinit var facts: TextView; private lateinit var advice: TextView; private lateinit var numbers: TextView; private lateinit var warn: TextView; private lateinit var compass: LabCompass; private lateinit var starRow: LinearLayout; private lateinit var place: TextView
     private lateinit var profile: LabProfile; private lateinit var verdict: TextView; private lateinit var result: TextView; private lateinit var way: TextView; private lateinit var fMhz: EditText; private lateinit var fOwn: EditText; private lateinit var fOther: EditText; private lateinit var fPower: EditText; private lateinit var fGain: EditText; private lateinit var fGain2: EditText; private lateinit var fCable: EditText; private var ground: List<Terrain.Point>? = null; private var groundKey = ""; private var busy = false
@@ -66,7 +69,7 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
             t.hz?.takeIf { it in 1_000_000..6_000_000_000 }?.let { hz -> ui.button("Ascultă ${SatGuide.mhz(hz)}", ButtonKind.NORMAL) { listen(hz, if (HamBands.of(hz)?.hf == true) RxMode.USB else RxMode.NFM) }.apply { tag = "lab:listen" } }), 2, 4) }
         way.text = if (t == null) "Alege întâi destinația, în pagina Busolă." else if (t.kind == LabTarget.Kind.SATELLITE) "Pentru sateliți nu se calculează relief." else "De la tine la ${t.name}" + (l?.let { ": ${Terrain.km(it.km)}" } ?: ""); button()
     }
-    private fun heard(): List<LabTarget> { AprsStore.open(a); return AprsStore.book.stations.entries.mapNotNull { (k, s) -> s.position?.let { LabTarget(LabTarget.Kind.APRS, k.substringAfterLast('/'), "Auzită " + AprsTalk.heard(s.time, System.currentTimeMillis()), it.lat, it.lon) } } }
+    private fun heard(): List<LabTarget> { AprsStore.open(a); return AprsStore.book.stations.entries.mapNotNull { (k, s) -> s.position?.let { LabTarget(LabTarget.Kind.APRS, k.substringAfterLast('/'), "Auzită " + AprsTalk.heard(s.time, System.currentTimeMillis()), it.lat, it.lon) } } + own }
     private fun options(l: List<LabTarget>, empty: String) {
         found.removeAllViews(); val o = own(); if (l.isEmpty()) ui.put(found, ui.text(empty, 14f), 6)
         l.forEach { t -> val km = if (o == null || t.kind == LabTarget.Kind.SATELLITE) null else AprsProtocol.distance(o.first, o.second, t.lat, t.lon); ui.put(found, parts.option(t.kind.icon, t.name + (km?.let { " · ${Terrain.km(it)}" } ?: ""), "${t.kind.title}: ${t.detail}", "lab:pick:${t.name}") { choose(t) }.also { parts.mark(it, t.key == target?.key) }, 6) }
@@ -149,7 +152,7 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
         search = form.field("") { if (!closed) lookFor(it) }.apply { tag = "lab:search"; hint = "Oraș, repetor, locator, satelit…" }; ui.labeled(c, "Unde îndrepți antena", search)
         ui.rows(c, listOf(ui.chip("Repetoare") { val o = own(); if (o == null) say("Am nevoie de locul tău.") else options(LabTargets.nearest(repeaters, o, SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())), "Lista repetoarelor se încarcă.") }.apply { tag = "lab:repeaters" }, ui.chip("Sateliți") { options(SatGuide.all.map(LabTargets::satellite), "") }.apply { tag = "lab:satellites" }, ui.chip("Salvate") { options(saved, "Nicio destinație salvată.") }.apply { tag = "lab:saved" }), 3, 4)
         found = parts.column().apply { tag = "lab:found" }; ui.put(c, found, 4); head = ui.text("", 20f, true).apply { tag = "lab:target" }; ui.put(c, head, 2); facts = ui.text("", 14.5f).apply { tag = "lab:facts" }; ui.put(c, facts, 6); starRow = parts.column(); ui.put(c, starRow, 0)
-        place = ui.text("", 13f).apply { tag = "lab:place" }; ui.put(c, place, 2); ui.put(c, parts.link("Folosește poziția telefonului", "lab:where") { locate() }, 0)
+        place = ui.text("", 13f).apply { tag = "lab:place" }; ui.put(c, place, 2); ui.put(c, parts.link("Folosește poziția telefonului", "lab:where") { locate() }, 0); ui.put(c, parts.link("Alege pe hartă", "lab:map") { open("Hartă radio") }, 0)
 
         val b = ui.card(p0, "Direcția antenei"); advice = ui.text("Aștept busola…", 22f, true).apply { tag = "lab:advice"; gravity = android.view.Gravity.CENTER }; ui.put(b, advice, 6); compass = LabCompass(a, ui); ui.put(b, compass, 6); numbers = ui.text("", 14f).apply { tag = "lab:numbers"; fontFeatureSettings = "tnum" }; ui.put(b, numbers, 6); warn = ui.text("", 14f).apply { tag = "lab:warn"; setTextColor(AppTheme.palette.warn) }; ui.put(b, warn, 6)
         ui.put(b, ui.text("Marginea de sus a telefonului, unde este difuzorul de convorbiri, arată în lungul antenei. Ține telefonul lipit de brațul antenei, nu lângă metalul catargului.", 13f), 4)
@@ -175,9 +178,9 @@ class LabPanel(private val a: Activity, private val root: LinearLayout, private 
         ui.put(r, ui.text("Fixează telefonul pe antenă, alege un semnal constant și rotește încet. Valorile sunt relative: reflexiile, propagarea și variațiile emițătorului schimbă desenul. Repetă și compară.", 13f), 0)
         val s = ui.card(p2, "Măsurători salvate"); files = parts.column(); ui.put(s, files, 0); list(); words()
 
-        placed(); clearPath(); sensor.start(); view(0); main.post(tick)
+        placed(); clearPath(); sensor.start(); view(wanted); wanted = 0; main.post(tick)
         BaseMap.load(a) {}; val sats = File(a.filesDir, "satellites/gp.csv"); io.execute { val l = runCatching { a.assets.open(Repeater.ASSET).bufferedReader().useLines { Repeater.parse(it) } }.getOrDefault(emptyList()); val o = runCatching { if (sats.exists()) OrbitData.parse(sats.readText()) else emptyList() }.getOrDefault(emptyList())
-            later { repeaters = l; orbits = o; target?.takeIf { it.kind == LabTarget.Kind.SATELLITE }?.let { t -> orbit = o.firstOrNull { it.id == t.sat }?.let { x -> runCatching { Sgp4(x) }.getOrNull() } }; describe() } }
+            val mine = PlaceStore(a).mine().map(PlaceStore::target); later { own = mine; repeaters = l; orbits = o; target?.takeIf { it.kind == LabTarget.Kind.SATELLITE }?.let { t -> orbit = o.firstOrNull { it.id == t.sat }?.let { x -> runCatching { Sgp4(x) }.getOrNull() } }; describe() } }
         if (fixed == null && StationLocator.allowed(a)) finder.start()
     }
 }

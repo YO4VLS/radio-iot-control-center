@@ -16,6 +16,9 @@ object Terrain {
         val p = sin((1 - f) * d) / sin(d); val q = sin(f * d) / sin(d); val x = p * cos(y1) * cos(x1) + q * cos(y2) * cos(x2); val y = p * cos(y1) * sin(x1) + q * cos(y2) * sin(x2); val z = p * sin(y1) + q * sin(y2)
         return Math.toDegrees(atan2(z, hypot(x, y))) to Math.toDegrees(atan2(y, x))
     }
+    /** The place at [km] from [a] in the direction [azimuth]. */
+    fun away(a: Pair<Double, Double>, azimuth: Double, km: Double): Pair<Double, Double> { val d = km / EARTH; val t = Math.toRadians(azimuth); val y = Math.toRadians(a.first); val z = asin((sin(y) * cos(d) + cos(y) * sin(d) * cos(t)).coerceIn(-1.0, 1.0))
+        val x = Math.toRadians(a.second) + atan2(sin(t) * sin(d) * cos(y), cos(d) - sin(y) * sin(z)); return Math.toDegrees(z) to (Math.toDegrees(x) + 540) % 360 - 180 }
     /** How much the Earth rises between the ends, metres. */
     fun bulge(d1: Double, d2: Double) = d1 * d2 * 1000 / (2 * K * EARTH)
     /** Radius of the first Fresnel zone at a point of the path, metres. */

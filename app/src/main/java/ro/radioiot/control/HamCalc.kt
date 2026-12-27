@@ -15,7 +15,7 @@ object HamAntenna {
         AntennaWire("Oțel sau inox neizolat", BARE, "Lungimea este practic aceeași ca la cupru, dar pierderile sunt mai mari, mai ales pe unde scurte."),
         AntennaWire("Oțel cuprat neizolat", BARE, "Rezistent la întindere. În radiofrecvență se poartă aproape ca și cuprul."),
         AntennaWire("Aluminiu: sârmă, tijă sau țeavă", BARE, "Pierderi mici. Cu cât țeava este mai groasă, cu atât antena iese mai scurtă: lasă rezervă pentru ajustare."))
-    enum class Type(val title: String) { DIPOLE("Dipol λ/2"), VEE("Dipol în V inversat"), VERTICAL("Verticală λ/4"), FIVE("Verticală 5/8 λ"), DELTA("Delta loop"), QUAD("Buclă pătrată (quad)") }
+    enum class Type(val title: String) { DIPOLE("Dipol λ/2"), VEE("Dipol în V inversat"), VERTICAL("Verticală λ/4 (ground plane)"), FIVE("Verticală 5/8 λ"), DELTA("Delta loop"), QUAD("Buclă pătrată (quad)") }
     /** Velocity factor of solid polyethylene coaxial cable, for the matching section. */
     const val COAX = .66
     private fun m(v: Double) = String.format(Locale.US, if (v < 1) "%.3f" else "%.2f", v).replace('.', ',') + " m"
