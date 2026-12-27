@@ -75,6 +75,7 @@ class MainActivity : Activity() {
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
             Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
+            Module("Propagare live","Cine pe cine aude acum, DX Cluster","globe"),
             Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","alert")
         )),
         Group("Rețea", "network", listOf(
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
     private var hfPanel:HfPanel?=null
     private var labPanel:LabPanel?=null
     private var mapPanel:RadioMapPanel?=null
+    private var propPanel:PropPanel?=null
     private var digiPanel:DigiPanel?=null
     private var sondePanel:SondePanel?=null
     private var emPanel:EmPanel?=null
@@ -396,7 +398,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
-        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null
+        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
         safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
@@ -478,7 +480,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
-        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)};ui.action("Permisiuni laborator"){labPanel?.permissionResult(requestCode)};ui.action("Permisiuni hartă radio"){mapPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)};ui.action("Permisiuni laborator"){labPanel?.permissionResult(requestCode)};ui.action("Permisiuni hartă radio"){mapPanel?.permissionResult(requestCode)};ui.action("Permisiuni propagare"){propPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
     private fun navItem(label:String, icon:String, active:Boolean, horizontal:Boolean, destination:String): LinearLayout {
@@ -643,7 +645,8 @@ class MainActivity : Activity() {
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx);satPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
-                "HF și propagare" -> {hfPanel=HfPanel(this,body,footer,::listenOn,::decodeOn,::prepareTx);hfPanel?.render()}
+                "Propagare live" -> {propPanel=PropPanel(this,body,::listenOn,::decodeOn,::navigate,::lookup);propPanel?.render()}
+                "HF și propagare" -> {hfPanel=HfPanel(this,body,footer,::listenOn,::decodeOn,::prepareTx,::navigate);hfPanel?.render()}
                 "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
                 "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
@@ -676,7 +679,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
-            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare","Antenna & Propagation Lab","Hartă radio")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
+            if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare","Antenna & Propagation Lab","Hartă radio","Propagare live")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
             closePanels();body.removeAllViews()

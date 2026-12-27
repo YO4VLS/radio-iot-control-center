@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.54.0 (build 59)
+## Sursa curentă: v0.55.0 (build 60)
+Pagină nouă „Propagare live”: cine pe cine aude în zona ta, din PSK Reporter, pe hartă, după bandă și sens; cine îți aude semnalul, numai la buton; și anunțurile unui nod DX Cluster ales de tine, numai pentru citire. Aplicația nu trimite nicăieri ce recepționează. Nodurile DX Cluster publice nu au putut fi încercate din mediul de dezvoltare; clientul a fost verificat numai cu un nod local de test.
+
+### Versiunea anterioară: v0.54.0 (build 59)
 Pagină nouă „Hartă radio”: repetoare, balize, stații APRS auzite, contacte MeshCore, receptoare online și locurile tale pe o singură hartă, cu filtre, cercuri de distanță, lobul antenei, import și export CSV, JSON, KML și GPX. Lista mondială hearham.com se descarcă numai la cerere și nu este inclusă în aplicație. Calculatoare noi: Yagi, J-pole, Slim Jim, end fed, elicoidală, parabolică, pierderi în cablu, ERP și EIRP. Valorile pentru Yagi, J-pole, Slim Jim și elicoidală vin din simulare NEC2, nu din antene măsurate.
 
 ### Anterior: v0.53.0 (build 58)
