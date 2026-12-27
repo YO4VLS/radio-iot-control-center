@@ -11,9 +11,16 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 
+/** Where the locator comes from. [TYPED] is not offered as a choice: it follows from writing a locator by hand. */
+enum class PlaceMode(val title: String, val detail: String) {
+    AUTO("Automat", "Acasă folosesc locatorul de acasă; când pleci, urmez telefonul."), HOME("Acasă", "Folosesc mereu locatorul de acasă, oriunde ai fi."),
+    ROAD("Pe drum", "Urmez mereu telefonul, și acasă."), TYPED("Scris de mână", "Locatorul este cel scris de tine mai sus. Alege un mod ca să îl schimbi.");
+    companion object { val choices = listOf(AUTO, HOME, ROAD) }
+}
+
 /** The phone's position for the whole application: one agreement, one locator, kept up to date. */
 object OwnPlace {
-    const val ASK = 7851; const val ASK_BACKGROUND = 7852; const val STEP = 300_000L
+    const val ASK = 7851; const val ASK_BACKGROUND = 7852; const val STEP = 300_000L; const val MOVING = 60_000L
     private const val ALWAYS = "android.permission.ACCESS_BACKGROUND_LOCATION"
     private fun prefs(c: Context) = c.getSharedPreferences("radio_iot", Context.MODE_PRIVATE)
     /** Whether the locator follows the phone. The same option is shown in Satellites and in Settings. */
@@ -28,9 +35,50 @@ object OwnPlace {
         return wanted(WeatherUpdates.on(c), MetPlace.auto(m) && MetPlace.accepted(m), WeatherAlerts.enabled(c), following(c), SatAlerts.rules(c).ids.isNotEmpty(), PropWatch.enabled(c)) }
     fun background(c: Context) = always(c) && needed(c)
 
+    // Home and road
+    fun home(c: Context) = prefs(c).getString("homeLocator", "").orEmpty()
+    fun validHome(s: String) = s.length >= 6 && HamMath.validLocator(s)
+    fun mode(c: Context) = modeOf(following(c), prefs(c).getBoolean("placeRoad", false), home(c), Station.locator(c))
+    fun modeOf(follows: Boolean, road: Boolean, home: String, locator: String) = if (follows) (if (road || home.isBlank()) PlaceMode.ROAD else PlaceMode.AUTO) else if (home.isNotBlank() && locator == home) PlaceMode.HOME else PlaceMode.TYPED
+    fun setMode(c: Context, m: PlaceMode) {
+        if (m == PlaceMode.TYPED) return; follow(c, m != PlaceMode.HOME); prefs(c).edit().putBoolean("placeRoad", m == PlaceMode.ROAD).apply()
+        val now = here?.takeIf { System.currentTimeMillis() - it.at < FRESH }; val s = if (m == PlaceMode.HOME) home(c) else now?.let { square(c, it.lat, it.lon) }
+        if (!s.isNullOrBlank() && s != Station.locator(c)) { Station.setLocator(c, s); SatAlerts.refresh(c) }
+    }
+    fun setHome(c: Context, value: String) { val before = mode(c); prefs(c).edit().putString("homeLocator", value.trim().uppercase(java.util.Locale.ROOT)).apply(); if (before == PlaceMode.HOME && value.isNotBlank()) setMode(c, PlaceMode.HOME) }
+    /** Home reaches 1 km around an eight-character locator and 5 km around a six-character one; leaving needs half as much more, so the locator does not swing at the edge. */
+    fun choose(lat: Double, lon: Double, home: String, road: Boolean, now: String): String {
+        val limit = (if (home.length >= 8) 1.0 else 5.0) * if (now == home) 1.5 else 1.0
+        return if (!road && validHome(home) && HamMath.center(home).let { (y, x) -> AprsProtocol.distance(y, x, lat, lon) } <= limit) home else HamMath.locator(lat, lon)
+    }
+    /** The locator for a position of the phone; every page that reads the position uses this one. */
+    fun square(c: Context, lat: Double, lon: Double) = choose(lat, lon, home(c), prefs(c).getBoolean("placeRoad", false), Station.locator(c))
+    /** Asks before replacing, with a position good enough for a house. */
+    fun askHome(a: Activity, done: () -> Unit) {
+        fun offer(h: Here) { if (a.isFinishing || a.isDestroyed) return; val s = HamMath.locator(h.lat, h.lon, 4); val old = home(a)
+            AlertDialog.Builder(a).setTitle("Aici este acasă?").setMessage("Locatorul de acasă va fi $s" + (if (old.isBlank()) "." else ", în loc de $old.") + " Rămâne pe telefon. Acasă îl folosesc pe acesta; când pleci, urmez telefonul.")
+                .setNegativeButton("Renunță", null).setPositiveButton("Da, aici") { _, _ -> setHome(a, s); setMode(a, PlaceMode.AUTO); Station.setLocator(a, s); SatAlerts.refresh(a); done() }.show() }
+        val h = here; if (h != null && System.currentTimeMillis() - h.at < 120_000 && h.accuracy <= 200) { offer(h); return }
+        Notice.makeText(a, "Caut poziția exactă…", Notice.LENGTH_LONG).show(); var over = false
+        StationLocator(a, { l, fresh -> note(a, l); if (fresh && !over) { over = true; if (l.accuracy <= 1000) offer(Here(l.latitude, l.longitude, l.time, l.accuracy)) else Notice.makeText(a, "Poziția este prea imprecisă. Încearcă lângă fereastră sau scrie locatorul în Setări.", Notice.LENGTH_LONG).show() } }, { if (!over) Notice.makeText(a, it, Notice.LENGTH_LONG).show() }).start(true)
+    }
+
+    /** The last position, kept only in memory. [height] is above the sea when [sea], otherwise above the satellite ellipsoid. */
+    data class Here(val lat: Double, val lon: Double, val at: Long, val accuracy: Float, val height: Double? = null, val sea: Boolean = false)
+    @Volatile var here: Here? = null; private set
+    const val FRESH = 30 * 60_000L
+    @Synchronized private fun keep(h: Here) { if ((here?.at ?: 0) <= h.at) here = h }
+    private fun note(c: Context, l: Location) {
+        if ((here?.at ?: 0) >= l.time) return; val h = Here(l.latitude, l.longitude, l.time, l.accuracy, if (l.hasAltitude()) l.altitude else null); keep(h)
+        // The conversion reads a table stored in Android, so it stays off the main thread.
+        if (Build.VERSION.SDK_INT >= 34 && l.hasAltitude()) Thread { runCatching { val x = Location(l); android.location.altitude.AltitudeConverter().addMslAltitudeToLocation(c.applicationContext, x); if (x.hasMslAltitude()) keep(h.copy(height = x.mslAltitudeMeters, sea = true)) } }.start()
+    }
+    /** For distances: the phone itself while it is followed, otherwise the centre of the locator. */
+    fun position(c: Context): Pair<Double, Double>? = here?.takeIf { following(c) && System.currentTimeMillis() - it.at < FRESH }?.let { it.lat to it.lon } ?: Station.locator(c).takeIf { HamMath.validLocator(it) }?.let(HamMath::center)
+
     /** Stores the locator; an older position never replaces a newer one. True when the square changed. */
     private fun take(c: Context, l: Location): Boolean {
-        val p = prefs(c); if (!following(c) || l.time < p.getLong("placeAt", 0)) return false; val s = runCatching { HamMath.locator(l.latitude, l.longitude) }.getOrNull() ?: return false
+        note(c, l); val p = prefs(c); if (!following(c) || l.time < p.getLong("placeAt", 0)) return false; val s = runCatching { square(c, l.latitude, l.longitude) }.getOrNull() ?: return false
         p.edit().putLong("placeAt", l.time).apply(); if (s == Station.locator(c)) return false; Station.setLocator(c, s); AppLog.event(c, "POZIȚIE", "Locatorul a fost actualizat după telefon"); return true
     }
     /** One reading with the application closed. [done] is called once, on the main thread, after everything is stored. */
@@ -48,10 +96,10 @@ object OwnPlace {
 
     /** Keeps the locator in step with the phone while the application is on the screen. */
     class Follower(private val a: Activity) {
-        private val main = Handler(Looper.getMainLooper()); private var last = 0L; private var open = false
-        private val finder = StationLocator(a, { l, _ -> if (open && take(a, l)) SatAlerts.refresh(a) }, {})
+        private val main = Handler(Looper.getMainLooper()); private var last = 0L; private var open = false; private var step = STEP; private var before: Location? = null
+        private val finder = StationLocator(a, { l, fresh -> if (open) { if (take(a, l)) SatAlerts.refresh(a); if (fresh) { step = if ((before?.distanceTo(l) ?: 0f) > 300) MOVING else STEP; before = l } } }, {})
         private val tick = object : Runnable { override fun run() { if (!open) return; now(); main.postDelayed(this, 30_000) } }
-        fun now(force: Boolean = false) { if (!following(a) || !StationLocator.allowed(a)) return; val t = SystemClock.elapsedRealtime(); if (!force && last != 0L && t - last < STEP) return; last = t; finder.start() }
+        fun now(force: Boolean = false) { if (!following(a) || !StationLocator.allowed(a)) return; val t = SystemClock.elapsedRealtime(); if (!force && last != 0L && t - last < step) return; last = t; finder.start(true) }
         fun resume() { if (open) return; open = true; WeatherUpdates.keep(a); main.post(tick) }
         fun pause() { open = false; main.removeCallbacks(tick); finder.stop() }
     }

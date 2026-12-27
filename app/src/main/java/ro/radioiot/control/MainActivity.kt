@@ -989,7 +989,7 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(date);addView(clock)},LinearLayout.LayoutParams(0,-2,1f))
             if(!wide)addView(iconButton("Închide","power","action:exit",false,true){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},10)
-        val (page,live)=openCards();put(body,page.now,0);put(body,page.weather(live),8)
+        val (page,live)=openCards();put(body,page.now,0);put(body,page.weather(live),8);WhereCard(this,ui,body,::navigate){OwnPlace.ask(this,ownPlace)}
         val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="home:grid"};put(body,grid,4);homeTiles(grid)
         val state=ui.foldCard(body,"Starea sesiunii","home-session",open=true)
         val metrics=listOf(
