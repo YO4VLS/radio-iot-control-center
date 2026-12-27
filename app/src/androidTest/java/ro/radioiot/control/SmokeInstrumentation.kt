@@ -641,7 +641,12 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{assertHealthy();(find(viewRoot()){it.tag=="ham:near:list"} as ViewGroup).getChildAt(0).performClick()};waitFor("Repeater details"){windows().any{w->find(w){it.tag=="ham:rep:details"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="ham:rep:details"}!=null};find(w){it.id==android.R.id.button2}!!.performClick()}
             click("nav:Setări");set("set:home","kn3");shows("set:mode:state","incomplet");check(OwnPlace.home(a)=="KN44HE");set("set:home","kn34bk12");check(OwnPlace.home(a)=="KN34BK12"&&Station.locator(a)=="KN34BK12"){"Home locator from Settings"}
-            click("set:mode:ROAD");check(OwnPlace.mode(a)==PlaceMode.ROAD);click("nav:Acasă");homePrefs.edit().remove("homeLocator").remove("placeRoad").remove("hamLocator").putBoolean("satGps",false).commit()
+            click("set:mode:ROAD");check(OwnPlace.mode(a)==PlaceMode.ROAD)
+            // Following the phone needs the position, so the question opens when it is not allowed yet; the second run already has the permission.
+            run{fun asking()=windows().firstOrNull{w->find(w){it is TextView&&it.text.toString()=="Folosești poziția telefonului?"}!=null}
+                if(StationLocator.allowed(a))runOnMainSync{check(asking()==null){"Position asked although it is allowed"}}
+                else{waitFor("Road mode did not ask for the position"){asking()!=null};runOnMainSync{find(asking()!!){it.id==android.R.id.button2}!!.performClick()};waitFor("Position question did not close"){asking()==null}}}
+            click("nav:Acasă");homePrefs.edit().remove("homeLocator").remove("placeRoad").remove("hamLocator").putBoolean("satGps",false).commit()
             // The note button works from any page, and one note can be deleted without the others.
             click("nav:Acasă");click("action:note");waitFor("Note window did not open"){windows().any{w->find(w){it.tag=="log:words"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="log:words"}!=null};(find(w){it.tag=="log:words"} as android.widget.EditText).setText("notă de șters");find(w){it.id==android.R.id.button1}!!.performClick()}
