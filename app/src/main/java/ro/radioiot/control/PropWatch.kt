@@ -36,12 +36,14 @@ object PropWatch {
     fun chosen(c: Context): Set<String> = prefs(c).getStringSet("watchBands", null)?.toSet() ?: usual
     fun setBands(c: Context, s: Set<String>) = prefs(c).edit().putStringSet("watchBands", s).apply()
     fun last(c: Context) = prefs(c).getLong("watchAt", 0); fun note(c: Context) = prefs(c).getString("watchNote", "").orEmpty()
+    /** The last alert stays visible: a second check right after it finds nothing new. */
+    fun told(c: Context): Pair<String, Long>? = prefs(c).getString("watchTold", null)?.let { it to prefs(c).getLong("watchToldAt", 0) }
     fun enable(c: Context, on: Boolean) { prefs(c).edit().putBoolean("watchOn", on).apply(); val s = c.getSystemService(JobScheduler::class.java)
         if (!on) { s.cancel(JOB); return }
         // Fifteen minutes is the shortest period Android allows; it may wait longer while the phone sleeps.
         s.schedule(JobInfo.Builder(JOB, ComponentName(c, PropAlertJob::class.java)).setPeriodic(PERIOD).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build()) }
     @Synchronized private fun tell(c: Context, l: List<Event>, now: Long): Int { val shown = prefs(c).getString("watchShown", "").orEmpty().split('|').filter { it.isNotBlank() }.toMutableList(); var n = 0
-        for (e in l) if (fresh(e.key, shown, now) && AlertCenter.post(c, e.kind, "prop", e.key.hashCode(), e.title, e.text, timeout = 3 * 3_600_000L)) { shown += "${e.key}=$now"; n++ }
+        for (e in l) if (fresh(e.key, shown, now) && AlertCenter.post(c, e.kind, "prop", e.key.hashCode(), e.title, e.text, timeout = 3 * 3_600_000L)) { shown += "${e.key}=$now"; n++; prefs(c).edit().putString("watchTold", e.title).putLong("watchToldAt", now).apply() }
         if (n > 0) prefs(c).edit().putString("watchShown", shown.takeLast(100).joinToString("|")).apply(); return n }
     /** [done] runs on a worker thread. */
     fun check(context: Context, done: () -> Unit = {}) { val c = context.applicationContext; io.execute { try { step(c) } catch (e: Exception) { prefs(c).edit().putString("watchNote", "Ultima încercare nu a reușit: ${e.message ?: "fără răspuns"}").apply(); AppLog.event(c, "PROPAGARE", "Alerte: ${e.message}") } finally { done() } } }

@@ -13,6 +13,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Unusual distances on chosen bands (6 m, 4 m, 2 m, 70 cm, 23 cm), from stations within 400 km of the user.
 - Two new kinds in the alert settings, each off, silent or with sound; the silent night hours apply to them too.
 - The check runs about every 15 minutes, the shortest period Android allows; Android may delay it. For the high bands only the 20 by 10 degree field is sent and the answer is small.
+- The last alert stays visible on the page, because a second check right after it finds nothing new.
 - Withdrawing the PSK Reporter consent stops the alerts as well. No new permission.
 - Checked with tests and simulated screens only.
 
