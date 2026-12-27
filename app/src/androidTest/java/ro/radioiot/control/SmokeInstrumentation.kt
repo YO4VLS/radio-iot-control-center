@@ -428,8 +428,9 @@ class SmokeInstrumentation : Instrumentation() {
             for(k in TxKind.entries){TxPanel.draft=TxDraft(145_500_000,k);click("nav:Acasă");click("module:Emisie HackRF")}
             TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
             click("tx:start");shows("tx:status","Bifează")
+            click("tx:kind:VOICE");shows("tx:start","Ține apăsat");click("tx:kind:CW");shows("tx:start","Emite Morse")
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick();check(x.isChecked){"Confirmation not checked"}}
-            click("tx:kind:CW");shows("tx:start","Emite Morse");click("tx:kind:VOICE");set("tx:call","");click("tx:start");shows("tx:status","indicativul")
+            set("tx:call","");click("tx:start");shows("tx:status","indicativul")
             set("tx:call","N0CALL");set("tx:freq","100.0");click("tx:start");shows("tx:status","benzile de radioamatori")
             set("tx:freq","145.5");click("tx:start");shows("tx:status","HackRF nedetectat");click("tx:stop")
             // A wrong oscillator correction blocks transmission; a satellite draft shows its Doppler offset.
