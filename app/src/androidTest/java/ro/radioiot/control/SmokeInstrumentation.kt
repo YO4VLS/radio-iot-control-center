@@ -659,10 +659,12 @@ class SmokeInstrumentation : Instrumentation() {
                 val q="Folosești poziția telefonului?";homePrefs.edit().putBoolean("placeAsked",false).commit();MetPlace.prefs(a).edit().clear().commit();HfLive.accept(a,false);PropStore.accept(a,false)
                 runOnMainSync{OwnPlace.first(a,asks)};press(q,android.R.id.button2);waitFor("Answer not kept"){OwnPlace.asked(a)}
                 check(!MetPlace.accepted(MetPlace.prefs(a))&&!HfLive.accepted(a)&&!PropStore.accepted(a)&&!OwnPlace.following(a)){"Services on after refusal"}
+                // Android's own window is outside this process, so the permission is given here before agreeing. The second run on the wide screen already has both.
+                for(p in StationLocator.permissions.reversed())uiAutomation.grantRuntimePermission(a.packageName,p);waitFor("Location permission"){StationLocator.allowed(a)};val always=OwnPlace.always(a)
                 runOnMainSync{OwnPlace.first(a,asks);check(window(q)==null){"Position asked twice"};OwnPlace.ask(a,asks)};press(q,android.R.id.button1)
                 waitFor("Agreement not applied"){MetPlace.accepted(MetPlace.prefs(a))&&WeatherUpdates.on(a)&&HfLive.accepted(a)&&PropStore.accepted(a)&&OwnPlace.following(a)}
                 val jobs=a.getSystemService(android.app.job.JobScheduler::class.java);check(jobs.getPendingJob(WeatherUpdates.JOB)!=null){"Background update not scheduled"}
-                if(android.os.Build.VERSION.SDK_INT>=29){press("Și cu aplicația închisă?",android.R.id.button2);check(!OwnPlace.background(a)){"Background position without permission"}
+                if(!always){press("Și cu aplicația închisă?",android.R.id.button2);check(!OwnPlace.background(a)){"Background position without permission"}
                     uiAutomation.grantRuntimePermission(a.packageName,"android.permission.ACCESS_BACKGROUND_LOCATION");waitFor("Background position"){OwnPlace.background(a)}}
                 WeatherUpdates.enable(a,false);check(!OwnPlace.needed(a)&&jobs.getPendingJob(WeatherUpdates.JOB)==null){"Position read without need"}
                 MetPlace.prefs(a).edit().clear().commit();HfLive.accept(a,false);PropStore.accept(a,false);homePrefs.edit().putBoolean("satGps",false).putString("hamLocator","KN34AB").commit()}
