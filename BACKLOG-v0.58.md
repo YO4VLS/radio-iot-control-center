@@ -833,10 +833,11 @@ Rămas:
 
 ## v0.58.0 (build 63) — repetoare, 27 decembrie 2026
 Cerere a proprietarului: Agigea (439,025, ton 103,5) și Constanța (439,075, ton 173,8) nu erau găsite; să apară și cele cu autorizația expirată; paginile https://admin.rolink-net.ro/fixe/ și https://rolink.network/?m=ref. Implementat, verificat prin teste și ecrane simulate:
-- Expirate vizibile; localitate, județ, rețea; căutare după localitate; tonuri cu sursă; corecții proprii, inclusiv „funcționează / oprită”; patru pagini RoLink.
+- Expirate vizibile; localitate, județ, rețea; căutare după localitate; tonuri cu sursă; corecții proprii, inclusiv „funcționează / oprită”; patru pagini RoLink; tabelul de frecvențe rolink.network, descărcat la apăsare.
 
 Rămas:
-- [ ] Datele nodurilor RoLink (frecvență, ton) direct în listă și pe hartă: numai cu acordul sau lista echipei RoLink; admin.rolink-net.ro cere prin robots.txt să nu fie citit automat.
+- [ ] Nodurile RoLink pe hartă: tabelul rolink.network nu are coordonate. Cele din admin.rolink-net.ro numai cu acordul echipei; robots.txt cere să nu fie citit automat.
+- [ ] Starea nodurilor (conectat, ultima emisie) prin API-ul public documentat https://rolink.network/api/docs.
 - [ ] Tonurile celorlalte repetoare: lista ANCOM nu le publică.
 - [ ] Proprietarul să confirme care repetoare expirate funcționează.
 

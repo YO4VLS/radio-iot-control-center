@@ -315,8 +315,20 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
             val f = MapFrame(a, ui, m, "Portocaliu: FM • Verde: altele • Șters: expirat", "Harta repetoarelor", false, { saved.edit().putBoolean("mapOnline", true).apply() }) { b -> if (!StationLocator.allowed(a)) { if (!m.centerOwn()) toast("Completează „Locatorul meu” sau permite locația din pagina APRS.") } else { b.busy = true; locator?.stop()
                 locator = StationLocator(a, { p, _ -> if (!closed) { b.busy = false; gps = p.latitude to p.longitude; refill?.invoke(); m.centerOwn() } }, { if (!closed) { b.busy = false; if (!m.centerOwn()) toast(it) } }).also { it.start() } } }
             mapBox.addView(f.view, LinearLayout.LayoutParams(-1, ui.dp(420)).apply { bottomMargin = ui.dp(6) }); ui.put(mapBox, ui.text("Atinge un semn ca să vezi stația. Harta urmează filtrele de mai sus. Pozițiile sunt rotunjite la circa 1 km.", 12f), 4) }
+        // Nodes of the RoLink table have no coordinates, so they stand after the official list.
+        val nodeBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; val nodeState = ui.text("", 13f).apply { tag = "ham:rep:nodestate" }; val nodeFile = java.io.File(a.filesDir, "rolink-nodes.tsv"); var nodes = emptyList<RolinkNode>(); var allNodes = false
+        fun dated() = java.text.SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(java.util.Date(nodeFile.lastModified()))
+        fun showNode(n: RolinkNode) { val b = AlertDialog.Builder(a).setTitle(n.place).setMessage(n.details(dated())).setNegativeButton("Închide", null)
+            if (n.hz in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ) b.setPositiveButton("Ascultă în SDR") { _, _ -> listen(n.hz, RxMode.NFM) }.setNeutralButton("Salvează în SDR") { _, _ -> remember("RoLink ${n.place}", n.hz, RxMode.NFM) }
+            b.show() }
+        fun fillNodes() { nodeBox.removeAllViews(); val q = find.text.toString(); val l = RolinkTable.pick(nodes, q, band); val few = if (allNodes || q.isNotBlank()) l else l.take(3)
+            nodeState.text = if (nodes.isEmpty()) "Tabelul rolink.network are frecvența, ecartul și tonul nodurilor. Se descarcă numai când apeși și rămâne pe telefon." else "${l.size} din ${nodes.size} noduri, tabel din ${dated()}"
+            few.forEach { n -> ui.put(nodeBox, ui.button(n.line(), ButtonKind.NORMAL) { showNode(n) }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) }
+            if (l.size > few.size) ui.put(nodeBox, ui.button("Arată toate nodurile (${l.size})") { allNodes = true; fillNodes() }.apply { tag = "ham:rep:nodeall" }, 4) }
+        fun getNodes() { nodeState.text = "Se descarcă tabelul RoLink…"; io.execute { val r = runCatching { val l = RolinkTable.parse(PanelForm.download(RolinkTable.URL, 500_000)); val t = java.io.File(nodeFile.path + ".tmp"); t.writeText(RolinkTable.write(l)); check(t.renameTo(nodeFile)) { "Tabelul nu poate fi salvat" }; l }
+            main.post { if (!closed) r.onSuccess { nodes = it; fillNodes() }.onFailure { nodeState.text = "Tabelul nu a putut fi descărcat: ${it.message}" + if (nodes.isEmpty()) "" else ". Rămâne cel din ${dated()}." } } } }
         fun fill() {
-            if (all.isEmpty()) return
+            fillNodes(); if (all.isEmpty()) return
             val today = format("yyyy-MM-dd"); val here = from(); var l = Repeater.pick(all, find.text.toString(), band, kind, old.isChecked, today, here); var wide = false; out.removeAllViews()
             // What was typed is more precise than the filters left from before.
             if (l.isEmpty() && find.text.isNotBlank()) { l = Repeater.pick(all, find.text.toString(), null, null, true, today, here); wide = l.isNotEmpty() }
@@ -333,6 +345,8 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         fun choose(map: Boolean) { onMap = map; ui.mark(views[0], !map); ui.mark(views[1], map); mapBox.visibility = if (map) View.VISIBLE else View.GONE; if (map && repeaterMap == null) build(); fill() }
         views = listOf(ui.chip("Listă", true) { choose(false) }.apply { tag = "ham:rep:aslist" }, ui.chip("Hartă") { choose(true) }.apply { tag = "ham:rep:asmap" }); ui.rows(c, views, 2, 6)
         ui.put(c, mapBox, 0); ui.put(c, out, 4); refill = { fill() }
+        ui.put(c, ui.text("Noduri RoLink", 16f, true), 4); ui.put(c, nodeState, 4); ui.put(c, nodeBox, 0); ui.put(c, ui.button("Descarcă tabelul RoLink") { getNodes() }.apply { tag = "ham:rep:nodeget" }, 8)
+        io.execute { val l = runCatching { RolinkTable.read(nodeFile.readText()) }.getOrDefault(emptyList()); main.post { if (!closed) { nodes = l; fillNodes() } } }
         ui.put(c, ui.text("Pentru toate locurile pe o singură hartă, cu filtre și direcția antenei, deschide „Hartă radio” din meniul Radio.", 13f), 4)
         ui.rows(c, listOf(ui.button("Noduri fixe RoLink") { OnlineRadioPanel.page = 1; go("RoLink Live") }.apply { tag = "ham:rep:rolink" }, ui.button("Hartă radio") { go("Hartă radio") }), 2)
         ui.put(c, ui.text("Localități: GeoNames, CC BY 4.0.", 12f), 4)

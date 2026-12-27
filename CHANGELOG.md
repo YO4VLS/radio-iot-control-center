@@ -13,6 +13,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Tones given by the owner: 103.5 Hz (YO3KRL-2, Agigea) and 173.8 Hz (YO3KRL-1, Constanța), with their source. The RoLink network is marked for the entries whose holder in the ANCOM list is the RoLink association.
 - "Corectează" in the repeater list opens the correction on the radio map, which also has "Cum este acum" (works, stopped, unknown). Corrections stay on the phone, survive updates and now apply to the list, the compass and the callsign search.
 - RoLink Live: last ten transmissions, fixed nodes, node map and rolink.network, shown as web pages. Nothing is copied from them; the fixed nodes page asks not to be read automatically.
+- RoLink nodes in the repeater list: the public frequency table of rolink.network (place, frequency, shift, tone) is downloaded only at the owner's touch, kept on the phone and searched together with the ANCOM list. It is not bundled and the names of the people responsible are not stored.
 - A renewed authorisation no longer appears twice in the list.
 - Checked with tests and simulated screens only.
 
