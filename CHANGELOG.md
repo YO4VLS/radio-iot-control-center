@@ -11,6 +11,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - APRS transmission with HackRF or PortaPack (in HackRF mode): position, message or answer opens the transmit page with the packet ready. Nothing is transmitted until the owner confirms and starts it.
 - APRS decoder tries three balances between the two tones, so packets weakened by the audio filter of a receiver are recognised.
 - SDR page: bands and memories first, five pages instead of six, volume and squelch first in "Sunet", received results first in "Decodoare". The message line no longer covers the spectrum.
+- On short screens the SDR settings give more room to the spectrum, which the new message line had made too small in the emulator test.
 - Waterfall smaller by default (32%); its height can be changed by dragging the scale or from "Mai multe", and is kept.
 - Country of the callsign in FT8, FT4, WSPR and CW lists, live propagation, callsign search and APRS stations. Compared with the DXCC list and with cty.dat, which are not bundled. Some islands share a prefix and are shown together.
 - HackRF: when the phone refuses a large USB transfer, smaller ones are tried and the size is remembered; the diagnostic waits and tries again. The cause seen in the owner's log is assumed, not proven.

@@ -1346,7 +1346,7 @@ class MainActivity : Activity() {
         val scroll=body.parent as ScrollView;val content=scroll.parent as LinearLayout;content.removeView(scroll);content.removeView(footer)
         scroll.addOnLayoutChangeListener{v,l,t,r,b,_,_,_,_->v.clipBounds=Rect(0,0,r-l,b-t)}
         view.fall=prefs.getFloat("sdrFall",.32f);view.onFall={prefs.edit().putFloat("sdrFall",it).apply();sdrSync?.invoke()}
-        sdrStatus=text("",12f,Color.WHITE).apply{tag="sdr:status";setPadding(dp(14),dp(4),dp(14),dp(4));maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END}
+        sdrStatus=text("",12f,Color.WHITE).apply{tag="sdr:status";setPadding(dp(14),dp(4),dp(14),dp(4));maxLines=if(resources.configuration.screenHeightDp<700)1 else 2;ellipsize=android.text.TextUtils.TruncateAt.END}
         // The message has its own line, so that it never covers the signals.
         val graph=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(7,11,24));addView(sdrStatus,LinearLayout.LayoutParams(-1,-2));addView(view,LinearLayout.LayoutParams(-1,0,1f))}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -1407,7 +1407,7 @@ class MainActivity : Activity() {
                 setOnClickListener{val open=isSelected;showTab(if(open&&!side)-1 else i)}}
             h.addView(ModuleIcon(this,icon,muted),LinearLayout.LayoutParams(dp(20),dp(20)));h.addView(text(n,10f,muted).apply{maxLines=1;gravity=Gravity.CENTER});shown+=h;heads.addView(h,LinearLayout.LayoutParams(0,-2,1f))}
         put(panel,heads,4)
-        if(side)panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)) else content.addView(scroll,LinearLayout.LayoutParams(-1,0,.85f))
+        if(side)panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)) else content.addView(scroll,LinearLayout.LayoutParams(-1,0,if(resources.configuration.screenHeightDp<700).6f else .85f)) // short screens keep a readable graph
         body.setPadding(0,dp(6),0,dp(10));(body as? ResponsiveColumn)?.maxColumns=1;tabs.forEach{put(body,it,0)}
 
         fun control(parent:LinearLayout,label:String,min:Int,max:Int,value:Int,show:(Int)->String,change:(Int)->Unit){
