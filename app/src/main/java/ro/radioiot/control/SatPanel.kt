@@ -9,11 +9,12 @@ import android.widget.*
 import org.json.JSONArray
 import java.io.File
 import java.text.SimpleDateFormat
+import kotlin.math.roundToInt
 import java.util.*
 import java.util.concurrent.Executors
 
 /** One satellite at a time: when it comes, where to point the antenna and one button to listen. QO-100 has its own view. Orbits are calculated on the phone. The locator comes from GPS and the list from CelesTrak, both can be switched off. */
-class SatPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val transmit: (TxDraft) -> Unit) {
+class SatPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val transmit: (TxDraft) -> Unit, private val open: (String) -> Unit) {
     companion object { const val IMPORT = 7976; const val LOCATION = 7977; const val NOTIFY = 7978 }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val prefs = a.getSharedPreferences("radio_iot", Activity.MODE_PRIVATE)
     private val file = File(a.filesDir, "satellites/gp.csv"); private val io = Executors.newSingleThreadExecutor(); private val main = Handler(Looper.getMainLooper()); @Volatile private var closed = false
@@ -21,7 +22,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     private lateinit var info: TextView; private lateinit var live: TextView; private val parts = AprsPage(a, ui); private lateinit var head: LinearLayout; private lateinit var list: LinearLayout; private lateinit var whenText: TextView; private lateinit var detail: TextView; private lateinit var sky: SatSkyView; private lateinit var world: SatWorldView; private lateinit var worldText: TextView; private lateinit var missing: LinearLayout
     private lateinit var go: Button; private lateinit var state: TextView; private lateinit var uses: LinearLayout; private lateinit var tip: TextView; private lateinit var byHand: Button; private lateinit var positionCard: CardLayout; private lateinit var qoListen: () -> Unit; private var tone: Double? = null; private var geoView = false; private val passing = ArrayList<android.view.View>(); private val fixed = ArrayList<android.view.View>()
     private var known = emptyList<SatPass>(); private var shown: SatPass? = null; private var calculated = 0L; private var turnAt = 0L; private var allPasses = false
-    private lateinit var passes: LinearLayout; private lateinit var down: EditText; private lateinit var up: EditText; private lateinit var follow: CheckBox; private lateinit var geo: TextView
+    private lateinit var passes: LinearLayout; private lateinit var down: EditText; private lateinit var up: EditText; private lateinit var follow: CheckBox; private lateinit var geo: TextView; private lateinit var geoNote: TextView; private lateinit var geoAim: Button
     private lateinit var locator: EditText; private lateinit var gps: TextView; private lateinit var auto: CheckBox; private var own = false
     private val finder = StationLocator(a, ::located) { s -> if (!closed && ::gps.isInitialized) gps.text = if (gpsFrom.isBlank()) s else "$gpsFrom\n$s" }; private var gpsFrom = ""
     private var band: LinearBand? = null; private var dial = 0L; private lateinit var alerts: LinearLayout; private lateinit var linear: LinearLayout; private var dialText: TextView? = null; private var liveText: TextView? = null; private var slider: SeekBar? = null
@@ -266,10 +267,13 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         val d = AlertDialog.Builder(a).setTitle("Transponder ${o.name}").setView(ScrollView(a).apply { addView(box) }).setPositiveButton("Salvează", null).setNegativeButton("Renunță", null).setNeutralButton("Valori implicite") { _, _ -> prefs.edit().remove("satLin:${o.id}").apply(); band = LinearBand.known(o.id); showLinear(); track() }.create()
         d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { val v = f.map { PanelForm.mhz(it.text.toString()) ?: 0L }; val n = LinearBand(v[0], v[1], v[2], v[3], inv.isChecked, band?.trim ?: 0); val why = n.refusal(); if (why != null) form.toast(why) else { store(o.id, n); d.dismiss() } } }; d.show()
     }
-    private fun showGeo() { geo.text = place?.let { (y, x) -> val l = SatMath.geo(y, x, SatMath.QO100_LON); if (l.elevation > 0) String.format(Locale.US, "Spre %s: azimut %.1f° • elevație %.1f°", SatGuide.direction(l.azimuth), l.azimuth, l.elevation) else "QO-100 este sub orizont din această poziție" } ?: "Completează locatorul pentru orientarea antenei" }
+    private fun showGeo() { geo.text = place?.let { (y, x) -> val l = SatMath.geo(y, x, SatMath.QO100_LON); if (l.elevation > 0) String.format(Locale.US, "Spre %s: azimut %.1f° • elevație %.1f°", SatGuide.direction(l.azimuth), l.azimuth, l.elevation) else "QO-100 este sub orizont din această poziție" } ?: "Am nevoie de locul tău"
+        geoNote.text = place?.let { (y, x) -> val m = android.hardware.GeomagneticField(y.toFloat(), x.toFloat(), 0f, System.currentTimeMillis()).declination; "Azimutul este față de nordul geografic. Pe o busolă obișnuită cauți ${AntennaAim.turn(SatMath.geo(y, x, SatMath.QO100_LON).azimuth - m).roundToInt().mod(360)}°. Pe direcția aceasta nu trebuie să fie clădiri sau copaci." } ?: "Folosește poziția telefonului sau scrie locatorul în Setări."
+        geoAim.text = if (place == null) "Folosește poziția telefonului" else "Îndreaptă antena" }
     private fun qo100() {
         val c = ui.card(root, "QO-100"); add(c, true); ui.put(c, ui.text("Stă mereu în același loc pe cer, deci îl poți asculta oricând. Voce SSB, Morse și moduri digitale, din Brazilia până în Thailanda.", 14f), 8)
-        ui.put(c, ui.text("Încotro îndrepți antena", 13f, true).apply { setTextColor(ui.muted) }, 0); geo = ui.text("", 19f, true).apply { tag = "sat:qo100"; fontFeatureSettings = "tnum" }; ui.put(c, geo, 4); ui.put(c, ui.text("Azimut față de nordul geografic. Pe direcția aceasta nu trebuie să fie clădiri sau copaci.", 12.5f), 10)
+        ui.put(c, ui.text("Încotro îndrepți antena", 13f, true).apply { setTextColor(ui.muted) }, 0); geo = ui.text("", 19f, true).apply { tag = "sat:qo100"; fontFeatureSettings = "tnum" }; ui.put(c, geo, 4); geoNote = ui.text("", 12.5f).apply { tag = "sat:qo:note" }; ui.put(c, geoNote, 8)
+        geoAim = ui.button("", ButtonKind.PRIMARY) { if (place != null) { LabPanel.request(LabTargets.qo100, 0); open("Antenna & Propagation Lab") } else { form.toast("Caut poziția…"); if (auto.isChecked) position(true) else auto.isChecked = true } }.apply { tag = "sat:qo:aim" }; ui.put(c, geoAim, 4)
         val f = ui.card(root, "Frecvențe"); add(f, true); val out = ui.text("", 15f).apply { tag = "sat:qo:out"; setTextColor(ui.fg) }; lateinit var d: EditText; lateinit var lo: EditText
         fun values(): Pair<Long, Long> { val x = PanelForm.mhz(d.text.toString()) ?: error("Scrie frecvența de recepție"); val l = PanelForm.mhz(lo.text.toString()) ?: error("Scrie oscilatorul LNB"); require(x in 10_489_500_000..10_490_000_000) { "Banda îngustă este 10489,500–10490,000 MHz" }; require(x - l in 1_000_000..6_000_000_000) { "Frecvență intermediară invalidă" }; return x to x - l }
         fun result() { out.text = runCatching { val (x, i) = values(); val u = SatMath.qo100Up(x); "Receptorul se acordă pe ${SatGuide.mhz(i)} MHz\nEmiți pe ${SatGuide.mhz(u)} MHz" + (SatMath.qo100Refusal(u)?.let { "\n$it" } ?: "") }.getOrElse { it.message } }
