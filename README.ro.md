@@ -4,9 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.52.0 (build 57)
+## Sursa curentă: v0.53.0 (build 58)
 
-Pagina HF și propagare începe cu răspunsul: ce bandă merge acum, din recepții WSPR reale din zona ta. Apoi alegi ce asculți, iar un singur buton acordează receptorul și pornește decodorul. Verificat prin teste și ecrane simulate, încă nu cu un receptor pe unde scurte.
+Prima parte din Antenna & Propagation Lab: o busolă radio care spune încotro să rotești antena, profilul terenului cu pierderea estimată și diagrama relativă a antenei, măsurată cu receptorul SDR. Pagina Emisie HackRF este refăcută în stilul simplu. Verificat prin teste și ecrane simulate, încă nu pe o antenă.
+
+În v0.52: Pagina HF și propagare începe cu răspunsul: ce bandă merge acum, din recepții WSPR reale din zona ta. Apoi alegi ce asculți, iar un singur buton acordează receptorul și pornește decodorul. Verificat prin teste și ecrane simulate, încă nu cu un receptor pe unde scurte.
 
 În v0.51: Pagina Sateliți este refăcută în jurul unui singur satelit: numărătoare inversă până la trecere, harta cerului cu direcția antenei, harta lumii și un buton care acordează receptorul. QO-100 are pagina lui. Verificat prin teste și ecrane simulate, încă nu la o trecere reală. Prognoza meteo urmează poziția telefonului, oriunde în lume, iar codul APRS se completează din indicativ după confirmare.
 

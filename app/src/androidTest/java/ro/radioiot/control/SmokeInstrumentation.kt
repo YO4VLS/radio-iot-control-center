@@ -269,7 +269,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Sateliți și QO-100","HF și propagare","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -429,7 +429,7 @@ class SmokeInstrumentation : Instrumentation() {
             TxPanel.draft=TxDraft(145_500_000,TxKind.CW,text="TEST");click("nav:Acasă");click("module:Emisie HackRF")
             click("tx:start");shows("tx:status","Bifează")
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick();check(x.isChecked){"Confirmation not checked"}}
-            set("tx:call","");click("tx:start");shows("tx:status","indicativul")
+            click("tx:kind:CW");shows("tx:start","Emite Morse");click("tx:kind:VOICE");set("tx:call","");click("tx:start");shows("tx:status","indicativul")
             set("tx:call","N0CALL");set("tx:freq","100.0");click("tx:start");shows("tx:status","benzile de radioamatori")
             set("tx:freq","145.5");click("tx:start");shows("tx:status","HackRF nedetectat");click("tx:stop")
             // A wrong oscillator correction blocks transmission; a satellite draft shows its Doppler offset.
@@ -466,6 +466,9 @@ class SmokeInstrumentation : Instrumentation() {
             satDir.deleteRecursively();homePrefs.edit().remove("satId").remove("satDial:44909").remove("hamCall").remove("txFreq").remove("satGps").commit()
             click("nav:Acasă");click("module:Sateliți și QO-100")
             set("sat:locator","");click("nav:Acasă");click("module:HF și propagare");shows("hf:clock","UTC");click("hf:band:20 m");shows("hf:listen","14,285");click("hf:use:ft8");shows("hf:listen","FT8 · 14,074");click("hf:band:30 m");shows("hf:listen","30 m · FT8 · 10,136")
+            homePrefs.edit().putString("hamLocator","KN25").commit()
+            click("nav:Acasă");click("module:Antenna & Propagation Lab");Thread.sleep(1500);set("lab:search","45.0000, 26.0000");click("lab:pick:45.0000, 26.0000");shows("lab:facts","azimut");click("lab:tab:2");click("lab:go");shows("lab:state","receptorul SDR");click("lab:tab:1");shows("lab:way","45.0000");click("lab:tab:0")
+            homePrefs.edit().remove("hamLocator").commit()
             val emDir=java.io.File(a.filesDir,"emcomm");emDir.deleteRecursively()
             click("nav:Acasă");click("module:EmComm și VARA");Thread.sleep(500);set("em:net:call","N0CALL");click("em:net:add");Thread.sleep(800)
             check(EmStore(java.io.File(emDir,"log.json")).load().second.single().call=="N0CALL"){"Net entry not saved"};emDir.deleteRecursively()
@@ -646,7 +649,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 32 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 33 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")
