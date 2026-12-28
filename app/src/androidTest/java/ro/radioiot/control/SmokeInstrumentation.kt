@@ -650,8 +650,12 @@ class SmokeInstrumentation : Instrumentation() {
             // Board check: every family opens, a stored network report is shown and the SSH algorithms used on Android exist. Nothing is contacted.
             click("usb:tab3");for(f in listOf("ORANGE","ESP","PICO","OTHER","RASPBERRY")){click("board:family:$f");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it.tag=="board:wait"}!=null){"Waiting for a board: $f"};assertHealthy()}}
             runOnMainSync{check(find(viewRoot()){it.tag=="board:password"}!=null&&find(viewRoot()){it.tag=="board:check"}!=null){"Network test"}}
-            for(k in listOf("ecdh-sha2-nistp256","ecdsa-sha2-nistp256","rsa-sha2-512","aes128-ctr","aes256-gcm@openssh.com","hmac-sha2-256"))Class.forName(com.jcraft.jsch.JSch.getConfig(k)).getDeclaredConstructor().newInstance()
-            java.security.KeyPairGenerator.getInstance("EC").apply{initialize(java.security.spec.ECGenParameterSpec("secp256r1"))}.generateKeyPair()
+            // The SSH client starts a real handshake with a local socket; its offer must contain algorithms every current OpenSSH accepts.
+            java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1")).use{server->val offer=java.util.concurrent.CompletableFuture<String>()
+                Thread{runCatching{server.accept().use{c->c.soTimeout=10_000;c.getOutputStream().write("SSH-2.0-Smoke\r\n".toByteArray());c.getOutputStream().flush();val got=java.io.ByteArrayOutputStream();val b=ByteArray(4096)
+                    while("hmac-sha2-256" !in got.toString("ISO-8859-1")){val n=c.getInputStream().read(b);if(n<0)break;got.write(b,0,n)};got.toString("ISO-8859-1")}}.onSuccess{offer.complete(it)}.onFailure{offer.completeExceptionally(it)}}.start()
+                val end=runCatching{BoardSsh("127.0.0.1",server.localPort,"smoke","smoke".toByteArray(),null).run("true",5)};check(end.isFailure){"SSH without a server"}
+                val text=offer.get(15,java.util.concurrent.TimeUnit.SECONDS);for(k in listOf("ecdh-sha2-nistp256","ecdsa-sha2-nistp256","rsa-sha2-512","aes128-ctr","hmac-sha2-256"))check(k in text){"SSH offer without $k: ${end.exceptionOrNull()}"};check("smoke" !in text){"Password before the board was accepted"}}
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
