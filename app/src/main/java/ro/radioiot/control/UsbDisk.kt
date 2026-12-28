@@ -9,7 +9,9 @@ import java.util.Locale
 /** SCSI commands used for storage, after SBC-3, SPC-4 and SAT-3. Pure bytes, so they can be tested without a disk. */
 object Scsi { fun inquiry(page: Int = -1, n: Int = 96) = byteArrayOf(0x12, if (page >= 0) 1 else 0, maxOf(page, 0).toByte(), (n shr 8).toByte(), n.toByte(), 0)
     fun rw(write: Boolean, lba: Long, blocks: Int): ByteArray = if (lba + blocks <= 0xffffffffL && blocks <= 65535) MassStorageBot.rw(if (write) 0x2a else 0x28, lba, blocks) else ByteBuffer.allocate(16).put(if (write) 0x8a.toByte() else 0x88.toByte()).put(0).putLong(lba).putInt(blocks).put(0).put(0).array()
-    val capacity10 = ByteArray(10).also { it[0] = 0x25 }; val capacity16 = ByteArray(16).also { it[0] = 0x9e.toByte(); it[1] = 0x10; it[13] = 32 }; val ready = ByteArray(6); val sense = byteArrayOf(3, 0, 0, 0, 18, 0); val mode = byteArrayOf(0x1a, 0, 0x3f, 0, 4, 0); val sync = ByteArray(10).also { it[0] = 0x35 }
+    val capacity10 = ByteArray(10).also { it[0] = 0x25 }; val capacity16 = ByteArray(16).also { it[0] = 0x9e.toByte(); it[1] = 0x10; it[13] = 32 }; val ready = ByteArray(6); val sense = byteArrayOf(3, 0, 0, 0, 18, 0); val mode = byteArrayOf(0x1a, 0, 0x3f, 0, 4, 0); val sync = ByteArray(10).also { it[0] = 0x35 }; val unlock = ByteArray(6).also { it[0] = 0x1e }
+    /** START STOP UNIT: a stick or card is ejected, a fixed disk only stops. Waits for the end, so the heads are parked. */
+    fun stop(removable: Boolean) = ByteArray(6).also { it[0] = 0x1b; it[4] = if (removable) 2 else 0 }
     /** ATA command that only reads one 512-byte page, passed through the USB bridge. */
     fun ata(command: Int, feature: Int = 0, mid: Int = 0, high: Int = 0) = ByteArray(16).also { it[0] = 0x85.toByte(); it[1] = 8; it[2] = 0x0e; it[4] = feature.toByte(); it[6] = 1; it[10] = mid.toByte(); it[12] = high.toByte(); it[14] = command.toByte() }
     fun explain(key: Int, asc: Int, ascq: Int): String = when { key == 7 || asc == 0x27 -> "Discul este protejat la scriere. Verifică lamela de pe card."; asc == 0x3a -> "Nu este niciun card în cititor."; key == 3 -> "Zonă defectă: discul nu o poate ${if (asc == 0x0c || asc == 3) "scrie" else "citi"}."; key == 4 -> "Defect al discului sau al adaptorului."; key == 5 && asc == 0x20 -> "Discul nu cunoaște comanda."
@@ -31,9 +33,9 @@ class Smart(val model: String, val serial: String, val rotation: Int, val values
 }
 
 /** The two data channels and the control channel of one storage interface. */
-interface DiskPipe : Closeable { val packet: Int; val top: Int; fun send(b: ByteArray, at: Int, n: Int, wait: Int): Int; fun take(b: ByteArray, at: Int, n: Int, wait: Int): Int; fun clear(input: Boolean); fun reset(); /** Highest slot number, or -1 when the device does not answer. */ fun top(): Int }
+interface DiskPipe : Closeable { val packet: Int; val top: Int; fun send(b: ByteArray, at: Int, n: Int, wait: Int): Int; fun take(b: ByteArray, at: Int, n: Int, wait: Int): Int; fun clear(input: Boolean); fun reset(); /** Highest slot number, or -1 when the device does not answer. */ fun top(): Int; /** Closes without giving the disk back to Android. */ fun leave() = close() }
 
-/** One memory behind a USB bridge or card reader, Bulk-Only Transport. Opened only after Android has released it. */
+/** One memory behind a USB bridge or card reader, Bulk-Only Transport. Opening detaches Android's own driver from this disk only, so two systems never write to it. */
 class UsbDisk(private val p: DiskPipe) : Blocks(), Closeable {
     data class Slot(val lun: Int, val name: String, val removable: Boolean, val block: Int, val count: Long, val locked: Boolean, val rotation: Int, val problem: String) { val size get() = block * count }
     private var seq = 1; @Volatile private var closed = false; private var slot: Slot? = null
@@ -62,7 +64,12 @@ class UsbDisk(private val p: DiskPipe) : Blocks(), Closeable {
     private fun part(s: Slot, lba: Long, n: Int) = ask(s.lun, Scsi.rw(false, lba, n), n * s.block).also { if (it.size != n * s.block) throw DiskError("Citire incompletă de pe disc", true) }
     override fun write(lba: Long, data: ByteArray) { val s = slot ?: error("Niciun disc ales"); check(!s.locked) { "Discul este protejat la scriere" }; val n = data.size / s.block; require(data.size % s.block == 0 && lba >= 0 && lba + n <= s.count) { "Scriere în afara discului" }; val per = 65536 / s.block; var at = 0; while (at < n) { val k = minOf(per, n - at); ask(s.lun, Scsi.rw(true, lba + at, k), k * s.block, if (k == n) data else data.copyOfRange(at * s.block, (at + k) * s.block), 30000); at += k } }
     /** A bridge without a cache may refuse this; a real write error is still reported. */
-    override fun flush() { try { ask(slot!!.lun, Scsi.sync, 0, null, 60000) } catch (e: DiskError) { if (e.key != 5) throw e } }
+    override fun flush() = flush(slot!!.lun)
+    private fun flush(lun: Int) { try { ask(lun, Scsi.sync, 0, null, 60000) } catch (e: DiskError) { if (e.key != 5) throw e } }
+    /** Everything is written first; a failure there is reported and nothing is stopped. After that the disk may refuse to stop or leave the bus by itself, which is harmless. */
+    fun eject() { val l = slots().filter { it.count > 0 }; l.forEach { if (!it.locked) flush(it.lun) }; l.forEach { s -> for (c in listOf(Scsi.unlock, Scsi.stop(s.removable))) try { ask(s.lun, c, 0, null, 30000) } catch (e: DiskError) { if (e.key == 0) return } } }
+    /** Android's driver stays detached until the disk is plugged in again, so it is not mounted at once after an eject. */
+    fun leave() { if (closed) return; closed = true; p.leave() }
     /** Android gets its own driver back when the interface is released. */
     override fun close() { if (closed) return; closed = true; p.close() }
     companion object { fun candidate(d: UsbDevice) = (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { it.interfaceClass == 8 && it.interfaceSubclass == 6 && it.interfaceProtocol == 0x50 }
@@ -71,5 +78,5 @@ class UsbDisk(private val p: DiskPipe) : Blocks(), Closeable {
         fun open(m: UsbManager, d: UsbDevice): UsbDisk { val f = candidate(d) ?: error("Discul nu oferă modul Bulk-Only, singurul pe care îl știe aplicația"); val e = (0 until f.endpointCount).map { f.getEndpoint(it) }.filter { it.type == UsbConstants.USB_ENDPOINT_XFER_BULK }
             val i = e.firstOrNull { it.direction == UsbConstants.USB_DIR_IN } ?: error("Discul nu are canal de citire"); val o = e.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT } ?: error("Discul nu are canal de scriere"); val c = m.openDevice(d) ?: error("Lipsește permisiunea USB")
             try { check(c.claimInterface(f, true)) { "Discul este folosit de altă aplicație" }; if (fast(d)) check(c.setInterface(f)) { "Discul nu a trecut în modul Bulk-Only" }; return UsbDisk(object : DiskPipe { override val packet = i.maxPacketSize; override val top = if (Build.VERSION.SDK_INT >= 28) 131072 else 16384; override fun send(b: ByteArray, at: Int, n: Int, wait: Int) = c.bulkTransfer(o, b, at, n, wait); override fun take(b: ByteArray, at: Int, n: Int, wait: Int) = c.bulkTransfer(i, b, at, n, wait)
-                override fun clear(input: Boolean) { c.controlTransfer(2, 1, 0, (if (input) i else o).address, null, 0, 1000) }; override fun reset() { c.controlTransfer(0x21, 0xff, 0, f.id, null, 0, 2000) }; override fun top(): Int { val m = ByteArray(1); return if (c.controlTransfer(0xa1, 0xfe, 0, f.id, m, 1, 1000) == 1) m[0].toInt() and 255 else -1 }; override fun close() { runCatching { c.releaseInterface(f) }; c.close() } }) } catch (x: Throwable) { runCatching { c.releaseInterface(f) }; c.close(); throw x } } }
+                override fun clear(input: Boolean) { c.controlTransfer(2, 1, 0, (if (input) i else o).address, null, 0, 1000) }; override fun reset() { c.controlTransfer(0x21, 0xff, 0, f.id, null, 0, 2000) }; override fun top(): Int { val m = ByteArray(1); return if (c.controlTransfer(0xa1, 0xfe, 0, f.id, m, 1, 1000) == 1) m[0].toInt() and 255 else -1 }; override fun leave() = c.close(); override fun close() { runCatching { c.releaseInterface(f) }; c.close() } }) } catch (x: Throwable) { runCatching { c.releaseInterface(f) }; c.close(); throw x } } }
 }
