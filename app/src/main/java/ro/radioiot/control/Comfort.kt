@@ -39,7 +39,7 @@ object Contrast {
 /** Accessibility, side of the menu and power use. [changed] redraws the page. */
 class ComfortPanel(private val a: Activity, private val root: LinearLayout, private val changed: () -> Unit) {
     private val ui = PanelUi(a); private val prefs = a.getSharedPreferences(AppTheme.PREFS, Context.MODE_PRIVATE)
-    private fun flag(p: LinearLayout, key: String, title: String, detail: String) { ui.put(p, CheckBox(a).apply { text = title; tag = "comfort:$key"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = prefs.getBoolean(key, false)
+    private fun flag(p: LinearLayout, key: String, title: String, detail: String) { ui.put(p, TrCheck(a).apply { text = title; tag = "comfort:$key"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = prefs.getBoolean(key, false)
         setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean(key, v).apply(); changed() } }, 0); ui.put(p, ui.text(detail, 13f), 8) }
     fun access() {
         val c = ui.card(root, "Văz")

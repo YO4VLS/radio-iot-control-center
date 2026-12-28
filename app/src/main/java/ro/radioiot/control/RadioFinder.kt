@@ -47,7 +47,7 @@ class RadioFinder(private val a: Activity, private val ui: PanelUi) {
             main.postDelayed({ val likely = seen.values.count { it.likely }; stop(); draw(); AppLog.note("KISS", "Căutare stație: ${seen.size} dispozitive, $likely probabile")
                 state.text = if (seen.isEmpty()) "Nu am găsit nimic. Verifică Bluetooth-ul stației." else if (likely == 0) "Niciun nume cunoscut. Alege stația după nume sau semnal." else "Alege stația." }, 15_000)
         }
-        dialog = AlertDialog.Builder(a).setTitle("Caută stația").setView(ScrollView(a).apply { addView(page) }).setNegativeButton("Închide", null).setNeutralButton("Caută din nou", null).create().apply {
+        dialog = TrDialog(a).setTitle("Caută stația").setView(ScrollView(a).apply { addView(page) }).setNegativeButton("Închide", null).setNeutralButton("Caută din nou", null).create().apply {
             setOnDismissListener { stop() }; show(); getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { begin() } }
         begin(); return null
     }

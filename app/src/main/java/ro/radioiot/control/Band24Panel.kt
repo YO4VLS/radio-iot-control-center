@@ -29,12 +29,12 @@ class Band24View(c: Context, private val ui: PanelUi) : View(c) {
         val pal = AppTheme.palette; val left = ui.dp(34).toFloat(); val right = width - ui.dp(6).toFloat(); val w = (right - left) / Band24.SLOTS; val wifiH = ui.dp(20).toFloat(); val top = ui.dp(4) + wifiH; val axis = ui.dp(18).toFloat(); val split = top + (height - top - axis * 2) * .55f
         fun x(mhz: Float) = left + (mhz - 2400) * w
         p.textSize = ui.dp(11).toFloat(); p.typeface = Typeface.DEFAULT
-        for (ch in intArrayOf(1, 6, 11)) { val m = Band24.wifiCenter(ch).toFloat(); p.color = pal.surface2; c.drawRoundRect(x(m - 10), 0f, x(m + 10), wifiH - ui.dp(3), 8f, 8f, p); p.color = pal.muted; p.textAlign = Paint.Align.CENTER; c.drawText("Wi-Fi $ch", x(m), wifiH - ui.dp(8), p) }
-        p.textAlign = Paint.Align.RIGHT; for (v in intArrayOf(0, 50, 100)) { val y = split - (split - top) * v / 100f; p.color = pal.stroke; p.strokeWidth = 1f; c.drawLine(left, y, right, y, p); p.color = pal.muted; c.drawText("$v%", left - ui.dp(4), (y + ui.dp(4)).coerceAtLeast(top + ui.dp(8)), p) }
+        for (ch in intArrayOf(1, 6, 11)) { val m = Band24.wifiCenter(ch).toFloat(); p.color = pal.surface2; c.drawRoundRect(x(m - 10), 0f, x(m + 10), wifiH - ui.dp(3), 8f, 8f, p); p.color = pal.muted; p.textAlign = Paint.Align.CENTER; c.drawSaid("Wi-Fi $ch", x(m), wifiH - ui.dp(8), p) }
+        p.textAlign = Paint.Align.RIGHT; for (v in intArrayOf(0, 50, 100)) { val y = split - (split - top) * v / 100f; p.color = pal.stroke; p.strokeWidth = 1f; c.drawLine(left, y, right, y, p); p.color = pal.muted; c.drawSaid("$v%", left - ui.dp(4), (y + ui.dp(4)).coerceAtLeast(top + ui.dp(8)), p) }
         for (m in Band24.bleAdvertising.values) { p.color = pal.muted; p.strokeWidth = ui.dp(1).toFloat(); p.pathEffect = DashPathEffect(floatArrayOf(6f, 6f), 0f); c.drawLine(x(m + .5f), top, x(m + .5f), split, p); p.pathEffect = null }
         for (i in duty.indices) { val v = duty[i].coerceIn(0f, 1f); if (v <= 0f) continue; p.color = if (v < .12f) pal.good else if (v < .35f) pal.warn else pal.danger; c.drawRect(left + i * w, split - (split - top) * v, left + (i + 1) * w - (if (w > 4) 1f else 0f), split, p) }
-        p.color = pal.muted; p.textAlign = Paint.Align.CENTER; for (m in 2400..2480 step 20) c.drawText("$m", x(m.toFloat()).coerceIn(left + ui.dp(8), right - ui.dp(12)), split + axis - ui.dp(4), p)
-        target.set(left, split + axis, right, height - axis); p.isFilterBitmap = false; c.drawBitmap(image, null, target, p); p.color = pal.muted; p.textAlign = Paint.Align.LEFT; c.drawText("Ultimele treceri, cele noi sus", left, height - ui.dp(5).toFloat(), p)
+        p.color = pal.muted; p.textAlign = Paint.Align.CENTER; for (m in 2400..2480 step 20) c.drawSaid("$m", x(m.toFloat()).coerceIn(left + ui.dp(8), right - ui.dp(12)), split + axis - ui.dp(4), p)
+        target.set(left, split + axis, right, height - axis); p.isFilterBitmap = false; c.drawBitmap(image, null, target, p); p.color = pal.muted; p.textAlign = Paint.Align.LEFT; c.drawSaid("Ultimele treceri, cele noi sus", left, height - ui.dp(5).toFloat(), p)
     }
 }
 

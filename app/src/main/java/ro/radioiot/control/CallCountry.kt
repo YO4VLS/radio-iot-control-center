@@ -32,7 +32,7 @@ Ordinul de Malta=1A;Națiunile Unite=4U 4Y C7;Fernando de Noronha=PP0F PY0F PQ0F
     private fun expand(s: String): List<String> { val (a, set, z) = classes.matchEntire(s)?.destructured ?: return listOf(s); val l = ArrayList<Char>(); var i = 0
         while (i < set.length) { if (i + 2 < set.length && set[i + 1] == '-') { for (c in set[i]..set[i + 2]) l += c; i += 3 } else l += set[i++] }; return l.map { "$a$it$z" } }
     private val prefixes: Map<String, String> by lazy { HashMap<String, String>().apply { table.trim().split('\n', ';').forEach { e -> val (name, list) = e.split('=', limit = 2); list.split(' ').forEach { p -> expand(p).forEach { put(it, name) } } } } }
-    private val romanian = Locale("ro"); private val code = Regex("[A-Z]{2}")
+    private val romanian get() = Tr.locale; private val code = Regex("[A-Z]{2}")
     private fun title(s: String) = if (!code.matches(s)) s else when (s) { "HK" -> "Hong Kong"; "PS" -> "Palestina"; "CG" -> "Congo"; "CD" -> "R. D. Congo"; "MM" -> "Myanmar"; "MD" -> "Moldova"; "VA" -> "Vatican"; else -> Locale("", s).getDisplayCountry(romanian) }
     /** Parts after a stroke that say how a station works, not where. */
     private val habits = setOf("P", "M", "QRP", "QRPP", "A", "B", "R", "LH", "LGT", "J", "N", "T", "PM")

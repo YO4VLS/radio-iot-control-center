@@ -126,6 +126,7 @@ object AppTheme {
 
     /** Re-reads settings and applies them to the activity; safe to call before every redraw. */
     fun apply(a: Activity) {
+        Tr.apply(a)
         val prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         fun text(key: String) = runCatching { prefs.getString(key, null) }.getOrNull()
         fun flag(key: String) = runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)

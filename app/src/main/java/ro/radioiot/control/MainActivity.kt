@@ -331,7 +331,7 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed || screen == "Diagnostic SDR" || SdrDiag.running || sdrDiagBusy() != null) return null
         sdrOffer?.dismiss()
         val text = m.about + (if (m.spans.isEmpty()) "" else "\n\nAcoperire declarată: " + m.spans.joinToString(" și ")) + if (m.test == SdrTest.NONE) "" else "\n\nTestul citește aparatul și îți spune dacă merge și ce poți face cu el. Durează cam un minut."
-        return AlertDialog.Builder(this).setTitle(m.name).setMessage(text).setNegativeButton("Nu acum", null)
+        return TrDialog(this).setTitle(m.name).setMessage(text).setNegativeButton("Nu acum", null)
             .setPositiveButton(if (m.test == SdrTest.NONE) "Ce pot face cu el" else "Testează") { _, _ -> navigate("Diagnostic SDR"); sdrDiagPanel?.begin(vid, pid) }.show().also { sdrOffer = it }
     }
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -486,7 +486,7 @@ class MainActivity : Activity() {
         return true
     }
     private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
-    private fun showKeys(){AlertDialog.Builder(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
+    private fun showKeys(){TrDialog(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
@@ -565,7 +565,7 @@ class MainActivity : Activity() {
     private fun menuOn(v:View,name:String,key:String,order:()->List<String>){
         fun show():Boolean{
             val m=PopupMenu(this,v)
-            fun item(s:String,f:()->Unit)=m.menu.add(s).setOnMenuItemClickListener{ui.action("Meniu",f);true}
+            fun item(s:String,f:()->Unit)=m.menu.add(Tr.of(s)).setOnMenuItemClickListener{ui.action("Meniu",f);true}
             fun go(by:Int){val all=MenuOrder.read(this,key);val mine=MenuOrder.step(order(),name,by);MenuOrder.write(this,key,all.filter{it !in mine}+mine);draw()}
             if(key=="menuOrder")item("Deschide"){navigate(name)}
             item("Mută mai sus"){go(-1)};item("Mută mai jos"){go(1)};item("Mută primul"){go(-1000)};item("Mută ultimul"){go(1000)}
@@ -580,7 +580,7 @@ class MainActivity : Activity() {
         if(event.actionMasked!=android.view.MotionEvent.ACTION_BUTTON_PRESS||event.actionButton!=android.view.MotionEvent.BUTTON_SECONDARY)return super.onGenericMotionEvent(event)
         val top=window.decorView as? FrameLayout?:return false
         val spot=View(this);top.addView(spot,FrameLayout.LayoutParams(1,1).apply{leftMargin=event.x.toInt();topMargin=event.y.toInt()})
-        val m=PopupMenu(this,spot);fun item(s:String,f:()->Unit)=m.menu.add(s).setOnMenuItemClickListener{ui.action("Meniu",f);true}
+        val m=PopupMenu(this,spot);fun item(s:String,f:()->Unit)=m.menu.add(Tr.of(s)).setOnMenuItemClickListener{ui.action("Meniu",f);true}
         item("Înapoi"){goBack()};if(path.canForward)item("Înainte"){goForward()};item("Acasă"){navigate("Acasă")};item("Caută un modul sau un indicativ"){searchModules()};item("Notează o problemă"){reportProblem()};item("Copiază tot jurnalul"){copyDiagnostics()}
         if(wide)item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
         item("Taste și mouse"){showKeys()};item("Accesibilitate și setări"){navigate("Setări")}
@@ -594,7 +594,7 @@ class MainActivity : Activity() {
         val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
         val field=edit("Funcție sau indicativ, de exemplu: hartă, YO4VLS");val list=ListView(this).apply{adapter=names}
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(field);addView(list,LinearLayout.LayoutParams(-1,dp(320)))}
-        val dialog=AlertDialog.Builder(this).setTitle("Caută un modul sau un indicativ").setView(box).setNegativeButton("Închide",null).create()
+        val dialog=TrDialog(this).setTitle("Caută un modul sau un indicativ").setView(box).setNegativeButton("Închide",null).create()
         fun open(i:Int){shown.getOrNull(i)?.let{dialog.dismiss();if(it.startsWith(seek))lookup(it.removePrefix(seek)) else navigate(it)}}
         list.setOnItemClickListener{_,_,i,_->open(i)}
         watch(field){q->shown=(if(CallLookup.looksLike(q))listOf(seek+AprsProtocol.normalize(q)) else emptyList())+all.filter{(n,d)->plain(q).trim() in plain("$n $d")}.map{it.first};names.clear();names.addAll(shown)}
@@ -692,7 +692,7 @@ class MainActivity : Activity() {
             (listOf(navItem("Acasă","home",screen=="Acasă",false,"Acasă"))+groups.map{g->navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g))}).let{if(AppTheme.leftHand)it.reversed() else it}.forEach{nav.addView(it,LinearLayout.LayoutParams(0,-2,1f))}
             frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
         }
-        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);root.requestApplyInsets()
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
         try {
             when(screen) {
                 "Acasă" -> home()
@@ -751,7 +751,7 @@ class MainActivity : Activity() {
                 "Diagnostice" -> diagnostics()
                 "Setări" -> {
                     title("Setări","Pentru toată aplicația. Schimbările se păstrează imediat.")
-                    val set=SettingsPanel(this,body){OwnPlace.ask(this,ownPlace)};settingsPanel=set;set.header()
+                    val set=SettingsPanel(this,body){OwnPlace.ask(this,ownPlace)};settingsPanel=set;set.header();set.section("Limba"){set.language()}
                     put(body,button("Închide aplicația complet"){exitApp()}.apply{tag="set:exit"},8)
                     set.section("Stația mea"){set.station()};set.section("Radio"){set.radio()};set.section("Aspect"){}
                     ThemeSettingsPanel(this,body){
@@ -769,6 +769,7 @@ class MainActivity : Activity() {
                 "Plan dezvoltare" -> roadmap()
                 else -> currentGroup()?.let{groupOverview(it)} ?: home()
             }
+            Tr.dress(body)
             if(screen !in setOf("SDR","APRS","Receptoare / Decodoare","Sateliți și QO-100","HF și propagare","Antenna & Propagation Lab","Hartă radio","Propagare live")&&module(screen)&&body.childCount>1&&CardLayout.all(body).size>2)body.addView(foldAll(),1,LinearLayout.LayoutParams(-1,-2))
         } catch(e:Exception) {
             CrashJournal.record(this,"Modul: $screen",e)
@@ -815,7 +816,7 @@ class MainActivity : Activity() {
     /** What the owner saw, in their own words, placed in the log at the right moment. */
     private fun reportProblem() {
         val field=EditText(this).apply{hint="De exemplu: sunetul s-a oprit după un minut";minLines=3;gravity=Gravity.TOP;tag="log:words"}
-        AlertDialog.Builder(this).setTitle("Notează o problemă sau o idee").setMessage("Ecranul: $screen. Scrie ce ai făcut și ce s-a întâmplat sau ce ai vrea să fie altfel. Rămâne în jurnalul de pe telefon până îl trimiți tu.").setView(field).setNegativeButton("Renunță",null)
+        TrDialog(this).setTitle("Notează o problemă sau o idee").setMessage("Ecranul: $screen. Scrie ce ai făcut și ce s-a întâmplat sau ce ai vrea să fie altfel. Rămâne în jurnalul de pe telefon până îl trimiți tu.").setView(field).setNegativeButton("Renunță",null)
             .setPositiveButton("Adaugă în jurnal"){_,_->val s=field.text.toString().trim();if(s.isNotEmpty()){AppLog.problem(AppLog.MINE,"$screen: "+s.take(500));if(screen=="Diagnostice")draw() else Notice.makeText(this,"Notat în jurnal",Notice.LENGTH_SHORT).show()}}.show()
     }
     private fun shareDiagnostics() = withDiagnostics{full->
@@ -835,7 +836,7 @@ class MainActivity : Activity() {
         put(body,ui.button("Copiază tot jurnalul",ButtonKind.PRIMARY){copyDiagnostics()}.apply{tag="log:copy"},10)
         val problems=AppLog.problems(this);val errors=CrashJournal.read(this)
         val s=card(body,if(problems.isEmpty())"Nicio problemă notată în această versiune" else if(problems.size==1)"O problemă în această versiune" else "${problems.size} feluri de probleme în această versiune")
-        fun forget(p:AppLog.Problem)=AlertDialog.Builder(this).setTitle(if(p.area==AppLog.MINE)"Ștergi nota?" else "Ștergi problema?").setMessage(p.text.take(200)).setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->AppLog.forget(this,p);draw()}.show()
+        fun forget(p:AppLog.Problem)=TrDialog(this).setTitle(if(p.area==AppLog.MINE)"Ștergi nota?" else "Ștergi problema?").setMessage(p.text.take(200)).setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->AppLog.forget(this,p);draw()}.show()
         val (mine,found)=problems.partition{it.area==AppLog.MINE}
         (mine+found.take(8)).forEachIndexed{i,p->val line=row().apply{gravity=Gravity.TOP};val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
             line.addView(words,LinearLayout.LayoutParams(0,-2,1f));line.addView(ui.chip("✕"){forget(p)}.apply{contentDescription="Șterge";tag="log:forget:$i"},LinearLayout.LayoutParams(dp(48),dp(48)));put(s,line,2)
@@ -852,7 +853,7 @@ class MainActivity : Activity() {
         put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
         val c=card(body,"Erori tehnice")
         put(c,text(errors.ifBlank{"Nu există erori înregistrate."},13f,muted).apply {typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
-        put(c,button("Golește jurnalul"){AlertDialog.Builder(this).setTitle("Ștergi jurnalul local?").setMessage("Se șterg problemele, evenimentele și erorile tehnice.").setNegativeButton("Renunță",null)
+        put(c,button("Golește jurnalul"){TrDialog(this).setTitle("Ștergi jurnalul local?").setMessage("Se șterg problemele, evenimentele și erorile tehnice.").setNegativeButton("Renunță",null)
             .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);AppLog.clear(this);draw()}.show()})
     }
     private var homePage:HomePage?=null
@@ -900,7 +901,7 @@ class MainActivity : Activity() {
         fun moveDialog(from:String){
             val order=homeIds()
             val options=order.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()
-            AlertDialog.Builder(this).setTitle("Mută "+from+" la poziția…").setItems(options){_,index->move(from,order[index])}.setNegativeButton("Renunță",null).show()
+            TrDialog(this).setTitle("Mută "+from+" la poziția…").setItems(options){_,index->move(from,order[index])}.setNegativeButton("Renunță",null).show()
         }
         grid.setOnDragListener{v,event->
             when(event.action){
@@ -945,9 +946,9 @@ class MainActivity : Activity() {
     }
     private fun arrange(grid:LinearLayout){
         val ids=homeIds()
-        AlertDialog.Builder(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
+        TrDialog(this).setTitle("Alege cardul de mutat").setItems(ids.toTypedArray()){_,which->
             val from=ids[which]
-            AlertDialog.Builder(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
+            TrDialog(this).setTitle("Poziția nouă pentru "+from).setItems(ids.mapIndexed{i,id->(i+1).toString()+". "+id}.toTypedArray()){_,target->
                 saveHomeIds(HomeOrder.move(ids,from,ids[target]));homeTiles(grid)
             }.setNegativeButton("Renunță",null).show()
         }.setNegativeButton("Renunță",null).setNeutralButton("Ordine inițială"){_,_->prefs.edit().remove("homeOrder").apply();homeTiles(grid)}.show()
@@ -1091,7 +1092,7 @@ class MainActivity : Activity() {
             dashboardMetric("SDR","sdr"){navigate("SDR")},
             dashboardMetric("Consolă TCP","tcp"){navigate("Consolă TCP")},
             dashboardMetric("MeshCore","meshcore"){
-                AlertDialog.Builder(this).setTitle("MeshCore").setItems(arrayOf("MeshCore Companion","Consolă TCP — terminal text","MQTT — topicuri MeshCore")){_,i->
+                TrDialog(this).setTitle("MeshCore").setItems(arrayOf("MeshCore Companion","Consolă TCP — terminal text","MQTT — topicuri MeshCore")){_,i->
                     navigate(when(i){0->"MeshCore Companion";1->"Consolă TCP";else->"MQTT"})
                 }.setNegativeButton("Renunță",null).show()
             },
@@ -1132,7 +1133,7 @@ class MainActivity : Activity() {
         for(i in 0 until records.length()){
             val d=records.optJSONObject(i)?:continue
             val c=card(body,d.optString("name"),listOf(d.optString("type"),d.optString("address"),d.optString("location"),d.optString("serial"),d.optString("firmware"),d.optString("notes")).filter{it.isNotBlank()}.joinToString(" • "))
-            val r=row();r.addView(button("Editează"){deviceDialog(i)},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Șterge"){AlertDialog.Builder(this).setTitle("Ștergi echipamentul?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->records.remove(i);saveDevices();draw()}.show()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
+            val r=row();r.addView(button("Editează"){deviceDialog(i)},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Șterge"){TrDialog(this).setTitle("Ștergi echipamentul?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->records.remove(i);saveDevices();draw()}.show()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
         }
     }
     private fun deviceDialog(index:Int){
@@ -1142,7 +1143,7 @@ class MainActivity : Activity() {
         val address=edit("Adresă / frecvență / port",existing.optString("address"));val notes=edit("Firmware / notițe",existing.optString("notes"))
         val location=edit("Locație L1 / L2 / mobil",existing.optString("location"));val serial=edit("Serie",existing.optString("serial"));val firmware=edit("Versiune firmware",existing.optString("firmware"))
         listOf(name,type,address,location,serial,firmware,notes).forEach{put(form,it)}
-        val dialog=AlertDialog.Builder(this).setTitle(if(index<0) "Echipament nou" else "Editează").setView(form).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).create()
+        val dialog=TrDialog(this).setTitle(if(index<0) "Echipament nou" else "Editează").setView(form).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).create()
         dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(name.text.isBlank()){name.error="Introdu numele";return@setOnClickListener}
             val d=JSONObject().put("name",name.text.toString()).put("type",type.text.toString()).put("address",address.text.toString()).put("notes",notes.text.toString()).put("location",location.text.toString()).put("serial",serial.text.toString()).put("firmware",firmware.text.toString())
@@ -1174,7 +1175,7 @@ class MainActivity : Activity() {
         terminal.addView(consoleScroll,LinearLayout.LayoutParams(-1,dp(210)))
         put(terminal,button("Golește jurnalul"){logs.setLength(0);console?.text=""})
         val cmd=edit("Comandă (ex. get wifi.status)",command);watch(cmd){command=it};put(terminal,cmd)
-        val ending=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("LF","CRLF","Fără terminator"));setSelection(lineEnding);onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+        val ending=Spinner(this).apply{adapter=TrAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("LF","CRLF","Fără terminator"));setSelection(lineEnding);onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
             override fun onItemSelected(p:AdapterView<*>?,v:View?,pos:Int,id:Long){lineEnding=pos}
             override fun onNothingSelected(p:AdapterView<*>?){}
         }};put(terminal,ending)
@@ -1232,7 +1233,7 @@ class MainActivity : Activity() {
         if(domain !in setOf("light","switch","fan","input_boolean")||!id.matches(Regex("[a-z_]+\\.[a-z0-9_]+")))return
         val session=oauth[slot]?.takeIf{it.base==base};val manual=tokens[slot]
         if(session==null&&manual.isBlank()){Notice.makeText(this,"Autentifică Home Assistant.",Notice.LENGTH_LONG).show();return}
-        AlertDialog.Builder(this).setTitle(if(on)"Pornești dispozitivul?" else "Oprești dispozitivul?").setMessage("Locația ${slot+1}: $id. Verifică dacă acțiunea este sigură.").setNegativeButton("Renunță",null).setPositiveButton("Confirmă"){_,_->
+        TrDialog(this).setTitle(if(on)"Pornești dispozitivul?" else "Oprești dispozitivul?").setMessage("Locația ${slot+1}: $id. Verifică dacă acțiunea este sigură.").setNegativeButton("Renunță",null).setPositiveButton("Confirmă"){_,_->
             worker.execute{
                 val result=runCatching{
                     val current=session?.let{if(it.expiresAt-System.currentTimeMillis()<30000)HaOAuth.refresh(it)else it}
@@ -1268,7 +1269,7 @@ class MainActivity : Activity() {
         })
         fun withOrigin(action:(String)->Unit){
             val u=runCatching{HaOAuth.origin(url.text.toString())}.getOrElse{url.error="Adresă HTTP(S) invalidă";return}
-            if(u.startsWith("http://"))AlertDialog.Builder(this).setTitle("Conexiune HTTP").setMessage("Datele de autentificare nu sunt criptate la nivel HTTP. Folosește doar o rețea privată de încredere sau Tailscale.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->action(u)}.show()else action(u)
+            if(u.startsWith("http://"))TrDialog(this).setTitle("Conexiune HTTP").setMessage("Datele de autentificare nu sunt criptate la nivel HTTP. Folosește doar o rețea privată de încredere sau Tailscale.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->action(u)}.show()else action(u)
         }
         put(c,text(if(oauth[slot]!=null)"Autorizat OAuth în sesiunea curentă" else "Autentificare OAuth2 în browser",15f,accent,true))
         put(c,button("Conectează prin OAuth2") {withOrigin{u->
@@ -1400,7 +1401,7 @@ class MainActivity : Activity() {
     private fun askFrequency(){
         val field=edit("MHz, de exemplu 145.500",SdrTuning.mhz(sdrShown).trimEnd('0').trimEnd('.')).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;selectAll()}
         val box=LinearLayout(this).apply{setPadding(dp(22),dp(8),dp(22),0);addView(field,LinearLayout.LayoutParams(-1,-2))}
-        AlertDialog.Builder(this).setTitle("Frecvență (MHz)").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Acordă"){_,_->
+        TrDialog(this).setTitle("Frecvență (MHz)").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Acordă"){_,_->
             val hz=SdrTuning.parse(field.text.toString())
             if(hz==null)Notice.makeText(this,"Frecvență invalidă (0,001–6000 MHz)",Notice.LENGTH_LONG).show() else tuneTo(hz)
         }.show()
@@ -1460,7 +1461,7 @@ class MainActivity : Activity() {
         val controls=row()
         player=ui.button("▶ Pornește",ButtonKind.PRIMARY){playerAction()}.apply{tag="sdr:play";maxLines=1;setPadding(dp(4),dp(10),dp(4),dp(10))}
         modeButton=ui.chip(SdrBands.modeName(rxMode)){
-            val l=RxMode.values();AlertDialog.Builder(this).setTitle("Ce fel de semnal asculți?").setItems(l.map{SdrBands.modeName(it)+"\n"+SdrBands.explain(it)}.toTypedArray()){_,i->ui.action("Mod SDR"){setMode(l[i])}}.setNegativeButton("Renunță",null).show()
+            val l=RxMode.values();TrDialog(this).setTitle("Ce fel de semnal asculți?").setItems(l.map{SdrBands.modeName(it)+"\n"+SdrBands.explain(it)}.toTypedArray()){_,i->ui.action("Mod SDR"){setMode(l[i])}}.setNegativeButton("Renunță",null).show()
         }.apply{tag="sdr:mode";contentDescription="Mod de recepție"}
         soundIcon=ModuleIcon(this,"mute",fg);soundButton=LinearLayout(this).apply{gravity=Gravity.CENTER;tag="sdr:sound";isClickable=true;isFocusable=true;background=android.graphics.drawable.InsetDrawable(ui.ripple(ui.surface2,14),dp(3),dp(2),dp(3),dp(2))
             addView(soundIcon,LinearLayout.LayoutParams(dp(23),dp(23)));setOnClickListener{ui.action("Sunet SDR"){SdrPlayback.toggle();refreshSdr()}}}
@@ -1505,7 +1506,7 @@ class MainActivity : Activity() {
         put(source,text("„Automat” folosește receptorul legat prin USB. DEMO arată semnale simulate, fără receptor.",12f,muted),4)
         val adv=ui.foldCard(tabs[3],"Reglaje fine","sdr:adv")
         val rate=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0,25 MHz (RTL-SDR)","1 MHz (RTL-SDR)","2 MHz","2,4 MHz","8 MHz (HackRF)","10 MHz (HackRF)","20 MHz (HackRF)"));setSelection(sdrRate)
+            adapter=TrAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("0,25 MHz (RTL-SDR)","1 MHz (RTL-SDR)","2 MHz","2,4 MHz","8 MHz (HackRF)","10 MHz (HackRF)","20 MHz (HackRF)"));setSelection(sdrRate)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
                 override fun onNothingSelected(parent:AdapterView<*>?){}
                 override fun onItemSelected(parent:AdapterView<*>?,v:View?,position:Int,id:Long){if(position==sdrRate)return;sdrRate=position
@@ -1515,7 +1516,7 @@ class MainActivity : Activity() {
         val ppm=edit("0",sdrPpm).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED};watch(ppm){sdrPpm=it};ui.labeled(adv,"Corecție PPM pentru RTL-SDR",ppm)
         val hackPpm=edit("0",prefString("hackPpm","0")).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL;tag="sdr:hackppm"};watch(hackPpm){prefs.edit().putString("hackPpm",it.trim()).apply()};ui.labeled(adv,"Corecție PPM pentru HackRF (recepție și emisie)",hackPpm)
         put(adv,button("Calibrează cu un semnal cunoscut"){PpmCalibration(this){v,hack->if(hack)hackPpm.setText(String.format(java.util.Locale.US,"%.2f",v)) else ppm.setText(Math.round(v).toString())}.ask()}.apply{tag="sdr:calibrate"},4)
-        put(adv,CheckBox(this).apply{text="Unde scurte prin intrarea directă (RTL-SDR V3, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
+        put(adv,TrCheck(this).apply{text="Unde scurte prin intrarea directă (RTL-SDR V3, nu V4)";isChecked=sdrDirectQ;setOnCheckedChangeListener{_,v->sdrDirectQ=v}})
         put(adv,button("Diagnostic SDR"){navigate("Diagnostic SDR")},4)
         put(adv,button("Test audio 1 kHz (fără receptor)"){playSdrTone()},4)
         val tech=ui.foldCard(tabs[3],"Detalii tehnice","sdr:tech");sdrActionStatus=text(SdrPlayback.snapshot.status,13f,muted).apply{setTextIsSelectable(true)};put(tech,sdrActionStatus!!)
@@ -1532,29 +1533,29 @@ class MainActivity : Activity() {
         val gains=card(tabs[1],"Sensibilitate")
         fun hackGain(){val s=SdrPlayback.snapshot;val c=s.config;if(s.active&&c!=null)SdrPlayback.change(c.copy(lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,gain=if(sdrGain.isBlank())null else ((sdrGain.toDoubleOrNull()?:0.0)*10).toInt()))}
         val rtlGain=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val rtlSlider=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=if(sdrGain.isBlank())View.GONE else View.VISIBLE}
-        put(rtlGain,CheckBox(this).apply{text="RTL-SDR: reglare automată";tag="sdr:gain:auto";isChecked=sdrGain.isBlank();setOnCheckedChangeListener{_,v->sdrGain=if(v)"" else "30";rtlSlider.visibility=if(v)View.GONE else View.VISIBLE;prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()}},2)
+        put(rtlGain,TrCheck(this).apply{text="RTL-SDR: reglare automată";tag="sdr:gain:auto";isChecked=sdrGain.isBlank();setOnCheckedChangeListener{_,v->sdrGain=if(v)"" else "30";rtlSlider.visibility=if(v)View.GONE else View.VISIBLE;prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()}},2)
         control(rtlSlider,"RTL-SDR",0,50,sdrGain.replace(',','.').toDoubleOrNull()?.toInt()?.coerceIn(0,50)?:30,{"$it dB"}){sdrGain="$it";prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()};put(rtlGain,rtlSlider,0);put(gains,rtlGain,2)
         val hackSliders=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=if(hackAuto)View.GONE else View.VISIBLE}
         control(hackSliders,"HackRF, intrare (LNA)",0,5,hackLna/8,{"${it*8} dB"}){hackManual(it*8,hackVga);hackGain()}
         control(hackSliders,"HackRF, ieșire (VGA)",0,31,hackVga/2,{"${it*2} dB"}){hackManual(hackLna,it*2);hackGain()}
-        put(gains,CheckBox(this).apply{text="HackRF: reglare automată";tag="sdr:hack:auto";isChecked=hackAuto;setOnCheckedChangeListener{_,v->
+        put(gains,TrCheck(this).apply{text="HackRF: reglare automată";tag="sdr:hack:auto";isChecked=hackAuto;setOnCheckedChangeListener{_,v->
             // By hand, start from what the automatic control found.
             val now=SdrPlayback.hackGain;prefs.edit().putBoolean("hackAuto",v).apply()
             if(!v&&now!=null){(hackSliders.getChildAt(1) as SeekBar).progress=now.first/8;(hackSliders.getChildAt(3) as SeekBar).progress=now.second/2}
             hackSliders.visibility=if(v)View.GONE else View.VISIBLE;hackGain()}},2);put(gains,hackSliders,0)
-        put(gains,CheckBox(this).apply{text="HackRF: amplificator de intrare (+11 dB)";tag="sdr:hack:amp";isChecked=hackAmp;setOnCheckedChangeListener{_,v->
+        put(gains,TrCheck(this).apply{text="HackRF: amplificator de intrare (+11 dB)";tag="sdr:hack:amp";isChecked=hackAmp;setOnCheckedChangeListener{_,v->
             if(!v){if(hackAmp){hackAmp=false;hackGain()}}
             else if(!hackAmp){isChecked=false;val box=this
-                AlertDialog.Builder(this@MainActivity).setTitle("Pornești amplificatorul de intrare?").setMessage("Ajută la semnale slabe. Un semnal puternic, peste −5 dBm, poate strica definitiv intrarea HackRF-ului. Nu îl folosi lângă o stație care emite sau cu o antenă de emisie. Se oprește singur la repornirea aplicației.").setNegativeButton("Nu",null).setPositiveButton("Pornește"){_,_->hackAmp=true;box.isChecked=true;hackGain()}.show()}}},2)
+                TrDialog(this@MainActivity).setTitle("Pornești amplificatorul de intrare?").setMessage("Ajută la semnale slabe. Un semnal puternic, peste −5 dBm, poate strica definitiv intrarea HackRF-ului. Nu îl folosi lângă o stație care emite sau cu o antenă de emisie. Se oprește singur la repornirea aplicației.").setNegativeButton("Nu",null).setPositiveButton("Pornește"){_,_->hackAmp=true;box.isChecked=true;hackGain()}.show()}}},2)
         put(gains,text("Mai mult nu înseamnă mereu mai bine. Dacă apar semnale false peste tot, micșorează.",12f,muted),2)
         val kindOf=ui.foldCard(tabs[1],"Fel de semnal","sdr:kinds")
         ui.rows(kindOf,RxMode.values().map{m->ui.chip(SdrBands.modeName(m),m==rxMode){setMode(m)}.also{modeChips[m]=it;it.tag="sdr:mode:${m.name}"}},4,2)
         val explain=text("",12f,muted);put(kindOf,explain,4)
-        put(kindOf,CheckBox(this).apply{text="Alege singur modul potrivit benzii";tag="sdr:auto";isChecked=prefs.getBoolean("sdrAuto",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("sdrAuto",v).apply()}},2)
+        put(kindOf,TrCheck(this).apply{text="Alege singur modul potrivit benzii";tag="sdr:auto";isChecked=prefs.getBoolean("sdrAuto",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("sdrAuto",v).apply()}},2)
         val tone=ui.foldCard(tabs[1],"Acord și ton","sdr:tone")
         val stepNames=listOf("Automat, după bandă")+steps.map{SdrTuning.stepLabel(it)}
         ui.labeled(tone,"Pasul butoanelor − și +",PanelForm(this,ui).spinner(stepNames,steps.indexOf(prefs.getInt("sdrStep",0))+1){i->if(i==0)prefs.edit().remove("sdrStep").apply() else prefs.edit().putInt("sdrStep",steps[i-1]).apply()}.apply{tag="sdr:step"})
-        put(tone,CheckBox(this).apply{text="La atingerea graficului, potrivește pe canal";isChecked=snapWfm;setOnCheckedChangeListener{_,v->snapWfm=v;prefs.edit().putBoolean("sdrSnapWfm",v).apply()}})
+        put(tone,TrCheck(this).apply{text="La atingerea graficului, potrivește pe canal";isChecked=snapWfm;setOnCheckedChangeListener{_,v->snapWfm=v;prefs.edit().putBoolean("sdrSnapWfm",v).apply()}})
         val tones=listOf("Orice emisie")+TxSignals.ctcss.map{"%.1f Hz".format(Locale.US,it)}
         SdrPlayback.toneFilter=prefs.getFloat("sdrTone",0f).toDouble().let{v->TxSignals.ctcss.firstOrNull{kotlin.math.abs(it-v)<.05}}
         ui.labeled(tone,"Ascult numai emisiile cu tonul CTCSS (NFM)",PanelForm(this,ui).spinner(tones,SdrPlayback.toneFilter?.let{TxSignals.ctcss.indexOf(it)+1}?:0){i->SdrPlayback.toneFilter=TxSignals.ctcss.getOrNull(i-1);prefs.edit().putFloat("sdrTone",(SdrPlayback.toneFilter?:0.0).toFloat()).apply()}.apply{tag="sdr:tone"},
@@ -1574,7 +1575,7 @@ class MainActivity : Activity() {
         put(dec,text("O atingere alege frecvența și decodorul și pornește receptorul legat.",12f,muted),4)
         val now=ui.foldCard(tabs[2],"Decodoare pe frecvența curentă","sdr:dec","Alege ce să recunoască aplicația pe frecvența pe care ești. Se aplică imediat.")
         val livePicker=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,LiveMode.values().map{it.label})
+            adapter=TrAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,LiveMode.values().map{it.label})
             setSelection(liveMode.ordinal)
             onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
                 override fun onNothingSelected(parent:AdapterView<*>?){}
@@ -1585,7 +1586,7 @@ class MainActivity : Activity() {
             }
         };put(now,livePicker)
         val checks=ArrayList<Pair<CheckBox,()->Boolean>>()
-        fun decoder(label:String,get:()->Boolean,set:(Boolean)->Unit){val b=CheckBox(this).apply{text=label;isChecked=get();setOnClickListener{set((it as CheckBox).isChecked);applyDecoders()}};checks+=b to get;put(now,b,2)}
+        fun decoder(label:String,get:()->Boolean,set:(Boolean)->Unit){val b=TrCheck(this).apply{text=label;isChecked=get();setOnClickListener{set((it as CheckBox).isChecked);applyDecoders()}};checks+=b to get;put(now,b,2)}
         decoder("RDS: numele postului (WFM, experimental)",{decodeRds}){decodeRds=it;prefs.edit().putBoolean("sdrRds",it).apply()}
         decoder("AIS 9600: nave (NFM, experimental)",{decodeAis}){decodeAis=it}
         decoder("Taste DTMF (NFM, WFM, AM) și ton CTCSS (NFM)",{decodeDtmf}){decodeDtmf=it}
@@ -1609,7 +1610,7 @@ class MainActivity : Activity() {
                 val line=row().apply{isBaselineAligned=false}
                 line.addView(ui.chip("${m.name}\n${SdrTuning.display(m.hz)} ${m.mode.name}"){recall(m)},LinearLayout.LayoutParams(0,-2,1f))
                 line.addView(ui.chip("✕"){
-                    AlertDialog.Builder(this).setTitle("Ștergi memoria ${m.name}?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->
+                    TrDialog(this).setTitle("Ștergi memoria ${m.name}?").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->
                         memories=memories-m;prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()}.show()
                 }.apply{contentDescription="Șterge memoria ${m.name}"},LinearLayout.LayoutParams(dp(54),-1))
                 put(memList,line,2)
@@ -1618,7 +1619,7 @@ class MainActivity : Activity() {
         put(mem,button("Salvează frecvența curentă"){
             val hz=sdrShown;val chosen=rxMode;val field=edit("Nume, de exemplu repetor local","")
             val box=LinearLayout(this).apply{setPadding(dp(22),dp(8),dp(22),0);addView(field,LinearLayout.LayoutParams(-1,-2))}
-            AlertDialog.Builder(this).setTitle("${SdrTuning.mhz(hz)} MHz · ${chosen.name}").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
+            TrDialog(this).setTitle("${SdrTuning.mhz(hz)} MHz · ${chosen.name}").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
                 memories=SdrMemory.add(memories,SdrMemory(field.text.toString().trim().ifBlank{SdrTuning.display(hz)},hz,chosen))
                 prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()
             }.show()
@@ -1635,7 +1636,7 @@ class MainActivity : Activity() {
         ui.rows(look,listOf(ui.chip("Zoom −"){view.zoom(.5f)},ui.chip("Zoom +"){view.zoom(2f)},ui.chip("Toată banda"){view.resetZoom()},hold,average,
             ui.chip("La cel mai tare"){view.peakInView()?.let{(hz,_)->view.onTune?.invoke(hz)}}),3,2)
         val range=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE};var rangeLow=-85;var rangeHigh=-20
-        put(look,CheckBox(this).apply{text="Culori și scară automate";tag="sdr:scale:auto";isChecked=true;setOnCheckedChangeListener{_,v->view.autoScale=v;range.visibility=if(v)View.GONE else View.VISIBLE;if(!v)view.scale.set(rangeLow.toFloat(),rangeHigh.toFloat())}},2)
+        put(look,TrCheck(this).apply{text="Culori și scară automate";tag="sdr:scale:auto";isChecked=true;setOnCheckedChangeListener{_,v->view.autoScale=v;range.visibility=if(v)View.GONE else View.VISIBLE;if(!v)view.scale.set(rangeLow.toFloat(),rangeHigh.toFloat())}},2)
         control(range,"Nivelul de jos",-120,-40,rangeLow,{"$it dBFS"}){rangeLow=it;view.scale.set(rangeLow.toFloat(),rangeHigh.toFloat());view.invalidate()}
         control(range,"Nivelul de sus",-60,0,rangeHigh,{"$it dBFS"}){rangeHigh=it;view.scale.set(rangeLow.toFloat(),rangeHigh.toFloat());view.invalidate()};put(look,range,2)
         fun shift(by:Long){val to=(SdrPlayback.snapshot.takeIf{it.active}?.config?.center?:sdrShown)+by;if(shiftBand(to,true))view.place(to)}
@@ -1649,7 +1650,7 @@ class MainActivity : Activity() {
         val recState=text("",13f,muted).apply{tag="sdr:rec:state"};val recGo=button(if(RxRecorder.active)"Oprește înregistrarea lungă" else "Înregistrează fără limită de timp"){}
         fun recShow(){recGo.text=if(RxRecorder.active)"Oprește înregistrarea lungă" else "Înregistrează fără limită de timp";recState.text=if(RxRecorder.active)"Se înregistrează în „Înregistrări și spațiu”." else RxRecorder.last}
         recGo.setOnClickListener{ui.action("Înregistrare"){if(RxRecorder.active)RxRecorder.stop() else if(!SdrPlayback.snapshot.active||SdrPlayback.snapshot.config?.mode==RxMode.SPECTRUM)sdrMessage("Pornește recepția audio întâi") else RxRecorder.start(this,"SDR ${SdrTuning.mhz(SdrPlayback.tuned)} ${SdrPlayback.mode.name}")};recGo.postDelayed({recShow()},400)};recShow();put(rec,recGo.apply{tag="sdr:rec:long"});put(rec,recState,2)
-        put(rec,CheckBox(this).apply{text="Prinde și salvează singur imaginile SSTV";tag="sdr:sstv:auto";setTextColor(fg);isChecked=SstvAuto.on;minHeight=dp(48);setOnCheckedChangeListener{_,on->SstvAuto.set(this@MainActivity,on)}},2)
+        put(rec,TrCheck(this).apply{text="Prinde și salvează singur imaginile SSTV";tag="sdr:sstv:auto";setTextColor(fg);isChecked=SstvAuto.on;minHeight=dp(48);setOnCheckedChangeListener{_,on->SstvAuto.set(this@MainActivity,on)}},2)
         put(rec,button("Deschide înregistrările"){navigate("Înregistrări și spațiu")})
         put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Notice.makeText(this,"Înregistrare audio pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Notice.makeText(this,"Înregistrare I/Q pornită",Notice.LENGTH_SHORT).show()}})
@@ -1673,14 +1674,14 @@ class MainActivity : Activity() {
         put(tcp,button("Instalează SDR Driver"){try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://play.google.com/store/apps/details?id=marto.rtl_tcp_andro")))}catch(_:Exception){sdrStatus?.text="Nu se poate deschide magazinul"}})
         val tx=ui.foldCard(tabs[4],"HackRF • test TX pe banc (experimental)","sdr:tx","Numai sarcină artificială 50 Ω, fără antenă. 0.5 s de semnal I/Q, gain TX 0 dB, amplificator și bias oprite. Nu există validare hardware a opririi RF.")
         val txFreq=edit("MHz în banda autorizată","");put(tx,txFreq)
-        val txOk=CheckBox(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
+        val txOk=TrCheck(this).apply{text="Am conectat sarcină artificială 50 Ω și verific autorizarea frecvenței."};put(tx,txOk)
         fun txMessage(m:String){txStatus?.text=m;sdrMessage(m);AppLog.event(this,"TX",m)}
         put(tx,button("Test TX 0,5 s • confirmare"){
             val blocked=when{!txOk.isChecked->"Bifează mai întâi confirmarea sarcinii artificiale.";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția sau scanarea (Stop RX).";txActive->"Un test TX rulează deja.";(getSystemService(USB_SERVICE) as UsbManager).deviceList.values.none{HackRfRx.matches(it)}->"HackRF nedetectat. Pe PortaPack alege întâi HackRF în meniul lui.";else->null}
             if(blocked!=null){txMessage(blocked);return@button}
             val hz=(txFreq.text.toString().replace(',','.').toDoubleOrNull()?.times(1e6))?.let{Math.round(it)}
             if(hz==null||!HackRfTxTest.frequencyOk(hz)){txMessage("Frecvență de test invalidă. Permis: 144,1–145,9 sau 430,1–439,9 MHz.");return@button}
-            AlertDialog.Builder(this).setTitle("Test TX HackRF").setMessage("Fără antenă. Test RF scurt, experimental. Nu părăsi ecranul în timpul testului.").setNegativeButton("Renunță",null).setPositiveButton("Pornește testul"){_,_->
+            TrDialog(this).setTitle("Test TX HackRF").setMessage("Fără antenă. Test RF scurt, experimental. Nu părăsi ecranul în timpul testului.").setNegativeButton("Renunță",null).setPositiveButton("Pornește testul"){_,_->
                 requestHackRf{device->
                     if(!dashboardResumed||screen!="SDR"||SdrPlayback.snapshot.active){txMessage("Test anulat");return@requestHackRf}
                     val token=++txToken;txActive=true;txMessage("Test TX pornit: ${SdrTuning.mhz(hz)} MHz, FM cu ton 1 kHz, gain 0 dB")

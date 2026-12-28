@@ -26,16 +26,18 @@ import java.util.Locale
 /** Toast that also leaves a trace in the log when it tells the user about a failure. */
 object Notice {
     const val LENGTH_LONG = android.widget.Toast.LENGTH_LONG; const val LENGTH_SHORT = android.widget.Toast.LENGTH_SHORT
-    fun makeText(c: Context, s: CharSequence?, length: Int): android.widget.Toast { if (s != null) AppLog.shown(s); return android.widget.Toast.makeText(c, s, length) }
+    fun makeText(c: Context, s: CharSequence?, length: Int): android.widget.Toast { if (s != null) AppLog.shown(s); return android.widget.Toast.makeText(c, Tr.of(s), length) }
 }
 
 /** Text whose later changes are status messages; those that report a failure are noted. Text present from the start is not. */
 @SuppressLint("ViewConstructor")
-class StatusText(c: Context) : TextView(c) {
+class StatusText(c: Context, /** Text of other people: names and messages are never translated. */ private val raw: Boolean = false) : TextView(c) {
+    private var source: CharSequence? = null
+    override fun setText(s: CharSequence?, t: BufferType?) { if (Tr.english && !raw && s is String) { if (s == source) return; source = s; super.setText(Tr.of(s), t) } else { source = null; super.setText(s, t) } }
     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, after: Int) {
         super.onTextChanged(s, start, before, after)
         // Also called by the constructor of TextView, before the view is attached.
-        if (s != null && isAttachedToWindow) AppLog.shown(s)
+        if (s != null && isAttachedToWindow) AppLog.shown(source ?: s)
     }
 }
 

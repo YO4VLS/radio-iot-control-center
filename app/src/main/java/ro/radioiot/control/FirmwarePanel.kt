@@ -27,12 +27,12 @@ class FirmwarePanel(private val a:Activity,private val root:LinearLayout){
         ui.put(c,ui.button("Selectează BIN / BTF / firmware"){a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},FILE_REQUEST)})
         val esp=ui.card(root,"ESP32-S3 / Heltec V3 • USB OTG")
         ui.put(esp,ui.text("Experimental: numai imagine aplicație ESP32-S3 și partiție existentă. NU bootloader, firmware complet/fuzionat, Secure Boot sau flash criptat. Verifică layout-ul și backup-ul înainte de scriere. Intră manual în ROM bootloader (BOOT + RESET conform plăcii).",13f))
-        val devices=manager.deviceList.values.toList();val picker=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(esp,picker)
+        val devices=manager.deviceList.values.toList();val picker=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(esp,picker)
         val offset=EditText(a).apply{hint="Offset partiție documentat, hex (ex. 0x10000)";setSingleLine(true)}
         val size=EditText(a).apply{hint="Capacitate fizică flash în MiB";inputType=android.text.InputType.TYPE_CLASS_NUMBER}
         val part=EditText(a).apply{hint="Dimensiune partiție aplicație în hex";setSingleLine(true)}
         listOf(offset,size,part).forEach{ui.put(esp,it)}
-        val confirm=CheckBox(a).apply{text="Am backup și am verificat layout-ul, modelul și revizia plăcii"};ui.put(esp,confirm)
+        val confirm=TrCheck(a).apply{text="Am backup și am verificat layout-ul, modelul și revizia plăcii"};ui.put(esp,confirm)
         log=ui.text("Pregătit",13f).apply{setTextIsSelectable(true)};ui.put(esp,log)
         receiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==action){val p=pending;pending=null;p?.invoke()}}}
         if(Build.VERSION.SDK_INT>=33)a.registerReceiver(receiver,IntentFilter(action),Context.RECEIVER_NOT_EXPORTED)else a.registerReceiver(receiver,IntentFilter(action))
@@ -56,7 +56,7 @@ class FirmwarePanel(private val a:Activity,private val root:LinearLayout){
                 require(EspImage.validate(b)==9){"Doar ESP32-S3"}
                 val off=offset.text.toString().removePrefix("0x").toInt(16);val cap=size.text.toString().toInt();val partition=part.text.toString().removePrefix("0x").toInt(16)
                 require(cap in listOf(4,8,16,32)&&off>=0x10000&&off%4096==0&&partition>0&&partition%4096==0&&b.size<=partition&&off.toLong()+partition<=cap*1048576L){"Verifică offset/capacitate/partiție"}
-                AlertDialog.Builder(a).setTitle("Scriere distructivă în partiția aplicație").setMessage("Offset 0x%X, %d octeți. Poate bloca placa dacă partiția/revizia nu corespunde. Nu scoate cablul. Nu reporni dacă MD5 eșuează.".format(off,b.size)).setNegativeButton("Renunță",null).setPositiveButton("Scrie"){_,_->authorized(d){job(d){r->r.flashS3(b,off,cap*1048576,::status)}}}.show()
+                TrDialog(a).setTitle("Scriere distructivă în partiția aplicație").setMessage("Offset 0x%X, %d octeți. Poate bloca placa dacă partiția/revizia nu corespunde. Nu scoate cablul. Nu reporni dacă MD5 eșuează.".format(off,b.size)).setNegativeButton("Renunță",null).setPositiveButton("Scrie"){_,_->authorized(d){job(d){r->r.flashS3(b,off,cap*1048576,::status)}}}.show()
             }.onFailure{status(it.message?:"Validare eșuată")}
         })
         val radio=ui.card(root,"Firmware radio • surse oficiale")

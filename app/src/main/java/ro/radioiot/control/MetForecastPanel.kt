@@ -20,7 +20,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     private var at=MetPlace.read(prefs);private var note="";private var allowed=StationLocator.allowed(a)
     private val follower=MetPlace.Follower(a,{note=it;if(root.isAttachedToWindow&&at==null)reset()}){at=MetPlace.read(prefs);note="";if(root.isAttachedToWindow){showCache();if(!loading)load()}}
     private val zone=ZoneId.systemDefault()
-    private val ro=Locale.forLanguageTag("ro-RO")
+    private val ro get() = Tr.locale
     private val fmt=DateTimeFormatter.ofPattern("dd MMM HH:mm",ro)
     private fun time(ms:Long)=fmt.format(Instant.ofEpochMilli(ms).atZone(zone))
     private fun format(n:Double?,unit:String,decimals:Int=0)=n?.let{String.format(ro,"%.${decimals}f %s",it,unit)}?:"—"
@@ -70,7 +70,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         val content=ui.col();content.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))
         val towns=BaseMap.data?.let(MetPlace::towns).orEmpty();val manual=!MetPlace.auto(prefs)
         fun edit(v:String?,number:Boolean=true)=EditText(a).apply{setText(v.orEmpty());setSingleLine();if(number)inputType=8194 or 4096}
-        val own=CheckBox(a).apply{text="După poziția telefonului, automat";tag="met:auto";minHeight=ui.dp(48);isChecked=!manual};ui.put(content,own,4)
+        val own=TrCheck(a).apply{text="După poziția telefonului, automat";tag="met:auto";minHeight=ui.dp(48);isChecked=!manual};ui.put(content,own,4)
         val place=ui.col();ui.put(content,place,4)
         val field=AutoCompleteTextView(a).apply{setText(if(manual)prefs.getString("name","") else "");setSingleLine();threshold=2;tag="met:town"}
         val latitude=edit(if(manual)prefs.getString("lat","") else "").apply{tag="met:lat"};val longitude=edit(if(manual)prefs.getString("lon","") else "").apply{tag="met:lon"}
@@ -87,7 +87,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(content,ui.text("Coordonatele sunt rotunjite la aproximativ 1 km și sunt trimise numai către MET, împreună cu IP-ul conexiunii. Cu aplicația închisă, actualizarea din fundal și avertizările folosesc poziția telefonului numai dacă ai ales „Permite tot timpul”; altfel, ultimul loc cunoscut."))
         ui.put(content,ui.button("Condiții de utilizare MET"){external("https://docs.api.met.no/doc/TermsOfService.html")})
         ui.put(content,ui.button("Retrage acordul și șterge datele"){prefs.edit().remove("accepted").remove("gpsOk").remove("gpslat").remove("gpslon").remove("gpsname").remove("gpsAt").remove("background").remove("bgAt").remove("bgSaid").apply();WeatherUpdates.keep(a);AppLog.event(a,"METEO","Acordul pentru prognoză a fost retras");a.cacheDir.listFiles()?.filter{it.name.startsWith("met-v2-")}?.forEach{it.delete()};at=MetPlace.read(prefs);reset();Notice.makeText(a,"Acordul și datele meteo sunt șterse",Notice.LENGTH_SHORT).show()})
-        val d=AlertDialog.Builder(a).setTitle("Locul prognozei").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).show()
+        val d=TrDialog(a).setTitle("Locul prognozei").setView(ScrollView(a).apply{addView(content)}).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).show()
         // The dialog stays open until the values can be used, and the mistake is shown at its field.
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(own.isChecked)prefs.edit().putBoolean("auto",true).apply() else{
@@ -106,7 +106,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         if(!MetPlace.auto(prefs)&&at==null)prefs.edit().putBoolean("auto",true).apply()
         if(MetPlace.accepted(prefs)){start();return}
         val gps=MetPlace.auto(prefs)
-        AlertDialog.Builder(a).setTitle("Prognoză MET Norway")
+        TrDialog(a).setTitle("Prognoză MET Norway")
             .setMessage((if(gps)"Prognoza urmează poziția telefonului. " else "")+"Serviciul primește IP-ul și coordonatele rotunjite la aproximativ 1 km. Datele sunt prognozate, nu măsurate. Aplicația le reîmprospătează singură cât este deschisă pe Acasă sau Meteo, iar din fundal cam la 30 de minute, după poziția telefonului dacă ai permis-o tot timpul, altfel pentru ultimul loc cunoscut. Actualizarea din fundal se poate opri din pagina Meteo.")
             .setNeutralButton("Citește condițiile"){_,_->external("https://docs.api.met.no/doc/TermsOfService.html")}
             .setNegativeButton("Renunță",null)
@@ -250,14 +250,14 @@ private class MetTemperatureGraph(c:Context,private val points:List<MetPoint>,pr
         fun x(t:Long)=l+(r-l)*(t-start).toFloat()/(end-start)
         fun y(t:Double)=bottom-(bottom-top)*((t-min)/(max-min)).toFloat()
         p.textSize=10*density;p.strokeWidth=1f;p.style=Paint.Style.FILL
-        for(i in 0..3){val v=min+(max-min)*i/3;val yy=y(v);p.color=AppTheme.palette.stroke;c.drawLine(l,yy,r,yy,p);p.color=AppTheme.palette.muted;c.drawText("${v.roundToInt()}°",2*density,yy+3*density,p)}
+        for(i in 0..3){val v=min+(max-min)*i/3;val yy=y(v);p.color=AppTheme.palette.stroke;c.drawLine(l,yy,r,yy,p);p.color=AppTheme.palette.muted;c.drawSaid("${v.roundToInt()}°",2*density,yy+3*density,p)}
         val rainMax=points.mapNotNull{it.precipitation}.maxOrNull()?:0.0
         for(t in points){val amount=t.precipitation?:continue;if(amount<=0)continue;val xx=x(t.time);val bar=(bottom-top)*.34f*(amount/rainMax.coerceAtLeast(.1)).toFloat()
             p.color=Color.argb(105,65,161,255);c.drawRoundRect(xx-3*density,bottom-bar,xx+3*density,bottom,2f,2f,p)}
         val path=Path();var started=false
         for(t in points){if(t.temp==null){started=false;continue};if(!started){path.moveTo(x(t.time),y(t.temp));started=true}else path.lineTo(x(t.time),y(t.temp))}
         p.style=Paint.Style.STROKE;p.color=AppTheme.palette.accent;p.strokeWidth=2.5f*density;p.strokeJoin=Paint.Join.ROUND;c.drawPath(path,p);p.style=Paint.Style.FILL
-        for(i in 0..4){val stamp=start+(end-start)*i/4;val xx=x(stamp);val time=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(stamp).atZone(zone));p.color=AppTheme.palette.muted;val w=p.measureText(time);c.drawText(time,(xx-w/2).coerceIn(0f,maxOf(0f,width-w)),height-17*density,p)}
-        p.textSize=10*density;p.color=AppTheme.palette.accent;c.drawText("— °C",l,height-3*density,p);p.color=AppTheme.series(Color.rgb(92,197,245));c.drawText("▮ precipitații (max %.1f mm)".format(rainMax),l+42*density,height-3*density,p)
+        for(i in 0..4){val stamp=start+(end-start)*i/4;val xx=x(stamp);val time=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(stamp).atZone(zone));p.color=AppTheme.palette.muted;val w=p.measureText(time);c.drawSaid(time,(xx-w/2).coerceIn(0f,maxOf(0f,width-w)),height-17*density,p)}
+        p.textSize=10*density;p.color=AppTheme.palette.accent;c.drawSaid("— °C",l,height-3*density,p);p.color=AppTheme.series(Color.rgb(92,197,245));c.drawSaid("▮ precipitații (max %.1f mm)".format(rainMax),l+42*density,height-3*density,p)
     }
 }

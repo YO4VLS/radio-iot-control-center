@@ -16,7 +16,7 @@ import java.util.TimeZone
 object HomePlan {
     /** Has its own place above the cards. */
     const val WEATHER = "Meteo"
-    private val ro = Locale.forLanguageTag("ro-RO")
+    private val ro get() = Tr.locale
     private val sections = mapOf(
         "Radio" to listOf(
             "Ascultă" to listOf("SDR", "Receptoare / Decodoare", "SDR Online", "RoLink Live", "FT8, WSPR și CW", "Radiosonde"),

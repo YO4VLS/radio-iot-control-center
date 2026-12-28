@@ -31,7 +31,8 @@ class PanelUi(private val a: Activity) {
     fun swatch(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(1), p.muted) }
     fun ripple(color: Int, radius: Int = 16, outline: Int? = null) =
         RippleDrawable(ColorStateList.valueOf((p.accent and 0xffffff) or 0x33000000), shape(color, radius, outline), shape(Color.WHITE, radius))
-    fun text(s: String, size: Float = 15f, bold: Boolean = false): TextView = StatusText(a).apply {
+    /** [raw] is for names and messages written by other people. */
+    fun text(s: String, size: Float = 15f, bold: Boolean = false, raw: Boolean = false): TextView = StatusText(a, raw).apply {
         text = s; textSize = size * AppTheme.scale / 100f; setTextColor(if (bold) fg else muted)
         if (bold || AppTheme.bold) typeface = Typeface.create("sans-serif-medium", if (AppTheme.bold) Typeface.BOLD else Typeface.NORMAL)
         setLineSpacing(dp(2).toFloat(), 1f)
@@ -40,7 +41,7 @@ class PanelUi(private val a: Activity) {
     fun put(p: LinearLayout, v: View, gap: Int = 10) {
         if (v is EditText) v.textSize = 16f * AppTheme.scale / 100f
         else if (v is CompoundButton) v.textSize = 14f * AppTheme.scale / 100f
-        p.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(gap) })
+        Tr.dress(v); p.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(gap) })
     }
     fun action(area: String, action: () -> Unit) {
         try { action() } catch (e: Exception) {
@@ -49,7 +50,7 @@ class PanelUi(private val a: Activity) {
         }
     }
     fun button(s: String, action: () -> Unit): Button = button(s, ButtonKind.of(s), action)
-    fun button(s: String, kind: ButtonKind, action: () -> Unit) = Button(a).apply {
+    fun button(s: String, kind: ButtonKind, action: () -> Unit) = TrButton(a).apply {
         text = s; isAllCaps = false; textSize = 14f * AppTheme.scale / 100f
         setTextColor(when (kind) { ButtonKind.PRIMARY -> p.onAccent; ButtonKind.DANGER -> p.danger; else -> p.fg })
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

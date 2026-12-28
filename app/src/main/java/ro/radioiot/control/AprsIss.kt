@@ -34,7 +34,7 @@ class AprsIssCard(private val a: Activity, private val ui: PanelUi, parent: Line
     private val open = ui.button("Deschide Sateliți") { satellites() }; private var orbit: Orbit? = null; private var model: Sgp4? = null; private var passes: List<SatPass> = emptyList(); private var place: Pair<Double, Double>? = null; private var at = 0L; private var reason = ""
     init {
         val c = ui.card(parent, "Treceri ISS"); ui.put(c, now, 4); ui.put(c, more, 6); ui.put(c, open, 4)
-        ui.put(c, CheckBox(a).apply { text = "Anunță trecerile ISS"; tag = "aprs:iss:alert"; minHeight = ui.dp(48); isChecked = AprsIss.ID in SatAlerts.rules(a).ids; setOnCheckedChangeListener { b, on -> alert(b, on) } }, 0)
+        ui.put(c, TrCheck(a).apply { text = "Anunță trecerile ISS"; tag = "aprs:iss:alert"; minHeight = ui.dp(48); isChecked = AprsIss.ID in SatAlerts.rules(a).ids; setOnCheckedChangeListener { b, on -> alert(b, on) } }, 0)
         ui.put(c, ui.text("Auzite prin ISS", 14f, true), 2); ui.put(c, heard, 6)
         ui.rows(c, listOf(ui.button("Profil 145,825") { profile(3) }.apply { tag = "aprs:iss:vhf" }, ui.button("Profil 437,825") { profile(4) }.apply { tag = "aprs:iss:uhf" }), 2, 4)
         ui.put(c, ui.text("Ce s-a auzit de pe ISS", 14f, true), 2); ui.put(c, status, 2)

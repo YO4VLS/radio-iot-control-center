@@ -130,7 +130,7 @@ object HardwareReport {
 
     fun open(a: Activity) {
         val text = TextView(a).apply { typeface = android.graphics.Typeface.MONOSPACE; textSize = 12f; setTextIsSelectable(true); tag = "hw:text"; text = "Citesc interfețele…"; val p = (16 * resources.displayMetrics.density).toInt(); setPadding(p, p, p, p) }
-        val d = AlertDialog.Builder(a).setTitle("Raport hardware").setView(ScrollView(a).apply { addView(text) }).setNegativeButton("Închide", null)
+        val d = TrDialog(a).setTitle("Raport hardware").setView(ScrollView(a).apply { addView(text) }).setNegativeButton("Închide", null)
             .setNeutralButton("Copiază") { _, _ -> a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Raport hardware", last)); Notice.makeText(a, "Raport copiat", Notice.LENGTH_SHORT).show() }
             .setPositiveButton("Salvează ca fișier") { _, _ -> runCatching { a.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "raport-hardware-${Build.MODEL.replace(Regex("[^A-Za-z0-9]+"), "-").lowercase(Locale.ROOT)}.txt"), OUT) }
                 .onFailure { Notice.makeText(a, "Telefonul nu poate salva fișierul. Folosește „Copiază”.", Notice.LENGTH_LONG).show() } }.show()

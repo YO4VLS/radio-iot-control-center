@@ -73,8 +73,8 @@ object QthDialog {
         ui.labeled(box, "Nume", name, "De exemplu Acasă, Cabană, Radioclub."); ui.labeled(box, "Locator", loc, "Cu 6 sau 8 caractere. Cu 8 caractere locul este știut la câteva sute de metri.")
         if (StationLocator.allowed(a)) ui.put(box, ui.button("Aici, din poziția telefonului", ButtonKind.NORMAL) { OwnPlace.precise(a) { loc.setText(it) } }.apply { tag = "qth:here" }, 4)
         ui.put(box, note, 0)
-        val b = AlertDialog.Builder(a).setTitle(if (old == null) "Adaugă QTH" else "Schimbă QTH").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Salvează", null)
-        if (old != null) b.setNeutralButton("Șterge") { _, _ -> AlertDialog.Builder(a).setTitle("Ștergi ${old.name}?").setMessage("Se șterge numai locul salvat. Jurnalul de legături rămâne.").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> OwnPlace.saveQths(a, all - old, old to null); done() }.show() }
+        val b = TrDialog(a).setTitle(if (old == null) "Adaugă QTH" else "Schimbă QTH").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Salvează", null)
+        if (old != null) b.setNeutralButton("Șterge") { _, _ -> TrDialog(a).setTitle("Ștergi ${old.name}?").setMessage("Se șterge numai locul salvat. Jurnalul de legături rămâne.").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> OwnPlace.saveQths(a, all - old, old to null); done() }.show() }
         val d = b.create(); d.show()
         // The window stays open while something is wrong, so nothing typed is lost.
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { val q = Qth(name.text.toString().trim(), loc.text.toString().trim().uppercase(Locale.ROOT)); val w = OwnPlace.wrong(all, q, at)

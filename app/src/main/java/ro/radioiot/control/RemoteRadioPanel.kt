@@ -21,13 +21,13 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
     fun render(){
         ui.put(root,ui.text(if(fixedSlot==null)"Stații la distanță" else if(slot==0)"Yaesu FT-857" else "Xiegu X6100",24f,true))
         val selector=if(fixedSlot==null)ui.card(root,"Selectează stația") else ui.col()
-        val radio=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Yaesu FT-857","Xiegu X6100"))}
+        val radio=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Yaesu FT-857","Xiegu X6100"))}
         ui.put(selector,radio)
         val c=ui.card(root,"Control CAT prin Hamlib")
         val host=EditText(a).apply{hint="IP / hostname Tailscale sau LAN";setSingleLine()}
         val port=EditText(a).apply{hint="Port rigctld";inputType=2;setSingleLine()}
         val freq=EditText(a).apply{hint="Frecvență MHz";inputType=8194;setSingleLine()}
-        val mode=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("USB","LSB","AM","FM","CW","CWR"))}
+        val mode=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("USB","LSB","AM","FM","CW","CWR"))}
         val audioUrl=EditText(a).apply{hint="URL flux audio RX (opțional)";setSingleLine()}
         val status=ui.text("Neconectat");ui.put(c,status)
         fun save(){prefs.edit().putString("rigHost$slot",host.text.toString()).putString("rigPort$slot",port.text.toString()).putString("rigAudio$slot",audioUrl.text.toString()).apply()}

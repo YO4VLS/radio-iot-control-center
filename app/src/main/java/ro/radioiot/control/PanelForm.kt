@@ -29,7 +29,7 @@ class PanelForm(private val a: Activity, private val ui: PanelUi) {
         ui.put(p, row, 0)
     }
     fun spinner(items: List<String>, selected: Int = 0, changed: ((Int) -> Unit)? = null) = Spinner(a).apply {
-        adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, items); setSelection(selected.coerceIn(0, maxOf(0, items.size - 1)))
+        adapter = TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,items); setSelection(selected.coerceIn(0, maxOf(0, items.size - 1)))
         if (changed != null) onItemSelectedListener = object : AdapterView.OnItemSelectedListener { override fun onNothingSelected(p: AdapterView<*>?) {}; override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) = changed(i) }
     }
     companion object {

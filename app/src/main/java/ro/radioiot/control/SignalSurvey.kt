@@ -27,7 +27,7 @@ data class PlaceSignal(val place: String, val operator: String, val tech: String
 
 object SignalSurvey {
     const val PDF = 7992; const val CSV = 7993; const val LIMIT = 6000; const val PASSING = "În mers"
-    private val ro = Locale.forLanguageTag("ro-RO")
+    private val ro get() = Tr.locale
     private fun clean(s: String) = s.replace(Regex("[;\"\\p{Cntrl}]"), " ").trim().take(80)
     fun line(s: SignalSample) = listOf(s.at, clean(s.place), s.tech, clean(s.operator), clean(s.band), s.dbm ?: "", s.rsrq ?: "", s.sinr ?: "", s.cell, s.lat?.let { "%.5f".format(Locale.ROOT, it) } ?: "", s.lon?.let { "%.5f".format(Locale.ROOT, it) } ?: "").joinToString(";")
     fun parse(l: String): SignalSample? { val f = l.split(';'); if (f.size != 11) return null; val at = f[0].toLongOrNull() ?: return null
@@ -83,7 +83,7 @@ class SignalSurveyCard(private val a: Activity, private val ui: PanelUi, parent:
         ui.labeled(card, "Numele locului", name); ui.put(card, note, 4)
         walk = ui.button("Înregistrează în mers") { if (walking) stopWalk() else startWalk() }.apply { tag = "survey:walk" }
         ui.rows(card, listOf(ui.button("Măsoară aici", ButtonKind.PRIMARY) { measure() }.apply { tag = "survey:here" }, walk), 2, 4)
-        ui.put(card, CheckBox(a).apply { text = "Salvează și poziția GPS a măsurărilor"; setTextColor(ui.fg); isChecked = prefs.getBoolean("gps", false); setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("gps", v).apply(); if (!v) stopGps() else if (walking || until > 0) startGps() } }, 4)
+        ui.put(card, TrCheck(a).apply { text = "Salvează și poziția GPS a măsurărilor"; setTextColor(ui.fg); isChecked = prefs.getBoolean("gps", false); setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("gps", v).apply(); if (!v) stopGps() else if (walking || until > 0) startGps() } }, 4)
         ui.put(card, out, 0); show()
     }
     fun close() { closed = true; main.removeCallbacksAndMessages(null); if (walking || until > 0) save(); walking = false; until = 0; stopGps() }
@@ -115,12 +115,12 @@ class SignalSurveyCard(private val a: Activity, private val ui: PanelUi, parent:
             ui.put(out, ui.text(listOfNotNull("${p.median} dBm, ${CellExplain.word(CellExplain.level(p.tech, p.median)).lowercase()}", p.tech, p.band.ifBlank { null }, p.sinr?.let { "SINR $it dB" }, "${p.count} măsurări", if (p.lost > 0) "fără semnal de ${p.lost} ori" else null).joinToString(" • "), 12f), 8) }
         SignalSurvey.bestPoint(samples)?.let { b -> ui.put(out, ui.button("Vezi pe hartă punctul cel mai bun (${b.dbm} dBm)") { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${b.lat},${b.lon}?q=${b.lat},${b.lon}(Semnal ${b.dbm} dBm)"))) }.onFailure { form.toast("Nu există o aplicație de hărți") } }) }
         ui.rows(out, listOf(ui.button("Raport pentru plângere (PDF)") { askReport() }.apply { tag = "survey:report" }, ui.button("Tabel complet (CSV)") { export(SignalSurvey.CSV, SignalSurvey.csv(samples, prefs.getBoolean("gps", false)).toByteArray()) }), 2, 2)
-        ui.put(out, ui.button("Șterge măsurările") { AlertDialog.Builder(a).setTitle("Ștergi toate măsurările?").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> samples.clear(); save(); show() }.show() }, 2)
+        ui.put(out, ui.button("Șterge măsurările") { TrDialog(a).setTitle("Ștergi toate măsurările?").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> samples.clear(); save(); show() }.show() }, 2)
     }
-    private fun askReport() { val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; val address = form.field(""); val problem = form.field("", lines = 3); val gps = CheckBox(a).apply { text = "Include punctul GPS cel mai bun"; setTextColor(ui.fg) }
+    private fun askReport() { val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; val address = form.field(""); val problem = form.field("", lines = 3); val gps = TrCheck(a).apply { text = "Include punctul GPS cel mai bun"; setTextColor(ui.fg) }
         ui.labeled(box, "Adresa unde ai probleme (opțional)", address); ui.labeled(box, "Ce se întâmplă (opțional)", problem); if (samples.any { it.lat != null }) ui.put(box, gps, 4)
         ui.put(box, ui.text("Raportul rămâne pe telefon până când îl trimiți tu. Îl poți atașa sesizării către operator. ANCOM publică acoperirea pe aisemnal.ro și are testul de viteză netograf.ro, utile ca dovezi în plus.", 12f), 4)
-        AlertDialog.Builder(a).setTitle("Raport despre semnal").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Creează PDF") { _, _ -> val tm = a.getSystemService(TelephonyManager::class.java)
+        TrDialog(a).setTitle("Raport despre semnal").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Creează PDF") { _, _ -> val tm = a.getSystemService(TelephonyManager::class.java)
             val h = SignalSurvey.Header("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}", tm?.simOperatorName.orEmpty(), tm?.networkOperatorName.orEmpty(), address.text.toString().trim(), problem.text.toString().trim(), gps.isChecked)
             runCatching { SignalSurvey.pdf(SignalSurvey.report(samples, h, System.currentTimeMillis())) }.onSuccess { export(SignalSurvey.PDF, it) }.onFailure { form.toast("Raport nereușit: ${it.message}") } }.show() }
     private fun export(code: Int, data: ByteArray) { pendingOut = data; val pdf = code == SignalSurvey.PDF

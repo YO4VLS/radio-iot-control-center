@@ -145,7 +145,7 @@ class MeshService : Service() {
     private fun notification(s: String): Notification {
         val open = PendingIntent.getActivity(this, NOTE, Intent(this, MainActivity::class.java).putExtra("open_module", "Mesh").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, NOTE + 1, Intent(this, MeshService::class.java).setAction(STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle("Radio & IoT • Mesh").setContentText(s).setContentIntent(open)
+        return Notification.Builder(this, CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle(Tr.of("Radio & IoT • Mesh")).setContentText(Tr.of(s)).setContentIntent(open)
             .addAction(Notification.Action.Builder(applicationInfo.icon, "Deconectează", stop).build()).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
     }
     /** Bluetooth wakes the processor by itself; a cable or a network connection does not. */

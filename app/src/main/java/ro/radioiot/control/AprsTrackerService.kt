@@ -266,7 +266,7 @@ class AprsTrackerService:Service(){
         val stop=PendingIntent.getService(this,7615,Intent(this,AprsTrackerService::class.java).setAction(STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,CHANNEL).setSmallIcon(applicationInfo.icon)
-            .setContentTitle(if(config?.rf!=null&&config?.net==true)"Radio & IoT • tracker APRS internet și radio" else if(config?.rf!=null)"Radio & IoT • tracker APRS radio" else "Radio & IoT • tracker APRS-IS").setContentText(message)
+            .setContentTitle(Tr.of(if(config?.rf!=null&&config?.net==true)"Radio & IoT • tracker APRS internet și radio" else if(config?.rf!=null)"Radio & IoT • tracker APRS radio" else "Radio & IoT • tracker APRS-IS")).setContentText(Tr.of(message))
             .setStyle(Notification.BigTextStyle().bigText(message)).setContentIntent(open)
             .addAction(Notification.Action.Builder(applicationInfo.icon,"Oprește",stop).build())
             .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()

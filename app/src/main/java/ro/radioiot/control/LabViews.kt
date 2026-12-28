@@ -20,12 +20,12 @@ class LabCompass(c: Context, private val ui: PanelUi) : View(c) {
         p.style = Paint.Style.STROKE; p.color = ui.muted
         for (g in 0 until 360 step 10) { p.strokeWidth = (if (g % 30 == 0) 2.2f else 1.1f) * d; val a = at(g.toDouble(), 1f); val b = at(g.toDouble(), if (g % 30 == 0) .91f else .95f); c.drawLine(a.x, a.y, b.x, b.y, p) }
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD
-        listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "V" to 270.0).forEach { (s, g) -> p.color = if (g == 0.0) 0xffe05252.toInt() else ui.fg; p.textSize = 17 * d; val q = at(g, .79f); c.drawText(s, q.x, q.y + 6 * d, p) }
+        listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, Tr.west to 270.0).forEach { (s, g) -> p.color = if (g == 0.0) 0xffe05252.toInt() else ui.fg; p.textSize = 17 * d; val q = at(g, .79f); c.drawSaid(s, q.x, q.y + 6 * d, p) }
         target?.let { t -> val a = at(t, .97f); val b = at(t, .3f); val g = Math.toDegrees(atan2((a.y - b.y).toDouble(), (a.x - b.x).toDouble())).toFloat(); p.color = tone; p.strokeWidth = 5 * d; p.strokeCap = Paint.Cap.ROUND; c.drawLine(b.x, b.y, a.x, a.y, p)
             c.save(); c.translate(a.x, a.y); c.rotate(g); path.rewind(); path.moveTo(4 * d, 0f); path.lineTo(-18 * d, -10 * d); path.lineTo(-18 * d, 10 * d); path.close(); c.drawPath(path, p); c.restore() }
         // Fixed mark: the direction of the antenna.
         p.color = ui.fg; path.rewind(); path.moveTo(x, y - r + 4 * d); path.lineTo(x - 9 * d, y - r - 12 * d); path.lineTo(x + 9 * d, y - r - 12 * d); path.close(); c.drawPath(path, p)
-        p.textSize = 34 * d; c.drawText(if (heading == null) "—" else "${h.roundToInt().mod(360)}°", x, y + 12 * d, p)
+        p.textSize = 34 * d; c.drawSaid(if (heading == null) "—" else "${h.roundToInt().mod(360)}°", x, y + 12 * d, p)
         val gx = width - 14 * d; val top = y - r; val len = 2 * r; fun v(e: Double) = (top + len * (90 - e.coerceIn(-90.0, 90.0)) / 180).toFloat()
         p.strokeWidth = 4 * d; p.color = ui.stroke; c.drawLine(gx, top, gx, top + len, p); p.color = ui.muted; p.strokeWidth = 2 * d; c.drawLine(gx - 7 * d, v(0.0), gx + 7 * d, v(0.0), p)
         wanted?.let { p.color = tone; c.drawCircle(gx, v(it), 7 * d, p) }; if (heading != null) { p.color = ui.fg; p.strokeWidth = 4 * d; c.drawLine(gx - 11 * d, v(elevation), gx + 11 * d, v(elevation), p) }
@@ -47,13 +47,13 @@ class LabProfile(c: Context, private val ui: PanelUi) : View(c) {
         val high = max(n.maxOf(::ground), n.maxOf { ray(it.km) + .6 * zone(it.km) }); val deep = min(n.minOf(::ground), n.minOf { ray(it.km) - .6 * zone(it.km) }).coerceAtLeast(n.minOf(::ground) - (high - n.minOf(::ground)) * .15); val span = max(20.0, high - deep) * 1.06
         fun x(k: Double) = (left + (right - left) * k / t.km).toFloat()
         fun y(m: Double) = (low - (low - top) * (m - deep) / span).toFloat()
-        p.textSize = 10.5f * d; p.style = Paint.Style.FILL; for (i in 0..3) { val m = deep + span * i / 3; p.color = ui.stroke; p.strokeWidth = d; c.drawLine(left, y(m), right, y(m), p); p.color = ui.muted; p.textAlign = Paint.Align.RIGHT; c.drawText("${m.roundToInt()}", left - 5 * d, y(m) + 4 * d, p) }
+        p.textSize = 10.5f * d; p.style = Paint.Style.FILL; for (i in 0..3) { val m = deep + span * i / 3; p.color = ui.stroke; p.strokeWidth = d; c.drawLine(left, y(m), right, y(m), p); p.color = ui.muted; p.textAlign = Paint.Align.RIGHT; c.drawSaid("${m.roundToInt()}", left - 5 * d, y(m) + 4 * d, p) }
         line.rewind(); n.forEachIndexed { i, q -> if (i == 0) line.moveTo(x(q.km), y(ray(q.km))) else line.lineTo(x(q.km), y(ray(q.km) + .6 * zone(q.km))) }; n.asReversed().forEach { q -> line.lineTo(x(q.km), y(ray(q.km) - .6 * zone(q.km))) }; line.close(); p.color = ui.accent; p.alpha = 50; c.drawPath(line, p); p.alpha = 255
         line.rewind(); line.moveTo(x(0.0), low); n.forEach { line.lineTo(x(it.km), y(ground(it))) }; line.lineTo(x(t.km), low); line.close(); p.color = 0xff8a7355.toInt(); c.drawPath(line, p)
         val tone = if (t.open) AppTheme.palette.good else if (t.visible) AppTheme.palette.warn else 0xffe05252.toInt(); p.strokeWidth = 2.5f * d; p.color = tone; c.drawLine(x(0.0), y(t.from), x(t.km), y(t.to), p)
         p.strokeWidth = 3 * d; p.color = ui.fg; c.drawLine(x(0.0), y(ground(n.first())), x(0.0), y(t.from), p); c.drawLine(x(t.km), y(ground(n.last())), x(t.km), y(t.to), p)
         if (!t.open) t.worst?.let { p.color = tone; c.drawCircle(x(it.km), y(ground(it)), 5 * d, p) }
-        p.color = ui.muted; p.textAlign = Paint.Align.LEFT; c.drawText("Tu", left, height - 6 * d, p); p.textAlign = Paint.Align.CENTER; c.drawText(Terrain.km(t.km / 2), x(t.km / 2), height - 6 * d, p); p.textAlign = Paint.Align.RIGHT; c.drawText(Terrain.km(t.km), right, height - 6 * d, p); p.textAlign = Paint.Align.LEFT
+        p.color = ui.muted; p.textAlign = Paint.Align.LEFT; c.drawSaid("Tu", left, height - 6 * d, p); p.textAlign = Paint.Align.CENTER; c.drawSaid(Terrain.km(t.km / 2), x(t.km / 2), height - 6 * d, p); p.textAlign = Paint.Align.RIGHT; c.drawSaid(Terrain.km(t.km), right, height - 6 * d, p); p.textAlign = Paint.Align.LEFT
     }
 }
 
@@ -74,8 +74,8 @@ class LabPolar(c: Context, private val ui: PanelUi) : View(c) {
             p.style = Paint.Style.STROKE; p.strokeWidth = (if (fill) 3 else 2) * d; p.strokeCap = Paint.Cap.ROUND; for (i in v.db.indices) { val a = part(i) ?: continue; val b = part(i + 1); if (b != null) c.drawLine(a.x, a.y, b.x, b.y, p) else c.drawPoint(a.x, a.y, p) } }
         old?.let { draw(it, AppTheme.palette.warn, false) }; now?.let { draw(it, ui.accent, true) }
         p.style = Paint.Style.STROKE; heading?.let { p.color = ui.fg; p.strokeWidth = 2 * d; val b = at(it, 1.0); c.drawLine(x, y, b.x, b.y, p) }
-        p.style = Paint.Style.FILL; p.color = ui.muted; p.textSize = 10.5f * d; for (k in 1..2) c.drawText("−${LOW.toInt() * (3 - k) / 3} dB", x + 4 * d, y - r * k / 3 - 3 * d, p); p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 13 * d
-        listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "V" to 270.0).forEach { (s, g) -> val b = at(g, 1.09); c.drawText(s, b.x, b.y + 5 * d, p) }; p.textAlign = Paint.Align.LEFT; p.typeface = Typeface.DEFAULT
+        p.style = Paint.Style.FILL; p.color = ui.muted; p.textSize = 10.5f * d; for (k in 1..2) c.drawSaid("−${LOW.toInt() * (3 - k) / 3} dB", x + 4 * d, y - r * k / 3 - 3 * d, p); p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 13 * d
+        listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, Tr.west to 270.0).forEach { (s, g) -> val b = at(g, 1.09); c.drawSaid(s, b.x, b.y + 5 * d, p) }; p.textAlign = Paint.Align.LEFT; p.typeface = Typeface.DEFAULT
     }
     private companion object { const val LOW = 30.0 }
 }

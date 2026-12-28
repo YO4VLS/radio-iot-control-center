@@ -118,7 +118,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
         val row=LinearLayout(a);val buttons=ArrayList<Button>()
         types.forEach{(id,n)->val b=ui.chip(n,type==id){type=id;limit=30;types.forEachIndexed{i,t->ui.mark(buttons[i],t.first==type)};show()};b.textSize=11f*AppTheme.scale/100f;b.setPadding(0,b.paddingTop,0,b.paddingBottom);b.maxLines=1;buttons+=b;row.addView(b,LinearLayout.LayoutParams(0,-2,1f))}
         ui.put(c,row)
-        ui.put(c,CheckBox(a).apply{text="Numai favorite";setTextColor(ui.fg);setOnCheckedChangeListener{_,v->onlyFavorites=v;limit=30;show()}})
+        ui.put(c,TrCheck(a).apply{text="Numai favorite";setTextColor(ui.fg);setOnCheckedChangeListener{_,v->onlyFavorites=v;limit=30;show()}})
         form.pair(c,"Pornește pe (MHz, opțional)",form.field(frequency,number=true){frequency=it;prefs.edit().putString("onlineFreq",it).apply()},"Mod",form.spinner(SdrDirectory.modes,SdrDirectory.modes.indexOf(mode)){mode=SdrDirectory.modes[it];prefs.edit().putString("onlineMode",mode).apply()})
         val o=ui.col().apply{tag="sdr:list"};list=o;ui.put(c,o,4)
         ui.put(c,ui.button("Actualizează lista"){download()})
@@ -162,7 +162,7 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
         val d=android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar);full=d;val turn=a.requestedOrientation
         val page=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.BLACK);addView(w,LinearLayout.LayoutParams(-1,0,1f))}
         val bar=LinearLayout(a).apply{gravity=android.view.Gravity.CENTER;setBackgroundColor(ui.bg);tag="sdr:bar"}
-        fun tool(label:String,name:String,op:()->Unit)=bar.addView(Button(a).apply{text=label;isAllCaps=false;textSize=12f*AppTheme.scale/100f;setTextColor(ui.fg);maxLines=1;contentDescription=name;tooltipText=name
+        fun tool(label:String,name:String,op:()->Unit)=bar.addView(TrButton(a).apply{text=label;isAllCaps=false;textSize=12f*AppTheme.scale/100f;setTextColor(ui.fg);maxLines=1;contentDescription=name;tooltipText=name
             background=ui.ripple(ui.surface,10);stateListAnimator=null;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;setPadding(0,0,0,0);setOnClickListener{ui.action("SDR online",op)}},LinearLayout.LayoutParams(0,ui.dp(44),1f).apply{setMargins(ui.dp(2),ui.dp(2),ui.dp(2),ui.dp(2))})
         tool("‹ Înapoi","Pagina anterioară sau lista de receptoare"){if(w.canGoBack()&&w.copyBackForwardList().getItemAtIndex(w.copyBackForwardList().currentIndex-1)?.url!="about:blank")w.goBack() else d.dismiss()}
         tool("Mărime","Schimbă cât din pagină se vede"){

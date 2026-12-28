@@ -44,7 +44,7 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
         fun buttons() { follow.text = if (mine()?.follow == true) "Nu mai urmări" else "Urmărește"; keep.text = if (mine() == null) "Adaugă în agendă" else "Scoate din agendă" }
         fun store(l: List<AprsBuddy>) { buddies = l; AprsBuddies.save(a, l); buttons(); changed() }
         follow.tag = "call:follow"; follow.setOnClickListener { val b = mine() ?: AprsBuddy(call); store(AprsBuddies.put(buddies, b.copy(follow = !b.follow))); if (!b.follow) Notice.makeText(a, "Primești o alertă când este auzit. Prin internet, după următoarea conectare la APRS.", Notice.LENGTH_LONG).show() }
-        keep.tag = "call:keep"; keep.setOnClickListener { if (mine() != null) store(buddies.filter { it.call != call }) else { val f = EditText(a).apply { hint = "Nume (opțional)"; setSingleLine(true) }; AlertDialog.Builder(a).setTitle("Adaugă $call în agendă").setView(LinearLayout(a).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
+        keep.tag = "call:keep"; keep.setOnClickListener { if (mine() != null) store(buddies.filter { it.call != call }) else { val f = EditText(a).apply { hint = "Nume (opțional)"; setSingleLine(true) }; TrDialog(a).setTitle("Adaugă $call în agendă").setView(LinearLayout(a).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
             .setNegativeButton("Renunță", null).setPositiveButton("Adaugă") { _, _ -> store(AprsBuddies.put(buddies, AprsBuddy(call, f.text.toString().trim().take(40)))) }.show() } }
         buttons(); ui.rows(box, listOf(follow, keep), 2, 12)
 
@@ -64,7 +64,7 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
         ui.rows(web, listOf(page("aprs.fi: date", "https://aprs.fi/info/a/$call"), page("aprs.fi: traseu 7 zile", "https://aprs.fi/#!call=a%2F$call&timerange=604800&tail=604800"), page("QRZ.com", "https://www.qrz.com/db/$base"), page("HamQTH", "https://www.hamqth.com/$base"),
             page("PSK Reporter", "https://pskreporter.info/pskmap.html?preset&callsign=$base&txrx=tx&timerange=86400"), page("Club Log", "https://clublog.org/logsearch/$base")), 3, 0)
 
-        val b = AlertDialog.Builder(a).setTitle(call).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null)
+        val b = TrDialog(a).setTitle(call).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null)
         if (onMessage != null) b.setPositiveButton("Scrie mesaj") { _, _ -> onMessage.invoke(heard.firstOrNull()?.value?.packet?.source?.takeIf { '-' !in call } ?: call) }
         dialog = b.create(); dialog.setOnDismissListener { closed = true; online.close(); rolink?.close(); io.shutdownNow() }; dialog.show(); return dialog
     }

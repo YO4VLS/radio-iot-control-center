@@ -35,10 +35,10 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
         val me = LocateButton(a, ui).apply { tag = "map:locate"; background = ui.ripple(Color.TRANSPARENT, 12); elevation = 0f }; me.setOnClickListener { ui.action("Hartă APRS") { locate(me) } }
         tools.addView(me, LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)))
         tools.addView(icon("layers", "Ce arată harta", "aprs:layers") {
-            android.app.AlertDialog.Builder(a).setTitle("Harta").setItems(arrayOf(if (map.online) "Oprește străzile și detaliile" else "Străzi și detalii", "Arată toate stațiile", "Ce înseamnă culorile")) { _, i -> when (i) {
+            TrDialog(a).setTitle("Harta").setItems(arrayOf(if (map.online) "Oprește străzile și detaliile" else "Străzi și detalii", "Arată toate stațiile", "Ce înseamnă culorile")) { _, i -> when (i) {
                 0 -> if (map.online) details(false) else MapFrame.askOnline(a) { details(true) }
                 1 -> map.fit()
-                else -> android.app.AlertDialog.Builder(a).setTitle("Culorile de pe hartă").setMessage("Verde: stație aflată prin internet.\nPortocaliu: stație auzită prin radio.\nAlbastru: eu.\n\nLinia arată drumul observat al stației; atinge-o ca să vezi al cui este. O stație ștearsă nu a mai fost auzită de peste o oră.\n\nDepărtezi și apropii cu două degete sau cu două atingeri.").setPositiveButton("Am înțeles", null).show()
+                else -> TrDialog(a).setTitle("Culorile de pe hartă").setMessage("Verde: stație aflată prin internet.\nPortocaliu: stație auzită prin radio.\nAlbastru: eu.\n\nLinia arată drumul observat al stației; atinge-o ca să vezi al cui este. O stație ștearsă nu a mai fost auzită de peste o oră.\n\nDepărtezi și apropii cu două degete sau cu două atingeri.").setPositiveButton("Am înțeles", null).show()
             } }.setNegativeButton("Închide", null).show()
         })
         if (zoom) { tools.addView(sign("+", "Mărește") { map.zoomBy(1) }); tools.addView(sign("−", "Micșorează") { map.zoomBy(-1) }) }
@@ -70,7 +70,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
     fun bubble(l: AprsLine, time: String, now: Long, width: Int, again: (AprsOutgoing) -> Unit): View {
         val own = l.out != null; val r = ui.dp(16).toFloat(); val low = ui.dp(4).toFloat()
         val b = column().apply { background = GradientDrawable().apply { setColor(if (own) ui.accentSoft else ui.surface2); cornerRadii = floatArrayOf(r, r, r, r, if (own) low else r, if (own) low else r, if (own) r else low, if (own) r else low) }; setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9)) }
-        b.addView(ui.text(l.text, 15f).apply { setTextColor(ui.fg); maxWidth = width; if (!own) setTextIsSelectable(true) })
+        b.addView(ui.text(l.text, 15f, raw = true).apply { setTextColor(ui.fg); maxWidth = width; if (!own) setTextIsSelectable(true) })
         val state = l.out?.let { AprsTalk.state(it, now) }
         b.addView(ui.text(time + if (state == null) "" else " · $state", 12f).apply { maxWidth = width; if (l.out != null && !l.out.state.startsWith("ACK") && !l.out.answered) setTextColor(AppTheme.palette.warn) })
         if (l.out != null && l.out.open) { b.isClickable = true; b.isFocusable = true; b.contentDescription = "${l.text}, $state"; b.setOnClickListener { ui.action("Mesaj APRS") { again(l.out) } } }

@@ -1094,3 +1094,15 @@ Rămas:
 - [ ] Probă pe telefon: formatarea unui stick de test, apoi „dă discul înapoi lui Android”.
 - [ ] Semnul de scoatere incorectă rămas după preluare: ștergere automată numai dacă volumul era curat înainte.
 - [ ] Aceeași preluare directă în scrierea imaginilor pe card; acum cere încă Eject din setări.
+
+## Cererile proprietarului din 28.12.2026, după v0.68
+Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitatea se vede; formatarea a eșuat cu eroare de transfer.
+- [x] Reluarea transferurilor USB deranjate, probată cu un disc simulat care greșește în diferite faze.
+- [ ] Probă pe telefon: formatarea aceluiași stick. Cauza reală nu este confirmată (hub, cablu sau stick).
+- [x] APRS: „ți-a răspuns ✓” când corespondentul răspunde fără ACK; reply-ack APRS 1.1.
+- [x] Compensarea busolei cu giroscopul. [ ] Probă pe telefon: cât se abate în 10 minute.
+- [x] Harta radio: FM analogic și orice digital, pentru orice țară; lista Turciei la cerere (501 locuri citite din fișierul din 28.12.2026, 346 FM analogice).
+- [ ] Drepturile asupra datelor din lista Turciei nu sunt clare; lista nu se include în aplicație.
+- [x] DeX: Înapoi, Înainte, calea paginii, taste, clic dreapta. [ ] Probă în DeX pe Samsung.
+- [x] Limba română sau engleză din Setări.
+- [ ] Traducerea textelor rămase: Meshtastic, diagnostic telefon, RF Analyzer, BLE, decodoare, cunoștințe SDR, ghidul plăcilor, Radio Manager, instrumente. `lang_en.tsv` are circa 4.150 din 9.270 de texte găsite în cod.

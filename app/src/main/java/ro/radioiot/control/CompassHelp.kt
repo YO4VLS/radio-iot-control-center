@@ -25,5 +25,5 @@ class CompassHelp(private val a: Activity, private val ui: PanelUi, private val 
             val deg = form.field("", true).apply { tag = "compass:degrees"; hint = "de exemplu 135" }; ui.labeled(box, "Sau scrie azimutul adevărat spre care arăți (grade)", deg)
             ui.put(box, ui.button("Folosește azimutul scris", ButtonKind.NORMAL) { val v = deg.text.toString().trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..360.0 }; if (v == null) form.toast("Scrie un număr între 0 și 360") else { hold(v, "azimut scris, ${v.roundToInt()}°"); d?.dismiss() } }.apply { tag = "compass:typed" }, 6)
             ui.put(box, ui.text("Ține minte: giroscopul se abate încet, deci repetă după circa 10 minute. Compensarea se termină când ieși din pagină sau din aplicație.", 13f), 4) }
-        d = AlertDialog.Builder(a).setTitle("Compensează busola").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).show() }
+        d = TrDialog(a).setTitle("Compensează busola").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).show() }
 }
