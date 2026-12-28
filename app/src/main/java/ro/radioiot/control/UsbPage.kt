@@ -22,17 +22,18 @@ class UsbPage(private val a: Activity, private val root: LinearLayout, private v
     private val body = ui.col(); private var tab = 0; private val tabs = ArrayList<Button>(); private var waiting: BroadcastReceiver? = null; private val read = HashMap<String, Pair<UsbDescriptors?, Double?>>(); private var open = ""; private var linkBox: LinearLayout? = null; private var linkName = ""
     private var stepText: TextView? = null; private var bar: ProgressBar? = null; private var drawn = ""; private val hand = android.os.Handler(android.os.Looper.getMainLooper()); private var serial: Thread? = null; @Volatile private var closed = false
     private val pal get() = AppTheme.palette
+    private val board = BoardPanel(a, usb, ::allow) { LinkTest.running || DiskJob.running || serial?.isAlive == true }
     fun render() { ui.put(root, ui.text("USB Analyzer", 26f, true).apply { tag = "usb:title" }, 4); ui.put(root, ui.text("Vezi ce ai conectat, cât de bună este legătura și ai grijă de stickuri, carduri și SSD-uri.", 14f), 10)
-        listOf("Dispozitive", "Stocare", "Istoric").forEachIndexed { i, s -> tabs += ui.chip(s) { show(i) }.apply { tag = "usb:tab$i" } }; ui.rows(root, tabs, 3, 10); ui.put(root, body, 0)
+        listOf("Dispozitive", "Stocare", "Istoric", "Verifică o placă").forEachIndexed { i, s -> tabs += ui.chip(s) { show(i) }.apply { tag = "usb:tab$i" } }; ui.rows(root, tabs, if (a.resources.configuration.screenWidthDp >= 700) 4 else 2, 10); ui.put(root, body, 0)
         DiskJob.leaving = false; DiskJob.changed = { disk() }; LinkTest.changed = { link() }; show(if (DiskJob.running || DiskJob.disk != null) 1 else 0) }
-    fun close() { closed = true; DiskJob.changed = null; LinkTest.changed = null; LinkTest.cancel(); waiting?.let { runCatching { a.unregisterReceiver(it) } }; waiting = null; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (DiskJob.running) DiskJob.leaving = true else DiskJob.release() }
+    fun close() { closed = true; board.close(); DiskJob.changed = null; LinkTest.changed = null; LinkTest.cancel(); waiting?.let { runCatching { a.unregisterReceiver(it) } }; waiting = null; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (DiskJob.running) DiskJob.leaving = true else DiskJob.release() }
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
     private fun tint(l: Level) = when (l) { Level.GOOD -> pal.good; Level.INFO -> ui.fg; Level.CHECK -> pal.warn; Level.BAD -> pal.danger }
     private fun findings(p: LinearLayout, l: List<Finding>) = l.forEach { ui.put(p, ui.text(it.title, 15f, true).apply { setTextColor(tint(it.level)) }, 2); if (it.detail.isNotEmpty()) look.note(p, it.detail) }
-    private fun show(i: Int) { tab = i; tabs.forEachIndexed { k, b -> ui.mark(b, k == i) }; drawn = ""; body.removeAllViews(); stepText = null; linkBox = null; when (i) { 0 -> devices(); 1 -> disk(); else -> history() } }
+    private fun show(i: Int) { tab = i; tabs.forEachIndexed { k, b -> ui.mark(b, k == i) }; drawn = ""; board.hide(); body.removeAllViews(); stepText = null; linkBox = null; when (i) { 0 -> devices(); 1 -> disk(); 3 -> board.render(body); else -> history() } }
 
     /** Plugged in or removed, told by the main screen. */
-    fun event(on: Boolean, d: UsbDevice) { if (on) { if (LinkTest.running && LinkTest.id == code(d)) allow(d) { LinkTest.back(d) } } else { read.remove(d.deviceName); LinkTest.lost(d); DiskJob.gone(d.deviceName) }; if (tab != 1 || DiskJob.disk == null && !DiskJob.running) hand.postDelayed({ if (!closed && !LinkTest.running) show(tab) }, 300) }
+    fun event(on: Boolean, d: UsbDevice) { if (on) { if (LinkTest.running && LinkTest.id == code(d)) allow(d) { LinkTest.back(d) } } else { read.remove(d.deviceName); LinkTest.lost(d); DiskJob.gone(d.deviceName) }; if (tab == 3) { hand.postDelayed({ if (!closed && tab == 3) board.changed() }, 300); return }; if (tab != 1 || DiskJob.disk == null && !DiskJob.running) hand.postDelayed({ if (!closed && !LinkTest.running) show(tab) }, 300) }
     private fun code(d: UsbDevice) = SdrCatalog.id(d.vendorId, d.productId).uppercase(Locale.ROOT)
     private fun who(d: UsbDevice) = UsbIdentify.of(d.vendorId, d.productId, d.manufacturerName.orEmpty(), d.productName.orEmpty(), UsbHistory.classes(d))
     private fun allow(d: UsbDevice, then: () -> Unit) { if (usb.hasPermission(d)) { then(); return }; val action = a.packageName + ".USB_PAGE"; waiting?.let { runCatching { a.unregisterReceiver(it) } }
@@ -50,7 +51,7 @@ class UsbPage(private val a: Activity, private val root: LinearLayout, private v
 
     private fun device(d: UsbDevice) { val w = who(d); val c = ui.card(body, w.name); c.tag = "usb:device"; look.fact(c, "Ce este", w.role); if (w.chip.isNotEmpty() && w.chip != w.name) look.fact(c, "Cip sau producător", w.chip); look.fact(c, "Cât de sigur", w.sure.text); look.fact(c, "Cod USB", code(d)); if (w.note.isNotEmpty()) look.note(c, w.note)
         val x = read[d.deviceName]; if (x != null) { findings(c, UsbAdvice.findings(x.first, x.second, UsbDisk.fast(d))); x.first?.let { technical(c, d, it) } }
-        val buttons = ArrayList<View>(); if (UsbDisk.storage(d)) buttons += ui.button("Verifică discul", ButtonKind.PRIMARY) { show(1) } else if (w.page.isNotEmpty()) buttons += ui.button("Deschide ${w.page}", ButtonKind.PRIMARY) { go(w.page) }
+        val buttons = ArrayList<View>(); if (BoardGuide.seen(d.vendorId, d.productId)?.alive == true) buttons += ui.button("Verifică placa", ButtonKind.PRIMARY) { show(3) }; if (UsbDisk.storage(d)) buttons += ui.button("Verifică discul", ButtonKind.PRIMARY) { show(1) } else if (w.page.isNotEmpty()) buttons += ui.button("Deschide ${w.page}", ButtonKind.PRIMARY) { go(w.page) }
         if (x == null) buttons += ui.button("Analizează") { analyze(d) }.apply { tag = "usb:analyze" }
         buttons += ui.button("Testează legătura") { startLink(d, 5) }; buttons += ui.button("Mișcă cablul, 60 s") { startLink(d, 60) }
         if (UsbBinaryPort.supported(d)) buttons += ui.button("Ascultă portul serial") { listen(d) }; buttons += ui.button("Adaugă în inventar") { keep(d) }; ui.rows(c, buttons, 2)

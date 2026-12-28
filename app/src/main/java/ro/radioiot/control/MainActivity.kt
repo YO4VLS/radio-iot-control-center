@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Module("Echipamente","Inventar local și notițe","inventory"),
             Module("Coduri QR","Scanează etichete, Wi-Fi și MeshCore; creează coduri","qr"),
             Module("Diagnostic SDR","Ce receptor ai, dacă merge și ce poți face cu el","search"),
-            Module("USB Analyzer","Ce ai pe USB, cât de bună e legătura, stickuri și SSD-uri","usb"),
+            Module("USB Analyzer","Ce ai pe USB, stickuri și SSD-uri, verificarea plăcilor Raspberry Pi, Orange Pi și ESP","usb"),
             Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
             Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal"),
             Module("Firmware","Catalog, descărcări și ESP32-S3","chip"),

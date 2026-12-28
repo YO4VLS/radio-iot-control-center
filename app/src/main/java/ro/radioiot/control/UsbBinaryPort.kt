@@ -5,8 +5,10 @@ import java.nio.ByteOrder
 import java.io.Closeable
 import kotlin.math.roundToInt
 
-/** Binary USB Host transport for ESP ROM / KISS. No DTR/RTS changes. */
-class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,private val input:UsbEndpoint,private val output:UsbEndpoint,private val ftdi:Boolean):Closeable{
+/** Binary USB Host transport for ESP ROM / KISS. Opening does not change DTR/RTS; only [lines] does, used after a warning for ESP boards. */
+class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,private val input:UsbEndpoint,private val output:UsbEndpoint,private val ftdi:Boolean,private val control:(Boolean,Boolean)->Boolean):Closeable{
+    /** Sets DTR and RTS. On a radio cable these can key the transmitter: call only for a development board, after the owner agreed. */
+    fun lines(dtr:Boolean,rts:Boolean){check(control(dtr,rts)){"Adaptorul nu acceptă comanda de repornire"}}
     fun write(data:ByteArray){
         var pos=0
         while(pos<data.size){val n=conn.bulkTransfer(output,data,pos,minOf(4096,data.size-pos),1500);check(n>0){"USB write timeout"};pos+=n}
@@ -58,7 +60,13 @@ class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,pri
                     // Explicitly deassert RTS/DTR; never assert them (some CAT cables wire RTS to PTT).
                     out(0xa4,0xffff,0);read(0x95,0x0706)
                 }else error("Driver serial necunoscut")
-                return UsbBinaryPort(c,input,output,d.vendorId==0x0403&&ctrl==null)
+                val lines={dtr:Boolean,rts:Boolean->val bits=(if(dtr)1 else 0) or if(rts)2 else 0
+                    if(ctrl!=null)c.controlTransfer(0x21,0x22,bits,ctrl.id,null,0,1000)>=0
+                    else when(d.vendorId){0x10c4->c.controlTransfer(0x41,7,0x0300 or bits,data.id,null,0,1000)>=0
+                        0x0403->c.controlTransfer(0x40,1,0x0300 or bits,data.id+1,null,0,1000)>=0
+                        0x1a86->c.controlTransfer(0x40,0xa4,((if(dtr)0x20 else 0) or if(rts)0x40 else 0).inv() and 0xffff,0,null,0,1000)>=0
+                        else->false}}
+                return UsbBinaryPort(c,input,output,d.vendorId==0x0403&&ctrl==null,lines)
             }catch(e:Exception){c.close();throw e}
         }
     }

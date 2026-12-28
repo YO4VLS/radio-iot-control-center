@@ -647,6 +647,11 @@ class SmokeInstrumentation : Instrumentation() {
             waitForIdleSync();runOnMainSync{for(t in listOf("disk:open","disk:part","disk:erase","disk:quick","disk:release"))check(find(viewRoot()){it.tag==t}!=null){t}};click("disk:format");waitFor("Typed confirmation before formatting"){windows().any{w->find(w){it.tag=="disk:confirm"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="disk:confirm"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!DiskJob.running)};waitForIdleSync()
             click("disk:release");runOnMainSync{check(find(viewRoot()){it.tag=="disk:list"}!=null){"Disk given back"};assertHealthy()}
+            // Board check: every family opens, a stored network report is shown and the SSH algorithms used on Android exist. Nothing is contacted.
+            click("usb:tab3");for(f in listOf("ORANGE","ESP","PICO","OTHER","RASPBERRY")){click("board:family:$f");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it.tag=="board:wait"}!=null){"Waiting for a board: $f"};assertHealthy()}}
+            runOnMainSync{check(find(viewRoot()){it.tag=="board:password"}!=null&&find(viewRoot()){it.tag=="board:check"}!=null){"Network test"}}
+            for(k in listOf("ecdh-sha2-nistp256","ecdsa-sha2-nistp256","rsa-sha2-512","aes128-ctr","aes256-gcm@openssh.com","hmac-sha2-256"))Class.forName(com.jcraft.jsch.JSch.getConfig(k)).getDeclaredConstructor().newInstance()
+            java.security.KeyPairGenerator.getInstance("EC").apply{initialize(java.security.spec.ECGenParameterSpec("secp256r1"))}.generateKeyPair()
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
