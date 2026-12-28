@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Aplicație Android experimentală (Android 8+, API 26), în română, pentru radioamatorism, SDR, IoT și diagnostic rețele, adaptată pentru telefon și Samsung DeX.
+Aplicație Android experimentală (Android 8+, API 26), în română și parțial în engleză, pentru radioamatorism, SDR, IoT și diagnostic rețele, adaptată pentru telefon și Samsung DeX.
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.68.0 (build 73)
+## Sursa curentă: v0.69.0 (build 74)
+Transferurile deranjate cu discurile USB se reiau, în loc să oprească formatarea. Nou: butoane și taste Înapoi și Înainte pe ferestre late și DeX, compensarea busolei cu giroscopul, repetoare analogice și digitale alese după mod, cu o listă opțională pentru Turcia, mesaje APRS marcate ca răspunse și română sau engleză din Setări (circa jumătate din texte sunt traduse). Neîncercat încă pe un telefon sau disc real.
+
+### Versiunea anterioară: v0.68.0 (build 73)
 USB Analyzer arată capacitatea și spațiul liber ale unui disc USB și îl poate formata și ejecta fără setările Android. Discurile numai UAS cer în continuare setările. Neîncercat cu un disc real.
 
 ### Versiunea anterioară: v0.67.0 (build 72)

@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.68.0 (build 73)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.69.0 (build 74)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.68.0 (build 73)
+## Current source — v0.69.0 (build 74)
+Disturbed USB disk transfers are repeated instead of ending the formatting. New: Back and Forward buttons and keys on wide windows and DeX, compass compensation with the gyroscope, analogue and digital repeaters chosen by mode with an optional list for Turkey, APRS messages marked as answered, and Romanian or English in Settings (about half of the texts are translated). Not tried yet on a real phone or disk.
+
+### Previous version — v0.68.0 (build 73)
 USB Analyzer shows the capacity and free space of a USB disk, and can format and eject it without the Android settings. Disks with UAS only still need the settings. Not tried with a real disk.
 
 ### Previous version — v0.67.0 (build 72)

@@ -6,6 +6,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
+
+## [0.69.0] — 2026-12-28 (build 74)
 - USB disks: the owner's stick failed to format with a transfer error. A disturbed transfer is now repeated from the same place, in smaller pieces, after a full reset of the link; before, the first one ended the work. SMART is no longer asked of sticks and cards. If the disk stops for good, the message says at which command, sector and moment. The cause on that stick is not confirmed. While Android asks for the USB permission, the page says so, because in DeX the question can be on the phone screen.
 - APRS messages: a message is shown as "ți-a răspuns" when the other station answered without sending ACK, and is no longer repeated. The reply-ack of APRS 1.1 is understood.
 - Compass: "Compensează busola" for a disturbed magnetic field. After pointing at the target, the Sun or a typed azimuth, the direction is held by the gyroscope.
