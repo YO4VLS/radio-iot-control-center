@@ -54,7 +54,7 @@ object HamToolsV25Test {
         check(SdrMemory.add(listOf(a), a.copy(name = "Nou")).single().name == "Nou" && SdrMemory.add(listOf(a), b) == listOf(b, a))
         check(AppLog.forClipboard("abc") == "abc")
         val cut = AppLog.forClipboard((1..1000).joinToString("\n") { "line $it" }, 100)
-        check(cut.startsWith("[") && cut.endsWith("line 1000") && cut.lines().drop(1).all { it.startsWith("line ") }) { cut }
+        check(cut.startsWith("[") && cut.lines()[1] == "line 1" && cut.lines().drop(1).all { it.startsWith("line ") }) { cut }
     }
 
     /** The bench signal must be continuous between blocks, stay weak and be heard as 1 kHz in NFM. */

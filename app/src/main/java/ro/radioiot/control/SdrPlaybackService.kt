@@ -37,6 +37,8 @@ data class SdrConfig(
 data class SdrSnapshot(
     val id:Long=0,val config:SdrConfig?=null,val active:Boolean=false,val playing:Boolean=false,
     val tuned:Long=0,val status:String="Oprit",val frame:FloatArray?=null,val journal:String="",val rds:String="",
+    /** Measured samples per second and samples dropped since the start. */
+    val flow:Double=0.0,val lost:Long=0,
     /** CTCSS tone heard now in NFM, Hz. */
     val tone:Double?=null,
     /** Band shown by [frame]; it differs from the wanted one for a moment after a move. */
@@ -136,9 +138,17 @@ class SdrPlaybackService:Service(){
         if(current==null)return
         // The measured flow once after the start and then every five minutes shows whether reception really works.
         if(ticks==4||ticks>0&&ticks%150==0)AppLog.event(this@SdrPlaybackService,"SDR","stare după ${ticks*2} s: "+SdrPlayback.snapshot.status.lines().joinToString(" · ")+(if(SdrPlayback.playing)" · volum media ${audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}" else " · audio oprit"))
-        ticks++
+        ticks++;watch()
         updateNotification();main.postDelayed(this,2000)
     }}
+    private var lostBefore=0L;private var bad=0
+    /** A reception that runs but brings nothing useful must leave a trace too. Two readings in a row, so that a change of frequency does not count. */
+    private fun watch(){
+        val s=SdrPlayback.snapshot;val c=s.config?:return;if(ticks<4){lostBefore=s.lost;bad=0;return}
+        val lost=(s.lost-lostBefore)/(c.rate*2.0);lostBefore=s.lost
+        val why=LogTrail.reception(s.flow,c.rate,lost,s.playing,audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+        if(why==null)bad=0 else if(++bad>=2)AppLog.problem("SDR","$why · ${c.title}")
+    }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onCreate(){
         super.onCreate();SdrPlayback.instance=this
@@ -400,7 +410,7 @@ class SdrPlaybackService:Service(){
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val f=frame;val at=frameCenter;val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
-                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing)}
+                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get())}
                         }
                     }finally{pool.offer(block.data)}
                 }

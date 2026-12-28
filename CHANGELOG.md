@@ -6,6 +6,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.62.0] — 2026-12-28 (build 67)
+- Log made to explain a function that does not work, requested by the owner. The report lists the newest events first, so a pasted text that gets cut loses the old ones.
+- New in the log: buttons pressed (without callsigns and locators, and never in MeshCore), every new message of the SDR page, the receiver chosen and used at each start, and the USB devices seen by the phone. The phone check has a USB line.
+- "Niciun receptor conectat" and similar messages count as problems. Before, they were shown on the screen only.
+- A reception that runs without data, too slowly, with losses or with the media volume at zero is noted as a problem.
+- Checked with tests and simulated screens only. Faults inside a silent part of the application or of Android can still leave no trace.
+
 ## [0.61.0] — 2026-12-27 (build 66)
 - Home and road: a home locator (six or eight characters, typed or taken with "Aici este acasă") is used near home, and the phone is followed elsewhere. Modes Automat, Acasă and Pe drum on the home page and in Settings. Leaving home needs a little more distance than arriving, so the locator does not swing at the edge.
 - "Unde sunt" card on the home page: locator, nearest town, altitude, sunrise and sunset, nearest repeater. Altitude is above sea level on Android 14 or newer; on older phones it is the GPS height and is marked so.

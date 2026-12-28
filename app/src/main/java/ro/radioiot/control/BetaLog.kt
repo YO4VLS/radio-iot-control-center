@@ -169,6 +169,7 @@ object SelfCheck {
             when { b == null -> State.NOTE to "telefonul nu are"; Build.VERSION.SDK_INT >= 31 && !(has(android.Manifest.permission.BLUETOOTH_SCAN) && has(android.Manifest.permission.BLUETOOTH_CONNECT)) -> State.NOTE to "nepermis; MeshCore, TNC și scanarea nu merg"; !b.isEnabled -> State.NOTE to "oprit"; else -> State.OK to "permis și pornit" } }
         add("Microfon") { if (has(android.Manifest.permission.RECORD_AUDIO)) State.OK to "permis" else State.NOTE to "nepermis; decodarea din sunet nu merge" }
         add("Volum media") { val m = c.getSystemService(android.media.AudioManager::class.java); val v = m.getStreamVolume(android.media.AudioManager.STREAM_MUSIC); (if (v == 0) State.NOTE else State.OK) to "$v din ${m.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)}" + if (v == 0) "; SDR nu se aude" else "" }
+        add("USB") { val t = LogTrail.usb(c); (if (t.startsWith("lista")) State.BAD else if (t.startsWith("telefonul nu") || "nepermis" in t) State.NOTE else State.OK) to t }
         add("Pagini web") { val p = android.webkit.WebView.getCurrentWebViewPackage(); if (p == null) State.BAD to "Android WebView lipsește; SDR online nu merge" else State.OK to "WebView ${p.versionName}" }
         return out
     }

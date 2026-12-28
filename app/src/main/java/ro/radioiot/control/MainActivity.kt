@@ -257,6 +257,7 @@ class MainActivity : Activity() {
         return when{l.any{HackRfRx.matches(it)}->"hack";l.any{RtlNativeRx.matches(it)}->if(RtlNativeRx.available)"rtl-native" else "rtl";sdrHost.isNotBlank()->"tcp";else->null}
     }
     private fun startReceiver(){
+        AppLog.event(this,"SDR","Pornește apăsat · receptor ales: ${prefString("sdrPick","auto")} · folosesc: ${receiver()?:"niciunul"} · USB: ${LogTrail.usb(this)}")
         if(sdrIsSweep)stopLocalSdr()
         when(receiver()){
             "hack"->launchSdrUsb()
@@ -280,7 +281,7 @@ class MainActivity : Activity() {
     private var sdrActionStatus:TextView?=null
     private var sdrUsbReceiver:android.content.BroadcastReceiver?=null
     private var sdrUsbPending:android.hardware.usb.UsbDevice?=null
-    private fun sdrMessage(message:String){sdrStatus?.text=message;sdrActionStatus?.text=message}
+    private fun sdrMessage(message:String){LogTrail.step("SDR MESAJ",message);sdrStatus?.text=message;sdrActionStatus?.text=message}
     private var sdrDemo = false
     private var sdrHost = ""
     private var sdrPort = "1234"
@@ -326,7 +327,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
-        AppLog.deviceHeader(this)
+        AppLog.deviceHeader(this);AppLog.event(this,"USB","la pornire: ${LogTrail.usb(this)}")
         SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{WeatherUpdates.keep(this)}
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -720,7 +721,7 @@ class MainActivity : Activity() {
             "--- probleme în această versiune ---",problems.joinToString("\n"){p->"${p.last} | ${p.area} | ${p.text}"+if(p.times>1)" (×${p.times})" else ""}.ifBlank{"Nicio problemă notată."},
             "--- verificarea telefonului ---",SelfCheck.run(this).joinToString("\n"){it.line},
             "--- erori ---",CrashJournal.read(this).ifBlank{"Nicio eroare înregistrată."},
-            "--- evenimente ---",AppLog.anonymous(AppLog.all(this)).ifBlank{"Jurnal de evenimente gol."}).joinToString("\n")
+            "--- evenimente (cele mai noi primele) ---",AppLog.newestFirst(AppLog.anonymous(AppLog.all(this))).ifBlank{"Jurnal de evenimente gol."}).joinToString("\n")
     }
     private fun withDiagnostics(use:(String)->Unit) {
         Thread{val r=runCatching{diagnosticsText()};runOnUiThread{if(!isDestroyed)r.onSuccess(use).onFailure{CrashJournal.record(this,"Raport beta",it);Notice.makeText(this,"Raportul nu a putut fi creat",Notice.LENGTH_LONG).show()}}}.start()

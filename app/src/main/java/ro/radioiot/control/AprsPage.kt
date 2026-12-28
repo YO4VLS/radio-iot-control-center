@@ -79,7 +79,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
     fun option(kind: String, title: String, detail: String, key: String, tap: () -> Unit) = line().apply {
         tag = key; isClickable = true; isFocusable = true; minimumHeight = ui.dp(62); setPadding(ui.dp(14), ui.dp(9), ui.dp(12), ui.dp(9)); contentDescription = "$title. $detail"
         addView(ModuleIcon(a, kind, ui.fg), LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)).apply { marginEnd = ui.dp(14) }); addView(column().apply { addView(ui.text(title, 16f, true)); addView(ui.text(detail, 13f)) }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(View(a), LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { marginStart = ui.dp(10) }); setOnClickListener { ui.action("APRS", tap) }
+        addView(View(a), LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { marginStart = ui.dp(10) }); setOnClickListener { LogTrail.tap(title); ui.action("APRS", tap) }
     }
     fun mark(o: LinearLayout, on: Boolean) { o.isSelected = on; o.background = ui.ripple(if (on) ui.accentSoft else ui.surface, 16, if (on) ui.accent else ui.stroke); (o.getChildAt(0) as ModuleIcon).tint(if (on) ui.accent else ui.fg)
         o.getChildAt(2).background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) ui.surface else Color.TRANSPARENT); setStroke(ui.dp(if (on) 6 else 2), if (on) ui.accent else ui.muted) } }

@@ -60,7 +60,7 @@ class PanelUi(private val a: Activity) {
         // The inset keeps neighbouring buttons apart in the many weighted rows that define no margins.
         background = InsetDrawable(face, dp(3), dp(2), dp(3), dp(2))
         setPadding(dp(13), dp(12), dp(13), dp(12)); stateListAnimator = null
-        setOnClickListener { this@PanelUi.action("Acțiune modul", action) }
+        setOnClickListener { LogTrail.tap(text.toString()); this@PanelUi.action("Acțiune modul", action) }
     }
     /** Compact choice button; [mark] shows whether it is selected. */
     fun chip(s: String, selected: Boolean = false, action: () -> Unit) = button(s, ButtonKind.NORMAL, action).apply {
