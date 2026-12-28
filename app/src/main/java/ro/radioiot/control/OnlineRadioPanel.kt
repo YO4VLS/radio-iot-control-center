@@ -132,6 +132,8 @@ class OnlineRadioPanel(private val a:Activity,private val root:LinearLayout){
         val o=ui.col().apply{tag="sdr:list"};list=o;ui.put(c,o,4)
         ui.put(c,ui.button("Actualizează lista"){download()})
         ui.put(c,ui.text("Lista publică receiverbook.de; receptoarele aparțin operatorilor lor și pot fi ocupate sau oprite. Frecvența pornește singură pe KiwiSDR și WebSDR; pe OpenWebRX numai dacă profilul activ al stației o acoperă.",12f),0)
+        // Favourites and the QO-100 receivers are known at once; the public list follows from the file.
+        show()
         io.execute{val l=if(cache.exists())SdrDirectory.read(cache.readText()) else emptyList();post{all=l;show();if(l.isEmpty()||System.currentTimeMillis()-cache.lastModified()>24*3600000L)download()}}
     }
     private fun post(f:()->Unit)=a.runOnUiThread{if(!closed)f()}
