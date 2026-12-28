@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     private var hamPanel:HamToolsPanel?=null
     private var txPanel:TxPanel?=null
     private var satPanel:SatPanel?=null
+    private var passPanel:PassPanel?=null
     private var hfPanel:HfPanel?=null
     private var labPanel:LabPanel?=null
     private var mapPanel:RadioMapPanel?=null
@@ -399,7 +400,7 @@ class MainActivity : Activity() {
         safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
         safeClose("Unelte radioamator"){hamPanel?.close()};hamPanel=null;txStatus=null
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
-        safeClose("Sateliți"){satPanel?.close()};satPanel=null
+        safeClose("Trecere"){passPanel?.close()};passPanel=null;safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
         safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
@@ -418,7 +419,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close()
@@ -431,6 +432,7 @@ class MainActivity : Activity() {
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
         safeClose("Laborator — pauză"){labPanel?.pause()}
+        safeClose("Trecere — pauză"){passPanel?.pause()}
         safeClose("Emisie HackRF — pauză"){txPanel?.pause()}
         safeClose("RF — pauză"){rfPanel?.pause()}
         safeClose("Rețea — pauză"){networkPanel?.close()}
@@ -443,6 +445,7 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
     @Deprecated("Back navigation")
+    override fun dispatchKeyEvent(e:android.view.KeyEvent):Boolean=passPanel?.key(e)==true||super.dispatchKeyEvent(e)
     override fun onBackPressed() {
         // First inside the module, then along the path that led here, and only then out of the application.
         if(aprsPanel?.back()==true||meshPanel?.back()==true)return
@@ -484,6 +487,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
+        ui.action("Permisiuni trecere"){passPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni sateliți"){satPanel?.permissionResult(requestCode)};ui.action("Permisiuni HF"){hfPanel?.permissionResult(requestCode)};ui.action("Permisiuni laborator"){labPanel?.permissionResult(requestCode)};ui.action("Permisiuni hartă radio"){mapPanel?.permissionResult(requestCode)};ui.action("Permisiuni propagare"){propPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni APRS"){aprsPanel?.permissionResult(requestCode,grantResults)}
     }
@@ -647,6 +651,7 @@ class MainActivity : Activity() {
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}
+                "Ascultă trecerea" -> {passPanel=PassPanel(this,body,footer,::passReceiver,::navigate);passPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "Propagare live" -> {propPanel=PropPanel(this,body,::listenOn,::decodeOn,::navigate,::lookup);propPanel?.render()}
@@ -1660,6 +1665,14 @@ class MainActivity : Activity() {
         if(SdrDiag.running)return "Diagnosticul SDR folosește receptorul. Așteaptă finalul sau oprește-l."
         decodeAprs=true;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=!SdrPlayback.snapshot.active
         listen(SdrAprs.HZ,RxMode.NFM);return null
+    }
+    /** The receiver for a satellite pass; the page stays open. Returns what is missing, or null. */
+    private fun passReceiver(on:Boolean,hz:Long,mode:RxMode):String?{
+        if(!on){stopSdr();return null}
+        if(receiver()==null)return "Niciun receptor conectat. Leagă un HackRF sau un RTL-SDR prin USB."
+        if(SdrDiag.running)return "Diagnosticul SDR folosește receptorul. Așteaptă finalul sau oprește-l."
+        decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=false
+        listen(hz,mode);return null
     }
     /** The next start only decodes: the noise of an empty packet channel is not played. */
     private var sdrSilent=false

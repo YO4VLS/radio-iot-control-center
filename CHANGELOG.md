@@ -6,6 +6,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.63.0] — 2026-12-28 (build 68)
+- New page "Ascultă trecerea", opened from Sateliți, requested by the owner: SDR receiver with Doppler correction, large pointing advice (turn, raise), compass, signal level, time left and, before the pass, the place where the satellite appears. At the end a short report tells how well the antenna followed the satellite and where the signal was strongest.
+- Doppler correction for stations, requested by the owner: Yaesu FT-991/991A, FT-817/818/857/897, FT-847, Icom IC-705 and IC-7100 by USB, Radtel RT-950 Pro with Ferrite by Bluetooth, and other models through Hamlib rigctld on a computer. The settings found in the station are put back when it is disconnected.
+- Transmission from the application on that page, requested by the owner: off by default, allowed with a confirmation at each connection, only while the button is held, only with the satellite above the horizon, at most 3 minutes. The button can also be volume +, a Bluetooth camera remote (held) or the headset button (press to start, press to stop; needs the SDR receiver running). The voice goes through the microphone of the station, not through the headset.
+- Compass calibration on the mount: with the antenna pointed at the Sun or, in the laboratory, at a known place. The page warns when the magnetic field has changed since.
+- Log for mesh radios, requested by the owner: MeshCore messages received (direct or channel, hops, SNR, size, delay), confirmed or not and in how long, contacts, channels, battery and clock of the node; Meshtastic and MeshCore devices heard in a Bluetooth scan. Without texts, names, keys or positions.
+- Checked with simulated stations, tests and simulated screens only. No station, antenna or real pass was tried. There is no Meshtastic module yet.
+
 ## [0.62.0] — 2026-12-28 (build 67)
 - Log made to explain a function that does not work, requested by the owner. The report lists the newest events first, so a pasted text that gets cut loses the old ones.
 - New in the log: buttons pressed (without callsigns and locators, and never in MeshCore), every new message of the SDR page, the receiver chosen and used at each start, and the USB devices seen by the phone. The phone check has a USB line.

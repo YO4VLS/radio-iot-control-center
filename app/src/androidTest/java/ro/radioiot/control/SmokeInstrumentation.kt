@@ -460,6 +460,13 @@ class SmokeInstrumentation : Instrumentation() {
             click("sat:pass:1");shows("sat:detail","Trecerea aleasă");runOnMainSync{check("dispare spre" in find(viewRoot()){it.tag=="sat:sky"}!!.contentDescription)};click("sat:pass:0");shows("sat:under","Deasupra")
             click("sat:use:single");shows("sat:listen","Alege frecvența");click("sat:use:linear");shows("sat:listen","USB")
             shows("sat:lin:dial","LSB");val dialBefore=homePrefs.getLong("satDial:44909",0);click("sat:lin:1000");check(homePrefs.getLong("satDial:44909",0)!=dialBefore){"Transponder dial did not move"}
+            // The pass page moves a simulated station; the talk button appears only after the owner allows it.
+            val rigSeen=java.util.Collections.synchronizedList(ArrayList<String>());val rigServer=java.net.ServerSocket(0,4,java.net.InetAddress.getByName("127.0.0.1"))
+            Thread{while(true){val k=try{rigServer.accept()}catch(e:Exception){break};runCatching{val r=k.getInputStream().bufferedReader();while(true){val l=r.readLine()?:break;rigSeen+=l;k.getOutputStream().write((when(l.trim()){"f"->"145500000\n";"m"->"FM\n15000\n";else->"RPRT 0\n"}).toByteArray());k.getOutputStream().flush()}};runCatching{k.close()}}}.start()
+            homePrefs.edit().putInt("satRig",RigModel.HAMLIB.ordinal).putString("satRigHost","127.0.0.1").putString("satRigPort","${rigServer.localPort}").putBoolean("fold:pass-rig",true).commit()
+            click("sat:pass");shows("pass:head","RS-44");shows("pass:listen","Pornește receptorul");click("pass:rig");waitFor("simulated station"){(find(viewRoot()){it.tag=="pass:rig:state"} as TextView).text.startsWith("Conectat")}
+            waitFor("station frequency"){rigSeen.any{it.startsWith("F ")}};runOnMainSync{check(find(viewRoot()){it.tag=="pass:ptt"}?.isShown==false){"Talk button without agreement"}};click("nav:Acasă")
+            waitFor("station restored"){rigSeen.contains("F 145500000")};check(rigSeen.none{it=="T 1"}){"Transmission without the talk button"};runCatching{rigServer.close()};homePrefs.edit().remove("satRig").remove("satRigHost").remove("satRigPort").commit();click("module:Sateliți și QO-100")
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
                 // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
