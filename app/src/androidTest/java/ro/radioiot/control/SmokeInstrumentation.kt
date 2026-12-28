@@ -631,6 +631,11 @@ class SmokeInstrumentation : Instrumentation() {
             AppLog.problem("SEMNALAT DE TINE","test automat");runOnMainSync{Thread.sleep(4500)}
             waitFor("Frozen screen was not logged"){AppLog.problems(a).any{it.area=="BLOCAJ"&&"SmokeInstrumentation" in it.text}}
             val noted=AppLog.problems(a);check(noted.any{it.area=="ECRAN"&&it.text.endsWith("*.*.*.23")}&&noted.any{it.area=="SEMNALAT DE TINE"}){"Problems are missing from the log"}
+            // A start without a receiver must say in the log what was pressed, what was looked for and what the phone sees on USB.
+            run{val p=a.getSharedPreferences("radio_iot",0);val pick=p.getString("sdrPick",null);p.edit().putString("sdrPick","hack").commit()
+                click("nav:Acasă");click("module:SDR");click("sdr:play");waitFor("Missing receiver was not logged"){AppLog.problems(a).any{it.area=="ECRAN"&&"HackRF prin USB" in it.text}}
+                val l=AppLog.newestFirst(AppLog.all(a)).lines();val start=l.indexOfFirst{"Pornește apăsat" in it&&"USB: " in it};val tap=l.indexOfFirst{"| APĂSAT | SDR: " in it}
+                check(start>=0&&tap>start){"SDR start trail: $start, $tap"};p.edit().putString("sdrPick",pick).commit()}
             click("nav:Acasă");click("nav:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("test automat")}!=null){"Problems are not shown"}}
             // v0.61: home place and mode, the card on the home page and the nearest repeaters, for a public place in the city centre.

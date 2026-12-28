@@ -48,7 +48,8 @@ object AppLog {
     private const val PROBLEMS = "problems.log"
     private class Seen(var at: Long, var skipped: Int)
     private val recent = LinkedHashMap<String, Seen>()
-    private val failure = listOf("eroare", "eșuat", "eșuează", "nereuși", "nu a reușit", "nu a putut", "nu pot ", "nu poate fi", "nu a răspuns", "nu răspunde", "refuzat", "a respins", "s-a întrerupt", "indisponibil", "invalid", "expirat", "nu a fost permis", "nu a fost acordat", "nu s-a putut", "nesalvat", "timeout", "timed out", "unable to", "failed", "exception")
+    private val failure = listOf("eroare", "eșuat", "eșuează", "nereuși", "nu a reușit", "nu a putut", "nu pot ", "nu poate fi", "nu a răspuns", "nu răspunde", "refuzat", "a respins", "s-a întrerupt", "indisponibil", "invalid", "expirat", "nu a fost permis", "nu a fost acordat", "nu s-a putut", "nesalvat", "timeout", "timed out", "unable to", "failed", "exception",
+        "niciun receptor conectat", "niciun rtl-sdr", "prin usb, cu adaptor", "conectează un singur", "deconectează celelalte", "nu a pornit", "nu este permis", "nepermis", "imposibil", "conexiune absent", "nu există conexiune", "fără internet", "lipsește")
     /** A ship that does not send its position is not a fault either. A value the phone does not offer is not a fault. */
     private val emptyValues = setOf("indisponibil", "indisponibilă", "indisponibile")
     /** Received packets carry the callsigns and places of other people; only the messages of the application stay. */
@@ -122,10 +123,13 @@ object AppLog {
     /** Every stored event; the rotated files hold about 1 MB at most. */
     fun all(context: Context) = tail(context, Int.MAX_VALUE)
 
-    /** Android rejects very large clipboard contents, so the oldest lines are dropped and this is stated. */
+    /** Newest first: when a pasted report is cut, the old events are the ones that get lost. */
+    fun newestFirst(events: String) = events.lines().filter { it.isNotBlank() }.asReversed().joinToString("\n")
+
+    /** Android rejects very large clipboard contents, so the oldest events, at the end of the report, are dropped and this is stated. */
     fun forClipboard(text: String, limit: Int = 200_000): String {
         if (text.length <= limit) return text
-        val part = text.takeLast(limit).substringAfter('\n')
+        val part = text.take(limit).substringBeforeLast('\n')
         return "[Jurnalul complet are ${text.length} caractere; aici sunt cele mai noi ${part.length}. Folosește „Salvează ca fișier” pentru tot.]\n$part"
     }
 
