@@ -275,6 +275,8 @@ class SmokeInstrumentation : Instrumentation() {
             fun assertHealthy(){
                 check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
             }
+            // A check box without its own click listener answers false to performClick although it changes.
+            fun tick(tag:String){runOnMainSync{val x=find(viewRoot()){it.tag==tag} as? android.widget.CheckBox?:error("Missing check box: $tag");val was=x.isChecked;x.performClick();check(x.isChecked!=was){"Check box did not change: $tag"};assertHealthy()};waitForIdleSync()}
             fun click(tag:String) {
                 runOnMainSync {
                     val v=find(viewRoot()){it.tag==tag}?:error("Missing navigation: $tag")
@@ -723,14 +725,14 @@ class SmokeInstrumentation : Instrumentation() {
             }
             for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");click("nav:Setări")}
             // Accessibility and power: every choice is applied at once and undone.
-            click("comfort:strongContrast");check(AppTheme.palette.outlines&&AppTheme.palette.muted==AppTheme.palette.fg){"High contrast"};click("comfort:strongContrast")
-            click("comfort:boldText");check(AppTheme.bold);click("comfort:boldText");click("comfort:leftHand");check(AppTheme.leftHand)
+            tick("comfort:strongContrast");check(AppTheme.palette.outlines&&AppTheme.palette.muted==AppTheme.palette.fg){"High contrast"};tick("comfort:strongContrast")
+            tick("comfort:boldText");check(AppTheme.bold);tick("comfort:boldText");tick("comfort:leftHand");check(AppTheme.leftHand)
             runOnMainSync{val home=find(viewRoot()){it.tag=="nav:Acasă"};val set=find(viewRoot()){it.tag=="action:settings"||it.tag=="nav:Setări"};check(home!=null||set!=null){"Left-handed page"}}
-            click("nav:Acasă");click("nav:Setări");click("comfort:leftHand");check(!AppTheme.leftHand)
+            click("nav:Acasă");click("nav:Setări");tick("comfort:leftHand");check(!AppTheme.leftHand)
             for(m in PowerMode.entries.reversed()){click("power:${m.id}");check(PowerMode.now(a)==m){"Power mode ${m.id}"}};click("power:normal")
             if(a.resources.configuration.screenWidthDp>=760){
                 fun x():Int{val p=IntArray(2);runOnMainSync{find(viewRoot()){it.tag=="nav:MQTT"}!!.getLocationOnScreen(p)};return p[0]}
-                val left=x();click("comfort:menuRight");check(x()>left+300){"Menu did not move to the right"};click("comfort:menuRight");check(x()==left)
+                val left=x();tick("comfort:menuRight");check(x()>left+300){"Menu did not move to the right"};tick("comfort:menuRight");check(x()==left)
             }
             // Callsign page: a wrong callsign asks nothing from the internet.
             click("nav:Acasă");click("module:Caută indicativ");runOnMainSync{assertHealthy();check(find(viewRoot()){it.tag=="call:key:hamqth"}!=null&&find(viewRoot()){it.tag=="call:field"}!=null){"Callsign page"}};click("call:go");runOnMainSync(::assertHealthy);click("nav:Setări")
