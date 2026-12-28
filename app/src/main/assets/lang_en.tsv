@@ -4153,3 +4153,31 @@ RF deconectat	RF disconnected
 Limba	Language
 Se schimbă pe loc. Traducerea în engleză este în lucru: textele încă netraduse rămân în română. Jurnalul este numai în română.	It changes at once. The English translation is in progress: texts not translated yet stay in Romanian. The log is only in Romanian.
 Telefonul nu are voce pentru limba aplicației. Instaleaz-o din setările Android, la Text în vorbire.	The phone has no voice for the app language. Install it from Android settings, under Text-to-speech.
+Răspunde pe telefon	Answer on the phone
+Android întreabă pe ecranul telefonului dacă aplicația poate folosi „{}”. Aplicația nu poate muta întrebarea în DeX.\n\nBifează acolo căsuța pentru deschidere automată, apoi apasă OK. Data viitoare nu mai întreabă.	Android asks on the phone screen whether the app may use "{}". The app cannot move the question to DeX.\n\nTick the box for automatic opening there, then press OK. Next time it will not ask.
+Android întreabă pe ecranul telefonului dacă aplicația poate folosi „{}”. Aplicația nu poate muta întrebarea în DeX.\n\nCu „Ține minte” răspunzi o singură dată pentru fiecare aparat.	Android asks on the phone screen whether the app may use "{}". The app cannot move the question to DeX.\n\nWith "Remember" you answer only once for each device.
+Ține minte	Remember
+Ține minte aparatele	Remember the devices
+Aparatul nu mai este conectat	The device is no longer connected
+Permisiunea USB	USB permission
+Când Android întreabă, bifează căsuța pentru deschidere automată și apasă OK. Apoi aparatul merge direct, și în DeX. Fără acea bifă, Android poate întreba la fiecare conectare.	When Android asks, tick the box for automatic opening and press OK. After that the device works directly, in DeX too. Without that tick, Android may ask at every connection.
+În DeX, întrebarea poate apărea numai pe telefon. Android alege ecranul, nu aplicația.	In DeX the question may appear only on the phone. Android chooses the screen, not the app.
+■  Oprește	■  Stop
+▶  Pornește	▶  Start
+Oprește sau pornește receptorul	Stop or start the receiver
+Tot ecranul	Full screen
+‹ Înapoi	‹ Back
+Pagina ▾	Page ▾
+Pagina anterioară sau lista de receptoare	Previous page or the list of receivers
+Înapoi la lista de receptoare; sunetul continuă	Back to the list of receivers; the sound continues
+Reîncarcă, schimbă mărimea, rotește	Reload, change the size, rotate
+Reîncarcă pagina	Reload the page
+Schimbă mărimea	Change the size
+Rotește ecranul	Rotate the screen
+Oprit • {}	Stopped • {}
+Alege un receptor din listă.	Choose a receiver from the list.
+Cataloage și altă adresă	Catalogues and another address
+{}\nDacă nu auzi nimic, atinge butonul de sunet din pagină.	{}\nIf you hear nothing, tap the sound button in the page.
+Ascultă online, fără antenă	Listen online, no antenna
+Alte receptoare	Other receivers
+Scrie o frecvență între 10489,500 și 10490,000 MHz	Type a frequency between 10489.500 and 10490.000 MHz

@@ -66,7 +66,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             fun connect(){if(!manager.hasPermission(dev)){status.text="USB refuzat";return}
                 task("Conectare…"){port?.close();port=null;connectionProfile="";backup=null;backupSaved=false;restored=null;k5version=""
                     val opened=UsbBinaryPort.open(manager,dev,speed,if(p=="yaesu")2 else 1);if(!active){opened.close();return@task};port=opened;connectionProfile=p;msg("USB conectat • $speed baud • $p")}}
-            if(manager.hasPermission(dev))connect()else{pending={connect()};manager.requestPermission(dev,PendingIntent.getBroadcast(a,7936,Intent(action).setPackage(a.packageName),PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0)))}
+            if(manager.hasPermission(dev))connect()else{pending={connect()};UsbAccess.request(a, manager, dev, 7936, action)}
         })
         ui.put(cc,ui.button("Deconectează"){if(!busy){port?.close();port=null;connectionProfile="";backup=null;backupSaved=false;status.text="Deconectat"}})
         val cat=ui.card(root,"CAT • FT-857 / FT-897")

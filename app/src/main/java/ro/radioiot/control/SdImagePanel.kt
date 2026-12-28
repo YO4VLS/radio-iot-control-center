@@ -50,7 +50,7 @@ class SdImagePanel(private val a:Activity,private val parent:LinearLayout){
                     }
                 }catch(e:Exception){show("Verificare USB: ${e.message}");a.runOnUiThread{busy=false}}}
             }
-            if(manager.hasPermission(d))identify()else{pending={identify()};manager.requestPermission(d,PendingIntent.getBroadcast(a,7828,Intent(action).setPackage(a.packageName),PendingIntent.FLAG_UPDATE_CURRENT or if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0))}
+            if(manager.hasPermission(d))identify()else{pending={identify()};UsbAccess.request(a, manager, d, 7828, action)}
         })
         ui.put(c,ui.button("Anulează operația"){cancelled=true;status.text="Anulare solicitată. Dacă scrierea începuse, cardul poate fi incomplet."})
     }
