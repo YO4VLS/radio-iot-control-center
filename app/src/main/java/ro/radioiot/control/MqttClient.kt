@@ -15,7 +15,7 @@ object MqttWire{
         return packet(0x10,body)
     }
 }
-class MqttClient(private val status:(String)->Unit,private val message:(String,String)->Unit){
+class MqttClient(private val status:(String)->Unit,private val message:(String,String)->Unit,private val bytes:((String,ByteArray,Boolean)->Unit)?=null){
     @Volatile private var socket:Socket?=null
     @Volatile private var ready=false
     @Volatile private var cancelled=false
@@ -84,6 +84,7 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
                 val qos=(h shr 1) and 3
                 require(n>0&&qos in 0..2&&2+n+(if(qos==0)0 else 2)<=b.size)
                 val topic=String(b,2,n,Charsets.UTF_8);val off=2+n+(if(qos==0)0 else 2)
+                if(bytes!=null&&qos==0){bytes.invoke(topic,b.copyOfRange(off,b.size),h and 1!=0);return}
                 val msg=String(b,off,b.size-off,Charsets.UTF_8).take(8192)
                 when(qos){
                     0->message(topic,msg)
@@ -111,5 +112,6 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
         send(MqttWire.packet(0x30 or (qos shl 1),MqttWire.utf(topic)+(if(qos==0)byteArrayOf()else idBytes(pid))+payload.toByteArray(Charsets.UTF_8)))
         status(if(qos==0)"Publicat QoS 0 • fără confirmare" else "Aștept confirmare QoS $qos #$pid")
     }
+    @Synchronized fun publishBytes(topic:String,payload:ByteArray,kept:Boolean){check(ready);require(topic.isNotBlank()&&!topic.contains('#')&&!topic.contains('+')&&payload.size<=65536);send(MqttWire.packet(0x30 or (if(kept)1 else 0),MqttWire.utf(topic)+payload))}
     fun close(){cancelled=true;ready=false;runCatching{socket?.close()}}
 }

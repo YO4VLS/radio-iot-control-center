@@ -5,7 +5,7 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
 ## Sursa curentă: v0.65.0 (build 70)
-Modul nou Meshtastic: mesaje, noduri, canale și hartă pentru un nod legat prin Bluetooth, USB sau rețea. Vocea din casca Bluetooth poate ajunge la stațiile cu sunet prin USB. Verificat numai cu un nod simulat.
+Meshtastic și MeshCore se folosesc complet din aplicație: mesaje, noduri, hartă, toate setările, trasee, administrarea nodurilor la distanță. Pagina nouă „Mesh” le pune la un loc. Vocea din casca Bluetooth poate ajunge la stațiile cu sunet prin USB. Verificat numai cu noduri simulate.
 
 ### Versiunea anterioară: v0.64.0 (build 69)
 O trecere de satelit se poate înregistra întreagă, imaginile SSTV sunt prinse și salvate singure, iar pagina nouă „Înregistrări și spațiu” arată ce păstrează aplicația și te lasă să ștergi. Se calculează și sateliții cu orbită înaltă. Încă neîncercat la o trecere reală.

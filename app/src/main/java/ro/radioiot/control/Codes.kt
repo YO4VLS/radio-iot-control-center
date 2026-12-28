@@ -13,6 +13,8 @@ import java.util.Locale
 sealed class CodeContent {
     data class MeshChannel(val name: String, val secret: String, val region: String) : CodeContent()
     data class MeshContact(val name: String, val key: String, val type: Int) : CodeContent()
+    data class MeshtasticChannels(val url: String) : CodeContent()
+    data class MeshtasticContact(val url: String) : CodeContent()
     data class Wifi(val name: String, val password: String, val security: String, val hidden: Boolean) : CodeContent()
     data class Link(val url: String, val host: String) : CodeContent()
     data class Place(val lat: Double, val lon: Double) : CodeContent()
@@ -50,6 +52,8 @@ object Codes {
         return runCatching { when {
             low.startsWith("meshcore://channel/add?") -> { val q = query(s); val k = q.getValue("secret").lowercase(Locale.ROOT); require(k.matches(Regex("[0-9a-f]{32}")) && k.any { it != '0' }); CodeContent.MeshChannel(title(q.getValue("name")), k, q["region_scope"].orEmpty().take(40)) }
             low.startsWith("meshcore://contact/add?") -> { val q = query(s); val k = q.getValue("public_key").lowercase(Locale.ROOT); require(k.matches(Regex("[0-9a-f]{64}"))); val type = q["type"]?.toInt() ?: 1; require(type in 1..4); CodeContent.MeshContact(title(q.getValue("name")), k, type) }
+            MtLink.readChannels(s) != null -> CodeContent.MeshtasticChannels(s)
+            MtLink.readContact(s) != null -> CodeContent.MeshtasticContact(s)
             low.startsWith("wifi:") -> wifi(s)
             low.startsWith("otpauth:") || low.startsWith("otpauth-migration:") -> CodeContent.SignIn
             low.startsWith("geo:") -> { val (a, b) = s.substring(4).substringBefore('?').substringBefore(';').split(",").map { it.toDouble() }; require(a in -90.0..90.0 && b in -180.0..180.0); CodeContent.Place(a, b) }

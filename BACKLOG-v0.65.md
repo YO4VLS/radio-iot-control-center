@@ -478,7 +478,7 @@ De făcut sau de confirmat:
 - [ ] Telefon: SDR online pe KiwiSDR, OpenWebRX și WebSDR; butonul „Mărime” și rotirea.
 - [ ] Heltec V3 real: Bluetooth cu PIN, USB și WiFi; mesaje, canale, confirmări.
 - [ ] Heltec V3 real: poziția telefonului văzută de alt nod, apoi ascunderea ei.
-- [ ] MeshCore: camere cu parolă, administrarea repetoarelor la distanță, trasarea drumului, contacte favorite, regiuni. (Codurile QR: implementate în v0.44.)
+- [x] (făcut în v0.65, neprobat cu nod real) MeshCore: camere cu parolă, administrarea repetoarelor la distanță, trasarea drumului, contacte favorite, regiuni. (Codurile QR: implementate în v0.44.)
 - [ ] MeshCore: conexiune și notificări în fundal, cu ecranul stins.
 - [ ] MeshCore: cheia de identitate și resetarea din fabrică nu sunt incluse; sunt operații distructive, de decis cu proprietarul.
 - Spectru 2,4 GHz cu HackRF, Bluetooth Classic, drone Remote ID, NFC și indiciu de bruiaj GPS: aprobate la 24 decembrie, vezi v0.37.0.
@@ -602,7 +602,7 @@ De făcut sau de confirmat:
 - [ ] Camera pe Samsung, pe Blackview și în DeX: pornire, orientare, focalizare, lanternă, distanța de citire.
 - [ ] Schimb de coduri cu aplicația oficială MeshCore, în ambele sensuri, cu un nod real.
 - [ ] Salvarea unei rețele Wi-Fi din cod, pe Android 11 sau mai nou.
-- [ ] Codul oficial MeshCore cu regiune: regiunea este afișată, dar nu este scrisă în nod.
+- [x] (făcut în v0.65) Codul oficial MeshCore cu regiune: regiunea se folosește la conversația canalului adăugat.
 - [ ] Salvarea sau trimiterea codului creat ca imagine.
 
 ## v0.43.0 (build 47) — repetoare pe hartă, radiosonde M10 / M20 / DFM, 25 decembrie 2026
@@ -1008,12 +1008,23 @@ Rămas:
 ## v0.65.0 (build 70) — Meshtastic și vocea din cască, 28 decembrie 2026
 Făcut, verificat numai cu un nod simulat, teste și ecrane simulate:
 - Modul Meshtastic: Bluetooth, USB, rețea; mesaje cu confirmare, noduri, canale, hartă, trimiterea poziției, istoric păstrat și șters la cerere.
+- Meshtastic și MeshCore complete, fără aplicațiile lor: toate setările, canale și contacte prin cod QR, trasee, reacții, puncte pe hartă, camere și repetoare cu parolă, administrare la distanță, regiuni, statistici, fundal și reconectare.
+- Pagina „Mesh”: un singur loc pentru ambele rețele, cu recunoașterea automată a nodului.
 - Vocea din casca Bluetooth sau din telefon spre stațiile cu sunet prin USB, în „Ascultă trecerea”.
 
 Rămas:
 - [ ] Probă cu un nod Meshtastic real prin Bluetooth: PIN, citirea nodurilor, mesaj primit și trimis, revenirea după repornirea nodului.
 - [ ] Probă cu un nod Meshtastic real prin cablu USB și prin Wi-Fi.
 - [ ] Probă voce din cască spre FT-991A sau altă stație cu sunet prin USB, pe sarcină artificială: meniurile stației, nivelul, întârzierea, zgomotul din cablu.
-- [ ] Meshtastic în fundal cu ecranul stins și reconectare singură, ca la MeshCore.
-- [ ] Setările nodului Meshtastic din aplicație (regiune, nume, canale, cod QR de canal), numai cu confirmare la fiecare scriere.
-- [ ] Traceroute Meshtastic: pe unde trece un mesaj.
+- [x] (făcut, neprobat cu nod real) Meshtastic în fundal cu ecranul stins și reconectare singură, ca la MeshCore.
+- [x] (făcut, neprobat cu nod real) Setările nodului Meshtastic din aplicație (regiune, nume, canale, cod QR de canal), numai cu confirmare la fiecare scriere.
+- [x] (făcut, neprobat cu nod real) Traceroute Meshtastic: pe unde trece un mesaj.
+- [ ] Probă MeshCore real: autentificare la cameră și la repetor, consolă, căutarea și măsurarea drumului, regiuni.
+- [ ] Probă administrare Meshtastic la distanță, cu două noduri ale proprietarului.
+- [ ] Probă recunoaștere automată prin cablu USB, cu fiecare fel de nod.
+- [ ] Probă punte MQTT prin telefon, cu serverul propriu.
+- [ ] Decizia proprietarului: exportul și importul cheii private, resetarea din fabrică, păstrarea parolelor în telefon.
+- [ ] Actualizarea firmware-ului nodurilor din aplicație.
+- [ ] Un repetor MeshCore administrat prin cablu USB.
+- [ ] Două noduri Meshtastic conectate deodată; grafice de telemetrie și traseul pozițiilor în timp.
+- [ ] Verificarea cheii unui contact Meshtastic prin numere citite la voce.

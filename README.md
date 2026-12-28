@@ -5,7 +5,7 @@ Open-source Android toolkit for amateur radio, SDR and connected devices, design
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
 ## Current source — v0.65.0 (build 70)
-New Meshtastic module: messages, nodes, channels and map of a node connected by Bluetooth, USB or network. The voice of a Bluetooth headset can reach stations with USB sound. Checked only with a simulated node.
+Meshtastic and MeshCore can be used completely from the application: messages, nodes, map, all settings, routes, administration of distant nodes. The new page "Mesh" puts both together. The voice of a Bluetooth headset can reach stations with USB sound. Checked only with simulated nodes.
 
 ### Previous — v0.64.0 (build 69)
 A whole satellite pass can be recorded, SSTV pictures are caught and saved by themselves, and the new page "Înregistrări și spațiu" shows what the application keeps and lets the owner delete it. Satellites with high orbits are computed too. Not tried yet on a real pass.
