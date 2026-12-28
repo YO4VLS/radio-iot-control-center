@@ -268,7 +268,7 @@ class SmokeInstrumentation : Instrumentation() {
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","Mesh","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
-                "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
+                "Echipamente","USB Analyzer","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
                 "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
@@ -382,7 +382,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:Radio");click("module:APRS");click("nav:Acasă")
                 click("nav:group:Rețea");click("module:Rețea");click("nav:Acasă")
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
-                click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
+                click("nav:group:Instrumente");click("module:USB Analyzer");click("nav:Acasă")
             }
             // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
             click("module:SDR")
@@ -639,6 +639,14 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check(find(viewRoot()){it is TextView&&"MSi001" in it.text}!=null){"Model explanation"}
                 SdrDiag.result=SdrMeasure(SdrCatalog.find(0x0bda,0x2838)!!,"0bda:2838","Realtek","RTL2838UHIDIR","00000001",3,Eeprom(ByteArray(256){-1}),true,true,listOf(100.0 to 2),stream=SdrMeasure.Stream(24_000_000,0,5000,2_400_000))}
             click("nav:Acasă");click("module:Diagnostic SDR");runOnMainSync{check(find(viewRoot()){it.tag=="sdrdiag:result"&&it.isShown}!=null){"Diagnosis result"};check(find(viewRoot()){it.tag=="sdrdiag:report"}!=null);SdrDiag.result=null;assertHealthy()}
+            // USB Analyzer: opens without a device; a disk kept in memory shows its partition and the typed confirmation. Nothing real is written.
+            click("nav:Acasă");click("module:USB Analyzer");runOnMainSync{check(find(viewRoot()){it.tag=="usb:title"}!=null){"USB page"};assertHealthy()};click("usb:tab2");click("usb:tab1");runOnMainSync{check(find(viewRoot()){it.tag=="disk:list"}!=null){"External disks"}
+                val disk=object:Blocks(){override val block=512;override val count=2_000_000L;val mem=HashMap<Long,ByteArray>();override fun read(lba:Long,n:Int)=ByteArray(n*512).also{o->for(i in 0 until n)mem[lba+i]?.copyInto(o,i*512)};override fun write(lba:Long,data:ByteArray){for(i in 0 until data.size/512)mem[lba+i]=data.copyOfRange(i*512,i*512+512)}}
+                for(k in DiskFormat.Kind.entries)DiskFormat.run(disk,k,"Probă",1);val map=DiskReader.map(disk);val p=map.parts.single();check(p.fs==FsKind.EXFAT&&p.label=="Probă"){"Formatted on Android: ${p.fs} ${p.label}"}
+                DiskJob.preview(UsbDisk.Slot(0,"Test disk",true,512,disk.count,false,0,""),map,mapOf(1 to VolumeChecker.check(disk.part(p.start,p.count),p.fs)),emptyList())}
+            waitForIdleSync();runOnMainSync{for(t in listOf("disk:open","disk:part","disk:erase","disk:quick","disk:release"))check(find(viewRoot()){it.tag==t}!=null){t}};click("disk:format");waitFor("Typed confirmation before formatting"){windows().any{w->find(w){it.tag=="disk:confirm"}!=null}}
+            runOnMainSync{val w=windows().first{w->find(w){it.tag=="disk:confirm"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!DiskJob.running)};waitForIdleSync()
+            click("disk:release");runOnMainSync{check(find(viewRoot()){it.tag=="disk:list"}!=null){"Disk given back"};assertHealthy()}
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}

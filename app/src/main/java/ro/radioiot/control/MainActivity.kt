@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             Module("Echipamente","Inventar local și notițe","inventory"),
             Module("Coduri QR","Scanează etichete, Wi-Fi și MeshCore; creează coduri","qr"),
             Module("Diagnostic SDR","Ce receptor ai, dacă merge și ce poți face cu el","search"),
-            Module("USB diagnostic","Detectează dispozitivele OTG","usb"),
+            Module("USB Analyzer","Ce ai pe USB, cât de bună e legătura, stickuri și SSD-uri","usb"),
             Module("USB Serial","Consolă CDC ACM / CP210x","terminal"),
             Module("Consolă TCP","Terminal pentru MeshCore și alte servere","terminal"),
             Module("Firmware","Catalog, descărcări și ESP32-S3","chip"),
@@ -318,6 +318,7 @@ class MainActivity : Activity() {
             AppLog.event(this@MainActivity, "USB", "$kind vid=%04x pid=%04x clasă=%d interfețe=%d nume=%s".format(
                 dev.vendorId, dev.productId, dev.deviceClass, dev.interfaceCount, dev.deviceName))
             sdrDiagPanel?.list()
+            val on=intent.action==UsbManager.ACTION_USB_DEVICE_ATTACHED;UsbHistory.note(this@MainActivity,on,dev);if(!on)DiskJob.gone(dev.deviceName);usbPage?.event(on,dev)
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) offerDiagnostic(dev.vendorId, dev.productId, dev.productName.orEmpty()) else { sdrOffer?.dismiss(); sdrOffer = null }
         }
     }
@@ -335,7 +336,7 @@ class MainActivity : Activity() {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
         AppLog.deviceHeader(this);AppLog.event(this,"USB","la pornire: ${LogTrail.usb(this)}")
-        SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{WeatherUpdates.keep(this)}
+        SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{UsbHistory.rename(this)};runCatching{WeatherUpdates.keep(this)}
         val usbFilter = android.content.IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
@@ -389,10 +390,12 @@ class MainActivity : Activity() {
     }
     private val ownPlace by lazy{OwnPlace.Follower(this)}
     private var sdrDiagPanel:SdrDiagPanel?=null
+    private var usbPage:UsbPage?=null
     /** The receiver can serve one task at a time. */
-    private fun sdrDiagBusy()=when{txActive->"Oprește mai întâi emisia";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția din SDR";else->null}
+    private fun sdrDiagBusy()=when{LinkTest.running->"Oprește mai întâi testul de legătură USB";txActive->"Oprește mai întâi emisia";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția din SDR";else->null}
     private fun closePanels() {
         safeClose("Diagnostic SDR"){sdrDiagPanel?.close()};sdrDiagPanel=null
+        safeClose("USB Analyzer"){usbPage?.close()};usbPage=null
         safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null
         safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
         safeClose("MeshCore"){meshPanel?.close()};meshPanel=null;safeClose("Meshtastic"){meshtasticPanel?.close()};meshtasticPanel=null;safeClose("Mesh"){meshPage?.close()};meshPage=null
@@ -667,7 +670,7 @@ class MainActivity : Activity() {
                 "Diagnostic SDR" -> sdrDiagPanel=SdrDiagPanel(this,body,{sdrDiagBusy()},{navigate(it)}).also{it.render()}
                 "Consolă TCP" -> tcp()
                 "Home Assistant" -> ha()
-                "USB diagnostic" -> usb()
+                "USB Analyzer" -> usbPage=UsbPage(this,body,{sdrDiagBusy()},{navigate(it)},::keepUsb).also{it.render()}
                 "SDR" -> sdr()
                 "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body,footer,::listenOn);audioDecoder?.render()}
                 "RF Analyzer" -> {
@@ -1027,14 +1030,14 @@ class MainActivity : Activity() {
         live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else fg)
         live.show("Consolă TCP",v("tcp"),if(v("tcp")=="Conectat")goodStatus else muted)
         live.show("MeshCore Companion",if(meshcoreMessageAt>0)"Ultimul mesaj ${checkedTime(meshcoreMessageAt)}" else "")
-        live.show("Echipamente","${records.length()} în inventar");live.show("USB diagnostic",if(usbCount==0)"Nimic conectat" else "$usbCount conectate",if(usbCount==0)muted else goodStatus)
+        live.show("Echipamente","${records.length()} în inventar");live.show("USB Analyzer",if(usbCount==0)"Nimic conectat" else "$usbCount conectate",if(usbCount==0)muted else goodStatus)
         val hack=runCatching{getSystemService(UsbManager::class.java)?.deviceList?.values?.any{HackRfRx.matches(it)}==true}.getOrDefault(false)
         live.show("Emisie HackRF",if(hack)"HackRF conectat" else "HackRF neconectat",if(hack)goodStatus else muted)
     }
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
-    private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true)
+    private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true||DiskJob.writing)
     private var homeClock:Pair<TextView,TextView>?=null
     private fun home(){
         val date=text("",20f,fg,true).apply{tag="home:date"};val clock=text("",13f,muted).apply{tag="home:clock";fontFeatureSettings="tnum"};homeClock=date to clock
@@ -1060,7 +1063,7 @@ class MainActivity : Activity() {
                     navigate(when(i){0->"MeshCore Companion";1->"Consolă TCP";else->"MQTT"})
                 }.setNegativeButton("Renunță",null).show()
             },
-            dashboardMetric("USB OTG","usb"){navigate("USB diagnostic")},
+            dashboardMetric("USB OTG","usb"){navigate("USB Analyzer")},
             dashboardMetric("Inventar","inventory"){navigate("Echipamente")}
         )
         val columns=HomePlan.columns(contentDp/DesktopLayout.columns(contentDp),wide)
@@ -1293,25 +1296,7 @@ class MainActivity : Activity() {
             }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Citirea a eșuat. Verifică adresa, TLS și autentificarea.";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}
         }
     }
-    private fun usb(){
-        title("USB diagnostic","Detectare USB Host și scurtături către module. Fără scriere automată.")
-        put(body,button("Actualizează lista"){draw()})
-        val manager=getSystemService(USB_SERVICE) as UsbManager
-        if(manager.deviceList.isEmpty())put(body,text("Niciun dispozitiv USB detectat. Conectează adaptorul OTG sau hub-ul.",15f,muted))
-        manager.deviceList.values.forEach{d->
-            val vid="%04X".format(d.vendorId);val pid="%04X".format(d.productId)
-            val hint=HostInventory.usbHint(d.productName.orEmpty(),"$vid:$pid",d.manufacturerName.orEmpty())
-            val c=card(body,hint.ifBlank{d.productName ?: "Dispozitiv USB"},"VID $vid • PID $pid")
-            if(hint.isNotBlank())put(c,text(d.productName.orEmpty(),13f,muted),0)
-            if((0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==android.hardware.usb.UsbConstants.USB_CLASS_AUDIO})put(c,text("Interfață audio USB; modelul radio nu rezultă doar din clasa audio.",13f,muted),0)
-            put(c,text("Interfețe: ${d.interfaceCount} • Clasă: ${d.deviceClass}",14f,muted),0)
-            put(c,text("Producător: "+(d.manufacturerName?:"Necunoscut")+" • Serie: "+(runCatching{d.serialNumber}.getOrNull()?:"Indisponibilă"),13f,muted))
-            if(HackRfRx.matches(d)||RtlNativeRx.matches(d))put(c,button("Deschide în SDR"){navigate("SDR")})
-            if(SdrCatalog.find(d.vendorId,d.productId,d.productName.orEmpty())!=null)put(c,button("Diagnostic SDR"){navigate("Diagnostic SDR")})
-            if((0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==android.hardware.usb.UsbConstants.USB_CLASS_CDC_DATA})put(c,button("NanoVNA / tinySA"){navigate("Instrumente RF")})
-            put(c,button("Adaugă în inventar"){offerInventory(d.productName?:"USB $vid:$pid","USB","USB $vid:$pid",d.manufacturerName?:"")})
-        }
-    }
+    private fun keepUsb(d:android.hardware.usb.UsbDevice){val id="%04X:%04X".format(d.vendorId,d.productId);offerInventory(d.productName?:"USB $id","USB","USB $id",d.manufacturerName?:"")}
     private fun stopLocalSdr(){
         sdrGeneration++;txToken++;txActive=false;sdrDemo=false;sdrIsSweep=false;sdrHandler.removeCallbacksAndMessages(null)
         val audio=sdrLastAudio;sdrLastAudio=null;if(audio!=null)runCatching{worker.execute{runCatching{audio.close()}}}
