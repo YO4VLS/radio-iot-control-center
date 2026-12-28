@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 
 /** Contact log with ADIF exchange, locators and RF calculators. Works offline; nothing is uploaded. */
 class HamToolsPanel(private val a: Activity, private val root: LinearLayout, private val listen: (Long, RxMode) -> Unit = { _, _ -> }, private val go: (String) -> Unit = {}) {
-    companion object { const val ADIF_IN = 7961; const val ADIF_OUT = 7962; /** Set by the home card, to open the page at the nearest repeaters. */ var near = false }
+    companion object { const val ADIF_IN = 7961; const val ADIF_OUT = 7962; /** Set by the home card, to open the page at the nearest repeaters. */ var near = false; var portable = false }
     private val ui = PanelUi(a)
     private val prefs = a.getSharedPreferences(AppTheme.PREFS, Activity.MODE_PRIVATE)
     private val store = QsoStore(File(a.filesDir, "qso/log.adi"))
@@ -63,7 +63,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
     fun render() {
         ui.put(root, ui.text("Unelte radioamator", 26f, true), 4)
         clock = ui.text("", 15f).also { ui.put(root, it, 12) }; utc.run()
-        nearby(); qsoForm(); qsoList(); locators(); repeaters(); plan(); tones(); calculators()
+        nearby(); portableList(); qsoForm(); qsoList(); locators(); repeaters(); plan(); tones(); calculators()
         io.execute {
             val result = runCatching { store.load() }
             main.post { if (!closed) result.onSuccess { log = it; ready = true; refresh() }.onFailure { count.text = "Jurnalul QSO nu poate fi citit: ${it.message}. Nu se salvează nimic peste el." } }
@@ -80,6 +80,23 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
             state.text = if (at == null) "Permite poziția sau completează „Locatorul meu” ca să le vezi pe cele apropiate." else if (near.isEmpty()) Repeater.NONE else if (OwnPlace.following(a)) "Lista se schimbă pe măsură ce te deplasezi. Atinge un repetor pentru ascultare și hartă." else "Față de locatorul ${Station.locator(a)}. Atinge un repetor pentru ascultare și hartă."
             near.forEach { r -> ui.put(out, ui.button(r.nearLine(at, today), ButtonKind.NORMAL) { showRepeater(r, at) }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) } } }
         io.execute { val r = runCatching { Repeater.load(a) }; main.post { if (!closed) r.onSuccess { all = it; follow?.invoke() }.onFailure { state.text = "Lista nu poate fi citită: ${it.message}" } } }
+    }
+    /** Repeaters that the terrain lets through from here, also distant ones on mountains. */
+    private fun portableList() {
+        val start = portable; if (start) { portable = false; prefs.edit().putBoolean("fold:ham:portable", true).apply() }
+        val c = ui.foldCard(root, "Repetoare din portabil", "ham:portable", open = false); val state = ui.text("", 13f).apply { tag = "ham:portable:state" }; val out = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; tag = "ham:portable:list" }
+        var kit = Portable.Kit.entries[prefs.getInt("portableKit", 0).coerceIn(0, 2)]; var all: List<Repeater> = emptyList(); var ground: List<Portable.Ground>? = null; var at: Pair<Double, Double>? = null; var full = false; var working = false
+        fun draw() { val g = ground ?: return; val from = at ?: return; out.removeAllViews(); val l = Portable.find(all, from, g, kit); val today = format("yyyy-MM-dd"); val good = l.count { it.good }
+            state.text = (if (l.isEmpty()) "Niciun repetor cu șanse de aici. Încearcă dintr-un loc mai înalt." else "$good cu șanse bune, ${l.size - good} posibile. Primele sunt cele de pe înălțimi.") + " Calculat pentru ${kit.detail}. Este o estimare: clădirile, pădurea și starea repetorului nu sunt știute."
+            (if (full) l else l.take(15)).forEach { f -> ui.put(out, ui.button(f.r.nearLine(from, today) + "\n" + f.words(), ButtonKind.NORMAL) { showRepeater(f.r, from) }.apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL }, 4) }
+            if (!full && l.size > 15) ui.put(out, ui.button("Arată toate cele ${l.size}", ButtonKind.NORMAL) { full = true; draw() }.apply { tag = "ham:portable:all" }, 0) }
+        fun search() { val from = OwnPlace.position(a); if (working) return; if (from == null) { state.text = "Permite poziția sau completează „Locatorul meu”."; return }; working = true; full = false; out.removeAllViews(); state.text = "Citesc lista…"
+            Thread { val r = runCatching { all = Repeater.load(a); TerrainStore(a).around(from, Portable.sites(all, from), { closed }) { i, n -> main.post { if (!closed) state.text = "Verific relieful: locul $i din $n" } } }
+                main.post { if (!closed) { working = false; r.onSuccess { ground = it; at = from; if (it.isEmpty()) state.text = Repeater.NONE else draw() }.onFailure { state.text = "Relieful nu a putut fi citit: ${it.message}. Verifică internetul și încearcă din nou." } } } }.start() }
+        ui.put(c, ui.text("Caut până la 200 km, după relieful dintre tine și repetor. Prima căutare descarcă câțiva MB.", 13f), 6)
+        val chips = Portable.Kit.entries.map { k -> k to ui.chip(k.title) {}.apply { tag = "ham:portable:${k.name}" } }; chips.forEach { (k, b) -> ui.mark(b, k == kit); b.setOnClickListener { kit = k; prefs.edit().putInt("portableKit", k.ordinal).apply(); chips.forEach { (x, y) -> ui.mark(y, x == k) }; draw() } }
+        ui.rows(c, chips.map { it.second }, 3, 4); ui.put(c, ui.button("Caută repetoare de aici", ButtonKind.PRIMARY) { search() }.apply { tag = "ham:portable:find" }, 6); ui.put(c, state, 4); ui.put(c, out, 0)
+        if (start) { search(); c.post { (c.parent as? android.view.View)?.let { p -> p.requestRectangleOnScreen(android.graphics.Rect(0, 0, p.width, p.height), true) } } }
     }
     private fun showRepeater(r: Repeater, from: Pair<Double, Double>?) { val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }; lateinit var d: AlertDialog
         fun act(name: String, t: String, main: Boolean = false, f: () -> Unit) = ui.button(name, if (main) ButtonKind.PRIMARY else ButtonKind.NORMAL) { d.dismiss(); f() }.apply { tag = t }

@@ -647,6 +647,15 @@ class SmokeInstrumentation : Instrumentation() {
             waitForIdleSync();runOnMainSync{for(t in listOf("disk:open","disk:part","disk:erase","disk:quick","disk:release"))check(find(viewRoot()){it.tag==t}!=null){t}};click("disk:format");waitFor("Typed confirmation before formatting"){windows().any{w->find(w){it.tag=="disk:confirm"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="disk:confirm"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!DiskJob.running)};waitForIdleSync()
             click("disk:release");runOnMainSync{check(find(viewRoot()){it.tag=="disk:list"}!=null){"Disk given back"};assertHealthy()}
+            // Board check: every family opens, a stored network report is shown and the SSH algorithms used on Android exist. Nothing is contacted.
+            click("usb:tab3");for(f in listOf("ORANGE","ESP","PICO","OTHER","RASPBERRY")){click("board:family:$f");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it.tag=="board:wait"}!=null){"Waiting for a board: $f"};assertHealthy()}}
+            runOnMainSync{check(find(viewRoot()){it.tag=="board:password"}!=null&&find(viewRoot()){it.tag=="board:check"}!=null){"Network test"}}
+            // The SSH client starts a real handshake with a local socket; its offer must contain algorithms every current OpenSSH accepts.
+            java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1")).use{server->val offer=java.util.concurrent.CompletableFuture<String>()
+                Thread{runCatching{server.accept().use{c->c.soTimeout=10_000;c.getOutputStream().write("SSH-2.0-Smoke\r\n".toByteArray());c.getOutputStream().flush();val got=java.io.ByteArrayOutputStream();val b=ByteArray(4096)
+                    while("hmac-sha2-256" !in got.toString("ISO-8859-1")){val n=c.getInputStream().read(b);if(n<0)break;got.write(b,0,n)};got.toString("ISO-8859-1")}}.onSuccess{offer.complete(it)}.onFailure{offer.completeExceptionally(it)}}.start()
+                val end=runCatching{BoardSsh("127.0.0.1",server.localPort,"smoke","smoke".toByteArray(),null).run("true",5)};check(end.isFailure){"SSH without a server"}
+                val text=offer.get(15,java.util.concurrent.TimeUnit.SECONDS);for(k in listOf("ecdh-sha2-nistp256","ecdsa-sha2-nistp256","rsa-sha2-512","aes128-ctr","hmac-sha2-256"))check(k in text){"SSH offer without $k: ${end.exceptionOrNull()}"};check("smoke" !in text){"Password before the board was accepted"}}
             // Radiosonde: a stored track is listed and drawn; the preset only prepares the receiver.
             runOnMainSync{for(i in 0..8)SondeStore.record(SondeFrame("SMOKE123",i,lat=45.0+i*.01,lon=26.0,alt=9000.0+i*100),System.currentTimeMillis()-60_000+i*5000,402_700_000L)}
             click("nav:Acasă");click("module:Radiosonde");runOnMainSync{check(find(viewRoot()){it.tag=="sonde:SMOKE123"}!=null){"Radiosonde card"};check(find(viewRoot()){it is AprsMapView&&it.isShown}!=null){"Radiosonde map"};SondeStore.clear(a)}
@@ -672,19 +681,25 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("nav:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("test automat")}!=null){"Problems are not shown"}}
             // v0.61: home place and mode, the card on the home page and the nearest repeaters, for a public place in the city centre.
-            homePrefs.edit().putString("hamLocator","KN34BK").putString("homeLocator","KN44HE").putBoolean("satGps",false).commit();click("nav:Acasă");shows("where:title","KN34BK • scris de tine")
-            click("where:HOME");shows("where:title","KN44HE • Acasă");check(OwnPlace.mode(a)==PlaceMode.HOME&&Station.locator(a)=="KN44HE"){"Home mode"}
+            homePrefs.edit().putString("hamLocator","KN34BK").putString("homeLocator","KN44HE").putBoolean("satGps",false).commit();click("nav:Acasă");shows("where:title","KN34BK • pus manual")
+            click("where:qth:0");shows("where:title","KN44HE • Acasă");check(OwnPlace.mode(a)==PlaceMode.HOME&&Station.locator(a)=="KN44HE"){"Home mode"}
             waitFor("Place card without sun and repeater"){(find(viewRoot()){it.tag=="where:about"} as TextView).text.contains("Apus")&&(find(viewRoot()){it.tag=="where:repeater"} as TextView).text.contains("MHz")}
+            runOnMainSync{check(find(viewRoot()){it.tag=="where:portable"}?.isShown==true&&find(viewRoot()){it.tag=="where:add"}?.isShown==true){"Portable repeaters and new place buttons"}}
             click("where:repeater");waitFor("Nearest repeaters"){(find(viewRoot()){it.tag=="ham:near:list"} as? ViewGroup)?.childCount==5}
             runOnMainSync{assertHealthy();(find(viewRoot()){it.tag=="ham:near:list"} as ViewGroup).getChildAt(0).performClick()};waitFor("Repeater details"){windows().any{w->find(w){it.tag=="ham:rep:details"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="ham:rep:details"}!=null};find(w){it.id==android.R.id.button2}!!.performClick()}
-            click("nav:Setări");set("set:home","kn3");shows("set:mode:state","incomplet");check(OwnPlace.home(a)=="KN44HE");set("set:home","kn34bk12");check(OwnPlace.home(a)=="KN34BK12"&&Station.locator(a)=="KN34BK12"){"Home locator from Settings"}
+            // A second place: a wrong locator keeps the window open, a good one becomes a choice; then it is deleted.
+            click("nav:Setări");click("set:qth:add");fun qth():View?{return windows().firstOrNull{w->find(w){it.tag=="qth:name"}!=null}};waitFor("Place window"){qth()!=null}
+            fun fill(n:String,v:String){runOnMainSync{val w=qth()!!;(find(w){it.tag=="qth:name"} as android.widget.EditText).setText(n);(find(w){it.tag=="qth:locator"} as android.widget.EditText).setText(v);find(w){it.id==android.R.id.button1}!!.performClick()};waitForIdleSync()}
+            fill("Test","kn3");runOnMainSync{check((find(qth()!!){it.tag=="qth:note"} as TextView).text.contains("6 sau 8")){"Wrong locator accepted"}};fill("Test","kn34bk12");waitFor("Place window did not close"){qth()==null}
+            check(OwnPlace.qths(a).map{it.locator}==listOf("KN44HE","KN34BK12")&&OwnPlace.home(a)=="KN44HE"){"Places: ${OwnPlace.qths(a)}"}
+            click("set:mode:qth:1");check(OwnPlace.mode(a)==PlaceMode.HOME&&Station.locator(a)=="KN34BK12"){"Fixed place"}
             click("set:mode:ROAD");check(OwnPlace.mode(a)==PlaceMode.ROAD)
             // Following the phone needs the position, so the question opens when it is not allowed yet; the second run already has the permission.
             run{fun asking()=windows().firstOrNull{w->find(w){it is TextView&&it.text.toString()=="Folosești poziția telefonului?"}!=null}
                 if(StationLocator.allowed(a))runOnMainSync{check(asking()==null){"Position asked although it is allowed"}}
                 else{waitFor("Road mode did not ask for the position"){asking()!=null};runOnMainSync{find(asking()!!){it.id==android.R.id.button2}!!.performClick()};waitFor("Position question did not close"){asking()==null}}}
-            click("nav:Acasă");homePrefs.edit().remove("homeLocator").remove("placeRoad").remove("hamLocator").putBoolean("satGps",false).commit()
+            click("nav:Acasă");homePrefs.edit().remove("homeLocator").remove("qths").remove("placeRoad").remove("hamLocator").putBoolean("satGps",false).commit()
             // The note button works from any page, and one note can be deleted without the others.
             click("nav:Acasă");click("action:note");waitFor("Note window did not open"){windows().any{w->find(w){it.tag=="log:words"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="log:words"}!=null};(find(w){it.tag=="log:words"} as android.widget.EditText).setText("notă de șters");find(w){it.id==android.R.id.button1}!!.performClick()}

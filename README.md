@@ -1,10 +1,10 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.66.0 (build 71)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.67.0 (build 72)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.66.0 (build 71)
+## Current source — v0.67.0 (build 72)
 Meshtastic and MeshCore can be used completely from the application: messages, nodes, map, all settings, routes, administration of distant nodes. The new page "Mesh" puts both together. Two nodes of each kind can be connected at once, for example on 433 and 868 MHz; they are remembered and connected again. The voice of a Bluetooth headset can reach stations with USB sound. Checked only with simulated nodes.
 
 ### Previous — v0.64.0 (build 69)

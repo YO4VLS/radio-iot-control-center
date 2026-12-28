@@ -10,13 +10,18 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Where the locator comes from. [TYPED] is not offered as a choice: it follows from writing a locator by hand. */
 enum class PlaceMode(val title: String, val detail: String) {
-    AUTO("Automat", "Acasă folosesc locatorul de acasă; când pleci, urmez telefonul."), HOME("Acasă", "Folosesc mereu locatorul de acasă, oriunde ai fi."),
-    ROAD("Pe drum", "Urmez mereu telefonul, și acasă."), TYPED("Scris de mână", "Locatorul este cel scris de tine mai sus. Alege un mod ca să îl schimbi.");
-    companion object { val choices = listOf(AUTO, HOME, ROAD) }
+    AUTO("Automat", "Urmez telefonul. Când ești la un QTH salvat, folosesc locatorul lui."), HOME("QTH fix", "Folosesc mereu locatorul acestui QTH, oriunde ai fi."),
+    ROAD("Pe drum", "Urmez mereu telefonul, și lângă un QTH salvat."), TYPED("Pus manual", "Locatorul este cel pus manual. Alege „Automat” ca să urmeze din nou telefonul.");
+    companion object { val choices = listOf(AUTO, ROAD) }
 }
+
+/** One of the places the owner works from. */
+data class Qth(val name: String, val locator: String)
 
 /** The phone's position for the whole application: one agreement, one locator, kept up to date. */
 object OwnPlace {
@@ -36,6 +41,23 @@ object OwnPlace {
     fun background(c: Context) = always(c) && needed(c)
 
     // Home and road
+    /** The saved places; the one from versions with a single home stays as "Acasă". */
+    fun qths(c: Context): List<Qth> = readQths(prefs(c).getString("qths", "").orEmpty()).ifEmpty { home(c).takeIf(::validHome)?.let { listOf(Qth("Acasă", it)) }.orEmpty() }
+    fun readQths(s: String): List<Qth> = runCatching { val a = JSONArray(s); (0 until a.length()).map { a.getJSONObject(it) }.map { Qth(it.getString("name"), it.getString("locator")) }.filter { validHome(it.locator) } }.getOrDefault(emptyList())
+    fun writeQths(l: List<Qth>) = JSONArray(l.map { JSONObject().put("name", it.name).put("locator", it.locator) }).toString()
+    /** What is wrong with a place before it is stored, or null. [at] is the one being changed. */
+    fun wrong(l: List<Qth>, q: Qth, at: Int?) = when { !validHome(q.locator) -> "Locatorul are nevoie de 6 sau 8 caractere, de exemplu KN34AB."; q.name.isBlank() -> "Scrie un nume, de exemplu Acasă sau Cabană."
+        l.withIndex().any { (i, x) -> i != at && x.locator == q.locator } -> "Acest locator este deja salvat."; l.withIndex().any { (i, x) -> i != at && x.name.equals(q.name, true) } -> "Ai deja un QTH cu acest nume."; else -> null }
+    /** Stores the list. A fixed place that was changed stays fixed; one that was deleted gives way to the automatic mode. */
+    fun saveQths(c: Context, l: List<Qth>, changed: Pair<Qth, Qth?>? = null) { val before = mode(c); val old = home(c); val now = if (changed?.first?.locator == old) changed.second?.locator else old
+        prefs(c).edit().putString("qths", if (l.isEmpty()) "" else writeQths(l)).putString("homeLocator", now?.takeIf { n -> l.any { it.locator == n } } ?: l.firstOrNull()?.locator.orEmpty()).apply()
+        if (before == PlaceMode.HOME) { if (now != old) setMode(c, if (now == null) PlaceMode.AUTO else PlaceMode.HOME) }
+        else if (following(c)) setMode(c, if (prefs(c).getBoolean("placeRoad", false)) PlaceMode.ROAD else PlaceMode.AUTO) }
+    /** Works from this place until another choice is made. */
+    fun fix(c: Context, q: Qth) { prefs(c).edit().putString("homeLocator", q.locator).apply(); setMode(c, PlaceMode.HOME) }
+    /** Versions before 0.67 stopped following the phone for good when a locator was typed anywhere, without saying it. Once, this is undone where the phone's position is allowed. */
+    fun automatic(c: Context) { val p = prefs(c); if (p.getBoolean("placeAuto67", false) || !StationLocator.allowed(c)) return; val typed = mode(c) == PlaceMode.TYPED; p.edit().putBoolean("placeAuto67", true).apply()
+        if (typed) { follow(c, true); AppLog.event(c, "POZIȚIE", "Locatorul pus manual urmează din nou telefonul") } }
     fun home(c: Context) = prefs(c).getString("homeLocator", "").orEmpty()
     fun validHome(s: String) = s.length >= 6 && HamMath.validLocator(s)
     fun mode(c: Context) = modeOf(following(c), prefs(c).getBoolean("placeRoad", false), home(c), Station.locator(c))
@@ -44,23 +66,24 @@ object OwnPlace {
         if (m == PlaceMode.TYPED) return; follow(c, m != PlaceMode.HOME); prefs(c).edit().putBoolean("placeRoad", m == PlaceMode.ROAD).apply()
         val now = here?.takeIf { System.currentTimeMillis() - it.at < FRESH }; val s = if (m == PlaceMode.HOME) home(c) else now?.let { square(c, it.lat, it.lon) }
         if (!s.isNullOrBlank() && s != Station.locator(c)) { Station.setLocator(c, s); SatAlerts.refresh(c) }
+        if (m != PlaceMode.HOME && now == null && StationLocator.allowed(c)) update(c) {}
     }
-    fun setHome(c: Context, value: String) { val before = mode(c); prefs(c).edit().putString("homeLocator", value.trim().uppercase(java.util.Locale.ROOT)).apply(); if (before == PlaceMode.HOME && value.isNotBlank()) setMode(c, PlaceMode.HOME) }
+    /** With several places the nearest one is considered. */
+    fun choose(lat: Double, lon: Double, homes: List<String>, road: Boolean, now: String): String =
+        choose(lat, lon, homes.filter(::validHome).minByOrNull { h -> HamMath.center(h).let { (y, x) -> AprsProtocol.distance(y, x, lat, lon) } }.orEmpty(), road, now)
     /** Home reaches 1 km around an eight-character locator and 5 km around a six-character one; leaving needs half as much more, so the locator does not swing at the edge. */
     fun choose(lat: Double, lon: Double, home: String, road: Boolean, now: String): String {
         val limit = (if (home.length >= 8) 1.0 else 5.0) * if (now == home) 1.5 else 1.0
         return if (!road && validHome(home) && HamMath.center(home).let { (y, x) -> AprsProtocol.distance(y, x, lat, lon) } <= limit) home else HamMath.locator(lat, lon)
     }
     /** The locator for a position of the phone; every page that reads the position uses this one. */
-    fun square(c: Context, lat: Double, lon: Double) = choose(lat, lon, home(c), prefs(c).getBoolean("placeRoad", false), Station.locator(c))
-    /** Asks before replacing, with a position good enough for a house. */
-    fun askHome(a: Activity, done: () -> Unit) {
-        fun offer(h: Here) { if (a.isFinishing || a.isDestroyed) return; val s = HamMath.locator(h.lat, h.lon, 4); val old = home(a)
-            AlertDialog.Builder(a).setTitle("Aici este acasă?").setMessage("Locatorul de acasă va fi $s" + (if (old.isBlank()) "." else ", în loc de $old.") + " Rămâne pe telefon. Acasă îl folosesc pe acesta; când pleci, urmez telefonul.")
-                .setNegativeButton("Renunță", null).setPositiveButton("Da, aici") { _, _ -> setHome(a, s); setMode(a, PlaceMode.AUTO); Station.setLocator(a, s); SatAlerts.refresh(a); done() }.show() }
-        val h = here; if (h != null && System.currentTimeMillis() - h.at < 120_000 && h.accuracy <= 200) { offer(h); return }
+    fun square(c: Context, lat: Double, lon: Double) = choose(lat, lon, qths(c).map { it.locator }, prefs(c).getBoolean("placeRoad", false), Station.locator(c))
+    /** The locator of the present position, good enough for a house; [found] is called once and only when it was read. */
+    fun precise(a: Activity, found: (String) -> Unit) {
+        fun give(h: Here) { if (!a.isFinishing && !a.isDestroyed) found(HamMath.locator(h.lat, h.lon, 4)) }
+        val h = here; if (h != null && System.currentTimeMillis() - h.at < 120_000 && h.accuracy <= 200) { give(h); return }
         Notice.makeText(a, "Caut poziția exactă…", Notice.LENGTH_LONG).show(); var over = false
-        StationLocator(a, { l, fresh -> note(a, l); if (fresh && !over) { over = true; if (l.accuracy <= 1000) offer(Here(l.latitude, l.longitude, l.time, l.accuracy)) else Notice.makeText(a, "Poziția este prea imprecisă. Încearcă lângă fereastră sau scrie locatorul în Setări.", Notice.LENGTH_LONG).show() } }, { if (!over) Notice.makeText(a, it, Notice.LENGTH_LONG).show() }).start(true)
+        StationLocator(a, { l, fresh -> note(a, l); if (fresh && !over) { over = true; if (l.accuracy <= 1000) give(Here(l.latitude, l.longitude, l.time, l.accuracy)) else Notice.makeText(a, "Poziția este prea imprecisă. Încearcă lângă fereastră sau scrie locatorul.", Notice.LENGTH_LONG).show() } }, { if (!over) { over = true; Notice.makeText(a, it, Notice.LENGTH_LONG).show() } }).start(true)
     }
 
     /** The last position, kept only in memory. [height] is above the sea when [sea], otherwise above the satellite ellipsoid. */
@@ -100,7 +123,7 @@ object OwnPlace {
         private val finder = StationLocator(a, { l, fresh -> if (open) { if (take(a, l)) SatAlerts.refresh(a); if (fresh) { step = if ((before?.distanceTo(l) ?: 0f) > 300) MOVING else STEP; before = l } } }, {})
         private val tick = object : Runnable { override fun run() { if (!open) return; now(); main.postDelayed(this, 30_000) } }
         fun now(force: Boolean = false) { if (!following(a) || !StationLocator.allowed(a)) return; val t = SystemClock.elapsedRealtime(); if (!force && last != 0L && t - last < step) return; last = t; finder.start(true) }
-        fun resume() { if (open) return; open = true; WeatherUpdates.keep(a); main.post(tick) }
+        fun resume() { if (open) return; open = true; automatic(a); WeatherUpdates.keep(a); main.post(tick) }
         fun pause() { open = false; main.removeCallbacks(tick); finder.stop() }
     }
 
@@ -132,7 +155,7 @@ object OwnPlace {
     }
     fun state(allowed: Boolean, always: Boolean, follows: Boolean, needed: Boolean) = when {
         !allowed -> "Android nu permite acum poziția. Locatorul se scrie de mână."
-        !follows -> "Locatorul este cel scris de tine și nu urmează telefonul."
+        !follows -> "Locatorul este fix și nu urmează telefonul."
         !always -> "Locatorul urmează telefonul cât este deschisă aplicația."
         needed -> "Locatorul urmează telefonul. Cu aplicația închisă, poziția se citește cam la 30 de minute."
         else -> "Locatorul urmează telefonul. Cu aplicația închisă, poziția nu se citește: nicio prognoză sau alertă nu are nevoie de ea."
