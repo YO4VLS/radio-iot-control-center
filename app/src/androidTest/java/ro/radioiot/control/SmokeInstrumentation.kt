@@ -382,7 +382,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:Radio");click("module:APRS");click("nav:Acasă")
                 click("nav:group:Rețea");click("module:Rețea");click("nav:Acasă")
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
-                click("nav:group:Instrumente");click("module:USB diagnostic");click("nav:Acasă")
+                click("nav:group:Instrumente");click("module:USB Analyzer");click("nav:Acasă")
             }
             // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
             click("module:SDR")
