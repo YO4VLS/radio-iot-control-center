@@ -88,4 +88,4 @@ object DiskTests {
             at += c; step("Citesc tot discul: ${GB.text(at * b.block)} din ${GB.text(b.size)}", 500 + (at * 500 / b.count).toInt()) }
         return Capacity(b.size, if (broken == 0) b.size else (if (period > 0) period else first) * b.block, period > 0, broken) }
 }
-class DiskError(message: String, val medium: Boolean, val key: Int = 0) : java.io.IOException(message)
+open class DiskError(message: String, val medium: Boolean, val key: Int = 0) : java.io.IOException(message)

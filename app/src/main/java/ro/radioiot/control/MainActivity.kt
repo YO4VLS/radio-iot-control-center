@@ -108,6 +108,8 @@ class MainActivity : Activity() {
     )
     private val widthDp get() = resources.configuration.screenWidthDp * 100 / AppTheme.scale
     private val wide get() = DesktopLayout.wide(widthDp)
+    /** A window with a mouse and usually without the system Back button. */
+    private val desk get() = wide||AppTheme.desktop
     private val sidebarCollapsed get() = runCatching{prefs.getBoolean("sidebarCollapsed",false)}.getOrDefault(false)
     private val contentDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
     private fun groupPage(group:Group) = "group:" + group.name
@@ -458,10 +460,33 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         // First inside the module, then along the path that led here, and only then out of the application.
         if(aprsPanel?.back()==true||meshPanel?.back()==true||meshtasticPanel?.back()==true||meshPage?.back()==true)return
-        val last=path.back()
+        val last=path.back(screen,scrolled())
         if(last==null){if(screen=="Acasă")super.onBackPressed() else navigate("Acasă")}
-        else{screen=last.first;AppLog.event(this,"NAV","înapoi: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,last.second)}}}
+        else reopen(last,"înapoi")
     }
+    private fun scrolled()=if(::body.isInitialized)(body.parent as? ScrollView)?.scrollY?:0 else 0
+    private fun reopen(p:Pair<String,Int>,how:String){screen=p.first;AppLog.event(this,"NAV","$how: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,p.second)}}}
+    /** The buttons on the screen and the keyboard never close the application; only the system Back does. */
+    private fun goBack(){if(screen!="Acasă"||path.canBack)@Suppress("DEPRECATION")onBackPressed()}
+    private fun goForward(){path.forward(screen,scrolled())?.let{reopen(it,"înainte")}}
+    /** Keys that no field has used: the usual ones of a desktop. */
+    override fun onKeyDown(code:Int,e:KeyEvent):Boolean{
+        val page=if(::body.isInitialized)body.parent as? ScrollView else null
+        when{
+            e.isAltPressed&&code==KeyEvent.KEYCODE_DPAD_LEFT->goBack()
+            e.isAltPressed&&code==KeyEvent.KEYCODE_DPAD_RIGHT||code==KeyEvent.KEYCODE_FORWARD->goForward()
+            code==KeyEvent.KEYCODE_ESCAPE->{val f=currentFocus;if(f is EditText){f.clearFocus();getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(f.windowToken,0)} else goBack()}
+            code==KeyEvent.KEYCODE_F1->showKeys()
+            code==KeyEvent.KEYCODE_PAGE_DOWN&&page!=null->page.pageScroll(View.FOCUS_DOWN)
+            code==KeyEvent.KEYCODE_PAGE_UP&&page!=null->page.pageScroll(View.FOCUS_UP)
+            code==KeyEvent.KEYCODE_MOVE_HOME&&page!=null->page.smoothScrollTo(0,0)
+            code==KeyEvent.KEYCODE_MOVE_END&&page!=null->page.smoothScrollTo(0,body.height)
+            else->return super.onKeyDown(code,e)
+        }
+        return true
+    }
+    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
+    private fun showKeys(){AlertDialog.Builder(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
@@ -484,7 +509,7 @@ class MainActivity : Activity() {
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
     private val path=ScreenPath()
-    private fun navigate(name:String) { if(screen!=name){path.leave(screen,if(::body.isInitialized)(body.parent as? ScrollView)?.scrollY?:0 else 0,name);AppLog.event(this,"NAV",name);screen=name;draw()} }
+    private fun navigate(name:String) { if(screen!=name){path.leave(screen,scrolled(),name,desk);AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         permissions.forEachIndexed{i,p->AppLog.event(this,"PERMISIUNE",p.substringAfterLast('.')+if(grantResults.getOrNull(i)==android.content.pm.PackageManager.PERMISSION_GRANTED)": acordată" else ": refuzată")}
@@ -508,7 +533,7 @@ class MainActivity : Activity() {
             background = ui.ripple(if(active) ui.accentSoft else Color.TRANSPARENT,14)
             setPadding(dp(if(horizontal)12 else 1),dp(9),dp(if(horizontal)12 else 1),dp(9))
             minimumHeight=dp(54);isClickable=true;isFocusable=true
-            contentDescription=label;tag="nav:$destination";isSelected=active;tooltipText=label
+            contentDescription=label;tag="nav:$destination";pointerIcon=hand;isSelected=active;tooltipText=label
             setOnClickListener{navigate(destination)}
         }
         val iconView=ModuleIcon(this,icon,if(active)accent else muted)
@@ -523,9 +548,10 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(if(horizontal)0 else -1,-2,if(horizontal)1f else 0f))
         return c
     }
+    private val hand get()=android.view.PointerIcon.getSystemIcon(this,android.view.PointerIcon.TYPE_HAND)
     private fun iconButton(label:String,icon:String,tag:String,active:Boolean=false,showLabel:Boolean=false,tap:()->Unit)=LinearLayout(this).apply{
         gravity=Gravity.CENTER;background=ui.ripple(if(active)ui.accentSoft else if(showLabel)panel else Color.TRANSPARENT,14,if(showLabel)ui.stroke else null)
-        isClickable=true;isFocusable=true;contentDescription=label;tooltipText=label;this.tag=tag;isSelected=active
+        isClickable=true;isFocusable=true;contentDescription=label;tooltipText=label;this.tag=tag;isSelected=active;pointerIcon=hand
         val color=if(active)accent else muted
         addView(ModuleIcon(this@MainActivity,icon,color),LinearLayout.LayoutParams(dp(22),dp(22)))
         if(showLabel){setPadding(dp(14),0,dp(16),0);addView(text(label,14f,if(active)accent else fg).apply{setPadding(dp(8),0,0,0)})}
@@ -555,9 +581,9 @@ class MainActivity : Activity() {
         val top=window.decorView as? FrameLayout?:return false
         val spot=View(this);top.addView(spot,FrameLayout.LayoutParams(1,1).apply{leftMargin=event.x.toInt();topMargin=event.y.toInt()})
         val m=PopupMenu(this,spot);fun item(s:String,f:()->Unit)=m.menu.add(s).setOnMenuItemClickListener{ui.action("Meniu",f);true}
-        item("Înapoi"){@Suppress("DEPRECATION")onBackPressed()};item("Acasă"){navigate("Acasă")};item("Caută un modul sau un indicativ"){searchModules()};item("Notează o problemă"){reportProblem()};item("Copiază tot jurnalul"){copyDiagnostics()}
+        item("Înapoi"){goBack()};if(path.canForward)item("Înainte"){goForward()};item("Acasă"){navigate("Acasă")};item("Caută un modul sau un indicativ"){searchModules()};item("Notează o problemă"){reportProblem()};item("Copiază tot jurnalul"){copyDiagnostics()}
         if(wide)item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
-        item("Accesibilitate și setări"){navigate("Setări")}
+        item("Taste și mouse"){showKeys()};item("Accesibilitate și setări"){navigate("Setări")}
         m.setOnDismissListener{top.removeView(spot)};spot.post{runCatching{m.show()}.onFailure{top.removeView(spot)}};return true
     }
     private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
@@ -601,6 +627,8 @@ class MainActivity : Activity() {
         }
     }
     private fun drawShell() {
+        // The title of the window and of its entry in the task bar.
+        title=if(screen=="Acasă")"Radio & IoT" else "$screen · Radio & IoT"
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
         if(android.os.Build.VERSION.SDK_INT>=30) {
             window.setDecorFitsSystemWindows(false)
@@ -615,10 +643,14 @@ class MainActivity : Activity() {
         }
         // The phone header keeps its size so that the name always fits next to the tools.
         val logoSize=if(wide)dp(46) else ((if(resources.configuration.screenWidthDp<400)34 else 42)*resources.displayMetrics.density).toInt()
+        if(desk){
+            fun way(label:String,icon:String,tag:String,on:Boolean,tap:()->Unit)=header.addView(iconButton(label,icon,tag,false,false,tap).apply{isEnabled=on;alpha=if(on)1f else .35f},LinearLayout.LayoutParams(dp(44),dp(48)).apply{rightMargin=dp(4)})
+            way("Înapoi","back","action:back",screen!="Acasă"||path.canBack){goBack()};if(wide)way("Înainte","next","action:forward",path.canForward){goForward()}
+        }
         header.addView(logo,LinearLayout.LayoutParams(logoSize,logoSize).apply{rightMargin=logoSize/4})
         val brand=col()
         put(brand,text("Radio & IoT",if(wide)22f else 20f,fg,true).apply{maxLines=1;if(!wide)textSize=20f},0)
-        put(brand,text(if(wide)"CONTROL CENTER • BETA" else "BETA ${appVersion(this)}",10f,muted,true).apply{maxLines=1;if(!wide)textSize=10f;letterSpacing=.12f},0)
+        put(brand,text(if(wide)(if(screen=="Acasă")"CONTROL CENTER • BETA" else listOfNotNull(currentGroup()?.name?.takeIf{it!=screen},screen).joinToString("  ›  ")) else "BETA ${appVersion(this)}",10f,muted,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(!wide)textSize=10f else if(screen!="Acasă"){textSize=12.5f*AppTheme.scale/100f;tag="where"};letterSpacing=if(wide&&screen!="Acasă").02f else .12f},0)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
@@ -649,7 +681,7 @@ class MainActivity : Activity() {
             if(!menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
-        val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=desk;isScrollbarFadingEnabled=true;scrollBarStyle=View.SCROLLBARS_OUTSIDE_OVERLAY}
         // Module controls that must stay visible while the page scrolls.
         footer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE;setPadding(0,dp(4),0,dp(4))}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(footer,LinearLayout.LayoutParams(-1,-2))}

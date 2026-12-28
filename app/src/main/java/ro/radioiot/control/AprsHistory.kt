@@ -11,7 +11,10 @@ import java.util.concurrent.Executors
 data class AprsStation(val packet: AprsPacket, val position: AprsPosition?, val source: String, val time: Long, val positionAt: Long)
 data class AprsIncoming(val from: String, val text: String, val id: String?, val at: Long)
 data class AprsOutgoing(val packet: AprsPacket, val recipient: String, val id: String, val rf: Boolean, var state: String, var attempts: Int = 1, val at: Long = System.currentTimeMillis()) {
-    val open get() = !state.startsWith("ACK") && !state.startsWith("REJ")
+    val open get() = !state.startsWith("ACK") && !state.startsWith("REJ") && !answered
+    /** The other station wrote back later, although no confirmation came. */
+    val answered get() = state.startsWith(ANSWER)
+    companion object { const val ANSWER = "RĂSPUNS" }
 }
 
 /** One point of the own GPS track; [start] opens a new segment after a long pause. */
@@ -40,12 +43,18 @@ class AprsBook {
             }
         }
         val m = AprsProtocol.readMessage(p.info) ?: return; if (me == null || AprsProtocol.normalize(m.to) != me) return
-        if (m.ack != null) { outgoing[m.ack]?.takeIf { it.recipient == p.source }?.let { it.state = if (m.rejection) "REJ primit" else "ACK primit de la ${p.source}" }; return }
+        fun confirm(id: String?, no: Boolean) { outgoing[id ?: return]?.takeIf { same(it.recipient, p.source) }?.let { it.state = if (no) "REJ primit" else "ACK primit de la ${p.source}" } }
+        if (m.ack != null) { confirm(m.ack, m.rejection); return }; confirm(m.also, false)
         val k = p.source + ":" + (m.id ?: "$at"); val before = incoming.remove(k)
         // A repeated message keeps its first time, so it does not become unread again.
         incoming[k] = AprsIncoming(p.source, m.text, m.id, before?.takeIf { it.text == m.text && at - it.at in 0..3_600_000L }?.at ?: at)
+        answered(incoming[k]!!)
         while (incoming.size > 40) incoming.remove(incoming.keys.first())
     }
+    /** The same operator may answer from another device: YO3ABC-7 instead of YO3ABC. */
+    private fun same(a: String, b: String) = AprsProtocol.normalize(a).substringBefore('-') == AprsProtocol.normalize(b).substringBefore('-')
+    /** Many radios and programs answer without sending the confirmation. What was sent in the last day before the answer needs no repeating. */
+    private fun answered(m: AprsIncoming) = outgoing.values.forEach { if (it.open && m.at - it.at in 3_000..86_400_000L && same(it.recipient, m.from)) it.state = AprsOutgoing.ANSWER + " de la ${m.from}" }
     /** Own track from GPS: small movements inside the position error are ignored. */
     fun move(lat: Double, lon: Double, accuracy: Float, at: Long): Boolean {
         if (accuracy > 50f) return false; val next = AprsPosition(lat, lon, '/', '>'); val last = ownTrack.lastOrNull(); val gap = last == null || at - ownAt > GAP
@@ -78,6 +87,7 @@ class AprsBook {
             stations[k] = AprsStation(p, q, x.getString("s"), x.getLong("t"), x.getLong("a")); x.optJSONArray("w")?.let { trails[k] = track(it).let { l -> val z = x.optJSONArray("wt"); if (z == null || z.length() != 2 * l.size) l else l.mapIndexed { i, q -> q.copy(at = z.getLong(2 * i) * 1000, speedKnots = z.getInt(2 * i + 1).takeIf { v -> v >= 0 }) } } } }
         each("in") { a, n -> val x = a.getJSONArray(n); val id = x.getString(2).ifEmpty { null }; val at = x.getLong(3); incoming[x.getString(0) + ":" + (id ?: "$at")] = AprsIncoming(x.getString(0), x.getString(1), id, at) }
         each("out") { a, n -> val x = a.getJSONObject(n); val id = x.getString("i"); outgoing[id] = AprsOutgoing(packet(x.getJSONArray("p")), x.getString("r"), id, x.getBoolean("f"), x.getString("s"), x.getInt("n"), x.getLong("t")) }
+        incoming.values.forEach(::answered)
         own = track(o.getJSONArray("own")); ownAt = o.optLong("ownAt")
         // Files written by v0.30 have no times: that track stays on the map but cannot be exported.
         o.optJSONArray("ownTrack")?.let { a -> ownTrack = (0 until a.length() / 4).map { OwnPoint(a.getLong(4 * it) / 1e5, a.getLong(4 * it + 1) / 1e5, a.getLong(4 * it + 2) * 1000, a.getInt(4 * it + 3) == 1) } }

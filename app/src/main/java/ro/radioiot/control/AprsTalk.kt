@@ -19,6 +19,7 @@ object AprsTalk {
     fun waiting(m: AprsOutgoing, now: Long) = m.open && now - m.at <= PATIENCE
     fun state(m: AprsOutgoing, now: Long) = when {
         m.state.startsWith("ACK") -> "confirmat ✓"; m.state.startsWith("REJ") -> "refuzat de destinatar"
+        m.answered -> "ți-a răspuns ✓"
         waiting(m, now) -> "aștept confirmarea" + if (m.attempts > 1) ", încercarea ${m.attempts}" else ""
         else -> "neconfirmat" + if (m.attempts < ATTEMPTS) ", apasă ca să retrimiți" else ""
     }

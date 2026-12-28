@@ -72,7 +72,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
         val b = column().apply { background = GradientDrawable().apply { setColor(if (own) ui.accentSoft else ui.surface2); cornerRadii = floatArrayOf(r, r, r, r, if (own) low else r, if (own) low else r, if (own) r else low, if (own) r else low) }; setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9)) }
         b.addView(ui.text(l.text, 15f).apply { setTextColor(ui.fg); maxWidth = width; if (!own) setTextIsSelectable(true) })
         val state = l.out?.let { AprsTalk.state(it, now) }
-        b.addView(ui.text(time + if (state == null) "" else " · $state", 12f).apply { maxWidth = width; if (l.out != null && !l.out.state.startsWith("ACK")) setTextColor(AppTheme.palette.warn) })
+        b.addView(ui.text(time + if (state == null) "" else " · $state", 12f).apply { maxWidth = width; if (l.out != null && !l.out.state.startsWith("ACK") && !l.out.answered) setTextColor(AppTheme.palette.warn) })
         if (l.out != null && l.out.open) { b.isClickable = true; b.isFocusable = true; b.contentDescription = "${l.text}, $state"; b.setOnClickListener { ui.action("Mesaj APRS") { again(l.out) } } }
         return LinearLayout(a).apply { gravity = if (own) Gravity.END else Gravity.START; addView(b, LinearLayout.LayoutParams(-2, -2)) }
     }

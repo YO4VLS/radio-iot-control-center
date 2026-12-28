@@ -595,7 +595,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         main.postDelayed({
             if(!active||!retry.isChecked)return@postDelayed
             val m=messages[id]?:return@postDelayed
-            if(m.state.startsWith("ACK")||m.state.startsWith("REJ")||m.attempts>=3)return@postDelayed
+            if(!m.open||m.attempts>=3)return@postDelayed
             if(runCatching{send(m.packet,m.rf)}.getOrDefault(false)){m.attempts++;updateMessages();scheduleRetry(id)}
         },60000)
     }

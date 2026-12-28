@@ -28,7 +28,7 @@ data class AprsPacket(val source:String,val destination:String,val path:List<Str
     fun line()=source+">"+destination+path.joinToString(",",prefix=if(path.isEmpty())"" else ",")+":"+info
 }
 data class AprsPosition(val lat:Double,val lon:Double,val table:Char,val symbol:Char,val comment:String="",val course:Int?=null,val speedKnots:Int?=null,val at:Long=0)
-data class AprsMessage(val to:String,val text:String,val id:String?=null,val ack:String?=null,val rejection:Boolean=false)
+data class AprsMessage(val to:String,val text:String,val id:String?=null,val ack:String?=null,val rejection:Boolean=false,val also:String?=null)
 object AprsProtocol{
     private val call=Regex("[A-Z0-9]{1,6}(-([1-9]|1[0-5]|0))?")
     fun normalize(s:String)=s.trim().uppercase(Locale.US).removeSuffix("-0")
@@ -121,11 +121,12 @@ object AprsProtocol{
     fun ack(to:String,id:String):String{require(validCall(to)&&id.matches(Regex("[A-Za-z0-9]{1,5}")));return ":"+normalize(to).padEnd(9)+":ack"+id}
     fun readMessage(s:String):AprsMessage?{
         if(s.length<11||s[0]!=':'||s[10]!=':')return null
-        val to=s.substring(1,10).trim();val content=s.drop(11)
-        val ack=Regex("^(ack|rej)([A-Za-z0-9]{1,5})(?:\\}.*)?$").matchEntire(content)
-        if(ack!=null)return AprsMessage(to,content,ack=ack.groupValues[2],rejection=ack.groupValues[1]=="rej")
-        val id=Regex("\\{([A-Za-z0-9]{1,5})(?:\\}.*)?$").find(content)
-        return AprsMessage(to,AprsText.show(if(id==null)content else content.substring(0,id.range.first)),id?.groupValues?.get(1))
+        val to=s.substring(1,10).trim();val content=s.drop(11).trimEnd()
+        val ack=Regex("^(ack|rej)([A-Za-z0-9]{1,5})(?:\\}.*)?$",RegexOption.IGNORE_CASE).matchEntire(content)
+        if(ack!=null)return AprsMessage(to,content,ack=ack.groupValues[2],rejection=ack.groupValues[1].equals("rej",true))
+        // Reply-ack of APRS 1.1: "text{MM}AA" also confirms our message AA.
+        val id=Regex("\\{([A-Za-z0-9]{1,5})(?:\\}([A-Za-z0-9]{0,5}).*)?$").find(content)
+        return AprsMessage(to,AprsText.show(if(id==null)content else content.substring(0,id.range.first)),id?.groupValues?.get(1),also=id?.groupValues?.get(2)?.ifEmpty{null})
     }
     fun gate(p:AprsPacket,igate:String):String?{
         if(!validCall(igate)||p.source==normalize(igate)||p.info.isEmpty()||p.info[0] in "?}"||p.info.any{it=='\r'||it=='\n'})return null

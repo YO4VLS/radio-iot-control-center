@@ -53,7 +53,7 @@ object DiskJob { @Volatile var running = false; private set
     /** Takes the disk from Android. Its driver is detached by the claim, which fails if anything else holds the disk. */
     private fun take(c: Context, d: UsbDevice): UsbDisk { check(!state(c, "checking", "ejecting")) { "Android lucrează acum cu discul. Așteaptă câteva secunde și încearcă din nou." }
         if (mounted(c)) { step = "Aștept ca Android să termine de scris"; part = 50; tell(); check(settle()) { "Android nu a confirmat că a terminat de scris. Nu am atins discul. Așteaptă sfârșitul copierilor sau folosește Eject din setările de stocare." } }
-        return UsbDisk.open(c.getSystemService(UsbManager::class.java), d) }
+        return UsbDisk.open(c.getSystemService(UsbManager::class.java), d).also { it.trace = { s -> AppLog.event(c, "STOCARE", s) } } }
 
     private fun start(c: Context, name: String, writes: Boolean, work: (Context) -> Unit) { if (running) return; running = true; writing = writes; stop = false; title = name; step = "Pornesc"; part = 0; error = ""; note = ""; val app = c.applicationContext; tell()
         Thread({ var problem = ""; try { work(app) } catch (e: InterruptedException) { note = "Oprit de tine." } catch (e: OutOfMemoryError) { problem = "Telefonul nu are destulă memorie pentru acest disc." } catch (e: Throwable) { problem = (e.message ?: e.javaClass.simpleName).trimEnd('.') + "." }
