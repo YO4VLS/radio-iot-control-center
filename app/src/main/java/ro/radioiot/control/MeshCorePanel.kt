@@ -127,7 +127,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private fun connectUsb(m: UsbManager, d: UsbDevice) {
         if (slots.any { it !== slot && it.where == d.deviceName }) { form.toast("Dispozitivul USB este deja folosit"); return }
         fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else slot.connect(d.deviceName, "USB", false) { ev -> MeshWireLink(setOf(0x3e), { CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }, ev) } }
-        if (m.hasPermission(d)) open() else { usbPending = ::open; m.requestPermission(d, PendingIntent.getBroadcast(a, USB, Intent(usbAction).setPackage(a.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))) }
+        if (m.hasPermission(d)) open() else { usbPending = ::open; UsbAccess.request(a, m, d, USB, usbAction) }
     }
     private fun stopScan() { scan?.let { runCatching { scanner?.stopScan(it) } }; scan = null; scanner = null }
     private fun startScan() {

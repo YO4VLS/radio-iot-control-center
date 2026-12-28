@@ -83,7 +83,7 @@ class RfInstrumentsPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(c,ui.button("Citește trasă netransformată de aparat"){
             val d=devices.getOrNull(picker.selectedItemPosition)?:return@button;val kind=type.selectedItemPosition
             if(busy||pending!=null)return@button
-            if(manager.hasPermission(d))job(d,kind)else{pending=d;pendingKind=kind;manager.requestPermission(d,PendingIntent.getBroadcast(a,7751,Intent(action).setPackage(a.packageName),PendingIntent.FLAG_UPDATE_CURRENT or if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0))}
+            if(manager.hasPermission(d))job(d,kind)else{pending=d;pendingKind=kind;UsbAccess.request(a, manager, d, 7751, action)}
         })
         ui.put(c,ui.button("Copiază trasă CSV"){
             val v=data?:return@button

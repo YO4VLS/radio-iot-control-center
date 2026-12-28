@@ -103,7 +103,7 @@ class MeshPage(private val a: Activity, private val root: LinearLayout, private 
                 ui.put(c, ui.button("Conectează", ButtonKind.PRIMARY) { val host = h.text.toString().trim(); val port = p.text.toString().toIntOrNull(); if (host.isBlank() || port == null || port !in 1..65535) form.toast("Scrie adresa nodului și portul") else { prefs.edit().putString("host", host).putString("port", "$port").apply(); start(MeshConnect.network(host, port, k)) } }.apply { tag = "mx:tcp" }, 4); ui.put(c, ui.text("Numai în rețeaua ta: legătura nu este criptată.", 13f), 0) } }
         if (any) ui.put(content, ui.button("Înapoi la mesaje", ButtonKind.NORMAL) { connecting = false; show() }.apply { tag = "mx:messages" }, 6); refresh() }
     private fun usb(m: UsbManager, d: UsbDevice) { fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else MeshConnect.usbAuto(m, d) { if (active) { if (MeshConnect.status.isEmpty()) connecting = false; changed() } } }
-        if (m.hasPermission(d)) open() else { usbPending = ::open; m.requestPermission(d, PendingIntent.getBroadcast(a, USB, Intent(usbAction).setPackage(a.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))) } }
+        if (m.hasPermission(d)) open() else { usbPending = ::open; UsbAccess.request(a, m, d, USB, usbAction) } }
     private fun stopScan() { scan?.let { runCatching { scanner?.stopScan(it) } }; scan = null; scanner = null }
     private var joinAt = 0L
     /** Ends the search, then connects the remembered nodes that were found. */

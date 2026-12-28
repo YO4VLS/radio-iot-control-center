@@ -28,5 +28,9 @@ fun main() {
     // Card texts.
     val p = MetPoint(now, 3.6, null, null, 5.0, null, null, null, "rain_day", 1.2, 1, null); val w = HomeLive.weatherLine(p); check(w.startsWith("4 °C") && "18 km/h" in w && "1,2 mm" in w) { w }
     check(HomeLive.passLine("ISS (ZARYA)", SatPass(now - 1000, now, now + 1000, 50.0, 0.0, 0.0), now) == "ISS este deasupra acum")
+    // QO-100 without an own antenna: the frequency goes in the address of the first receiver, and both appear under the satellite filter.
+    val qo = SdrDirectory.qo100; check(SdrDirectory.tuned(qo[0], 10_489_750_000L, "USB") == "https://eshail.batc.org.uk/nb/?tune=10489750usb") { SdrDirectory.tuned(qo[0], 10_489_750_000L, "USB") }
+    val all = SdrDirectory.merged(listOf(qo[1]), l + qo[0]); check(all.size == l.size + 2 && all[0] == qo[1]) { all }
+    check(SdrDirectory.filter(all, "", 0, "", SdrDirectory.QO100_BAND, null).map { it.first }.containsAll(qo) && qo.all { SdrDirectory.region(it.lat, it.lon) == "Europa" })
     println("Home live v0.27: PASS")
 }

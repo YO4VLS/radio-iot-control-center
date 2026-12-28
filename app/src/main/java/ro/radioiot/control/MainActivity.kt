@@ -396,6 +396,7 @@ class MainActivity : Activity() {
     /** The receiver can serve one task at a time. */
     private fun sdrDiagBusy()=when{LinkTest.running->"Oprește mai întâi testul de legătură USB";txActive->"Oprește mai întâi emisia";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția din SDR";else->null}
     private fun closePanels() {
+        UsbAccess.end()
         safeClose("Diagnostic SDR"){sdrDiagPanel?.close()};sdrDiagPanel=null
         safeClose("USB Analyzer"){usbPage?.close()};usbPage=null
         safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null
@@ -1768,7 +1769,7 @@ class MainActivity : Activity() {
         sdrUsbReceiver=receiver
         if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(receiver,android.content.IntentFilter(action),android.content.Context.RECEIVER_NOT_EXPORTED)else registerReceiver(receiver,android.content.IntentFilter(action))
         sweepPending=next;sdrUsbPending=d;usbNotice("Aștept permisiunea USB $label…")
-        try{manager.requestPermission(d,android.app.PendingIntent.getBroadcast(this,7135,android.content.Intent(action).setPackage(packageName),android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if(android.os.Build.VERSION.SDK_INT>=31)android.app.PendingIntent.FLAG_MUTABLE else 0)))}catch(e:Exception){sdrUsbPending=null;sweepPending=null;usbNotice("USB: ${e.message}")}
+        try{UsbAccess.request(this, manager, d, 7135, action)}catch(e:Exception){sdrUsbPending=null;sweepPending=null;usbNotice("USB: ${e.message}")}
     }
     private fun launchSdrUsb(){
         stopLocalSdr()

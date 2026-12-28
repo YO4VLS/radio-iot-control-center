@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Devices this application can use. Network adapters, sound cards, keyboards and hubs are left out on purpose. Numbers are decimal. -->
+<resources>
+    <usb-device class="8" />
+    <usb-device class="2" subclass="2" />
+    <usb-device class="254" subclass="1" />
+    <!-- HackRF and PortaPack, RTL-SDR -->
+    <usb-device vendor-id="7504" />
+    <usb-device vendor-id="3034" product-id="10290" />
+    <usb-device vendor-id="3034" product-id="10296" />
+    <!-- Serial: WCH, Silicon Labs, FTDI, Prolific -->
+    <usb-device vendor-id="6790" />
+    <usb-device vendor-id="4292" />
+    <usb-device vendor-id="1027" />
+    <usb-device vendor-id="1659" />
+    <!-- Boards: Espressif, Raspberry Pi, STMicroelectronics, Broadcom, Allwinner, Rockchip -->
+    <usb-device vendor-id="12346" />
+    <usb-device vendor-id="11914" />
+    <usb-device vendor-id="1155" />
+    <usb-device vendor-id="2652" />
+    <usb-device vendor-id="7994" />
+    <usb-device vendor-id="8711" />
+</resources>

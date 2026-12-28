@@ -38,7 +38,7 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
         val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action != action || waiting !== this) return; runCatching { a.unregisterReceiver(this) }; waiting = null
             if (usb.hasPermission(d)) { busy()?.let { toast(it); return }; SdrDiag.start(a, d, m); refresh() } else toast("Fără permisiunea USB nu pot citi aparatul") } }
         waiting = r; if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(r, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(r, IntentFilter(action))
-        runCatching { usb.requestPermission(d, PendingIntent.getBroadcast(a, 7136, Intent(action).setPackage(a.packageName), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)) }.onFailure { toast("Permisiunea USB nu a putut fi cerută") } }
+        runCatching { UsbAccess.request(a, usb, d, 7136, action) }.onFailure { toast("Permisiunea USB nu a putut fi cerută") } }
 
     fun refresh() { if (SdrDiag.running) { shown = null; if (live?.isAttachedToWindow != true) { output.removeAllViews(); val c = ui.card(output, "Test în curs"); live = ui.text("", 15f, true); ui.put(c, live!!, 6); bar = look.progress().apply { visibility = View.VISIBLE }; ui.put(c, bar!!, 8)
                 look.note(c, "Durează cam un minut. Nu scoate cablul. Aparatul numai recepționează."); ui.put(c, ui.button("Oprește") { SdrDiag.cancel() }, 0) }

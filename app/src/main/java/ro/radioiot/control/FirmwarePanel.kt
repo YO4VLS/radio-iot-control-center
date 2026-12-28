@@ -37,7 +37,7 @@ class FirmwarePanel(private val a:Activity,private val root:LinearLayout){
         receiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==action){val p=pending;pending=null;p?.invoke()}}}
         if(Build.VERSION.SDK_INT>=33)a.registerReceiver(receiver,IntentFilter(action),Context.RECEIVER_NOT_EXPORTED)else a.registerReceiver(receiver,IntentFilter(action))
         fun authorized(d:UsbDevice,fn:()->Unit){
-            if(manager.hasPermission(d))fn()else{pending={if(manager.hasPermission(d))fn()else status("USB refuzat")};manager.requestPermission(d,PendingIntent.getBroadcast(a,7612,Intent(action).setPackage(a.packageName),PendingIntent.FLAG_UPDATE_CURRENT or if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0))}
+            if(manager.hasPermission(d))fn()else{pending={if(manager.hasPermission(d))fn()else status("USB refuzat")};UsbAccess.request(a, manager, d, 7612, action)}
         }
         fun job(d:UsbDevice,fn:(EspRom)->Unit){
             if(!active||busy){status("Operațiune deja în curs");return};busy=true

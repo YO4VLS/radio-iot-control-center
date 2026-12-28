@@ -15,6 +15,11 @@ object SdrDirectory {
     const val PAGE = "https://www.receiverbook.de/map"
     val regions = listOf("Toată lumea", "Europa", "America de Nord", "America de Sud", "Asia", "Africa", "Oceania")
     val bands = listOf("Toate benzile", "HF / unde scurte", "VHF / UHF", "Aviație", "QO-100 / satelit")
+    /** Narrow band transponder of QO-100. Both pages answered on 28.12.2026; the first one also took the frequency from the address. */
+    val qo100 = listOf(WebReceiver("QO-100 • BATC și AMSAT-UK, Goonhilly", "https://eshail.batc.org.uk/nb/", "WebSDR", 50.05, -5.18), WebReceiver("QO-100 • DL0FHR, Rosenheim", "https://openwebrx.db0fhr.de/", "OpenWebRX", 47.87, 12.11))
+    const val QO100_BAND = 4
+    /** What the owner sees first: favourites, then the QO-100 receivers known by the application, then the public list. */
+    fun merged(own: List<WebReceiver>, public: List<WebReceiver>) = (own + qo100 + public).distinctBy { it.url }
     fun safe(u: String) = runCatching { val x = URI(u.trim()); x.scheme in setOf("http", "https") && !x.host.isNullOrBlank() && x.userInfo == null }.getOrDefault(false)
     fun parse(page: String): List<WebReceiver> {
         val at = page.indexOf("var receivers = ["); require(at >= 0) { "Formatul listei s-a schimbat" }

@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română și parția
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.69.0 (build 74)
+## Sursa curentă: v0.70.0 (build 75)
+Receptoarele online se opresc și pornesc cu un singur buton, iar comenzile lor sunt sus. QO-100 se poate asculta printr-un receptor public, fără antenă proprie. În Samsung DeX, paginile care au nevoie de USB spun că Android întreabă pe telefon și îl pot lăsa să țină minte aparatul. Neîncercat încă pe un telefon real.
+
+### Versiunea anterioară: v0.69.0 (build 74)
 Transferurile deranjate cu discurile USB se reiau, în loc să oprească formatarea. Nou: butoane și taste Înapoi și Înainte pe ferestre late și DeX, compensarea busolei cu giroscopul, repetoare analogice și digitale alese după mod, cu o listă opțională pentru Turcia, mesaje APRS marcate ca răspunse și română sau engleză din Setări (circa jumătate din texte sunt traduse). Neîncercat încă pe un telefon sau disc real.
 
 ### Versiunea anterioară: v0.68.0 (build 73)

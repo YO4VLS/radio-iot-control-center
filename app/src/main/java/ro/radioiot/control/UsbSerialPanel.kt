@@ -49,7 +49,7 @@ class UsbSerialPanel(private val a:Activity,private val root:LinearLayout){
         if(Build.VERSION.SDK_INT>=33)a.registerReceiver(receiver,IntentFilter(action),Context.RECEIVER_NOT_EXPORTED)else a.registerReceiver(receiver,IntentFilter(action))
         ui.put(c,ui.button("Conectează"){val d=devices.getOrNull(spinner.selectedItemPosition);val b=baud.text.toString().toIntOrNull()
             if(d==null||b==null||b !in 1200..2000000){state.text="Conectează dispozitivul OTG, redeschide modulul și verifică baud";return@button}
-            if(manager.hasPermission(d))connect(d,b)else{pending=true;val intent=Intent(action).setPackage(a.packageName);manager.requestPermission(d,PendingIntent.getBroadcast(a,2190,intent,PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0)))}
+            if(manager.hasPermission(d))connect(d,b)else{pending=true;UsbAccess.request(a, manager, d, 2190, action)}
         })
         ui.put(c,ui.button("Deconectează"){generation++;runCatching{conn?.close()};conn=null;state.text="Deconectat"})
         val command=EditText(a).apply{hint="Comandă text (terminată cu LF)"};ui.put(c,command)
