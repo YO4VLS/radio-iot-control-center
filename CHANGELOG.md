@@ -18,6 +18,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - Changed: MeshCore and Meshtastic connections are no longer closed when leaving their page; they end with "Deconectează" or when the application closes. With the screen off they are kept only with the existing background switch.
 - Not included, waiting for the owner's decision: private identity key, factory reset, stored passwords. Firmware update of the nodes is not included.
 - In "Ascultă trecerea" the voice can come from the microphone of a Bluetooth headset or of the phone and goes to the station through its USB sound card, requested by the owner. The station is keyed only after the sound reaches it and is released before the sound stops. Not possible for the RT-950 Pro or for stations reached through rigctld.
+- APRS, requested by the owner: a touch on a track shows whose it is, the position, its time and speed. The station card tells the length and the hours of the track and opens the callsign search. Times are kept from this version on.
+- New page "Caută indicativ", requested by the owner: DX cluster and RBN reports from HamQTH without an account; with the owner's own free keys, the HamQTH profile and uploaded contacts and the last position from aprs.fi. Links for the aprs.fi track, QRZ, HamQTH, PSK Reporter and Club Log. Keys are encrypted on the phone. The search sends the callsign to these services, which the page says.
+- Drones, requested by the owner: a status bar tells whether the search runs, and two cards explain the kinds of drones and the official alerts. Military drones cannot be detected by a phone and are not shown.
+- Radio map, requested by the owner: the download of the world repeater list is offered at the top, distances up to 2000 km and a filter for the Black Sea. RepeaterBook does not allow its list to be copied without approval, so it is a link.
+- Settings, requested by the owner: accessibility (high contrast, bold text, text up to 175%, left-handed layout, side menu on the right) and power use (economy, balanced, performance), which changes the refresh of graphs and cards, the drone search and the tracker's GPS interval.
+- DeX, requested by the owner: right click or long press in the side menu moves modules and groups or the menu itself; right click on the page opens general commands.
+- The button that copies the whole log is the first on the log page, requested by the owner.
 - Checked with simulated nodes, tests and simulated screens only. No real Meshtastic or MeshCore node, headset or station was tried.
 
 ## [0.64.0] — 2026-12-28 (build 69)

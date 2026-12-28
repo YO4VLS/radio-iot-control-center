@@ -39,13 +39,15 @@ object RadioPlaces {
         return official.map { o -> add[o.id]?.let { w -> o.copy(tone = o.tone.ifBlank { w.tone }, mode = if (w.kind == RadioPlace.Kind.DIGITAL) w.mode else o.mode, note = o.note + if (w.tone.isNotBlank() || w.kind == RadioPlace.Kind.DIGITAL) " Tonul și rețeaua sunt din lista $WORLD." else "") } ?: o } + rest
     }
 
-    class Filter(val text: String = "", val kinds: Set<RadioPlace.Kind> = RadioPlace.Kind.entries.toSet(), val band: String? = null, val mode: String? = null, val km: Double? = null, val off: Boolean = false) { fun anywhere() = Filter(text, kinds, band, mode, null, off) }
+    class Filter(val text: String = "", val kinds: Set<RadioPlace.Kind> = RadioPlace.Kind.entries.toSet(), val band: String? = null, val mode: String? = null, val km: Double? = null, val off: Boolean = false, val sea: Boolean = false) { fun anywhere() = Filter(text, kinds, band, mode, null, off, sea) }
+    /** The Black Sea and its shores, about 150 km inland; used to look for contacts over the water. */
+    fun blackSea(y: Double, x: Double) = y in 40.4..47.3 && x in 26.8..42.2
     /** Families of modes that the lists write in different ways. */
     val modes = listOf("DMR", "D-STAR", "C4FM", "TETRA", "NXDN", "P25")
     private fun has(p: RadioPlace, m: String): Boolean { val s = (p.mode + " " + p.name).uppercase(Locale.ROOT).replace(" ", "").replace("DSTAR", "D-STAR"); return m in s || m == "C4FM" && ("YSF" in s || "FUSION" in s) }
     fun pick(all: List<RadioPlace>, f: Filter, own: Pair<Double, Double>?): List<RadioPlace> {
         val q = MetPlace.plain(f.text.trim()); val n = f.text.trim().replace(',', '.')
-        val l = all.filter { p -> (f.off || p.live != false) && p.kind in f.kinds && (f.band == null || p.listen?.let(HamBands::of)?.name == f.band) && (f.mode == null || has(p, f.mode)) && (f.km == null || own == null || p.km(own) <= f.km) &&
+        val l = all.filter { p -> (f.off || p.live != false) && p.kind in f.kinds && (f.band == null || p.listen?.let(HamBands::of)?.name == f.band) && (f.mode == null || has(p, f.mode)) && (f.km == null || own == null || p.km(own) <= f.km) && (!f.sea || blackSea(p.lat, p.lon)) &&
             (q.isEmpty() || MetPlace.plain(p.call + " " + p.name + " " + p.note).let { t -> q.split(' ').all { it in t } } || n.first().isDigit() && p.listen?.let(HamBands::mhz)?.startsWith(n) == true) }
         return if (own == null) l.sortedBy { it.title } else l.map { it to it.km(own) }.sortedBy { it.second }.map { it.first }
     }

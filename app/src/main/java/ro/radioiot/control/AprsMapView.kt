@@ -62,6 +62,12 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     var overlay:Overlay?=null;set(value){field=value;invalidate()}
     /** A long press gives the latitude and longitude under the finger. */
     var hold:((Double,Double)->Unit)?=null
+    /** The touched place of a track: station and position in its track. */
+    private var touched:Pair<String,Int>?=null
+    val onTrack get()=touched!=null
+    /** The station card takes a part of the map; the touched place must stay in what remains. */
+    private fun keepTouched(){touched?.let{(k,i)->points.firstOrNull{it.key==k}?.trail?.getOrNull(i)?.let{t->cx=AprsMercator.x(t.lon);cy=AprsMercator.y(t.lat);invalidate()}}}
+    private fun lineOf(p:AprsMapPoint)=p.trail.map{t->(width/2.0+AprsMercator.diff(AprsMercator.x(t.lon),cx)*world).toFloat() to (height/2.0+(AprsMercator.y(t.lat)-cy)*world).toFloat()}
     private var cx=AprsMercator.x(25.0);private var cy=AprsMercator.y(45.9)
     private var zoom=6
     private var points:List<AprsMapPoint> = emptyList()
@@ -90,7 +96,9 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         override fun onDoubleTap(e:MotionEvent):Boolean{zoomAt(1,e.x,e.y);return true}
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
             val p=points.minByOrNull{(screenX(it)-e.x).pow(2)+(screenY(it)-e.y).pow(2)}
-            if(p!=null&&hypot(screenX(p)-e.x,screenY(p)-e.y)<=32*density){selected=p.key;select(p);invalidate()}
+            if(p!=null&&hypot(screenX(p)-e.x,screenY(p)-e.y)<=32*density){selected=p.key;touched=null;select(p);invalidate()}
+            // Away from every symbol, the nearest track within a finger width answers.
+            else points.filter{it.trail.size>1}.mapNotNull{q->AprsTrack.nearest(lineOf(q),e.x,e.y)?.let{q to it}}.minByOrNull{it.second.first}?.takeIf{it.second.first<=20*density}?.let{(q,hit)->selected=q.key;touched=q.key to hit.second;select(q);invalidate()}
             performClick();return true
         }
     })
@@ -106,7 +114,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         if(!fitted&&points.isNotEmpty()&&width>0)fit()
         invalidate()
     }
-    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);if(!fitted&&points.isNotEmpty())fit()}
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);keepTouched();if(!fitted&&points.isNotEmpty())fit()}
     fun fit()=fit(points.map{it.pos})
     /** Brings the whole observed track of a station on the screen; false when it has a single position. */
     fun fitTrail(key:String):Boolean{val p=points.firstOrNull{it.key==key}?:return false;if(p.trail.size<2)return false;selected=key;fit(p.trail);return true}
@@ -182,6 +190,9 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
             paint.style=Paint.Style.FILL
         }
         val now=System.currentTimeMillis();val labelBoxes=mutableListOf<RectF>()
+        touched?.let{(k,i)->val p=points.firstOrNull{it.key==k};val at=p?.let{lineOf(it).getOrNull(i)};if(p!=null&&at!=null){val(x,y)=at;paint.color=Color.BLACK;c.drawCircle(x,y,7*density,paint);paint.color=Color.WHITE;c.drawCircle(x,y,5*density,paint)
+            paint.textSize=12*density;val a=p.label.take(35);val b=AprsTrack.point(p.trail,i,now);val w=max(paint.measureText(a),paint.measureText(b))+14*density;val l=(x-w/2).coerceIn(4*density,max(4*density,width-w-4*density));val t=if(y>60*density)y-50*density else y+12*density
+            val r=RectF(l,t,l+w,t+38*density);paint.color=0xf0101c27.toInt();c.drawRoundRect(r,6*density,6*density,paint);paint.color=Color.WHITE;paint.isFakeBoldText=true;c.drawText(a,l+7*density,t+15*density,paint);paint.isFakeBoldText=false;c.drawText(b,l+7*density,t+31*density,paint);labelBoxes.add(r)}}
         for(p in points.sortedWith(compareBy<AprsMapPoint>{it.own}.thenBy{it.key==selected})){
             val x=screenX(p);val y=screenY(p)
             if(x !in -20f..(width+20f)||y !in -20f..(height+20f))continue

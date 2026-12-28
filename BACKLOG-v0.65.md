@@ -1032,3 +1032,18 @@ Rămas:
 - [ ] Punte de mesaje între nodul de 433 și cel de 868 MHz, cu filtru împotriva buclelor; numai cu acordul proprietarului.
 - [ ] Grafice de telemetrie și traseul pozițiilor în timp.
 - [ ] Verificarea cheii unui contact Meshtastic prin numere citite la voce.
+- [x] APRS: atingerea traseului arată al cui este, ora și viteza; „Cine este?” deschide căutarea indicativului.
+- [x] Pagina „Caută indicativ”: DX cluster și RBN fără cont; HamQTH și aprs.fi cu cheile proprii. Fără chei, probat cu serverul real; cu chei, numai cu răspunsuri din documentația lor.
+- [ ] Probă cu cheile proprietarului HamQTH și aprs.fi.
+- [ ] Istoricul de poziții aprs.fi în aplicație: API-ul lor nu îl oferă; se deschide pe site.
+- [ ] Funcții APRS România: nu am găsit un serviciu public documentat; este nevoie de adresa site-ului dorit.
+- [ ] Club Log (activitatea unui indicativ): cere o cheie aprobată prin e-mail. QRZ XML: datele complete cer abonament.
+- [x] Drone: bară de stare și ghid pentru felurile de drone, zone de conflict și alerte oficiale.
+- [ ] Alerte aeriene în aplicație (alerts.in.ua cere o cheie obținută prin formular); numai avertizări oficiale, fără poziții de drone militare.
+- [x] Harta radio: lista mondială oferită sus, până la 2000 km, zona Mării Negre.
+- [ ] Mai multe repetoare din Turcia: lista publică are circa 70. RepeaterBook cere aprobarea aplicației sau legătura cu aplicația lor (RepeaterBook Connect).
+- [ ] Prognoza troposferică pentru legături peste Marea Neagră.
+- [x] Accesibilitate: contrast mare, text îngroșat și până la 175%, stângaci, meniul în dreapta. Moduri de consum.
+- [x] DeX: click dreapta, ordinea modulelor și a grupurilor, partea meniului.
+- [ ] Probă pe DeX real cu mouse; probă cu TalkBack, Voice Access și text la 175% pe toate paginile.
+- [x] „Copiază tot jurnalul” este primul în pagina Jurnal.

@@ -22,7 +22,7 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout, pri
     /** Section buttons; the sections themselves follow on the same page. */
     fun header() {
         val c = ui.card(root, "Secțiuni")
-        ui.rows(c, listOf("Stația mea", "Radio", "Aspect", "Alerte", "Permisiuni", "Spațiu", "Copii").map { n -> ui.chip(n) { jump(n) }.apply { tag = "set:go:$n" } }, 3, 4)
+        ui.rows(c, listOf("Stația mea", "Radio", "Aspect", "Accesibilitate", "Consum", "Alerte", "Permisiuni", "Spațiu", "Copii").map { n -> ui.chip(n) { jump(n) }.apply { tag = "set:go:$n" } }, 3, 4)
     }
     /** A heading followed by the cards added in [build]. */
     fun section(name: String, build: () -> Unit) { val t = ui.text(name, 20f, true).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)); tag = "set:$name" }; ui.put(root, t, 4); anchors += name to t; build() }

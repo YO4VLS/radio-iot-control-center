@@ -101,7 +101,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         scroll=root.parent as ScrollView;val content=scroll.parent as LinearLayout;content.removeAllViews()
         val stage=FrameLayout(a);val px=a.resources.displayMetrics;val panel=minOf(ui.dp(400),(px.widthPixels*.42f).toInt());bubbleWidth=((if(side)panel else px.widthPixels)*.72f).toInt()-ui.dp(28)
         mapChip=ui.chip(""){chooseAge()}.apply{tag="aprs:filter"}
-        val map=AprsMapView(a,{p->if(p.own)Notice.makeText(a,"Poziția ta • ${p.source}",Notice.LENGTH_SHORT).show() else select(p.key,true)},prefs.getBoolean("mapOnline",false));inlineMap=map
+        val map=AprsMapView(a,{p->if(p.own)Notice.makeText(a,"Poziția ta • ${p.source}",Notice.LENGTH_SHORT).show() else select(p.key,true,inlineMap?.onTrack!=true)},prefs.getBoolean("mapOnline",false));inlineMap=map
         val area=page.stage(map,mapChip,wide,{prefs.edit().putBoolean("mapOnline",it).apply()},{locateMe(map,it)}){showMap()}
         controls=page.column();sheetBox=page.column().apply{visibility=View.GONE;tag="aprs:sheet:place"}
         lower=LimitedScroll(a,60).apply{addView(page.column().apply{addView(controls);addView(sheetBox)})}
@@ -759,7 +759,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     /** Used by the callsign search, which can be opened from any page. */
     fun write(call:String){showTab(TALK);openTalk(call)}
     fun showOnMap(key:String){showTab(MAP);root.post{if(active)select(key,true)}}
-    private fun lookup(call:String){CallLookup(a,::showOnMap,::write){showBuddies()}.open(call)}
+    private fun lookup(call:String){CallLookup(a,::showOnMap,::write){showBuddies()}.open(call,true)}
     /** Callsign book: who is on the air now, and what is known about any callsign. */
     private fun agenda(p:LinearLayout){
         val f=field("Indicativ, de exemplu YO4VLS").apply{tag="aprs:find:call";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;setOnEditorActionListener{_,_,_->lookup(text.toString());true}}
@@ -774,11 +774,11 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             val row=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(12),ui.dp(9),ui.dp(12),ui.dp(9));background=ui.ripple(ui.surface2,14);isClickable=true;isFocusable=true;tag="aprs:buddy:${b.call}";setOnClickListener{lookup(b.call)}}
             row.addView(ui.text(b.call+(if(b.name.isBlank())"" else " • ${b.name}")+(if(b.follow)" • urmărit" else ""),15f,true));row.addView(ui.text(AprsBuddies.status(s,now),13f).apply{if(s!=null&&now-s.time<=AprsBuddies.ONLINE)setTextColor(AppTheme.palette.good)});ui.put(l,row,6)}
     }
-    private fun select(key:String,details:Boolean){
-        selectedKey=key;mapView?.show(key)
+    private fun select(key:String,details:Boolean,centre:Boolean=true){
+        selectedKey=key;if(centre)mapView?.show(key)
         // The large map has its own window; on the page the card opens under the map.
         if(details){if(mapDialog?.isShowing==true)stationDetails(key) else{sheetKey=key;drawnSheet="";if(tab!=MAP||guiding)showTab(MAP);showSheet()}}
-        inlineMap?.let{m->m.show(key);m.post{m.show(key)}};refreshStations()
+        if(centre)inlineMap?.let{m->m.show(key);m.post{m.show(key)}};refreshStations()
     }
     private var drawnSheet=""
     private fun closeSheet(){sheetKey=null;showSheet()}
@@ -787,11 +787,12 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         controls.visibility=if(s==null)View.VISIBLE else View.GONE;sheetBox.visibility=if(s==null)View.GONE else View.VISIBLE
         if(key==null||s==null){drawnSheet="";return}
         val call=AprsProtocol.normalize(s.packet.source);val mine=AprsBuddies.load(a).firstOrNull{it.call==call};val me=ownMapPoint()?.pos;val now=System.currentTimeMillis()
-        val look="$key ${s.time} ${AprsGeo.age(s.time,now)} $mine ${AprsTalk.facts(s,me)}";if(look==drawnSheet)return;drawnSheet=look
-        sheetBox.removeAllViews();ui.put(sheetBox,page.station(s,me,mine!=null,mine?.follow==true,trails[key]?.size?:0){what->
+        val look="$key ${trails[key]?.size} ${s.time} ${AprsGeo.age(s.time,now)} $mine ${AprsTalk.facts(s,me)}";if(look==drawnSheet)return;drawnSheet=look
+        sheetBox.removeAllViews();ui.put(sheetBox,page.station(s,me,mine!=null,mine?.follow==true,trails[key].orEmpty()){what->
             fun store(l:List<AprsBuddy>){AprsBuddies.save(a,l);showBuddies();showSheet()}
             val all=AprsBuddies.load(a)
             when(what){
+                "call"->lookup(call)
                 "close"->closeSheet();"write"->write(call);"all"->stationDetails(key)
                 "star"->store(if(mine==null)AprsBuddies.put(all,AprsBuddy(call)) else all.filter{it.call!=call})
                 "follow"->{val b=mine?:AprsBuddy(call);store(AprsBuddies.put(all,b.copy(follow=!b.follow)));if(!b.follow)Notice.makeText(a,"Primești o alertă când este auzită din nou. Prin internet, după următoarea conectare la APRS.",Notice.LENGTH_LONG).show()}
@@ -898,7 +899,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun updateMap(){val points=mapPoints();inlineMap?.setPoints(points);mapView?.setPoints(points);if(::mapChip.isInitialized){val t=AprsTalk.chip(visibleStations().size,filter)+" ▾";if(mapChip.text.toString()!=t)mapChip.text=t}}
     /** Map with overlaid controls. Tiles are requested only after the user has asked for the online map. */
     private fun mapSurface(online:Boolean,full:Boolean):Pair<FrameLayout,AprsMapView>{
-        val map=AprsMapView(a,{p->if(p.own)Notice.makeText(a,"Poziția ta • ${p.source}",Notice.LENGTH_SHORT).show() else select(p.key,true)},online)
+        val map=AprsMapView(a,{p->if(p.own)Notice.makeText(a,"Poziția ta • ${p.source}",Notice.LENGTH_SHORT).show() else select(p.key,true,false)},online)
         val frame=MapFrame(a,ui,map,"Verde: internet • Portocaliu: RF • Albastru: eu","Hartă APRS",full,{prefs.edit().putBoolean("mapOnline",true).apply()}){locateMe(map,it)}
         return frame.view to map
     }

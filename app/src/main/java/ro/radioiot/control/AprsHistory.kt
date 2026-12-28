@@ -35,7 +35,7 @@ class AprsBook {
                 val pos = AprsProtocol.position(p); stations.remove(key)
                 stations[key] = AprsStation(p, pos ?: old?.position, if (rf) "RF" else "IS", at, if (pos != null) at else old?.positionAt ?: 0L)
                 // A long silence starts a new track instead of a straight line across the map.
-                if (pos != null) trails[key] = if (old != null && old.positionAt > 0 && at - old.positionAt <= GAP) appendTrail(trails[key].orEmpty(), pos) else listOf(pos)
+                if (pos != null) trails[key] = if (old != null && old.positionAt > 0 && at - old.positionAt <= GAP) appendTrail(trails[key].orEmpty(), pos.copy(at = at)) else listOf(pos.copy(at = at))
                 while (stations.size > 200) { val k = stations.keys.first(); stations.remove(k); trails.remove(k) }
             }
         }
@@ -63,7 +63,7 @@ class AprsBook {
     private fun track(l: List<AprsPosition>) = JSONArray().also { o -> l.forEach { o.put(Math.round(it.lat * 1e5)).put(Math.round(it.lon * 1e5)) } }
     private fun track(a: JSONArray) = (0 until a.length() / 2).map { AprsPosition(a.getLong(2 * it) / 1e5, a.getLong(2 * it + 1) / 1e5, '/', '>') }.filter { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
     fun write(): String {
-        val s = JSONArray(); stations.forEach { (k, x) -> val o = JSONObject().put("p", packet(x.packet)).put("s", x.source).put("t", x.time).put("a", x.positionAt); trails[k]?.let { o.put("w", track(it)) }
+        val s = JSONArray(); stations.forEach { (k, x) -> val o = JSONObject().put("p", packet(x.packet)).put("s", x.source).put("t", x.time).put("a", x.positionAt); trails[k]?.let { o.put("w", track(it)); if (it.any { q -> q.at > 0 }) o.put("wt", JSONArray().also { z -> it.forEach { q -> z.put(q.at / 1000).put(q.speedKnots ?: -1) } }) }
             x.position?.let { q -> o.put("q", JSONArray().put(q.lat).put(q.lon).put(q.table.toString()).put(q.symbol.toString()).put(q.comment).put(q.course ?: -1).put(q.speedKnots ?: -1)) }; s.put(o) }
         val i = JSONArray(); incoming.values.forEach { i.put(JSONArray().put(it.from).put(it.text).put(it.id ?: "").put(it.at)) }
         val u = JSONArray(); outgoing.values.forEach { u.put(JSONObject().put("p", packet(it.packet)).put("r", it.recipient).put("i", it.id).put("f", it.rf).put("s", it.state).put("n", it.attempts).put("t", it.at)) }
@@ -75,7 +75,7 @@ class AprsBook {
         fun each(k: String, f: (JSONArray, Int) -> Unit) { val a = o.getJSONArray(k); for (n in 0 until a.length()) runCatching { f(a, n) } }
         each("stations") { a, n -> val x = a.getJSONObject(n); val p = packet(x.getJSONArray("p")); val k = AprsMapPoint.key(p)
             val q = x.optJSONArray("q")?.let { AprsPosition(it.getDouble(0), it.getDouble(1), it.getString(2)[0], it.getString(3)[0], it.getString(4), it.getInt(5).takeIf { v -> v >= 0 }, it.getInt(6).takeIf { v -> v >= 0 }) }
-            stations[k] = AprsStation(p, q, x.getString("s"), x.getLong("t"), x.getLong("a")); x.optJSONArray("w")?.let { trails[k] = track(it) } }
+            stations[k] = AprsStation(p, q, x.getString("s"), x.getLong("t"), x.getLong("a")); x.optJSONArray("w")?.let { trails[k] = track(it).let { l -> val z = x.optJSONArray("wt"); if (z == null || z.length() != 2 * l.size) l else l.mapIndexed { i, q -> q.copy(at = z.getLong(2 * i) * 1000, speedKnots = z.getInt(2 * i + 1).takeIf { v -> v >= 0 }) } } } }
         each("in") { a, n -> val x = a.getJSONArray(n); val id = x.getString(2).ifEmpty { null }; val at = x.getLong(3); incoming[x.getString(0) + ":" + (id ?: "$at")] = AprsIncoming(x.getString(0), x.getString(1), id, at) }
         each("out") { a, n -> val x = a.getJSONObject(n); val id = x.getString("i"); outgoing[id] = AprsOutgoing(packet(x.getJSONArray("p")), x.getString("r"), id, x.getBoolean("f"), x.getString("s"), x.getInt("n"), x.getLong("t")) }
         own = track(o.getJSONArray("own")); ownAt = o.optLong("ownAt")

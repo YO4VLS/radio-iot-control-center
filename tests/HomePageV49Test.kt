@@ -11,7 +11,7 @@ object HomePageV49Test {
         // The real module lists: every module is listed once and none falls into the leftover section.
         val source = listOf("app/src/main/java", "src/main/java", "../app/src/main/java").map { File("$it/ro/radioiot/control/MainActivity.kt") }.first { it.exists() }.readText()
         val groups = Regex("Group\\(\"([^\"]+)\", \"[a-z]+\", listOf\\((.*?)\\n        \\)\\)", RegexOption.DOT_MATCHES_ALL).findAll(source).associate { g -> g.groupValues[1] to Regex("Module\\(\"([^\"]+)\"").findAll(g.groupValues[2]).map { it.groupValues[1] }.toList() }
-        same(groups.keys, setOf("Radio", "Rețea", "IoT", "Instrumente")); same(groups["Radio"]!!.size, 21); check("Hartă radio" in groups["Radio"]!! && "Antenna & Propagation Lab" in groups["Radio"]!!)
+        same(groups.keys, setOf("Radio", "Rețea", "IoT", "Instrumente")); same(groups["Radio"]!!.size, 22); check("Hartă radio" in groups["Radio"]!! && "Antenna & Propagation Lab" in groups["Radio"]!!)
         for ((g, l) in groups) { val s = HomePlan.sections(g, l); same(s.flatMap { it.second }.sorted(), l.sorted()); check(s.none { it.first == "Altele" }) { "$g: ${s.last()}" } }
         same(HomePlan.sections("Radio", groups["Radio"]!!).first().first, "Ascultă"); same(HomePlan.sections("IoT", groups["IoT"]!!).map { it.first }, listOf(""))
         // A module added later is still reachable, and an empty section is not shown.

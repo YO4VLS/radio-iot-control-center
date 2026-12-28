@@ -25,7 +25,8 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
             return (0 until d.length()).map { i -> val o = d.getJSONObject(i); val b = o.getInt("band"); "${HfLive.bands[b] ?: "$b MHz"}: auzit de ${o.getInt("n")} ori, până la ${o.getInt("km")} km, ultima dată la ${f.format(Date(o.getLong("t") * 1000))}" } }
     }
     private val ui = PanelUi(a); private val look = ScanViews(a, ui); private val main = Handler(Looper.getMainLooper())
-    fun open(text: String): AlertDialog? {
+    /** [net] asks the public services at once; otherwise a button does. */
+    fun open(text: String, net: Boolean = false): AlertDialog? {
         val call = AprsProtocol.normalize(text); if (!AprsProtocol.validCall(call)) { Notice.makeText(a, "Scrie un indicativ, de exemplu YO4VLS", Notice.LENGTH_LONG).show(); return null }
         val base = call.substringBefore('-'); AprsStore.open(a); val now = System.currentTimeMillis(); val box = ui.col().apply { setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(4)); tag = "call:sheet" }; var closed = false; val io = Executors.newSingleThreadExecutor(); var rolink: RoLinkLive? = null; lateinit var dialog: AlertDialog
         fun part(title: String): LinearLayout { ui.put(box, ui.text(title, 16f, true), 2); return ui.col().also { ui.put(box, it, 10) } }
@@ -34,6 +35,8 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
         val heard = AprsStore.book.stations.entries.filter { AprsBuddy(base).matches(it.value.packet.source) }.sortedByDescending { it.value.time }
 
         CallCountry.of(base).let { if (it.isNotEmpty()) ui.put(box, ui.text("$it • după prefixul indicativului", 14f).apply { tag = "call:country" }, 10) }
+        val cloud = ui.col(); ui.put(box, cloud, 0); val online = CallNetView(a, ui, cloud, call, { f -> io.execute(f) }, ::later)
+        if (net) online.load() else { val b = ui.button("Caută și pe internet", ButtonKind.PRIMARY) {}; b.tag = "call:net"; b.setOnClickListener { cloud.removeAllViews(); online.load() }; ui.put(cloud, b, 2); ui.put(cloud, ui.text("Poziția, cine îl aude acum și legăturile. Indicativul se trimite la HamQTH și, cu cheia ta, la aprs.fi.", 13f), 12) }
         val aprs = part("APRS"); if (heard.isEmpty()) look.note(aprs, "Neauzit în ultimele 7 zile de acest telefon. Apar aici numai stațiile primite prin radio sau din zona cerută serverului.")
         heard.take(6).forEach { (key, s) -> look.fact(aprs, AprsMapPoint.label(s.packet), AprsBuddies.status(s, now)); s.position?.let { q -> look.note(aprs, AprsSymbols.name(q.table, q.symbol) + (if (q.comment.isBlank()) "" else " • " + AprsText.show(q.comment).take(80))); if (onMap != null) ui.put(aprs, ui.button("Arată pe hartă") { dialog.dismiss(); onMap.invoke(key) }, 4) } }
 
@@ -53,14 +56,16 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
             later { lines.text = listOfNotNull(if (q.isEmpty()) "Niciun QSO în jurnal." else "${q.size} QSO în jurnal. Ultimul: ${QsoEdit.date(q[0])} ${QsoEdit.time(q[0])} UTC, ${q[0]["BAND"]}, ${q[0].modeName}" + q[0]["NAME"].let { if (it.isBlank()) "." else ", $it." }, r.takeIf { it.isNotEmpty() }?.joinToString("\n") { "În lista ANCOM: ${it.title}, ${it.kind.title}" }).joinToString("\n") } }
 
         val hf = part("Unde scurte, ultimele 24 h"); val spots = ui.text("Caută dacă semnalul WSPR al indicativului a fost auzit. Indicativul se trimite la wspr.live.", 14f); ui.put(hf, spots, 4)
-        ui.put(hf, ui.button("Caută în WSPR") { spots.text = "Se caută…"; io.execute { val r = runCatching { wsprLines(PanelForm.download("https://db1.wspr.live/?query=" + URLEncoder.encode(wspr(base), "UTF-8"), 100_000), TimeZone.getDefault()) }; later { spots.text = r.fold({ if (it.isEmpty()) "Nu a fost auzit prin WSPR în ultimele 24 h. Asta nu înseamnă că nu emite în alte moduri." else it.joinToString("\n") }, { "wspr.live nu răspunde acum." }) } } }, 0)
+        fun wsprNow() { spots.text = "Se caută…"; io.execute { val r = runCatching { wsprLines(PanelForm.download("https://db1.wspr.live/?query=" + URLEncoder.encode(wspr(base), "UTF-8"), 100_000), TimeZone.getDefault()) }; later { spots.text = r.fold({ if (it.isEmpty()) "Nu a fost auzit prin WSPR în ultimele 24 h. Asta nu înseamnă că nu emite în alte moduri." else it.joinToString("\n") }, { "wspr.live nu răspunde acum." }) } } }
+        val ask = ui.button("Caută în WSPR") { wsprNow() }; ui.put(hf, ask, 0); if (net) { ask.visibility = android.view.View.GONE; wsprNow() }
 
         val web = part("Pe internet"); look.note(web, "Se deschid în browser și văd indicativul căutat.")
         fun page(name: String, url: String) = ui.chip(name) { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { Notice.makeText(a, "Browser absent", Notice.LENGTH_SHORT).show() } }
-        ui.rows(web, listOf(page("aprs.fi", "https://aprs.fi/#!call=a%2F$call"), page("QRZ.com", "https://www.qrz.com/db/$base"), page("PSK Reporter", "https://pskreporter.info/pskmap.html?preset&callsign=$base&txrx=tx&timerange=86400")), 3, 0)
+        ui.rows(web, listOf(page("aprs.fi: date", "https://aprs.fi/info/a/$call"), page("aprs.fi: traseu 7 zile", "https://aprs.fi/#!call=a%2F$call&timerange=604800&tail=604800"), page("QRZ.com", "https://www.qrz.com/db/$base"), page("HamQTH", "https://www.hamqth.com/$base"),
+            page("PSK Reporter", "https://pskreporter.info/pskmap.html?preset&callsign=$base&txrx=tx&timerange=86400"), page("Club Log", "https://clublog.org/logsearch/$base")), 3, 0)
 
         val b = AlertDialog.Builder(a).setTitle(call).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null)
         if (onMessage != null) b.setPositiveButton("Scrie mesaj") { _, _ -> onMessage.invoke(heard.firstOrNull()?.value?.packet?.source?.takeIf { '-' !in call } ?: call) }
-        dialog = b.create(); dialog.setOnDismissListener { closed = true; rolink?.close(); io.shutdownNow() }; dialog.show(); return dialog
+        dialog = b.create(); dialog.setOnDismissListener { closed = true; online.close(); rolink?.close(); io.shutdownNow() }; dialog.show(); return dialog
     }
 }

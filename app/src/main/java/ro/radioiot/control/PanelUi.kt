@@ -33,7 +33,7 @@ class PanelUi(private val a: Activity) {
         RippleDrawable(ColorStateList.valueOf((p.accent and 0xffffff) or 0x33000000), shape(color, radius, outline), shape(Color.WHITE, radius))
     fun text(s: String, size: Float = 15f, bold: Boolean = false): TextView = StatusText(a).apply {
         text = s; textSize = size * AppTheme.scale / 100f; setTextColor(if (bold) fg else muted)
-        if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        if (bold || AppTheme.bold) typeface = Typeface.create("sans-serif-medium", if (AppTheme.bold) Typeface.BOLD else Typeface.NORMAL)
         setLineSpacing(dp(2).toFloat(), 1f)
     }
     fun col(): LinearLayout = ResponsiveColumn(a)
@@ -111,6 +111,6 @@ class PanelUi(private val a: Activity) {
         val c = CardLayout(a).apply {
             background = shape(surface, 20, stroke); setPadding(dp(16), dp(16), dp(16), dp(12))
         }
-        put(c, text(title, 18f, true).also(c::foldBy), 6); put(p, c, 14); return c
+        put(c, text(title, 18f, true).apply { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }.also(c::foldBy), 6); put(p, c, 14); return c
     }
 }

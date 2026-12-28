@@ -321,6 +321,7 @@ class SmokeInstrumentation : Instrumentation() {
             for((page,text) in listOf(3 to "Remote ID",4 to "NFC",5 to "HackRF")){click("rf:tab:$page")
                 runOnMainSync{assertHealthy();check(find(viewRoot()){it is TextView&&text in it.text}!=null){"RF page $page is empty"}
                     if(page==4)check((find(viewRoot()){it.tag=="nfc:status"} as TextView).text.isNotBlank()){"NFC state missing"}}}
+            click("rf:tab:3");runOnMainSync{check((find(viewRoot()){it.tag=="drone:state"} as TextView).text.toString()=="Căutare oprită"){"Drone search state"};check(find(viewRoot()){it is TextView&&"nu poate găsi drone militare" in it.text}!=null){"Drone guide"}};click("rf:tab:5")
             click("band24:start");runOnMainSync{val t=(find(viewRoot()){it.tag=="band24:status"} as TextView).text.toString();check("HackRF" in t){"Missing HackRF message: $t"}}
             click("rf:tab:1")
             click("nav:Acasă")
@@ -645,6 +646,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("sonde:prepare");runOnMainSync{assertHealthy();check(sdrShows("402.7")){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
+            runOnMainSync{val c=find(viewRoot()){it.tag=="log:copy"}!!;val first=IntArray(2);c.getLocationOnScreen(first);val p=IntArray(2);find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.getLocationOnScreen(p);check(p[1]==0||first[1]<p[1]){"The copy button is not first"}}
             click("log:copy")
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
@@ -720,7 +722,19 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:Acasă");click("module:SDR");click("nav:Setări")
             }
             for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");click("nav:Setări")}
-            homePrefs.edit().remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
+            // Accessibility and power: every choice is applied at once and undone.
+            click("comfort:strongContrast");check(AppTheme.palette.outlines&&AppTheme.palette.muted==AppTheme.palette.fg){"High contrast"};click("comfort:strongContrast")
+            click("comfort:boldText");check(AppTheme.bold);click("comfort:boldText");click("comfort:leftHand");check(AppTheme.leftHand)
+            runOnMainSync{val home=find(viewRoot()){it.tag=="nav:Acasă"};val set=find(viewRoot()){it.tag=="action:settings"||it.tag=="nav:Setări"};check(home!=null||set!=null){"Left-handed page"}}
+            click("nav:Acasă");click("nav:Setări");click("comfort:leftHand");check(!AppTheme.leftHand)
+            for(m in PowerMode.entries.reversed()){click("power:${m.id}");check(PowerMode.now(a)==m){"Power mode ${m.id}"}};click("power:normal")
+            if(a.resources.configuration.screenWidthDp>=760){
+                fun x():Int{val p=IntArray(2);runOnMainSync{find(viewRoot()){it.tag=="nav:MQTT"}!!.getLocationOnScreen(p)};return p[0]}
+                val left=x();click("comfort:menuRight");check(x()>left+300){"Menu did not move to the right"};click("comfort:menuRight");check(x()==left)
+            }
+            // Callsign page: a wrong callsign asks nothing from the internet.
+            click("nav:Acasă");click("module:Caută indicativ");runOnMainSync{assertHealthy();check(find(viewRoot()){it.tag=="call:key:hamqth"}!=null&&find(viewRoot()){it.tag=="call:field"}!=null){"Callsign page"}};click("call:go");runOnMainSync(::assertHealthy);click("nav:Setări")
+            homePrefs.edit().remove("powerMode").remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
             click("nav:Acasă")
             if(a.resources.configuration.screenWidthDp>=760){
                 click("action:sidebar");click("nav:MQTT");click("action:sidebar");click("nav:Acasă")
@@ -739,7 +753,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 37 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 38 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

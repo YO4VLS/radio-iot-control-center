@@ -26,7 +26,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
     /** The map with one filter button and three tools; streets are requested only after the consent. */
     fun stage(map: AprsMapView, chip: Button, zoom: Boolean, online: (Boolean) -> Unit, locate: (LocateButton) -> Unit, full: () -> Unit) = FrameLayout(a).apply {
         addView(map, FrameLayout.LayoutParams(-1, -1)); contentDescription = "Harta stațiilor APRS"
-        addView(chip.apply { background = ui.ripple(ui.surface, 20, ui.stroke); setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8)); maxLines = 1; elevation = ui.dp(2).toFloat() }, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP).apply { setMargins(ui.dp(12), ui.dp(10), ui.dp(70), 0) })
+        addView(chip.apply { background = ui.ripple(ui.surface, 20, ui.stroke); setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8)); maxLines = 1; elevation = ui.dp(2).toFloat() }, FrameLayout.LayoutParams(-2, -2, (if (AppTheme.leftHand) Gravity.END else Gravity.START) or Gravity.TOP).apply { setMargins(ui.dp(if (AppTheme.leftHand) 70 else 12), ui.dp(10), ui.dp(if (AppTheme.leftHand) 12 else 70), 0) })
         lateinit var streets: Button
         fun details(on: Boolean) { map.online = on; online(on); streets.visibility = if (on) View.GONE else View.VISIBLE }
         streets = ui.button("Străzi și detalii", ButtonKind.NORMAL) { MapFrame.askOnline(a) { details(true) } }.apply { background = ui.ripple(ui.surface, 20, ui.stroke); minHeight = ui.dp(44); minimumHeight = ui.dp(44); setPadding(ui.dp(14), 0, ui.dp(14), 0); elevation = ui.dp(2).toFloat(); visibility = if (map.online) View.GONE else View.VISIBLE }
@@ -38,17 +38,17 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
             android.app.AlertDialog.Builder(a).setTitle("Harta").setItems(arrayOf(if (map.online) "Oprește străzile și detaliile" else "Străzi și detalii", "Arată toate stațiile", "Ce înseamnă culorile")) { _, i -> when (i) {
                 0 -> if (map.online) details(false) else MapFrame.askOnline(a) { details(true) }
                 1 -> map.fit()
-                else -> android.app.AlertDialog.Builder(a).setTitle("Culorile de pe hartă").setMessage("Verde: stație aflată prin internet.\nPortocaliu: stație auzită prin radio.\nAlbastru: eu.\n\nLinia arată drumul observat al stației. O stație ștearsă nu a mai fost auzită de peste o oră.\n\nDepărtezi și apropii cu două degete sau cu două atingeri.").setPositiveButton("Am înțeles", null).show()
+                else -> android.app.AlertDialog.Builder(a).setTitle("Culorile de pe hartă").setMessage("Verde: stație aflată prin internet.\nPortocaliu: stație auzită prin radio.\nAlbastru: eu.\n\nLinia arată drumul observat al stației; atinge-o ca să vezi al cui este. O stație ștearsă nu a mai fost auzită de peste o oră.\n\nDepărtezi și apropii cu două degete sau cu două atingeri.").setPositiveButton("Am înțeles", null).show()
             } }.setNegativeButton("Închide", null).show()
         })
         if (zoom) { tools.addView(sign("+", "Mărește") { map.zoomBy(1) }); tools.addView(sign("−", "Micșorează") { map.zoomBy(-1) }) }
         tools.addView(icon("full", "Hartă APRS pe tot ecranul", "aprs:map", tap = full))
-        addView(tools, FrameLayout.LayoutParams(ui.dp(46), -2, Gravity.END or Gravity.TOP).apply { setMargins(0, ui.dp(10), ui.dp(12), 0) })
+        addView(tools, FrameLayout.LayoutParams(ui.dp(46), -2, (if (AppTheme.leftHand) Gravity.START else Gravity.END) or Gravity.TOP).apply { setMargins(0, ui.dp(10), ui.dp(12), 0) })
     }
     private fun sign(s: String, name: String, tap: () -> Unit) = ui.text(s, 22f, true).apply { gravity = Gravity.CENTER; contentDescription = name; tooltipText = name; isClickable = true; isFocusable = true; background = ui.ripple(Color.TRANSPARENT, 12); minimumHeight = ui.dp(46); minHeight = ui.dp(46); setOnClickListener { ui.action("Hartă APRS", tap) } }
 
     /** Card of a touched station: who it is and what can be done, in plain words. */
-    fun station(s: AprsStation, me: AprsPosition?, kept: Boolean, followed: Boolean, track: Int, act: (String) -> Unit): View {
+    fun station(s: AprsStation, me: AprsPosition?, kept: Boolean, followed: Boolean, track: List<AprsPosition>, act: (String) -> Unit): View {
         val p = s.position; val key = AprsMapPoint.key(s.packet); val name = key.substringAfterLast('/'); val port = p?.let { Airports.match(name, it.lat, it.lon) }; val now = System.currentTimeMillis()
         val box = column().apply { tag = "aprs:sheet:card"; background = ui.shape(ui.surface, 20, ui.stroke); setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(12)) }
         val head = line(); if (p != null) head.addView(AprsGlyphView(a, p.table, p.symbol, if (s.source == "RF") 0xffffbd5b.toInt() else 0xff25b987.toInt()), LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply { marginEnd = ui.dp(12) })
@@ -60,8 +60,9 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
         val words = AprsWx.parse(s.packet)?.note ?: AprsFacts.words(p?.comment ?: if (s.packet.info.startsWith(">")) s.packet.info.drop(1) else "")
         if (words.isNotBlank()) ui.put(box, ui.text("„${words.take(160)}”", 14f).apply { setTextColor(ui.fg); maxLines = 3 }, 8)
         ui.rows(box, listOf(ui.button("Scrie-i", ButtonKind.PRIMARY) { act("write") }.apply { tag = "aprs:sheet:write" }, ui.button(if (followed) "Nu mai urmări" else "Urmărește", ButtonKind.NORMAL) { act("follow") }.apply { tag = "aprs:sheet:follow" },
-            ui.button("Traseu", ButtonKind.NORMAL) { act("trail") }.apply { tag = "aprs:sheet:trail"; alpha = if (track > 1) 1f else .55f }).onEach { it.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8)) }, 3, 2)
-        ui.put(box, link("Toate detaliile", "aprs:sheet:all") { act("all") }, 0); return box
+            ui.button("Traseu", ButtonKind.NORMAL) { act("trail") }.apply { tag = "aprs:sheet:trail"; alpha = if (track.size > 1) 1f else .55f }).onEach { it.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8)) }, 3, 2)
+        if (track.size > 1) ui.put(box, ui.text("Traseu: " + AprsTrack.words(track, now) + ". Atinge linia pentru oră și viteză.", 13f).apply { tag = "aprs:sheet:track" }, 2)
+        ui.rows(box, listOf(link("Toate detaliile", "aprs:sheet:all") { act("all") }, link("Cine este?", "aprs:sheet:call") { act("call") }), 2, 0); return box
     }
     fun link(s: String, key: String, tap: () -> Unit) = ui.text(s, 14f, true).apply { setTextColor(ui.accent); gravity = Gravity.CENTER; minHeight = ui.dp(40); isClickable = true; isFocusable = true; tag = key; background = ui.ripple(Color.TRANSPARENT, 12); setPadding(ui.dp(10), 0, ui.dp(10), 0); setOnClickListener { ui.action("APRS", tap) } }
 
