@@ -38,11 +38,20 @@ class TerrainStore(c: Context) {
         trim(); return f }
     private fun trim() { val l = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return; var n = 0L; for (f in l) { n += f.length(); if (n > LIMIT) f.delete() } }
     /** Call on a worker thread. */
-    fun profile(a: Pair<Double, Double>, b: Pair<Double, Double>, say: (String) -> Unit): List<Terrain.Point> {
+    fun profile(a: Pair<Double, Double>, b: Pair<Double, Double>, zoom: Int? = null, say: (String) -> Unit): List<Terrain.Point> {
         val d = AprsProtocol.distance(a.first, a.second, b.first, b.second); require(d in .2..500.0) { "Profilul se calculează pentru 0,2–500 km; aici sunt ${Terrain.km(d)}" }
-        val z = Terrain.zoom(d); val n = (d / .05).toInt().coerceIn(40, 800); val at = (0..n).map { Terrain.between(a, b, it / n.toDouble()) }; val cells = at.map { (y, x) -> Terrain.cell(y, x, z) }; val out = DoubleArray(n + 1); val groups = cells.indices.groupBy { cells[it].x to cells[it].y }; var k = 0
+        val z = zoom ?: Terrain.zoom(d); val n = (d / .05).toInt().coerceIn(40, 800); val at = (0..n).map { Terrain.between(a, b, it / n.toDouble()) }; val cells = at.map { (y, x) -> Terrain.cell(y, x, z) }; val out = DoubleArray(n + 1); val groups = cells.indices.groupBy { cells[it].x to cells[it].y }; var k = 0
         for ((t, l) in groups) { say("Citesc relieful: ${++k} din ${groups.size}"); val f = tile(z, t.first, t.second); val m = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPremultiplied = false }) ?: run { f.delete(); error("Relief ilizibil; încearcă din nou") }
             try { check(m.width == 256 && m.height == 256) { "Relief în alt format" }; for (i in l) out[i] = Terrain.height(m.getPixel(cells[i].px, cells[i].py)) } finally { m.recycle() } }
         return out.mapIndexed { i, h -> Terrain.Point(d * i / n, at[i].first, at[i].second, h) }
     }
+    /** The highest ground within about 1 km. Call on a worker thread. */
+    fun top(lat: Double, lon: Double, zoom: Int): Double { val near = ArrayList<Pair<Double, Double>>(); for (y in -5..5) for (x in -5..5) near += lat + y * .0018 to lon + x * .0025
+        return near.map { (y, x) -> Terrain.cell(y, x, zoom) }.groupBy { it.x to it.y }.maxOf { (t, l) -> val f = tile(zoom, t.first, t.second); val m = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPremultiplied = false }) ?: run { f.delete(); error("Relief ilizibil; încearcă din nou") }
+            try { l.maxOf { Terrain.height(m.getPixel(it.px, it.py)) } } finally { m.recycle() } } }
+    /** Terrain towards every place of repeaters. The coarse tiles keep the download to a few megabytes. */
+    fun around(from: Pair<Double, Double>, to: List<Pair<Double, Double>>, stopped: () -> Boolean, say: (Int, Int) -> Unit): List<Portable.Ground> { val out = ArrayList<Portable.Ground>()
+        for ((i, b) in to.withIndex()) { if (stopped()) throw java.io.InterruptedIOException("Oprit"); say(i + 1, to.size); val d = AprsProtocol.distance(from.first, from.second, b.first, b.second); val z = if (d < 25) 10 else 9; val h = top(b.first, b.second, z)
+            out += Portable.Ground(b.first, b.second, if (d < 1) listOf(Terrain.Point(d, b.first, b.second, h)) else Portable.raised(profile(from, b, z) {}, h)) }
+        return out }
 }

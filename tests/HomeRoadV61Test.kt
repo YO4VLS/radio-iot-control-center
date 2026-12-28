@@ -18,7 +18,7 @@ object HomeRoadV61Test {
         check("nearest first, only usable ones", Repeater.near(l, at, 5).map { it.call } == listOf("NEAR", "MID", "FAR")); check("count is respected", Repeater.near(l, at, 1).map { it.call } == listOf("NEAR")); check("nothing far away is offered", Repeater.near(l, 40.71 to -74.0, 5).isEmpty())
         check("moving changes the order", Repeater.near(l, north(85.0) to hx, 1).first().call == "FAR")
         val line = l[1].nearLine(at, "2026-12-27"); check("distance, shift and missing tone: $line", "10 km spre N" in line && "ecart −7,6 MHz" in line && "tonul nu este în listă" in line); check("known tone", l.last().nearLine(at, "2026-12-27").let { "ton 103,5" in it && "nu este în listă" !in it })
-        val w = WhereText; check("titles", w.title(home, PlaceMode.AUTO, home, true) == "$home • Acasă" && w.title("KN35AA", PlaceMode.AUTO, home, false) == "KN35AA • Pe drum" && w.title("KN35AA", PlaceMode.ROAD, "", false) == "KN35AA" && "scris de tine" in w.title("KN35AA", PlaceMode.TYPED, home, false))
+        val w = WhereText; check("titles", listOf(Qth("Acasă", home)).let { q -> w.title(home, PlaceMode.AUTO, q) == "$home • Acasă" && w.title("KN35AA", PlaceMode.AUTO, q) == "KN35AA • Pe drum" && w.title("KN35AA", PlaceMode.ROAD, emptyList()) == "KN35AA" && w.title("KN35AA", PlaceMode.TYPED, q) == "KN35AA • pus manual" })
         check("height says what it is", w.height(81.6, true) == "Altitudine 82 m" && "GPS" in w.height(81.6, false)!! && w.height(null, true) == null)
         // Bucharest, 27 December: sunrise about 07:50 and sunset about 16:41, local time.
         val z = TimeZone.getTimeZone("Europe/Bucharest"); val noon = java.time.Instant.parse("2026-12-27T10:00:00Z").toEpochMilli(); val sun = w.sun(noon, 44.43, 26.10, z)

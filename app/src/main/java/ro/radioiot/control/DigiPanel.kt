@@ -22,7 +22,7 @@ class DigiPanel(private val a: Activity, private val root: LinearLayout, private
         ui.put(root, ui.text("FT8, WSPR și telegrafie", 26f, true), 10); val c = ui.card(root, "Ce asculți")
         val chips = ArrayList<Button>(); modes.forEachIndexed { i, (_, n) -> chips += ui.chip(n, i == mode) { mode = i; prefs.edit().putInt("digiMode", i).apply(); chips.forEachIndexed { k, b -> ui.mark(b, k == i) }; choose(); draw() }.apply { tag = "digi:$n" } }
         ui.rows(c, chips, 4, 4); note = ui.text("", 13f); ui.put(c, note, 6); bands = ui.col(); ui.put(c, bands, 4); status = ui.text("", 14f).apply { tag = "digi:status" }; ui.put(c, status, 4)
-        if (!HamMath.validLocator(own())) { val f = form.field("", caps = true); ui.labeled(c, "Locatorul meu, pentru distanță și direcție (de exemplu KN34)", f); ui.put(c, ui.button("Salvează locatorul") { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) { OwnPlace.typed(a, v); form.toast("Locator salvat."); draw() } else form.toast("Locator invalid. Exemplu: KN34 sau KN34BJ.") }, 4) }
+        if (!HamMath.validLocator(own())) { val f = form.field("", caps = true); ui.labeled(c, "Locatorul meu, pentru distanță și direcție (de exemplu KN34)", f); ui.put(c, ui.button("Salvează locatorul") { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) { Station.setLocator(a, v); form.toast("Locator salvat."); draw() } else form.toast("Locator invalid. Exemplu: KN34 sau KN34BJ.") }, 4) }
         list = ui.col(); ui.put(root, list, 0); choose(); tick.run()
     }
     private val tick = object : Runnable { override fun run() { if (closed) return; val s = SdrPlayback.snapshot; val live = s.config?.live

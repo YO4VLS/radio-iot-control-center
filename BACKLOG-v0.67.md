@@ -907,7 +907,7 @@ Condiții: fără root, fără modificarea firmware-ului telefonului, fără emi
 - [x] Localitate, adresă, coordonate, locator, repetor, stație APRS auzită, satelit, destinații salvate; originea din GPS sau locator (v0.53).
 - [x] Alegere pe hartă; contacte MeshCore cu poziție (v0.54).
 - [ ] Țară și județ, indicativ din surse publice, noduri RoLink / DMR / C4FM, repetoare Meshtastic.
-- [ ] Mai multe QTH-uri salvate.
+- [x] Mai multe QTH-uri salvate (v0.67).
 
 ### Baza de date cu repetoare și infrastructură
 - [ ] RepeaterBook, APRS.fi, BrandMeister, WIRES-X, RoLink, APRS.ro: întâi condițiile de acces ale fiecăreia.
@@ -1077,3 +1077,11 @@ Rămas:
 - [ ] Testul pinilor GPIO cu fire de legătură, camera, I2C și SPI.
 - [ ] Pornirea unui program de test prin USB, fără card (rpiboot, FEL); numai cu acordul proprietarului.
 - [ ] Citirea vitezei 74880 pentru mesajele de pornire ESP8266.
+
+### „Unde sunt” (cererea proprietarului, 28.12.2026)
+- [x] Locator automat: locatorul pus manual nu mai oprește definitiv urmărirea telefonului; buton „Ia locatorul automat”.
+- [x] Mai multe QTH-uri cu nume, recunoscute automat sau alese fix; din card și din Setări.
+- [x] „Repetoare din portabil”: listă după relief, până la 200 km, pentru stație în mână, în mașină sau antenă sus. Calcul probat cu relieful real pentru București și Constanța.
+- [ ] Probă pe teren: compararea listei cu repetoarele deschise efectiv; ajustarea pragurilor.
+- [ ] Repetoare din alte țări în lista din portabil.
+- [ ] Numele munților pentru celelalte repetoare de pe înălțimi.

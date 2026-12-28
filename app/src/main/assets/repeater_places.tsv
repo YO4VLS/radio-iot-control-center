@@ -1,4 +1,4 @@
-# Localitățile din jurul repetoarelor, calculate din GeoNames (https://www.geonames.org), CC BY 4.0, prin pachetul cities.json 1.1.67. Modificat: numai România, diacritice cu virgulă.
+# Localitățile din jurul repetoarelor, calculate din GeoNames (https://www.geonames.org), CC BY 4.0, prin pachetul cities.json 1.1.67. Modificat: numai România, diacritice cu virgulă; Vf. Omu adăugat de mână, după coordonate și relief.
 # latitudine, longitudine, localitatea cea mai apropiată, km, județ, altele în jur
 43.81	28.58	Mangalia	1	Constanța	Limanu, Dulcești, 23 August
 43.96	28.65	Costinești	2	Constanța	Schitu, Tuzla, Eforie Sud
@@ -58,7 +58,7 @@
 45.42	22.24	Caransebeș	2	Caraș-Severin	Buchin, Obreja, Păltiniș
 45.43	23.24	Bănița	3	Hunedoara	Vulcan, Aninoasa, Baru
 45.43	28.04	Galați	1	Galați	I. C. Brătianu, Șendreni, Smârdan
-45.45	25.46	Azuga	7	Prahova	Bușteni, Poiana Țapului, Șimon
+45.45	25.46	Vf. Omu	1	Prahova	Azuga, Bușteni, Poiana Țapului, Șimon
 45.47	22.83	Brazi	2	Hunedoara	Râu de Mori, Sarmizegetusa, Sălașu de Sus
 45.50	25.97	Crivina	9	Brașov	Vama Buzăului
 45.54	23.56	Petrila	15	Hunedoara	

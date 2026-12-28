@@ -12,6 +12,9 @@ This is the live changelog; archived version notes and files are unchanged.
 - USB: Raspberry Pi, Allwinner, Rockchip, Amlogic, RP2040/RP2350 and STM32 processors are recognised while they wait for a program; the chip is compared with the chosen model. For Allwinner the exact processor is read. A board that does not appear is never called defective.
 - ESP32 family and ESP8266: chip, protection, flash size and whether a program exists, then the messages of the first seconds. The owner confirms first, because the test moves DTR and RTS, which can key a radio on the same kind of cable. Flash is not erased or written.
 - Network test through SSH with the owner's user and password: supply drops, temperature, card errors, free space, network, Wi-Fi, Bluetooth, HDMI; on request 40 seconds of full load and a test of a part of the free memory. The key of the board must be accepted before the password is sent; the password is not stored. No administrator rights are used and nothing is written on the card.
+- "Unde sunt": the locator follows the phone again. A locator typed anywhere used to stop that for good and was shown as "scris de tine"; now the card says "pus manual" and offers "Ia locatorul automat". Where the position is already allowed, this is undone once at the first start. Locators asked by HF and digipeater pages no longer stop it.
+- Several places (QTH) with names: added from the card or Settings, recognised automatically, or fixed by hand. The old home place is kept.
+- "Repetoare din portabil": repeaters up to 200 km that the terrain lets through, for a handheld, a car or a roof antenna, highest places first. Terrain is downloaded only on request. The repeaters on Vf. Omu can now be found by that name.
 - New library: JSch 2.28.10 (BSD and ISC licenses, text included in the application).
 - Not tried with a real board; the SSH part was tried with a real OpenSSH server.
 
