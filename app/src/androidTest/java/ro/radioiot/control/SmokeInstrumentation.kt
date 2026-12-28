@@ -723,7 +723,9 @@ class SmokeInstrumentation : Instrumentation() {
                 if(!AppTheme.desktop&&x!=ThemeMode.AUTO)check(AppTheme.palette==AppTheme.resolve(x,ThemeAccent.MINT,true,false,true)){"Theme not applied: ${x.id}"}
                 click("nav:Acasă");click("module:SDR");click("nav:Setări")
             }
-            for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");click("nav:Setări")}
+            for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");runOnMainSync{check((find(viewRoot()){it.tag=="nav:MQTT"}!=null)!=(find(viewRoot()){it.tag=="nav:group:Radio"}!=null)){"No menu, or two, at $n"}};click("nav:Setări")}
+            // The largest text may leave too little room for the side menu; the pages must then be reachable from the bottom.
+            click("nav:Acasă");click("nav:Setări");click("scale:100");check(AppTheme.scale==100)
             // Accessibility and power: every choice is applied at once and undone.
             tick("comfort:strongContrast");check(AppTheme.palette.outlines&&AppTheme.palette.muted==AppTheme.palette.fg){"High contrast"};tick("comfort:strongContrast")
             tick("comfort:boldText");check(AppTheme.bold);tick("comfort:boldText");tick("comfort:leftHand");check(AppTheme.leftHand)

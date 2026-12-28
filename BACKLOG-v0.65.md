@@ -1043,7 +1043,7 @@ Rămas:
 - [x] Harta radio: lista mondială oferită sus, până la 2000 km, zona Mării Negre.
 - [ ] Mai multe repetoare din Turcia: lista publică are circa 70. RepeaterBook cere aprobarea aplicației sau legătura cu aplicația lor (RepeaterBook Connect).
 - [ ] Prognoza troposferică pentru legături peste Marea Neagră.
-- [x] Accesibilitate: contrast mare, text îngroșat și până la 175%, stângaci, meniul în dreapta. Moduri de consum.
+- [x] Accesibilitate: contrast mare, text îngroșat și până la 175%, stângaci, meniul în dreapta. Moduri de consum. La 175%, un ecran de 1280 px trece pe meniul de jos.
 - [x] DeX: click dreapta, ordinea modulelor și a grupurilor, partea meniului.
 - [ ] Probă pe DeX real cu mouse; probă cu TalkBack, Voice Access și text la 175% pe toate paginile.
 - [x] „Copiază tot jurnalul” este primul în pagina Jurnal.
