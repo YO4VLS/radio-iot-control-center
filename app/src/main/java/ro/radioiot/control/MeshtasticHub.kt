@@ -56,46 +56,62 @@ class MtBleLink(c: Context, private val device: BluetoothDevice, private val ev:
     override fun close() { if (closed) return; if (!up || q.isEmpty() && !busy) { shut(); return }; main.postDelayed({ shut() }, 300) }
 }
 
-/** The connection with a Meshtastic node. It belongs to the process, so it outlives the page; with the owner's consent also with the screen off. */
+/** What the Meshtastic connections share. */
 object MeshtasticHub {
-    private val main = Handler(Looper.getMainLooper()); private var app: Context? = null; private var link: MeshLink? = null; private var turn = 0
+    internal var app: Context? = null; private set
+    val slots = listOf(MtSlot(0), MtSlot(1))
+    /** Called at every change of a connection. */
+    var screen: ((MtSlot) -> Unit)? = null; var notice: ((MtSlot, String) -> Unit)? = null; var visible = false
+    /** What to open when the page appears: connection, conversation, node. */
+    var goto: Triple<Int, String?, Int?>? = null
+    fun open(c: Context) { if (app == null) app = c.applicationContext; MeshHub.open(c) }
+    fun storeAll() = slots.forEach { it.store() }
+    fun closeAll() = slots.forEach { if (it.busy) it.drop() }
+    internal fun changed(s: MtSlot) { screen?.invoke(s); MeshHub.watcher?.invoke() }
+}
+
+/** One of the two connections with a Meshtastic node. It belongs to the process, so it outlives the page; with the owner's consent also with the screen off. */
+class MtSlot(val index: Int) {
+    private val main = Handler(Looper.getMainLooper()); private val app get() = MeshtasticHub.app; private var link: MeshLink? = null; private var turn = 0
     var loaded = false; private set
     var searching = false; private set
     private var make: ((MeshEvents) -> MeshLink)? = null; private var retries = false; private var attempt = 0; private var restartUntil = 0L
-    var screen: (() -> Unit)? = null; var visible = false; var consent = false; var where = ""; private set
-    /** Conversation to be opened when the page appears. */
-    var goto: String? = null; var gotoPeer: Int? = null
-    var notice: ((String) -> Unit)? = null
-    var status = "Neconectat"; private set(v) { if (v != field) { field = v; LogTrail.step("MESHTASTIC", v) } }
+    var consent = false; var where = ""; private set
+    private var by = ""
+    /** Automatic position while the page is open: minutes, channel, precision, last place sent. */
+    var every = 0; var spot: MtChannel? = null; var spotBits = 16; var lastShared: android.location.Location? = null
+    var status = "Neconectat"; private set(v) { if (v != field) { field = v; LogTrail.step("MESHTASTIC", "nodul ${index + 1}: $v") } }
     var node = fresh(); private set
     val busy get() = link != null || searching; val wired get() = link is MtWireLink
     private val prefs get() = app?.getSharedPreferences("meshtastic", Context.MODE_PRIVATE)
     private var bridge: MtBridge? = null; var bridgeNote = ""; private set
     /** The owner lets the node use the internet of the phone. */
-    var bridging: Boolean get() = prefs?.getBoolean("bridge", false) == true
-        set(v) { prefs?.edit()?.putBoolean("bridge", v)?.apply(); bridge?.close(); bridge = null; bridgeNote = ""; if (v && node.ready) openBridge() }
-    private fun openBridge() { bridge?.close(); bridge = MtBridge(node) { bridgeNote = it; AppLog.note("MESHTASTIC", "internet: $it"); screen?.invoke() }.also { it.start() } }
-    fun open(c: Context) { if (app == null) app = c.applicationContext; MeshHub.open(c) }
+    var bridging: Boolean get() = node.me != 0 && prefs?.getBoolean("bridge${node.me}", false) == true
+        set(v) { prefs?.edit()?.putBoolean("bridge${node.me}", v)?.apply(); bridge?.close(); bridge = null; bridgeNote = ""; if (v && node.ready) openBridge() }
+    private fun openBridge() { bridge?.close(); bridge = MtBridge(node) { bridgeNote = it; AppLog.note("MESHTASTIC", "internet: $it"); MeshtasticHub.changed(this) }.also { it.start() } }
     private fun file(): File? = app?.takeIf { node.me != 0 }?.let { File(it.filesDir, "meshtastic-${MtFacts.id(node.me).drop(1)}.json") }
     private val saver = Runnable { store() }
     fun store() { main.removeCallbacks(saver); if (!loaded) return; val f = file() ?: return; runCatching { if (node.chats.isEmpty()) f.delete() else { val t = File(f.path + ".new"); t.writeText(node.save()); check(t.renameTo(f)) } }.onFailure { AppLog.problem("MESHTASTIC", "istoricul nu s-a salvat: ${it.message}") } }
-    fun forget(chat: String) { node.chats.remove(chat); node.unread.remove(chat); store(); screen?.invoke() }
-    fun forget(chat: String, m: MtMsg) { node.chats[chat]?.remove(m); store(); screen?.invoke() }
+    fun forget(chat: String) { node.chats.remove(chat); node.unread.remove(chat); store(); MeshtasticHub.changed(this) }
+    fun forget(chat: String, m: MtMsg) { node.chats[chat]?.remove(m); store(); MeshtasticHub.changed(this) }
     private val ticker = object : Runnable { override fun run() { if (link == null) return; node.tick(); if (!node.ready && node.stalled) { down("Nodul nu a răspuns"); return }; main.postDelayed(this, 5000) } }
     private fun fresh(): MtNode { val g = ++turn; fun mine(): Boolean { return g == turn }
         val n = MtNode(System::currentTimeMillis, { if (mine()) link?.send(it) }) { if (mine()) changed() }
-        n.trace = { AppLog.note("MESHTASTIC", it) }; n.notice = { if (mine()) notice?.invoke(it) }; n.restarts = { restartUntil = System.currentTimeMillis() + 120_000 }; n.bridge = { t, b, k -> if (mine()) bridge?.send(t, b, k) }
-        n.arrived = { chat, m -> app?.let { c -> if (mine() && !visible) AlertCenter.post(c, AlertKind.MESH, "meshtastic", chat.hashCode() and 0xffff, "Meshtastic • ${node.title(chat)}", (if (chat.startsWith("c:")) node.peer(m.who).title + ": " else "") + m.text, android.content.Intent(c, MainActivity::class.java).putExtra("open_module", "Meshtastic").addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)) } }
+        n.trace = { AppLog.note("MESHTASTIC", it) }; n.notice = { if (mine()) MeshtasticHub.notice?.invoke(this, it) }; n.restarts = { restartUntil = System.currentTimeMillis() + 120_000 }; n.bridge = { t, b, k -> if (mine()) bridge?.send(t, b, k) }
+        n.arrived = { chat, m -> app?.let { c -> if (mine() && !MeshtasticHub.visible) AlertCenter.post(c, AlertKind.MESH, "meshtastic", "$index$chat".hashCode() and 0xffff, "Meshtastic ${MeshBand.of(node)} • ${node.title(chat)}", (if (chat.startsWith("c:")) node.peer(m.who).title + ": " else "") + m.text) } }
         return n }
-    private fun changed() { if (node.ready) { if (!loaded) { loaded = true; searching = false; attempt = 0; file()?.takeIf { f -> f.exists() }?.let { f -> runCatching { node.restore(f.readText()) } }; if (bridging) openBridge(); MeshHub.refreshService() }; status = "Conectat"; main.removeCallbacks(saver); main.postDelayed(saver, 3000) } else if (node.loading > 0) status = "Citesc rețeaua: ${node.loading} noduri…"; screen?.invoke(); MeshHub.service?.update() }
-    /** [again] is true for links that can be opened later without the owner: Bluetooth and network, not USB. */
-    fun connect(place: String, again: Boolean, how: (MeshEvents) -> MeshLink) { drop(); where = place; make = how; retries = again; start() }
+    private fun changed() { if (node.ready) { if (!loaded) { if (MeshtasticHub.slots.any { it !== this && it.loaded && it.node.me == node.me }) { drop("Nodul este deja conectat în cealaltă poziție"); return }; loaded = true; searching = false; learn(); attempt = 0; file()?.takeIf { f -> f.exists() }?.let { f -> runCatching { node.restore(f.readText()) } }; if (bridging) openBridge(); MeshHub.refreshService() }; status = "Conectat"; main.removeCallbacks(saver); main.postDelayed(saver, 3000) } else if (node.loading > 0) status = "Citesc rețeaua: ${node.loading} noduri…"; MeshtasticHub.changed(this); MeshHub.service?.update() }
+    private fun learn() { val c = app ?: return; MeshBook.learn(c, MeshKnown(MeshKind.TASTIC, MtFacts.id(node.me), by, where, node.peers[node.me]?.title.orEmpty(), MeshBand.of(node), System.currentTimeMillis())) }
+    /** A link by Bluetooth or network can be opened later without the owner; a cable cannot. */
+    fun connect(place: String, by: String, how: (MeshEvents) -> MeshLink) { drop(); where = place; this.by = by; make = how; retries = by != MeshBook.USB; start() }
+    /** The owner disconnects: the node is not looked for again by itself. */
+    fun leave() { if (node.me != 0) MeshBook.hold(MeshKind.TASTIC, MtFacts.id(node.me)); drop() }
     private fun start() { node = fresh(); val g = turn; fun mine(): Boolean { return g == turn }; status = if (searching) "Caut din nou nodul…" else "Mă conectez…"; MeshHub.awake()
-        try { link = make!!(MeshEvents({ if (mine()) { status = "Citesc nodul…"; node.begin(); main.removeCallbacks(ticker); main.postDelayed(ticker, 5000); screen?.invoke() } }, { if (mine()) { MeshHub.awake(); node.frame(it) } }, { if (mine()) { status = it; screen?.invoke() } }, { if (mine()) down(it) })) } catch (e: Exception) { down(e.message ?: "Legătura nu poate fi deschisă"); return }
-        main.postDelayed({ if (mine() && link != null && !node.ready && node.loading == 0) down("Nodul nu a răspuns. Verifică dacă este Meshtastic și nu este legat la alt telefon.") }, 90_000); screen?.invoke() }
+        try { link = make!!(MeshEvents({ if (mine()) { status = "Citesc nodul…"; node.begin(); main.removeCallbacks(ticker); main.postDelayed(ticker, 5000); MeshtasticHub.changed(this) } }, { if (mine()) { MeshHub.awake(); node.frame(it) } }, { if (mine()) { status = it; MeshtasticHub.changed(this) } }, { if (mine()) down(it) })) } catch (e: Exception) { down(e.message ?: "Legătura nu poate fi deschisă"); return }
+        main.postDelayed({ if (mine() && link != null && !node.ready && node.loading == 0) down("Nodul nu a răspuns. Verifică dacă este Meshtastic și nu este legat la alt telefon.") }, 90_000); MeshtasticHub.changed(this) }
     private fun release() { store(); if (link != null && node.ready) runCatching { node.goodbye() }; bridge?.close(); bridge = null; bridgeNote = ""; link?.close(); link = null; loaded = false; main.removeCallbacks(ticker); node = fresh() }
     /** The link was lost. After a restart asked by the owner, or when it must stay connected, the node is looked for again. */
-    private fun down(why: String) { val worked = loaded || searching; val expected = System.currentTimeMillis() < restartUntil; release(); val wait = if (worked && retries && (expected || MeshHub.background)) MeshRetry.after(attempt) else null
-        if (wait == null) { drop(why); return }; searching = true; attempt++; status = (if (expected) "Nodul repornește." else why) + " Caut din nou peste ${wait / 1000} s."; val g = turn; main.postDelayed({ if (g == turn && searching) start() }, wait); MeshHub.refreshService(); screen?.invoke() }
-    fun drop(why: String = "Neconectat") { release(); make = null; searching = false; attempt = 0; restartUntil = 0; consent = false; where = ""; status = why; MeshHub.refreshService(); screen?.invoke() }
+    private fun down(why: String) { val worked = loaded || searching; val expected = System.currentTimeMillis() < restartUntil; release(); val wait = if (worked && retries && (expected || MeshHub.background || MeshtasticHub.visible)) MeshRetry.after(attempt) else null
+        if (wait == null) { drop(why); return }; searching = true; attempt++; status = (if (expected) "Nodul repornește." else why) + " Caut din nou peste ${wait / 1000} s."; val g = turn; main.postDelayed({ if (g == turn && searching) start() }, wait); MeshHub.refreshService(); MeshtasticHub.changed(this) }
+    fun drop(why: String = "Neconectat") { release(); make = null; searching = false; attempt = 0; restartUntil = 0; consent = false; every = 0; spot = null; lastShared = null; where = ""; status = why; MeshHub.refreshService(); MeshtasticHub.changed(this) }
 }

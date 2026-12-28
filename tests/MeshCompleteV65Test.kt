@@ -84,7 +84,15 @@ object MeshCompleteV65Test {
     private fun together() {
         for (k in listOf(MeshKind.CORE, MeshKind.TASTIC, null)) { val clock = LongArray(1); same("probe", k, MeshProbe.which(Wire(k, clock), 14_000, { clock[0] })); check(clock[0] <= 14_400) }
         val t = 1_800_000_000_000L; val a = MeshNode({ t }, {}, {}); val b = MeshNode({ t }, {}, {}); for (x in listOf(a, b)) x.contacts[key] = MeshCoreProtocol.contact(contact(2, 1))!!; val m = MtNode({ t }, {}) {}; m.peer(ANA).also { it.name = "Test Doi"; it.heard = t }
-        val seen = MeshAll.seen(listOf(0 to a, 1 to b), m, t); check(seen.size == 2 && seen[0].kind == MeshKind.TASTIC && seen[1].relay && seen[1].place != null) { "${seen.map { it.name }}" }; check(MeshAll.talks(listOf(0 to a), m).isEmpty()) }
+        val seen = MeshAll.seen(listOf(0 to a, 1 to b), listOf(0 to m, 1 to m), t); check(seen.size == 2 && seen[0].kind == MeshKind.TASTIC && seen[1].relay && seen[1].place != null) { "${seen.map { it.name }}" }; check(MeshAll.talks(listOf(0 to a), listOf(0 to m)).isEmpty()) }
+    private fun memory() {
+        same("bands", listOf("433 MHz", "868 MHz", "915 MHz", "2,4 GHz", "144 MHz", ""), listOf(433.65, 869.618, 915.0, 2450.0, 144.8, 0.0).map(MeshBand::of))
+        for ((region, want) in mapOf(2 to "433 MHz", 3 to "868 MHz", 13 to "2,4 GHz", 34 to "433 MHz", 27 to "144 MHz", 0 to "regiune nealeasă")) { val n = MtNode({ 1L }, {}) {}; n.frame(PbOut().msg(3, PbOut().int(1, ME)).done()); n.frame(PbOut().msg(5, PbOut().msg(6, PbOut().int(7, region))).done()); same("region $region", want, MeshBand.of(n)) }
+        val m = MeshMemory(); fun k(kind: MeshKind, id: String, place: String, at: Long) = MeshKnown(kind, id, MeshBook.BLE, place, "Test $id", "433 MHz", at)
+        val a = k(MeshKind.CORE, "a", "P1", 1); m.learn(a); m.learn(k(MeshKind.CORE, "b", "P2", 2)); m.learn(k(MeshKind.TASTIC, "a", "P3", 3)); same("nodes", 3, m.all.size)
+        // A new address updates the node and keeps the choice of the owner; another node at an old address replaces it.
+        m.auto(a, false); m.learn(k(MeshKind.CORE, "a", "P4", 4)); check(m.all.size == 3 && m.all.first().let { it.place == "P4" && !it.auto }); m.learn(k(MeshKind.TASTIC, "c", "P2", 5)); check(m.all.none { it.id == "b" })
+        val copy = MeshMemory(); copy.load(m.save()); same("saved", m.all, copy.all); copy.load("damaged"); same("damaged list", m.all, copy.all); copy.forget(m.all[0]); same("forgotten", m.all.drop(1), copy.all); repeat(50) { m.learn(k(MeshKind.CORE, "n$it", "Q$it", 10L + it)) }; same("limit", 20, m.all.size) }
 
-    @JvmStatic fun main(args: Array<String>) { settings(); meshtastic(); meshcore(); together(); println("Mesh: settings, administration, links, routes, rooms, repeaters, recognition: OK") }
+    @JvmStatic fun main(args: Array<String>) { settings(); meshtastic(); meshcore(); together(); memory(); println("Mesh: settings, administration, links, routes, rooms, repeaters, recognition, memory: OK") }
 }

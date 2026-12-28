@@ -31,14 +31,14 @@ object AppExit {
         val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val alerts = WeatherAlerts.enabled(a) || WeatherUpdates.on(a) || SatAlerts.rules(a).ids.isNotEmpty()
         AlertDialog.Builder(a).setTitle("Închizi aplicația complet?")
-            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy } || MeshtasticHub.busy))
+            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy } || MeshtasticHub.slots.any { it.busy }))
             .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()
     }
 
     private fun close(a: Activity) {
         val app = a.applicationContext; AppLog.event(app, "APP", "închidere completă cerută din aplicație")
         app.getSharedPreferences("beta_log", Context.MODE_PRIVATE).edit().putLong("userExit", System.currentTimeMillis()).commit()
-        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; runCatching { MeshtasticHub.drop() }; AprsStore.flush()
+        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; runCatching { MeshtasticHub.closeAll() }; AprsStore.flush()
         runCatching { app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }; a.finishAndRemoveTask()
         val main = Handler(Looper.getMainLooper()); val start = SystemClock.uptimeMillis()
         // Services and USB receivers release their devices first; the process ends even if one does not answer.

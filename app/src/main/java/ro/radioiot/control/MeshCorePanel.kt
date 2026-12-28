@@ -90,7 +90,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         r.addView(ui.button("‹", ButtonKind.NORMAL) { back() }.apply { textSize = 22f; contentDescription = "Înapoi"; tag = "mesh:back" }, LinearLayout.LayoutParams(ui.dp(52), -2).apply { marginEnd = ui.dp(8) })
         val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; t.addView(ui.text(title, 20f, true)); val s = ui.text(sub, 13f); t.addView(s); r.addView(t, LinearLayout.LayoutParams(0, -2, 1f)); ui.put(content, r, 10); return s
     }
-    private fun slotRow() = ui.rows(content, slots.map { s -> ui.chip("Nodul ${s.index + 1}: " + (s.node.self?.name ?: if (s.busy) "se conectează" else "liber"), s === slot) { slot = s; page = if (s.node.ready) Page.MAIN else Page.CONNECT; show() }.apply { maxLines = 2; tag = "mesh:slot:${s.index}" } }, 2, 8)
+    private fun slotRow() = ui.rows(content, slots.map { s -> ui.chip("Nodul ${s.index + 1}: " + (s.node.self?.let { listOf(it.name, MeshBand.of(s.node)).filter { x -> x.isNotBlank() }.joinToString(", ") } ?: if (s.busy) "se conectează" else "liber"), s === slot) { slot = s; page = if (s.node.ready) Page.MAIN else Page.CONNECT; show() }.apply { maxLines = 2; tag = "mesh:slot:${s.index}" } }, 2, 8)
 
     private fun connectPage() {
         ui.put(content, ui.text("MeshCore Companion", 26f, true), 4); ui.put(content, ui.text("Conectează telefonul la nodul tău LoRa. Conectarea doar citește; nu schimbă nimic în nod.", 14f), 10); slotRow()
@@ -142,7 +142,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     }
 
     private fun mainPage() {
-        if (slots.count { it.busy } > 1 || slots.any { it !== slot && it.busy }) slotRow()
+        slotRow()
         val head = CardLayout(a).apply { background = ui.shape(ui.surface, 20, ui.stroke); setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(10)) }; ui.put(content, head, 10)
         val line = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL }
         line.addView(ModuleIcon(a, "mesh", ui.accent).apply { background = ui.shape(ui.accentSoft, 12); setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9)) }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply { marginEnd = ui.dp(12) })
@@ -322,7 +322,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         ui.put(more, ui.button("Citește din nou contactele și canalele") { node.contacts.clear(); node.discovered.clear(); node.load(); form.toast("Citesc din nod…") }); ui.put(more, ui.button("Conectează și al doilea nod") { slot = slots.first { it !== slot }; page = if (node.ready) Page.MAIN else Page.CONNECT; show() })
         ui.put(more, ui.button("Copiază jurnalul") { copy("MeshCore", node.log.joinToString("\n")) }); ui.put(more, ui.button("Șterge conversațiile din telefon", ButtonKind.DANGER) { confirm("Ștergi toate conversațiile acestui nod?", "Se șterg numai din telefon și nu pot fi recuperate.") { node.chats.clear(); node.unread.clear(); MeshHub.store(slot); form.toast("Conversații șterse") } })
         backgroundSwitch(more)
-        ui.put(more, ui.button("Deconectează", ButtonKind.DANGER) { slot.drop(); page = Page.CONNECT; show() }.apply { tag = "mesh:disconnect" }, 0)
+        ui.put(more, ui.button("Deconectează", ButtonKind.DANGER) { slot.leave(); page = Page.CONNECT; show() }.apply { tag = "mesh:disconnect" }, 0)
         refresh = { sensors.removeAllViews(); node.telemetry[s.key.take(12)]?.forEach { (n, v) -> views.fact(sensors, n, v) } }; refresh()
     }
     private fun confirm(title: String, text: String, op: () -> Unit) = AlertDialog.Builder(a).setTitle(title).setMessage(text).setNegativeButton("Renunță", null).setPositiveButton("Da") { _, _ -> ui.action("MeshCore", op) }.show().let {}

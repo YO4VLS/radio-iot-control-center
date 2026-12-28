@@ -30,20 +30,22 @@ object MeshProbe {
 object MeshConnect {
     private val main = Handler(Looper.getMainLooper()); @Volatile private var probe = 0
     var status = ""; private set
-    fun freeSlot() = MeshHub.slots.firstOrNull { !it.busy }
+    private const val FULL = "Sunt deja conectate două noduri de acest fel. Deconectează unul."
+    private fun taken(place: String) = MeshHub.slots.any { it.busy && it.where == place } || MeshtasticHub.slots.any { it.busy && it.where == place }
+    private fun core() = MeshHub.slots.firstOrNull { !it.busy }; private fun tastic() = MeshtasticHub.slots.firstOrNull { !it.busy }
     private fun tcp(host: String, port: Int): CompanionWire { val s = Socket(); try { s.connect(InetSocketAddress(host, port), 8000); s.soTimeout = 200; s.tcpNoDelay = true; return CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }
     /** Null when the connection was started, otherwise the reason. */
     fun ble(c: Context, d: BluetoothDevice, k: MeshKind): String? { val app = c.applicationContext
-        if (MeshHub.slots.any { it.busy && it.where == d.address } || MeshtasticHub.busy && MeshtasticHub.where == d.address) return "Nodul este deja conectat"
-        if (k == MeshKind.TASTIC) { if (MeshtasticHub.busy) return "Un nod Meshtastic este deja conectat. Deconectează-l întâi."; MeshtasticHub.connect(d.address, true) { MtBleLink(app, d, it) }; return null }
-        (freeSlot() ?: return "Sunt deja conectate două noduri MeshCore. Deconectează unul.").connect(d.address, "Bluetooth", true) { MeshBleLink(app, d, it) }; return null }
-    fun network(host: String, port: Int, k: MeshKind): String? { if (k == MeshKind.TASTIC) { if (MeshtasticHub.busy) return "Un nod Meshtastic este deja conectat. Deconectează-l întâi."; MeshtasticHub.connect(host, true) { MtWireLink(false, { tcp(host, port) }, it) }; return null }
-        (freeSlot() ?: return "Sunt deja conectate două noduri MeshCore. Deconectează unul.").connect("$host:$port", "TCP", true) { MeshWireLink(setOf(0x3c, 0x3e), { tcp(host, port) }, it) }; return null }
+        if (taken(d.address)) return "Nodul este deja conectat"
+        if (k == MeshKind.TASTIC) { (tastic() ?: return FULL).connect(d.address, MeshBook.BLE) { MtBleLink(app, d, it) }; return null }
+        (core() ?: return FULL).connect(d.address, "Bluetooth", true) { MeshBleLink(app, d, it) }; return null }
+    fun network(host: String, port: Int, k: MeshKind): String? { if (taken("$host:$port")) return "Nodul este deja conectat"; if (k == MeshKind.TASTIC) { (tastic() ?: return FULL).connect("$host:$port", MeshBook.TCP) { MtWireLink(false, { tcp(host, port) }, it) }; return null }
+        (core() ?: return FULL).connect("$host:$port", "TCP", true) { MeshWireLink(setOf(0x3c, 0x3e), { tcp(host, port) }, it) }; return null }
     fun usb(m: UsbManager, d: UsbDevice, k: MeshKind): String? { fun wire(): CompanionWire { return CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }
-        if (k == MeshKind.TASTIC) { if (MeshtasticHub.busy) return "Un nod Meshtastic este deja conectat. Deconectează-l întâi."; MeshtasticHub.connect(d.deviceName, false) { MtWireLink(true, ::wire, it) }; return null }
-        (freeSlot() ?: return "Sunt deja conectate două noduri MeshCore. Deconectează unul.").connect(d.deviceName, "USB", false) { MeshWireLink(setOf(0x3e), ::wire, it) }; return null }
+        if (k == MeshKind.TASTIC) { (tastic() ?: return FULL).connect(d.deviceName, MeshBook.USB) { MtWireLink(true, ::wire, it) }; return null }
+        (core() ?: return FULL).connect(d.deviceName, "USB", false) { MeshWireLink(setOf(0x3e), ::wire, it) }; return null }
     /** Asks the board on the cable what it is, then connects to it. */
-    fun usbAuto(m: UsbManager, d: UsbDevice, changed: () -> Unit) { if (MeshHub.slots.any { it.busy && it.where == d.deviceName } || MeshtasticHub.busy && MeshtasticHub.where == d.deviceName) { status = "Nodul este deja conectat"; changed(); return }
+    fun usbAuto(m: UsbManager, d: UsbDevice, changed: () -> Unit) { if (taken(d.deviceName)) { status = "Nodul este deja conectat"; changed(); return }
         val g = ++probe; status = "Aflu ce fel de nod este…"; changed()
         Thread({ var why = ""; val k = try { val w = CompanionUsb(UsbBinaryPort.open(m, d, 115200)); try { MeshProbe.which(w, 14_000, SystemClock::elapsedRealtime) { g != probe } } finally { runCatching { w.close() } } } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName; null }
             main.post { if (g == probe) { AppLog.note("MESH", "recunoaștere pe USB: ${k?.title ?: "nimic"} $why"); status = if (k != null) usb(m, d, k) ?: "" else if (why.isNotEmpty()) "Portul USB nu a putut fi deschis: $why" else "Placa nu a răspuns nici ca MeshCore, nici ca Meshtastic. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio."; changed() } } }, "RadioIoT-meshprobe").start() }

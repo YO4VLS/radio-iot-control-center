@@ -982,7 +982,7 @@ class MainActivity : Activity() {
             if(ss.active)NowItem("SDR","%.4f MHz · ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6)+if(ss.playing)"" else " · fără sunet"){SdrPlayback.stop(this);dashboardHandler.postDelayed({refreshDashboard()},400)} else null,
             if(AprsTrackerState.active)NowItem("APRS",v("aprs")+" · "+AprsTrackerState.gpsStatus) else null,
             if(MeshHub.slots.any{it.loaded})NowItem("MeshCore Companion",v("meshcore")+" · "+d("meshcore")) else null,
-            if(MeshtasticHub.loaded)NowItem("Meshtastic",MeshtasticHub.node.let{n->n.peers[n.me]?.title.orEmpty()}+" · "+MeshtasticHub.node.unread.values.sum().let{if(it>0)"$it noi" else "conectat"}) else null))
+            MeshtasticHub.slots.filter{it.loaded}.takeIf{it.isNotEmpty()}?.let{l->NowItem("Meshtastic",l.joinToString(", "){it.node.peers[it.node.me]?.title.orEmpty()}+" · "+l.sumOf{it.node.unread.values.sum()}.let{if(it>0)"$it noi" else "conectat"})}))
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
         live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} Bluetooth"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))

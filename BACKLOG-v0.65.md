@@ -1026,5 +1026,9 @@ Rămas:
 - [ ] Decizia proprietarului: exportul și importul cheii private, resetarea din fabrică, păstrarea parolelor în telefon.
 - [ ] Actualizarea firmware-ului nodurilor din aplicație.
 - [ ] Un repetor MeshCore administrat prin cablu USB.
-- [ ] Două noduri Meshtastic conectate deodată; grafice de telemetrie și traseul pozițiilor în timp.
+- [x] Două noduri Meshtastic și două MeshCore conectate deodată (de exemplu 433 și 868 MHz), fiecare cu funcțiile lui; banda apare la fiecare nod.
+- [x] Noduri ținute minte, recunoscute la căutare și reconectate singure prin Bluetooth sau rețea; alegere pe nod și „Uită nodul”. Probat cu patru noduri simulate prin rețea.
+- [ ] Probă reală: două noduri pe Bluetooth deodată, reconectarea după căutare și după pierderea semnalului.
+- [ ] Punte de mesaje între nodul de 433 și cel de 868 MHz, cu filtru împotriva buclelor; numai cu acordul proprietarului.
+- [ ] Grafice de telemetrie și traseul pozițiilor în timp.
 - [ ] Verificarea cheii unui contact Meshtastic prin numere citite la voce.
