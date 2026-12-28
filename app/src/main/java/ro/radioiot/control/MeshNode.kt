@@ -149,7 +149,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     }
     fun battery() = send(byteArrayOf(20)) { r -> if (r != null && r[0].toInt() == 12 && r.size >= 3) batteryMv = (r[1].toInt() and 255) or ((r[2].toInt() and 255) shl 8) }
     fun loadChannels() { channels.clear(); for (i in 0 until (device?.channels ?: 8).coerceIn(1, 64)) send(byteArrayOf(31, i.toByte())) { r -> r?.let(MeshFrames::channel)?.takeIf { it.name.isNotBlank() }?.let { channels[it.index] = it } } }
-    fun loadContacts() = send(byteArrayOf(4)) { r -> note(if (r == null || r[0].toInt() != 4) "Lista de contacte nu a sosit complet" else "Contacte: ${contacts.size}") }
+    fun loadContacts() = send(byteArrayOf(4)) { r -> note(if (r == null || r[0].toInt() != 4) "Lista de contacte nu a sosit complet" else "Contacte: ${contacts.size}, canale: ${channels.size}, baterie: $batteryMv mV, ceas: ${clockDrift?.let { "$it s diferență" } ?: "necunoscut"}") }
     fun sync() = send(byteArrayOf(10)) { r -> if (r != null) (r[0].toInt() and 255).let { if (it == 7 || it == 8 || it == 16 || it == 17) { incoming(r); again() } else if (it == 27) again() } }
     private fun again() { if (queue.none { it.bytes.size == 1 && it.bytes[0].toInt() == 10 }) sync() }
 
@@ -163,7 +163,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     /** Call about once a second. */
     fun tick() {
         current?.let { val first = it.bytes[0].toInt() == 22 && !ready; if (now() - it.at > (if (first) 3000 else 8000)) { note(if (first) "Nodul încă nu a răspuns; întreb din nou" else "Fără răspuns la comanda ${it.bytes[0]}"); finish(null) } }
-        var c = false; for (l in chats.values) for (m in l) if (m.state == MeshMsg.SENT && m.due in 1 until now()) { m.state = MeshMsg.SILENT; c = true }; if (c) changed()
+        var c = false; for (l in chats.values) for (m in l) if (m.state == MeshMsg.SENT && m.due in 1 until now()) { m.state = MeshMsg.SILENT; c = true; note("Mesaj fără confirmare") }; if (c) changed()
     }
     fun closed() { queue.clear(); current = null; loading = false }
 
@@ -182,7 +182,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
             0x80 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
             0x8a -> MeshCoreProtocol.contact(b)?.let { if (it.key !in contacts) { if ((self?.manualAdd ?: 0) and 1 != 0) discovered += it.key; note("Nod nou auzit: ${it.name}", true) }; contacts[it.key] = it }
             0x81 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
-            0x82 -> if (b.size >= 5) { val id = MeshCoreProtocol.hex(b.copyOfRange(1, 5)); chats.values.asSequence().flatten().lastOrNull { it.mine && it.ack == id }?.state = MeshMsg.DELIVERED }
+            0x82 -> if (b.size >= 5) { val id = MeshCoreProtocol.hex(b.copyOfRange(1, 5)); chats.values.asSequence().flatten().lastOrNull { it.mine && it.ack == id }?.let { it.state = MeshMsg.DELIVERED; note("mesaj confirmat în ${(now() - it.at) / 1000} s") } }
             0x83 -> again()
             0x8f -> if (b.size >= 33) contacts.remove(MeshCoreProtocol.hex(b.copyOfRange(1, 33)))
             0x90 -> note("Lista de contacte a nodului este plină")
@@ -199,7 +199,10 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
         } else { val who = if (r.author.isBlank()) "" else contacts.entries.firstOrNull { it.key.startsWith(r.author) }?.value?.name ?: r.author
             add("c:" + r.from, MeshMsg(false, who, r.text, at, r.hops, r.snr)) }
     }
+    /** Only what describes the link: never who, where or what was written. */
+    private fun traffic(chat: String, m: MeshMsg) = note((if (chat.startsWith("h:")) "mesaj primit pe canal" else "mesaj primit direct") + (m.hops?.let { ", $it salturi" } ?: "") + (m.snr?.let { ", SNR $it dB" } ?: "") + ", ${m.text.toByteArray().size} octeți, întârziere ${((now() - m.at) / 1000).coerceAtLeast(0)} s")
     private fun add(chat: String, m: MeshMsg) {
+        if (!m.mine) traffic(chat, m)
         val l = chats.remove(chat) ?: mutableListOf(); l += m; while (l.size > 300) l.removeAt(0); chats[chat] = l
         if (!m.mine && open != chat) { unread[chat] = (unread[chat] ?: 0) + 1; arrived(chat, m) }
     }
@@ -210,7 +213,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
             .getOrElse { return "Mesaj prea lung: cel mult ${if (chat.startsWith("h:")) 110 else 160} de octeți" }
         val m = MeshMsg(true, "", s, now(), state = MeshMsg.WAITING); add(chat, m)
         send(frame) { r -> when (r?.get(0)?.toInt()) {
-            0 -> m.state = MeshMsg.SENT
+            0 -> { m.state = MeshMsg.SENT; note("mesaj pe canal predat nodului") }
             6 -> { m.state = MeshMsg.SENT; if (r.size >= 10) { m.ack = MeshCoreProtocol.hex(r.copyOfRange(2, 6)); m.due = now() + MeshCoreProtocol.u32(r, 6).coerceIn(1000, 120_000) + 5000 } }
             else -> { m.state = MeshMsg.FAILED; note(if (r == null) "Nodul nu a răspuns la mesaj" else refusal(r)) }
         } }

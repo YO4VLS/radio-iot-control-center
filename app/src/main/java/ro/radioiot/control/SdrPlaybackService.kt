@@ -157,8 +157,8 @@ class SdrPlaybackService:Service(){
         if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED)else registerReceiver(noisy,filter)
         session=MediaSession(this,"RadioIoT-SDR").apply{
             setCallback(object:MediaSession.Callback(){
-                override fun onPlay(){setPlayer(true)}
-                override fun onPause(){setPlayer(false)}
+                override fun onPlay(){if(!PassPanel.headset())setPlayer(true)}
+                override fun onPause(){if(!PassPanel.headset())setPlayer(false)}
                 override fun onStop(){stopReceiver("Oprit")}
             },main);isActive=true
         }

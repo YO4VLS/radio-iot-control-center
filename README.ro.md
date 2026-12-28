@@ -4,7 +4,7 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.62.0 (build 67)
+## Sursa curentă: v0.63.0 (build 68)
 Prognoza meteo se actualizează și din fundal, cam la 30 de minute, pentru ultimul loc cunoscut. Cardul Meteo arată ora ultimei actualizări, iar jurnalul notează unde s-a oprit prognoza, fără coordonate. Android poate întârzia verificările din fundal.
 
 ### Versiunea anterioară: v0.59.0 (build 64)

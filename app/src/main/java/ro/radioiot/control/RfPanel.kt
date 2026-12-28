@@ -194,7 +194,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         scanner!!.startScan(null,settings.build(),callback!!)
         val classic=radio().discover();AppLog.note("BLUETOOTH","Scanare pornită • Classic ${if(classic)"da" else "nu"}")
         status?.text=if(classic)"Caut Bluetooth Classic și BLE timp de 30 de secunde…" else "Caut numai BLE timp de 30 de secunde…"
-        handler.postDelayed({if(gen==generation){stopOperations();learnBle();showBle();onBleCount(bleSeen.size);AppLog.note("BLUETOOTH","Scanare gata • ${bleSeen.size} găsite, ${bleSeen.values.count{it.classic}} Classic");status?.text="Gata • ${bleSeen.size} dispozitive • ${bleSeen.values.count{BleAds.identify(it).confidence!="Necunoscută"}} identificate"}},30000)
+        handler.postDelayed({if(gen==generation){stopOperations();learnBle();showBle();onBleCount(bleSeen.size);val lora=bleSeen.values.map{BleAds.identify(it).kind}.filter{"Meshtastic" in it||"MeshCore" in it}.groupingBy{it}.eachCount();if(lora.isNotEmpty())AppLog.note("MESH",lora.entries.joinToString{"${it.key}: ${it.value} auzite"});AppLog.note("BLUETOOTH","Scanare gata • ${bleSeen.size} găsite, ${bleSeen.values.count{it.classic}} Classic");status?.text="Gata • ${bleSeen.size} dispozitive • ${bleSeen.values.count{BleAds.identify(it).confidence!="Necunoscută"}} identificate"}},30000)
     }
     private fun radio()=bt?:BtRadio(activity,{d,rssi,name->
         val known=d.address in bleSeen;if(callback!=null&&(known||bleSeen.size<300)){val s=bleSeen.getOrPut(d.address){BleSeen(d.address)};bt?.let{r->if(r.classic(d))s.classic=true;if(r.le(d))s.le=true;r.deviceClass(d)?.let{s.deviceClass=it}}

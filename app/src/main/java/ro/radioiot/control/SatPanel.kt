@@ -70,7 +70,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         qo100()
 
         footer.removeAllViews(); state = ui.text("", 13.5f).apply { tag = "sat:state"; maxLines = 2; setPadding(ui.dp(4), 0, ui.dp(4), 0); fontFeatureSettings = "tnum" }; ui.put(footer, state, 4)
-        go = ui.button("", ButtonKind.PRIMARY) { if (geoView) qoListen() else hear() }.apply { tag = "sat:listen"; minHeight = ui.dp(56); minimumHeight = ui.dp(56); textSize = 16f * AppTheme.scale / 100f }; ui.put(footer, go, 0); show(footer, true)
+        go = ui.button("", ButtonKind.PRIMARY) { if (geoView) qoListen() else hear() }.apply { tag = "sat:listen"; minHeight = ui.dp(56); minimumHeight = ui.dp(56); textSize = 16f * AppTheme.scale / 100f }; ui.put(footer, go, 4); passGo = ui.button("Ascultă trecerea: antenă, Doppler, stație", ButtonKind.NORMAL) { openPass() }.apply { tag = "sat:pass"; minHeight = ui.dp(48) }; ui.put(footer, passGo, 0); show(footer, true)
         locate(); showGeo(); showPlace(); view(prefs.getBoolean("satGeo", false)); main.post(tick)
         io.execute { val r = runCatching { if (file.exists()) OrbitData.parse(file.readText()) else emptyList() }; main.post { if (!closed) { r.onFailure { info.text = "Elementele salvate nu pot fi citite: ${it.message}" }.onSuccess { use(it) }; refresh() } } }
         if (auto.isChecked) position(false)
@@ -79,10 +79,15 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     private fun view(geo: Boolean) { geoView = geo; prefs.edit().putBoolean("satGeo", geo).apply(); chips.forEachIndexed { i, b -> ui.mark(b, (i == 1) == geo) }; passing.forEach { show(it, !geo) }; fixed.forEach { show(it, geo) }; if (!geo) showLinear(); button() }
     private fun showPlace() { show(missing, place == null); show(sky, place != null); if (place == null) { shown = null; known = emptyList() } }
     private fun button() {
-        if (!::go.isInitialized) return; val b = band; val hz = PanelForm.mhz(down.text.toString()); val n = chosen?.let { SatAlerts.short(it.name) }.orEmpty()
+        if (!::go.isInitialized) return; if (::passGo.isInitialized) show(passGo, !geoView); val b = band; val hz = PanelForm.mhz(down.text.toString()); val n = chosen?.let { SatAlerts.short(it.name) }.orEmpty()
         val s = if (geoView) "▶  Ascultă QO-100 prin LNB" else if (b != null && !single) "▶  Ascultă ${SatGuide.of(chosen?.id ?: 0)?.name ?: n} · ${SatGuide.mhz(dial)} USB" else if (hz == null) "Alege frecvența" else "▶  Ascultă ${SatGuide.of(chosen?.id ?: 0)?.name ?: n} · ${SatGuide.mhz(hz)}"
         if (go.text.toString() != s) go.text = s
     }
+    private lateinit var passGo: Button
+    /** The page for one pass gets everything it needs from here. */
+    private fun openPass() { val o = chosen; val s = sgp; val p = place; val b = band.takeIf { !single }; val hz = if (b != null) dial else PanelForm.mhz(down.text.toString())
+        if (o == null || s == null) { form.toast("Alege un satelit cu orbită joasă."); return }; if (p == null) { positionCard.control?.invoke(true); form.toast("Completează întâi poziția ta."); return }; if (hz == null) { satnogs(); return }
+        follow.isChecked = true; PassPanel.plan = PassPlan(o.id, SatGuide.of(o.id)?.name ?: SatAlerts.short(o.name), s, p, hz, if (b != null) b.up(hz) else PanelForm.mhz(up.text.toString()), tone, b); open("Ascultă trecerea") }
     /** Listening starts the correction too, when it is wanted. */
     private fun hear() {
         if (band != null && !single) { started = true; follow.isChecked = true; track(); listen(dial, RxMode.USB); return }
