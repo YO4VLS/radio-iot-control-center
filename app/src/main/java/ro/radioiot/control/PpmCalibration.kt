@@ -18,13 +18,13 @@ class PpmCalibration(private val a: Activity, private val saved: (Double, Boolea
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0) }
         ui.labeled(box, "Frecvența exactă a referinței (MHz)", field)
         ui.put(box, ui.text("Potrivite: WWV sau BPM pe 5, 10 și 15 MHz, un generator cu GPS, o baliză cu frecvență controlată. Purtătoarea trebuie să fie cea mai puternică din apropiere.\n\nNepotrivite: posturile FM, repetoarele și semnalele Wi-Fi sau GSM. Cu cât frecvența este mai mare, cu atât rezultatul este mai precis. Lasă receptorul să se încălzească 15–20 de minute.", 13f))
-        AlertDialog.Builder(a).setTitle("Calibrare ${c.title}").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Măsoară") { _, _ -> measure(field.text.toString()) }.show()
+        TrDialog(a).setTitle("Calibrare ${c.title}").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Măsoară") { _, _ -> measure(field.text.toString()) }.show()
     }
     private fun measure(text: String) {
         val c = SdrPlayback.snapshot.takeIf { it.active }?.config ?: run { form.toast("Recepția s-a oprit"); return }; val hz = PanelForm.mhz(text) ?: run { form.toast("Frecvență invalidă"); return }
         val meter = runCatching { FrequencyMeter(c.rate, c.center, hz) }.getOrElse { form.toast(it.message ?: "Referință invalidă"); return }
         val hack = c.source == "hack"; val current = if (hack) c.hackPpm else c.ppm.toDouble(); SdrPlayback.meter = meter; val end = System.nanoTime() + 45_000_000_000L
-        val d = AlertDialog.Builder(a).setTitle("Se măsoară…").setMessage("Aștept semnalul").setNegativeButton("Închide", null).setPositiveButton("Salvează", null).create()
+        val d = TrDialog(a).setTitle("Se măsoară…").setMessage("Aștept semnalul").setNegativeButton("Închide", null).setPositiveButton("Salvează", null).create()
         d.setOnDismissListener { if (SdrPlayback.meter === meter) SdrPlayback.meter = null; main.removeCallbacksAndMessages(null) }; d.show(); d.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
         main.post(object : Runnable { override fun run() {
             if (a.isDestroyed || !d.isShowing) return

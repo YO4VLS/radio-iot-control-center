@@ -133,7 +133,7 @@ object OwnPlace {
     private fun answered(c: Context) = prefs(c).edit().putBoolean("placeAsked", true).putBoolean("satGpsAsked", true).apply()
     fun first(a: Activity, f: Follower) { if (!asked(a) && !a.isFinishing) ask(a, f) }
     fun ask(a: Activity, f: Follower) {
-        AlertDialog.Builder(a).setTitle("Folosești poziția telefonului?").setMessage(TEXT)
+        TrDialog(a).setTitle("Folosești poziția telefonului?").setMessage(TEXT)
             .setNegativeButton("Nu acum") { _, _ -> answered(a) }.setOnCancelListener { answered(a) }
             .setPositiveButton("Permite") { _, _ -> answered(a); if (StationLocator.allowed(a)) agreed(a, f) else a.requestPermissions(StationLocator.permissions, ASK) }.show()
     }
@@ -145,7 +145,7 @@ object OwnPlace {
     private fun agreed(a: Activity, f: Follower) { accept(a); f.now(true); if (!always(a)) askAlways(a) }
     /** Android gives the permission for a closed application only separately, from its own screen. */
     fun askAlways(a: Activity) {
-        AlertDialog.Builder(a).setTitle("Și cu aplicația închisă?")
+        TrDialog(a).setTitle("Și cu aplicația închisă?")
             .setMessage("Ca prognoza și alertele să te urmeze când aplicația este închisă, alege „Permite tot timpul” în ecranul care se deschide. Poziția se citește cam la 30 de minute și numai dacă ai pornit prognoza din fundal sau alerte. Fără acest pas se folosește ultimul loc cunoscut.")
             .setNegativeButton("Nu acum", null).setPositiveButton("Deschide") { _, _ -> a.requestPermissions(arrayOf(ALWAYS), ASK_BACKGROUND) }.show()
     }

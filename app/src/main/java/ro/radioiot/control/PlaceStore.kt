@@ -13,11 +13,11 @@ import java.util.*
 /** Places kept on the phone: those of the owner, and the public list when the owner has downloaded it. */
 class PlaceStore(private val c: Context) {
     companion object {
-        const val API = "https://hearham.com/api/repeaters/v1"
+        const val API = "https://hearham.com/api/repeaters/v1"; const val TURKEY = "https://raw.githubusercontent.com/dikeckaan/turk-role-exporter/HEAD/backup.json"; const val TURKEY_PAGE = "https://github.com/dikeckaan/turk-role-exporter"
         private val lock = Any()
         fun target(p: RadioPlace) = LabTarget(LabTarget.Kind.POINT, p.title, listOfNotNull(p.name.takeIf { it.isNotBlank() && it != p.title }, p.listen?.let { Repeater.mhz(it) + " MHz" }, p.source).joinToString(" · "), p.lat, p.lon, p.listen, rough = if (p.source.startsWith("lista ANCOM")) 1.0 else 0.0)
     }
-    private val own = File(c.filesDir, "places-mine.json"); private val world = File(c.filesDir, "places-world.tsv")
+    private val own = File(c.filesDir, "places-mine.json"); private val world = File(c.filesDir, "places-world.tsv"); private val turkey = File(c.filesDir, "places-tr.json")
     class Mine(val places: List<RadioPlace>, val fixes: Map<String, RadioPlace>) { val replaced get() = fixes.keys }
     /** Entries of the public lists that the owner has corrected; [replaced] hides the original while the correction exists. */
     fun all(): Mine = synchronized(lock) { if (!own.exists()) return Mine(emptyList(), emptyMap()); val o = JSONObject(own.readText()); val a = o.optJSONArray("places"); val l = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { j -> RadioPlaces.of(j)?.let { it to j.optString("replaces") } } }
@@ -32,7 +32,11 @@ class PlaceStore(private val c: Context) {
     }
 
     val worldDate: String? get() = world.takeIf { it.exists() }?.let { SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(it.lastModified())) }
-    fun forget() { world.delete() }
+    fun forget() { world.delete(); turkey.delete() }
+    val turkeyDate: String? get() = turkey.takeIf { it.exists() }?.let { SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(Date(it.lastModified())) }
+    fun turkey(): List<RadioPlace> { val d = turkeyDate ?: return emptyList(); return RadioPlaces.turkeyList(turkey.readText()).map { it.copy(dated = "descărcată $d") } }
+    /** About 230 KB; mostly analogue repeaters, which the world list does not have for Turkey. */
+    fun downloadTurkey(): Int { val s = PanelForm.download(TURKEY, 4_000_000); val n = RadioPlaces.turkeyList(s).size; require(n > 50) { "Lista primită este incompletă" }; val t = File(turkey.path + ".tmp"); t.writeText(s); check(t.renameTo(turkey)) { "Lista nu poate fi salvată" }; return n }
     fun world(): List<RadioPlace> { val d = worldDate ?: return emptyList(); return world.useLines { l -> l.mapNotNull { s -> val p = s.split('\t'); if (p.size != 10) null else runCatching { RadioPlaces.world(p[0], p[1], p[2], p[3].toDouble(), p[4].toDouble(), p[5].toLong(), p[6].toLong(), p[7], p[8], p[9] == "1") }.getOrNull()?.copy(dated = "descărcată $d") }.toList() } }
     /** About 10 MB; only when the owner asks. The file is read as it comes and replaces the old one when it is complete. */
     fun download(progress: (Int) -> Unit, stopped: () -> Boolean): Int {

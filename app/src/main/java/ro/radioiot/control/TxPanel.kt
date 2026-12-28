@@ -59,7 +59,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
         band = ui.text("", 13f)
         freq = form.field(d?.let { SdrTuning.mhz(it.hz) } ?: prefs.getString("txFreq", "145.500").orEmpty(), true) { prefs.edit().putString("txFreq", it).apply(); showBand() }.apply { tag = "tx:freq" }
         freq.textSize = 24f * AppTheme.scale / 100f; freq.typeface = Typeface.DEFAULT_BOLD; ui.labeled(c, "Frecvența de emisie (MHz)", freq); band.tag = "tx:band"; ui.put(c, band, 6)
-        sat?.let { s -> doppler = CheckBox(a).apply { text = "Corecție Doppler continuă pentru ${s.name}"; isChecked = true; tag = "tx:doppler"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> showDrift() } }; ui.put(c, doppler!!, 2); s.link?.let { linked = CheckBox(a).apply { text = "Uplink legat de frecvența din receptorul SDR"; isChecked = true; tag = "tx:linked"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> pull(); showBand(); showDrift() } }; ui.put(c, linked!!, 2) }; drift = ui.text("", 14f).apply { fontFeatureSettings = "tnum"; tag = "tx:drift" }; ui.put(c, drift!!, 6); main.post(follow) }
+        sat?.let { s -> doppler = TrCheck(a).apply { text = "Corecție Doppler continuă pentru ${s.name}"; isChecked = true; tag = "tx:doppler"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> showDrift() } }; ui.put(c, doppler!!, 2); s.link?.let { linked = TrCheck(a).apply { text = "Uplink legat de frecvența din receptorul SDR"; isChecked = true; tag = "tx:linked"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> pull(); showBand(); showDrift() } }; ui.put(c, linked!!, 2) }; drift = ui.text("", 14f).apply { fontFeatureSettings = "tnum"; tag = "tx:drift" }; ui.put(c, drift!!, 6); main.post(follow) }
         usual = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, usual, 2)
         ui.rows(c, listOf(ui.button("Ia din receptor", ButtonKind.NORMAL) { if (SdrPlayback.tuned > 0) freq.setText(SdrTuning.mhz(SdrPlayback.tuned)) else form.toast("Receptorul SDR nu a fost pornit") }.apply { tag = "tx:fromrx" }, ui.button("Canal / repetor", ButtonKind.NORMAL) { chooseChannel() }), 2)
         ui.put(c, ui.button("Toate frecvențele uzuale", ButtonKind.NORMAL) { choosePreset() }.apply { tag = "tx:spots" }, 6); ui.labeled(c, "Indicativul meu", call)
@@ -70,12 +70,12 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
         ui.put(p, ui.text("Începe de la minim și crește numai cât este nevoie. Puterea reală nu este măsurată; diferă mult cu frecvența.", 13f), 6)
         ui.put(p, ui.text("HackRF nu are filtre de armonici: pe antenă folosește un filtru trece-jos sau trece-bandă pentru banda aleasă, mai ales în HF și cu amplificator extern.", 13f).apply { setTextColor(AppTheme.palette.warn) }, 2)
         val more = ui.foldCard(root, "Durată, amplificator și calibrare", "tx-more")
-        amp = CheckBox(a).apply { text = "Amplificator RF intern (aproximativ +11 dB)"; minHeight = ui.dp(48) }; ui.put(more, amp, 6)
+        amp = TrCheck(a).apply { text = "Amplificator RF intern (aproximativ +11 dB)"; minHeight = ui.dp(48) }; ui.put(more, amp, 6)
         limit = form.field(prefs.getInt("txLimit", 180).toString(), true); ui.labeled(more, "Oprire automată după (secunde, maximum ${HackRfTx.MAX_SECONDS})", limit)
-        resume = CheckBox(a).apply { text = "Reia recepția HackRF după emisie"; isChecked = true; minHeight = ui.dp(48) }; ui.put(more, resume, 6)
+        resume = TrCheck(a).apply { text = "Reia recepția HackRF după emisie"; isChecked = true; minHeight = ui.dp(48) }; ui.put(more, resume, 6)
         val ppm = FreqCorrection.parse(prefs.getString("hackPpm", "0").orEmpty()); ui.put(more, ui.text(if (ppm == null) "Corecția PPM din SDR este invalidă; emisia este blocată până o corectezi." else if (ppm == 0.0) "HackRF necalibrat: la 14 MHz, 20 PPM înseamnă 280 Hz. Pentru WSPR, FT8 și QO-100 calibrează-l din SDR → Recepție." else "Corecție HackRF: ${String.format(Locale.US, "%+.2f", ppm)} PPM, din SDR → Recepție.", 13f).apply { tag = "tx:ppm" }, 6)
 
-        arm = CheckBox(a).apply { text = "Sunt autorizat pentru banda și puterea aceasta, iar antena și filtrul (sau sarcina artificială) sunt potrivite. Valabil 10 minute."; tag = "tx:arm"; minHeight = ui.dp(56)
+        arm = TrCheck(a).apply { text = "Sunt autorizat pentru banda și puterea aceasta, iar antena și filtrul (sau sarcina artificială) sunt potrivite. Valabil 10 minute."; tag = "tx:arm"; minHeight = ui.dp(56)
             setOnCheckedChangeListener { _, v -> main.removeCallbacks(disarm); armedUntil = if (v) SystemClock.elapsedRealtime() + ARM_MS else 0; if (v) main.postDelayed(disarm, ARM_MS) else if (on) stop("Emisie oprită") } }
         footer.removeAllViews(); status = ui.text("Pregătit. Nu se emite.", 14f, true).apply { tag = "tx:status"; maxLines = 3 }; ui.put(footer, arm, 2); ui.put(footer, status, 4)
         val row = LinearLayout(a); go = ui.button("", ButtonKind.PRIMARY) { if (kind != TxKind.VOICE || latch?.isChecked == true) { if (on && kind == TxKind.VOICE) stop("Emisie oprită") else start() } }.apply { tag = "tx:start"; textSize = 16f }
@@ -119,7 +119,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
         fun message(label: String, default: String, lines: Int = 2) { text = form.field(preset ?: keep?.takeIf { it.isNotBlank() } ?: default, lines = lines).apply { tag = "tx:text" }; ui.labeled(o, label, text!!) }
         when (kind) {
             TxKind.VOICE -> { val tones = listOf("Fără ton") + TxSignals.ctcss.map { "%.1f Hz".format(Locale.US, it) }; ui.labeled(o, "CTCSS (numai FM)", form.spinner(tones, tone?.let { TxSignals.ctcss.indexOf(it) + 1 } ?: 0) { tone = if (it == 0) null else TxSignals.ctcss[it - 1] })
-                latch = CheckBox(a).apply { text = "PTT prin apăsare scurtă, fără menținere"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> showGo() } }; ui.put(o, latch!!); ui.put(o, ui.text("Nu se aude recepția cât timp emiți. Anunță-ți indicativul.", 12f), 0) }
+                latch = TrCheck(a).apply { text = "PTT prin apăsare scurtă, fără menținere"; minHeight = ui.dp(48); setOnCheckedChangeListener { _, _ -> showGo() } }; ui.put(o, latch!!); ui.put(o, ui.text("Nu se aude recepția cât timp emiți. Anunță-ți indicativul.", 12f), 0) }
             TxKind.CW -> { message("Text", "CQ CQ CQ DE $my $my K"); number = form.field("18", true); ui.labeled(o, "Viteză (cuvinte pe minut)", number!!) }
             TxKind.RTTY, TxKind.PSK31 -> { message("Text", "CQ CQ CQ de $my $my $my pse k", 3); if (kind == TxKind.PSK31) { number = form.field("1000", true); ui.labeled(o, "Ton audio (Hz)", number!!) } else ui.put(o, ui.text("Frecvența afișată este cea USB; mark se află la +2295 Hz, space la +2125 Hz.", 12f)) }
             TxKind.FT8, TxKind.FT4 -> { message("Mesaj", "CQ $my ${loc.take(4)}".trim(), 1); number = form.field("1500", true); ui.labeled(o, "Ton audio (Hz)", number!!); ui.put(o, ui.text("Emisia așteaptă începutul intervalului de ${if (kind == TxKind.FT8) "15" else "7,5"} s. Ora telefonului trebuie să fie exactă la sub o secundă. Un singur mesaj la fiecare apăsare.", 12f)) }
@@ -140,11 +140,11 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
     private fun showGo() { go.text = if (on) "SE EMITE" else TxGuide.button(kind, PanelForm.mhz(freq.text.toString()), latch?.isChecked == true) }
 
     private fun choosePreset() { val l = HamBands.spots.filter { it.tx != null }
-        AlertDialog.Builder(a).setTitle("Frecvențe uzuale").setItems(l.map { "${HamBands.mhz(it.hz)} • ${it.name}" }.toTypedArray()) { _, i -> val s = l[i]; kind = s.tx!!; modulation = TxGuide.modulation(s); draft = TxDraft(s.hz, kind, modulation); redraw() }.setNegativeButton("Închide", null).show() }
+        TrDialog(a).setTitle("Frecvențe uzuale").setItems(l.map { "${HamBands.mhz(it.hz)} • ${it.name}" }.toTypedArray()) { _, i -> val s = l[i]; kind = s.tx!!; modulation = TxGuide.modulation(s); draft = TxDraft(s.hz, kind, modulation); redraw() }.setNegativeButton("Închide", null).show() }
     private fun chooseChannel() {
         val l = runCatching { ChannelCsv.import(a.getSharedPreferences("radio_channels", Activity.MODE_PRIVATE).getString("csv", "").orEmpty()) }.getOrDefault(emptyList()).filter { it.duplex != "off" && it.mode in listOf("FM", "NFM", "AM", "USB", "LSB") }
         if (l.isEmpty()) { form.toast("Importă întâi canale sau repetoare (CSV CHIRP) în Radio Manager"); return }
-        AlertDialog.Builder(a).setTitle("Canale din Radio Manager").setItems(l.map { "${it.name.ifBlank { "Canal ${it.number}" }} • ${HamBands.mhz(it.hz)} ${it.duplex}${if (it.duplex.isEmpty()) "" else HamBands.mhz(it.offset)}" }.toTypedArray()) { _, i -> draft = channelDraft(l[i]); redraw() }.setNegativeButton("Închide", null).show()
+        TrDialog(a).setTitle("Canale din Radio Manager").setItems(l.map { "${it.name.ifBlank { "Canal ${it.number}" }} • ${HamBands.mhz(it.hz)} ${it.duplex}${if (it.duplex.isEmpty()) "" else HamBands.mhz(it.offset)}" }.toTypedArray()) { _, i -> draft = channelDraft(l[i]); redraw() }.setNegativeButton("Închide", null).show()
     }
     private fun redraw() { stop(null); root.removeAllViews(); render() }
 

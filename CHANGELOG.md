@@ -7,6 +7,14 @@ This is the live changelog; archived version notes and files are unchanged.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
 
+## [0.69.0] — 2026-12-28 (build 74)
+- USB disks: the owner's stick failed to format with a transfer error. A disturbed transfer is now repeated from the same place, in smaller pieces, after a full reset of the link; before, the first one ended the work. SMART is no longer asked of sticks and cards. If the disk stops for good, the message says at which command, sector and moment. The cause on that stick is not confirmed. While Android asks for the USB permission, the page says so, because in DeX the question can be on the phone screen.
+- APRS messages: a message is shown as "ți-a răspuns" when the other station answered without sending ACK, and is no longer repeated. The reply-ack of APRS 1.1 is understood.
+- Compass: "Compensează busola" for a disturbed magnetic field. After pointing at the target, the Sun or a typed azimuth, the direction is held by the gyroscope.
+- Radio map: "FM analogic" and "Orice digital" next to each digital mode, for any country. For Turkey a second public list (turk-role-exporter) can be downloaded, only at request; its transmit frequency is calculated with the usual shift and marked so.
+- Samsung DeX and wide windows: Back and Forward buttons, the path of the page, Alt+arrows, Esc, F1, Page Up/Down, Home/End, right-click menu, hand pointer, window title.
+- Language: Romanian or English, in Settings. About 4,150 texts are translated; what is not translated stays Romanian (mainly Meshtastic, phone diagnostics, RF Analyzer, BLE, decoders, SDR knowledge, board guide and Radio Manager). Stored data, logs and transmitted text do not change.
+
 ## [0.68.0] — 2026-12-28 (build 73)
 - USB Analyzer, requested by the owner: the capacity and free space of a USB disk are shown on its card and in "Stocare" while Android still uses it. The size told by Android is rounded; "Deschide" reads the exact one.
 - A disk can be opened, formatted and ejected without going to the Android settings. The application waits for Android to finish writing, then takes only that disk; if this cannot be confirmed, the disk is not touched. The typed confirmation before erasing is unchanged. "Ejectează" writes everything, stops the disk and leaves it invisible until it is plugged in again.

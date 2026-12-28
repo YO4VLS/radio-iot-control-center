@@ -29,7 +29,7 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
     init {
         view.addView(map, FrameLayout.LayoutParams(-1, -1))
         val tools = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        fun tool(label: String, name: String, op: () -> Unit) { tools.addView(Button(a).apply {
+        fun tool(label: String, name: String, op: () -> Unit) { tools.addView(TrButton(a).apply {
             text = label; isAllCaps = false; textSize = (if (label.length > 1) 13f else 20f) * AppTheme.scale / 100f; setTextColor(ui.fg); contentDescription = name; tooltipText = name
             background = ui.ripple(ui.surface, 14, ui.muted); stateListAnimator = null; minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
             setOnClickListener { ui.action(area, op) }
@@ -52,7 +52,7 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
     }
     companion object {
         /** Tiles are requested from OpenStreetMap only after this consent. */
-        fun askOnline(a: Activity, yes: () -> Unit) { AlertDialog.Builder(a).setTitle("Încarci detaliile de pe OpenStreetMap?").setMessage("Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
+        fun askOnline(a: Activity, yes: () -> Unit) { TrDialog(a).setTitle("Încarci detaliile de pe OpenStreetMap?").setMessage("Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.")
             .setNegativeButton("Renunță", null).setPositiveButton("Încarcă") { _, _ -> yes() }.show() }
     }
 }

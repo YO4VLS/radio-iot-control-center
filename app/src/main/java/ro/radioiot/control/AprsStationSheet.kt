@@ -20,7 +20,7 @@ class WindDial(a: Activity, private val from: Int?) : View(a) {
         val pal = AppTheme.palette; val r = minOf(width, height) / 2f; val x = width / 2f; val y = height / 2f
         p.style = Paint.Style.STROKE; p.strokeWidth = r * .05f; p.color = pal.stroke; c.drawCircle(x, y, r * .95f, p)
         p.style = Paint.Style.FILL; p.textSize = r * .32f; p.textAlign = Paint.Align.CENTER; p.color = pal.muted; val m = r * .72f; val h = p.textSize * .35f
-        c.drawText("N", x, y - m + h, p); c.drawText("S", x, y + m + h, p); c.drawText("E", x + m, y + h, p); c.drawText("V", x - m, y + h, p)
+        c.drawSaid("N", x, y - m + h, p); c.drawSaid("S", x, y + m + h, p); c.drawSaid("E", x + m, y + h, p); c.drawSaid(Tr.west, x - m, y + h, p)
         if (from == null) { p.color = pal.muted; c.drawCircle(x, y, r * .1f, p); return }
         c.save(); c.rotate(from + 180f, x, y); p.color = pal.accent
         val q = Path(); q.moveTo(x, y - r * .5f); q.lineTo(x - r * .24f, y + r * .42f); q.lineTo(x, y + r * .22f); q.lineTo(x + r * .24f, y + r * .42f); q.close(); c.drawPath(q, p); c.restore()

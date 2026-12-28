@@ -50,12 +50,12 @@ class FirmwareCatalog(private val a:Activity,private val root:LinearLayout){
     private fun open(url:String){a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
     fun render(){
         val c=ui.card(root,"Catalog firmware • GitHub și producători")
-        val picker=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,sources.map{it.name});setSelection(prefs.getInt("source",0).coerceIn(0,sources.lastIndex))}
+        val picker=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,sources.map{it.name});setSelection(prefs.getInt("source",0).coerceIn(0,sources.lastIndex))}
         ui.put(c,picker)
         val installed=EditText(a).apply{hint="Versiune instalată (opțional, exact tag)";setSingleLine()}
         installed.setText(prefs.getString("tag_"+picker.selectedItemPosition,""))
         ui.put(c,installed)
-        val auto=CheckBox(a).apply{text="Verifică automat sursa GitHub selectată la deschiderea catalogului";isChecked=prefs.getBoolean("auto",false);setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean("auto",checked).apply()}}
+        val auto=TrCheck(a).apply{text="Verifică automat sursa GitHub selectată la deschiderea catalogului";isChecked=prefs.getBoolean("auto",false);setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean("auto",checked).apply()}}
         ui.put(c,auto)
         val status=ui.text("Selectează un model");ui.put(c,status)
         val results=ui.col();ui.put(c,results)
@@ -82,7 +82,7 @@ class FirmwareCatalog(private val a:Activity,private val root:LinearLayout){
                             if(nm.matches(Regex("[A-Za-z0-9._+() -]{1,160}"))&&u.startsWith("https://github.com/"+s.repo+"/releases/download/")){
                                 ui.put(results,ui.text(nm+" • "+item.optLong("size")+" bytes"+if(digest.isNotBlank())"\n"+digest else "\nHash publicat: indisponibil",12f))
                                 ui.put(results,ui.button("Descarcă "+nm){
-                                    android.app.AlertDialog.Builder(a).setTitle("Descarcă firmware").setMessage("Verifică modelul, revizia hardware și hash-ul înainte de instalare. Fișierul nu va fi scris automat.")
+                                    TrDialog(a).setTitle("Descarcă firmware").setMessage("Verifică modelul, revizia hardware și hash-ul înainte de instalare. Fișierul nu va fi scris automat.")
                                         .setNegativeButton("Renunță",null).setPositiveButton("Descarcă"){_,_->
                                             runCatching{
                                                 val req=DownloadManager.Request(Uri.parse(u)).setTitle(nm).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

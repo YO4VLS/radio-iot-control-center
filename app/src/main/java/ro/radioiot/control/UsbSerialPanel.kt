@@ -20,7 +20,7 @@ class UsbSerialPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(root,ui.text("USB Serial / ESP32",26f,true))
         val c=ui.card(root,"Port serial • 8N1")
         val devices=manager.deviceList.values.toList()
-        val spinner=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(c,spinner)
+        val spinner=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(c,spinner)
         val baud=EditText(a).apply{setText("115200");inputType=android.text.InputType.TYPE_CLASS_NUMBER};ui.put(c,baud)
         val state=ui.text("Neconectat");ui.put(c,state)
         val log=ui.text("",13f).apply{setTextIsSelectable(true)}

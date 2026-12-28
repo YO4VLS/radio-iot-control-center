@@ -75,7 +75,7 @@ class IdentityDatabasePanel(private val a:Activity,private val root:LinearLayout
         ui.put(c,ui.text("Online: HTTPS GitHub, sursă Nordic fixă, verificare structurală; hash calculat local, nu semnătură de editor. Nu trimite inventarul rețelei."))
         for(k in listOf("oui","ble")){
             ui.put(c,ui.button("Revino la versiunea anterioară $k"){status.text=if(IdentityDatabases.rollback(a,k))"Restaurat $k" else "Nicio versiune anterioară"})
-            ui.put(c,ui.button("Resetează la baza inclusă $k"){android.app.AlertDialog.Builder(a).setTitle("Resetezi baza $k?").setNegativeButton("Renunță",null).setPositiveButton("Resetează"){_,_->IdentityDatabases.reset(a,k);status.text="Baza inclusă activă"}.show()})
+            ui.put(c,ui.button("Resetează la baza inclusă $k"){TrDialog(a).setTitle("Resetezi baza $k?").setNegativeButton("Renunță",null).setPositiveButton("Resetează"){_,_->IdentityDatabases.reset(a,k);status.text="Baza inclusă activă"}.show()})
         }
         listOf("IEEE Registration Authority" to "https://standards.ieee.org/products-programs/regauth/","Bluetooth SIG Assigned Numbers" to "https://www.bluetooth.com/specifications/assigned-numbers/").forEach{(n,u)->ui.put(c,ui.button(n){a.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
     }

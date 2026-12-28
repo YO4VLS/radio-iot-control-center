@@ -57,12 +57,12 @@ class LibraryPanel(private val a: Activity, private val root: LinearLayout) {
         val s = ui.card(root, "Ce mai ține aplicația minte"); space = page.column(); ui.put(s, space, 0)
         show()
     }
-    private fun check(t: String, on: Boolean, key: String, set: (Boolean) -> Unit) = CheckBox(a).apply { text = t; tag = key; isChecked = on; minHeight = ui.dp(48); setTextColor(ui.fg); setOnCheckedChangeListener { _, v -> set(v) } }
+    private fun check(t: String, on: Boolean, key: String, set: (Boolean) -> Unit) = TrCheck(a).apply { text = t; tag = key; isChecked = on; minHeight = ui.dp(48); setTextColor(ui.fg); setOnCheckedChangeListener { _, v -> set(v) } }
     private fun show() { io.execute {
         val busy = RxRecorder.file; Library.items(a).filter { it.kind == Library.Kind.SOUND && it.file != busy }.forEach { runCatching { WavFile.repair(it.file) } }
         val items = Library.items(a); val sizes = Stored.all.map { it to it.size(a) }; val free = a.filesDir.usableSpace
         main.post { if (!closed) { fill(items); kept(sizes); val mine = items.sumOf { it.size }; total.text = "Înregistrări: ${Stored.words(mine)} din ${Stored.words(Library.limit(a).toLong() shl 20)}\nRestul datelor: ${Stored.words(sizes.sumOf { it.second })}\nLiber pe telefon: ${Stored.words(free)}" } } } }
-    private fun ask(title: String, text: String, go: () -> Unit) = AlertDialog.Builder(a).setTitle(title).setMessage(text).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> if (!closed) go() }.show()
+    private fun ask(title: String, text: String, go: () -> Unit) = TrDialog(a).setTitle(title).setMessage(text).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> if (!closed) go() }.show()
     private fun wipe(l: List<File>) { val busy = RxRecorder.file; if (playing in l) hush(); io.execute { val left = l.count { it != busy && !it.delete() }; main.post { if (!closed) { if (left > 0) form.toast("$left fișiere nu au putut fi șterse"); show() } } } }
 
     private fun fill(items: List<Library.Item>) {

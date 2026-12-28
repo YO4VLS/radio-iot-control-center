@@ -34,7 +34,7 @@ object CodeActions {
             is CodeContent.MeshChannel -> { fact("Canal", x.name); if (x.region.isNotEmpty()) fact("Regiune", x.region); ui.put(box, ui.text("Cine are acest cod poate citi și scrie pe canal. Adăugarea scrie canalul în nodul tău, fără să emită.", 13f), 8); act("Adaugă în nod", true) { node(a) { addChannel(a, it, x) } }; "Canal MeshCore" }
             is CodeContent.MeshtasticChannels -> { val l = MtLink.readChannels(x.url)!!; fact("Canale", l.names.joinToString(", ") { it.ifBlank { "cel obișnuit" } }); l.region?.let { fact("Regiune", MtFacts.region(it)) }; l.preset?.let { fact("Reglaj", MtFacts.preset(it)) }; ui.put(box, ui.text("Cine are acest cod poate citi și scrie pe aceste canale.", 13f), 8)
                 fun use(all: Boolean) = tastic(a) { n -> fun go() { val why = n.useChannels(l, all); toast(a, why ?: "Canalele au fost scrise în nod") }
-                    if (all) AlertDialog.Builder(a).setTitle("Înlocuiești toate canalele nodului?").setMessage("Canalele de acum și setările radio ale nodului se pierd. Nodul repornește.").setNegativeButton("Renunță", null).setPositiveButton("Înlocuiește") { _, _ -> if (MeshtasticHub.slots.any { it.node === n }) go() }.show() else go() }
+                    if (all) TrDialog(a).setTitle("Înlocuiești toate canalele nodului?").setMessage("Canalele de acum și setările radio ale nodului se pierd. Nodul repornește.").setNegativeButton("Renunță", null).setPositiveButton("Înlocuiește") { _, _ -> if (MeshtasticHub.slots.any { it.node === n }) go() }.show() else go() }
                 act("Adaugă la canalele mele", true) { use(false) }; if (!l.add) act("Înlocuiește toate canalele") { use(true) }; "Canale Meshtastic" }
             is CodeContent.MeshtasticContact -> { val p = MtLink.readContact(x.url)!!; fact("Nume", p.name); fact("Număr", MtFacts.id(p.num)); act("Adaugă în nod", true) { tastic(a) { n -> toast(a, n.addContact(p) ?: "Contactul a fost adăugat") } }; "Contact Meshtastic" }
             is CodeContent.MeshContact -> { fact("Nume", x.name); fact("Tip", kind(x.type)); fact("Cheie publică", x.key.take(8) + "…" + x.key.takeLast(8)); act("Adaugă în nod", true) { node(a) { addContact(a, it, x) } }; "Contact MeshCore" }
@@ -47,7 +47,7 @@ object CodeActions {
             is CodeContent.SignIn -> { ui.put(box, ui.text("Este un cod pentru autentificarea în doi pași. Citește-l cu aplicația ta de autentificare. Nu îl arăta nimănui; aici nu este afișat și nu este salvat.", 14f), 8); "Cod secret" }
             is CodeContent.Plain -> { c.mac?.let { fact("Adresă MAC", it) }; raw(); mine(); c.format } }
         if (c.content !is CodeContent.SignIn && c.content !is CodeContent.Wifi) act("Copiază textul") { copy(a, c.text, c.content is CodeContent.MeshChannel) }
-        dialog = AlertDialog.Builder(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).show()
+        dialog = TrDialog(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).show()
     }
     private fun join(a: Activity, x: CodeContent.Wifi) { if (Build.VERSION.SDK_INT < 30) return
         runCatching { val b = WifiNetworkSuggestion.Builder().setSsid(x.name).setIsHiddenSsid(x.hidden); if (x.password.isNotEmpty()) { if (x.security in setOf("SAE", "WPA3")) b.setWpa3Passphrase(x.password) else b.setWpa2Passphrase(x.password) }
@@ -55,10 +55,10 @@ object CodeActions {
 
     /** The connected Meshtastic node, or the one chosen by the owner when there are two. */
     private fun tastic(a: Activity, then: (MtNode) -> Unit) { val l = MeshtasticHub.slots.filter { it.loaded }.map { it.node }; when (l.size) { 0 -> toast(a, "Conectează întâi nodul Meshtastic"); 1 -> then(l[0])
-        else -> AlertDialog.Builder(a).setTitle("În care nod?").setItems(l.map { "${it.peers[it.me]?.title.orEmpty()} • ${MeshBand.of(it)}" }.toTypedArray()) { _, i -> if (l[i].ready) then(l[i]) }.show() } }
+        else -> TrDialog(a).setTitle("În care nod?").setItems(l.map { "${it.peers[it.me]?.title.orEmpty()} • ${MeshBand.of(it)}" }.toTypedArray()) { _, i -> if (l[i].ready) then(l[i]) }.show() } }
     private fun node(a: Activity, then: (MeshNode) -> Unit) { val l = MeshHub.slots.filter { it.node.ready }
         when (l.size) { 0 -> toast(a, "Conectează întâi nodul în MeshCore Companion, apoi citește codul din nou."); 1 -> then(l[0].node)
-            else -> AlertDialog.Builder(a).setTitle("În care nod?").setItems(l.map { it.node.self?.name.orEmpty().ifBlank { "Nodul ${it.index + 1}" } }.toTypedArray()) { _, i -> if (l[i].node.ready) then(l[i].node) else toast(a, "Nodul s-a deconectat") }.show() } }
+            else -> TrDialog(a).setTitle("În care nod?").setItems(l.map { it.node.self?.name.orEmpty().ifBlank { "Nodul ${it.index + 1}" } }.toTypedArray()) { _, i -> if (l[i].node.ready) then(l[i].node) else toast(a, "Nodul s-a deconectat") }.show() } }
     /** Null when it may be added, otherwise the reason. */
     fun refuse(n: MeshNode, x: CodeContent.MeshChannel) = when { n.loading -> "Nodul își citește încă lista. Încearcă din nou peste câteva secunde."; n.channels.values.any { it.secret == x.secret } -> "Canalul este deja în nod"; n.channels.values.any { it.name == x.name } -> "Nodul are deja alt canal cu numele ${x.name}"; free(n) == null -> "Nodul nu mai are loc pentru canale"; else -> null }
     fun refuse(n: MeshNode, x: CodeContent.MeshContact) = when { n.loading -> "Nodul își citește încă lista. Încearcă din nou peste câteva secunde."; n.self?.key == x.key -> "Este codul nodului tău"; x.key in n.contacts && x.key !in n.discovered -> "Contactul este deja în nod"; else -> null }
@@ -71,7 +71,7 @@ object CodeActions {
         val b = Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ARGB_8888); for (y in 0 until m.height) for (x in 0 until m.width) b.setPixel(x, y, if (m[x, y]) -0x1000000 else -1)
         val side = (minOf(a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels) * .62f).toInt(); val pic = Bitmap.createScaledBitmap(b, (side / m.width).coerceAtLeast(1) * m.width, (side / m.width).coerceAtLeast(1) * m.width, false)
         val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(10), ui.dp(20), 0) }; ui.put(box, ImageView(a).apply { setImageBitmap(pic); contentDescription = title; tag = "code:image"; adjustViewBounds = true }, 8); if (note.isNotEmpty()) ui.put(box, ui.text(note, 13f), 4)
-        AlertDialog.Builder(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setPositiveButton("Închide", null).show() }
+        TrDialog(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setPositiveButton("Închide", null).show() }
     fun shareChannel(a: Activity, name: String, secret: String) = share(a, "Canalul $name", Codes.channel(name, secret), "Codul conține cheia canalului. Arată-l numai celor pe care îi vrei pe canal.")
     fun shareContact(a: Activity, name: String, key: String, type: Int) = share(a, name, Codes.contact(name, key, type), "Codul conține numele și cheia publică, fără poziție.")
 }

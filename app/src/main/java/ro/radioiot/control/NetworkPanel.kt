@@ -80,15 +80,15 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             chooser.removeAllViews();choices.forEachIndexed{i,x->ui.put(chooser,ui.chip((if(x.cidr==now)"● " else "○ ")+x.title+"\n"+x.detail,x.cidr==now){if(scanning)Notice.makeText(activity,"Oprește întâi scanarea",Notice.LENGTH_SHORT).show() else subnet.setText(x.cidr)}.apply{tag="net:choice:$i";maxLines=4;gravity=android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL},4)}
             if(choices.any{it.rank==2}&&LanChoices.hotspot(activity).isBlank())ui.put(chooser,ui.button("Scrie numele hotspotului"){hotspotName()},4)
             if(choices.any{it.rank==0}&&LanChoices.ssid(activity).isBlank())ui.put(chooser,ui.text("Numele rețelei Wi-Fi apare după ce permiți locația, de exemplu din RF Analyzer → Wi-Fi.",12f),4)
-            ui.put(chooser,ui.button("Altă rețea…"){val e=EditText(activity).apply{hint="192.168.1.0/24";setSingleLine(true);setText(now)};AlertDialog.Builder(activity).setTitle("Altă rețea").setMessage("Scrie începutul rețelei și /24, de exemplu 192.168.0.0/24. Se scanează doar rețele private, câte 254 de adrese.").setView(e).setNegativeButton("Renunță",null).setPositiveButton("Folosește"){_,_->runCatching{LanDiscovery.targets(e.text.toString())}.onSuccess{subnet.setText(e.text.toString().trim())}.onFailure{Notice.makeText(activity,it.message,Notice.LENGTH_LONG).show()}}.show()},6)};showWhere()
+            ui.put(chooser,ui.button("Altă rețea…"){val e=EditText(activity).apply{hint="192.168.1.0/24";setSingleLine(true);setText(now)};TrDialog(activity).setTitle("Altă rețea").setMessage("Scrie începutul rețelei și /24, de exemplu 192.168.0.0/24. Se scanează doar rețele private, câte 254 de adrese.").setView(e).setNegativeButton("Renunță",null).setPositiveButton("Folosește"){_,_->runCatching{LanDiscovery.targets(e.text.toString())}.onSuccess{subnet.setText(e.text.toString().trim())}.onFailure{Notice.makeText(activity,it.message,Notice.LENGTH_LONG).show()}}.show()},6)};showWhere()
         subnet.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
             override fun afterTextChanged(s:Editable?)=showWhere()
         })
         val site=EditText(activity).apply{hint="ex. Acasă, Birou";setSingleLine(true);setText(savedLabels.getString("last-site",""))}
-        val services=CheckBox(activity).apply{text="Verifică serviciile: web, SSH, video, imprimare, radio";isChecked=true}
-        val discover=CheckBox(activity).apply{text="Întreabă dispozitivele cum se numesc (mDNS, NetBIOS, UPnP, ONVIF, Tapo, Tuya, Xiaomi)";isChecked=true}
+        val services=TrCheck(activity).apply{text="Verifică serviciile: web, SSH, video, imprimare, radio";isChecked=true}
+        val discover=TrCheck(activity).apply{text="Întreabă dispozitivele cum se numesc (mDNS, NetBIOS, UPnP, ONVIF, Tapo, Tuya, Xiaomi)";isChecked=true}
         scanButton=ui.button("Scanează rețeaua",ButtonKind.PRIMARY){
             if(scanning){close();scanning=false;bar?.visibility=View.GONE;scanButton?.text="Scanează rețeaua";status?.text="Oprit • ${hosts.size} dispozitive găsite";return@button}
             val cidr=subnet.text.toString().trim();val mobile=addresses.any{it.name.startsWith("rmnet")&&LanDiscovery.suggested(it)==cidr}
@@ -100,7 +100,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                 start(targets,if(services.isChecked)DeviceDiscovery.ports else intArrayOf(),discover.isChecked,gateway,cidr,resolvers)
             }
             val key="$scanSite|$cidr"
-            if(allowedScans.getBoolean(key,false))go() else AlertDialog.Builder(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Continuă numai dacă rețeaua este a ta sau ai permisiune. Pentru această rețea și locație nu mai întreb.")
+            if(allowedScans.getBoolean(key,false))go() else TrDialog(activity).setTitle("Scanezi $cidr?").setMessage("Până la ${targets.size} adrese private. Continuă numai dacă rețeaua este a ta sau ai permisiune. Pentru această rețea și locație nu mai întreb.")
                 .setNegativeButton("Renunță",null).setPositiveButton("Pornește"){_,_->allowedScans.edit().putBoolean(key,true).apply();go()}.show()
         }.apply{tag="net:scan"}
         ui.put(scan,scanButton!!,8);bar=look.progress();ui.put(scan,bar!!,4)
@@ -146,7 +146,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             look.fact(c,"Gateway",info.gateway.toString());look.fact(c,"DNS",info.dns.toString());look.fact(c,"MTU",info.mtu?.toString().orEmpty());ui.put(c,ui.text(info.source,12f))
         }
         ui.put(pages[1],ui.button("ⓘ Cum citesc aceste date"){
-            AlertDialog.Builder(activity).setTitle("Interfețe").setMessage("Wi-Fi client este confirmat prin Android, nu doar nume wlan. Hotspotul poate fi ascuns; swlan/ap este numai un indiciu. rmnet nu garantează LTE. VPN poate schimba ruta și DNS. Scanarea folosește ruta Android; nu ocolește VPN. Nu se selectează automat mobil, VPN sau interfețe virtuale.").setPositiveButton("Închide",null).show()
+            TrDialog(activity).setTitle("Interfețe").setMessage("Wi-Fi client este confirmat prin Android, nu doar nume wlan. Hotspotul poate fi ascuns; swlan/ap este numai un indiciu. rmnet nu garantează LTE. VPN poate schimba ruta și DNS. Scanarea folosește ruta Android; nu ocolește VPN. Nu se selectează automat mobil, VPN sau interfețe virtuale.").setPositiveButton("Închide",null).show()
         })
         managedCard=ui.card(pages[2],"Administrare");managedCard?.let{managed.render(it,onChanged={refreshSavedCards()})}
         open(page);showSummary()
@@ -172,7 +172,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         fresh.clear();if(!first)l.filter{known.fresh(it,now)}.forEach{fresh+=it.ip};hosts.keys.toList().forEach(::showHost);showSummary()
         if(first&&l.isNotEmpty())status?.append("\nAm reținut aparatele de acum. La scanările următoare marchez ce este nou.") else if(fresh.isNotEmpty())status?.append("\n${fresh.size} noi în ultimele 24 de ore")}
     private fun hotspotName(){val e=EditText(activity).apply{setSingleLine(true);setText(LanChoices.hotspot(activity))}
-        AlertDialog.Builder(activity).setTitle("Numele hotspotului tău").setMessage("Android nu lasă aplicațiile să citească acest nume. Îl găsești în Setări → Conexiuni → Hotspot mobil. Scrie-l o dată, ca să îl recunoști aici.").setView(e).setNegativeButton("Renunță",null)
+        TrDialog(activity).setTitle("Numele hotspotului tău").setMessage("Android nu lasă aplicațiile să citească acest nume. Îl găsești în Setări → Conexiuni → Hotspot mobil. Scrie-l o dată, ca să îl recunoști aici.").setView(e).setNegativeButton("Renunță",null)
             .setNeutralButton("Deschide setările"){_,_->runCatching{activity.startActivity(Intent().setClassName("com.android.settings","com.android.settings.TetherSettings"))}.onFailure{runCatching{activity.startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))}}}
             .setPositiveButton("Salvează"){_,_->savedLabels.edit().putString("hotspot-name",e.text.toString().trim().take(40)).apply();rebuild()}.show()}
     private fun rebuild(){val keep=hosts.keys.toList();if(!scanning)close();cards.clear();root.removeAllViews();render();keep.forEach{showHost(it)};showSummary()}
@@ -277,7 +277,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     private val described=java.util.Collections.synchronizedSet(HashSet<String>())
     private fun describe(ev:ServiceEvidence,give:(ServiceEvidence?)->Unit){if(described.size<200&&described.add("$generation ${ev.url}"))give(DeviceDiscovery.description(ev))}
     private fun historyDialog(){
-        if(scanSite.isBlank()||scanScope.isBlank()){AlertDialog.Builder(activity).setTitle("Istoric pe locație").setMessage("Introdu un nume de locație și pornește scanarea, pentru a nu amesteca rețele cu același interval IP.").setPositiveButton("OK",null).show();return}
+        if(scanSite.isBlank()||scanScope.isBlank()){TrDialog(activity).setTitle("Istoric pe locație").setMessage("Introdu un nume de locație și pornește scanarea, pentru a nu amesteca rețele cu același interval IP.").setPositiveButton("OK",null).show();return}
         val key=scanSite+"|"+scanScope
         val old=NetworkHistory.decode(savedHistory.getString(key,"[]").orEmpty())
         val current=hosts.values.map{h->val p=DeviceDiscovery.profile(h,evidence[h.address].orEmpty());NetworkHistory.Device(h.address,p.mac,p.name,p.kind)}
@@ -292,11 +292,11 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
                 d.moved.take(20).forEach{append("\nMAC comun • "+it.first.ip+" → "+it.second.ip)}
             }
         }?:"Nu există o scanare salvată pentru această locație."
-        AlertDialog.Builder(activity).setTitle("$scanSite • $scanScope")
+        TrDialog(activity).setTitle("$scanSite • $scanScope")
             .setMessage(comparison+"\n\nInstantanee locale: "+old.size+" / 8. Lipsa unui răspuns nu dovedește deconectarea. Nu se atribuie automat identități după IP. "+(if(scanCompleted)"Scanare TCP terminată." else "Scanare nefinalizată; salvarea este inactivă."))
             .setNegativeButton("Închide",null)
             .setNeutralButton("Vezi istoricul"){_,_->val lines=old.reversed().map{snap->java.text.DateFormat.getDateTimeInstance().format(java.util.Date(snap.time))+" • "+snap.devices.size+" dispozitive"}
-                AlertDialog.Builder(activity).setTitle("Instantanee").setItems(lines.toTypedArray()){_,n->val snap=old.reversed()[n];AlertDialog.Builder(activity).setTitle(lines[n]).setMessage(snap.devices.joinToString("\n"){it.ip+" • "+it.name.ifBlank{it.kind}+" • "+it.mac}).setPositiveButton("Închide",null).show()}.setPositiveButton("Închide",null).show()}
+                TrDialog(activity).setTitle("Instantanee").setItems(lines.toTypedArray()){_,n->val snap=old.reversed()[n];TrDialog(activity).setTitle(lines[n]).setMessage(snap.devices.joinToString("\n"){it.ip+" • "+it.name.ifBlank{it.kind}+" • "+it.mac}).setPositiveButton("Închide",null).show()}.setPositiveButton("Închide",null).show()}
             .apply{if(scanCompleted)setPositiveButton("Salvează acum"){_,_->savedHistory.edit().putString(key,NetworkHistory.encode(old+NetworkHistory.Snapshot(System.currentTimeMillis(),current))).apply();status?.text="Instantaneu salvat local • ${current.size} dispozitive"}}
             .show()
     }
@@ -454,14 +454,14 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     private fun behindDialog(ip:String){val box=ui.col().apply{setPadding(ui.dp(20),ui.dp(8),ui.dp(20),0)};val key=networkKey()+"|"+ip
         ui.put(box,ui.text("Un PC, un router sau o mașină virtuală poate da internet altor aparate. Din telefon se vede numai el; lista o știe doar acel calculator.\n\nPe calculatorul $ip deschide:\n• Windows: Command Prompt → arp -a\n• macOS: Terminal → arp -a\n• Linux: terminal → ip neigh\n\nCopiază tot textul și lipește-l aici.",14f),6)
         val e=EditText(activity).apply{minLines=5;gravity=android.view.Gravity.TOP;typeface=android.graphics.Typeface.MONOSPACE;textSize=12f;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;setHorizontallyScrolling(true)};ui.put(box,e)
-        AlertDialog.Builder(activity).setTitle("Aparate în spatele lui $ip").setView(ScrollView(activity).apply{addView(box)}).setNegativeButton("Renunță",null).setNeutralButton("Șterge lista"){_,_->savedBehind.edit().remove(key).apply();showHost(ip)}
+        TrDialog(activity).setTitle("Aparate în spatele lui $ip").setView(ScrollView(activity).apply{addView(box)}).setNegativeButton("Renunță",null).setNeutralButton("Șterge lista"){_,_->savedBehind.edit().remove(key).apply();showHost(ip)}
             .setPositiveButton("Citește"){_,_->val scanned=runCatching{LanDiscovery.targets(scanScope).toSet()}.getOrDefault(emptySet());val(l,near)=BehindHost.split(BehindHost.parse(e.text.toString()),scanned,ip)
                 savedBehind.edit().putString(key,BehindHost.encode(l)).apply();near.filter{it.ip in hosts}.forEach{addEvidence(ServiceEvidence(it.ip,"PC inventory","","Din lista calculatorului $ip",mac=it.mac))};hosts.keys.toList().forEach{showHost(it)}
-                AlertDialog.Builder(activity).setTitle("Listă citită").setMessage(if(l.isEmpty()&&near.isEmpty())"Nu am găsit adrese în text." else "${l.size} aparate în spatele lui $ip."+(if(near.isEmpty())"" else "\n${near.size} sunt în rețeaua scanată; am folosit adresele lor MAC pentru identificare.")).setPositiveButton("OK",null).show()}.show()}
+                TrDialog(activity).setTitle("Listă citită").setMessage(if(l.isEmpty()&&near.isEmpty())"Nu am găsit adrese în text." else "${l.size} aparate în spatele lui $ip."+(if(near.isEmpty())"" else "\n${near.size} sunt în rețeaua scanată; am folosit adresele lor MAC pentru identificare.")).setPositiveButton("OK",null).show()}.show()}
     private fun chooseAdmin(ip:String,name:String,kind:String,urls:List<String>){
         fun open(u:String){val p=hosts[ip]?.let{DeviceDiscovery.profile(it,evidence[ip].orEmpty())};managed.open(ManagedDevice("","", "",u,scanSite,ip,networkKey(),p?.mac.orEmpty(),false))}
         if(urls.size==1){open(urls.first());return}
-        AlertDialog.Builder(activity).setTitle("Interfață • $ip").setItems(urls.toTypedArray()){_,n->open(urls[n])}.setNegativeButton("Renunță",null).show()
+        TrDialog(activity).setTitle("Interfață • $ip").setItems(urls.toTypedArray()){_,n->open(urls[n])}.setNegativeButton("Renunță",null).show()
     }
     private fun refreshHost(ip:String,manual:Boolean){
         val host=hosts[ip]?:return
@@ -491,12 +491,12 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     }
     private fun routerDialog(gateway:String?){
         if(scanScope.isBlank()){status?.text="Scanează întâi subrețeaua";return}
-        val content=ui.col();val mode=Spinner(activity).apply{adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,listOf("Export local JSON/CSV (GET)","OpenWrt uhttpd ubus (HTTPS)"))};ui.put(content,mode)
+        val content=ui.col();val mode=Spinner(activity).apply{adapter=TrAdapter(activity,android.R.layout.simple_spinner_dropdown_item,listOf("Export local JSON/CSV (GET)","OpenWrt uhttpd ubus (HTTPS)"))};ui.put(content,mode)
         val url=EditText(activity).apply{hint="URL export / https://IP/ubus";setSingleLine();gateway?.let{setText("https://"+it+"/ubus")}};ui.put(content,url)
         val user=EditText(activity).apply{hint="Utilizator OpenWrt (opțional pentru export)";setSingleLine()};ui.put(content,user)
         val pass=EditText(activity).apply{hint="Parolă proprie OpenWrt";inputType=129;setSingleLine()};ui.put(content,pass)
         ui.put(content,ui.text("Doar citire. Export: ip,mac,hostname sau JSON clients/devices/dhcp_leases. OpenWrt: cont cu ACL luci-rpc getDHCPLeases; certificat HTTPS valid, fără dezactivarea verificării. Deco: import export sau corelare HA, nu API proprietar direct."))
-        AlertDialog.Builder(activity).setTitle("Inventar router propriu").setView(content).setNegativeButton("Renunță",null).setPositiveButton("Citește"){_,_->
+        TrDialog(activity).setTitle("Inventar router propriu").setView(content).setNegativeButton("Renunță",null).setPositiveButton("Citește"){_,_->
             val source=url.text.toString();val u=user.text.toString();val p=pass.text.toString();pass.text.clear();val openWrt=mode.selectedItemPosition==1
             val allowed=LanDiscovery.targets(scanScope).toSet();val gen=generation
             if(detailPool.isShutdown)detailPool=Executors.newFixedThreadPool(3);status?.text="Citesc inventarul routerului…"
@@ -516,7 +516,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
     }
     private fun chooseInventory(){
         if(scanScope.isBlank()){Notice.makeText(activity,"Scanează întâi subrețeaua dorită.",Notice.LENGTH_LONG).show();return}
-        AlertDialog.Builder(activity).setTitle("Import inventar local")
+        TrDialog(activity).setTitle("Import inventar local")
             .setMessage("Inventar PC: rulează utilitarul Radio & IoT pe PC/Linux și importă radioiot-host.tsv. Listă router: CSV cu antet ip,mac,hostname. Se adaugă ca informații importate, NU ca răspuns live. Nu se transmit date în afara telefonului.")
             .setNegativeButton("Renunță",null).setPositiveButton("Selectează fișier"){_,_->
                 activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},IMPORT_REQUEST)
@@ -566,7 +566,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         p.reasons.forEach{ui.put(content,ui.text("✓ "+it,13f))}
         if(p.evidence.isNotEmpty())ui.put(content,ui.button("Răspunsuri tehnice ("+p.evidence.size+")"){
             val raw=ui.text(p.evidence.joinToString("\n\n"),13f).apply{setTextIsSelectable(true);setPadding(ui.dp(16),ui.dp(10),ui.dp(16),ui.dp(10))}
-            AlertDialog.Builder(activity).setTitle("Dovezi • "+ip).setView(ScrollView(activity).apply{addView(raw)}).setPositiveButton("Închide",null).show()
+            TrDialog(activity).setTitle("Dovezi • "+ip).setView(ScrollView(activity).apply{addView(raw)}).setPositiveButton("Închide",null).show()
         })
         p.actions.forEach{ui.put(content,ui.text("• $it",14f))}
         val log=ui.text("",13f);ui.put(content,log)
@@ -593,7 +593,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
             ui.put(credentials,user);ui.put(credentials,pass)
             ui.put(content,ui.button("ONVIF • model, firmware, profiluri și URL video"){
                 (credentials.parent as? android.view.ViewGroup)?.removeView(credentials)
-                AlertDialog.Builder(activity).setTitle("Citire ONVIF • fără schimbări").setMessage("Folosește contul propriu, opțional. WS-Security UsernameToken; rețeaua HTTP nu este criptată.").setView(credentials).setNegativeButton("Renunță",null).setPositiveButton("Citește"){_,_->
+                TrDialog(activity).setTitle("Citire ONVIF • fără schimbări").setMessage("Folosește contul propriu, opțional. WS-Security UsernameToken; rețeaua HTTP nu este criptată.").setView(credentials).setNegativeButton("Renunță",null).setPositiveButton("Citește"){_,_->
                     val u=user.text.toString();val pw=pass.text.toString();pass.text.clear();work{
                         val found=DeviceDiscovery.onvifDetails(onvif,u,pw)
                         activity.runOnUiThread{if(gen==generation){found.forEach{addEvidence(it)};showHost(ip)}}
@@ -620,7 +620,7 @@ class NetworkPanel(private val activity:Activity,private val root:LinearLayout,p
         }
         ui.put(content,ui.button("Copiază raport"){copy("$ip\n${p.kind}\nProducător: ${p.manufacturer}\nModel: ${p.model}\nNume: ${p.name}\nMAC: ${p.mac}\nOUI: ${p.macVendor}\nSistem: ${p.os}\nÎncredere: ${p.confidence}\n"+p.reasons.joinToString("\n")+"\n"+p.evidence.joinToString("\n")+"\n"+p.actions.joinToString("\n"))})
         val scroll=ScrollView(activity).apply{addView(content)}
-        AlertDialog.Builder(activity).setTitle("Dispozitiv $ip").setView(scroll).setPositiveButton("Închide",null).show()
+        TrDialog(activity).setTitle("Dispozitiv $ip").setView(scroll).setPositiveButton("Închide",null).show()
     }
 }
 

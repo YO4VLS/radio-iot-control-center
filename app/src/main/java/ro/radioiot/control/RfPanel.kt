@@ -74,7 +74,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
         status=ui.text("Apasă pentru citire",14f);ui.put(c,status!!)
         val scanNow=ui.button(when(i){0->"Scanează Wi-Fi";1->"Caută (30 s)";else->"Citește semnalul"},ButtonKind.PRIMARY){authorize()}
         if(i==1)ui.rows(c,listOf(scanNow,ui.button("Oprește"){pause()}),2,6) else ui.put(c,scanNow)
-        if(i==1){ui.put(c,CheckBox(activity).apply{text="Ascunde dispozitivele neidentificate";setTextColor(ui.fg);isChecked=hideUnknown;setOnCheckedChangeListener{_,v->hideUnknown=v;showBle()}})}
+        if(i==1){ui.put(c,TrCheck(activity).apply{text="Ascunde dispozitivele neidentificate";setTextColor(ui.fg);isChecked=hideUnknown;setOnCheckedChangeListener{_,v->hideUnknown=v;showBle()}})}
         linkBox=null;if(i==0){linkBox=ui.col();ui.put(c,linkBox!!,0);showLink();follow()}
         results=ui.col();ui.put(c,results!!)
         if(i==2)survey=SignalSurveyCard(activity,ui,c)
@@ -140,7 +140,7 @@ class RfPanel(private val activity:Activity,private val root:LinearLayout,privat
             look.note(advice,bandLabel(b)+": "+WifiAdvice.channelAdvice(b,here,own?.let{o->if(bandOf(o.freq)==b)o else here.filter{it.ssid.isNotBlank()&&it.ssid==o.ssid}.maxByOrNull{it.dbm}}))}
         ui.put(advice,ui.button("ⓘ Cum calculez"){
             val text=listOf(2,5,6).mapNotNull{b->val here=aps.filter{bandOf(it.freq)==b};if(here.isEmpty())null else bandLabel(b)+": "+WifiAdvice.rank(b,here,own?.ssid.orEmpty()).joinToString(" · "){"canal ${it.label} ("+"%.0f".format(it.score)+")"}}.joinToString("\n")
-            android.app.AlertDialog.Builder(activity).setTitle("Alegerea canalului").setMessage("Adun suprapunerea cu rețelele vecine, ținând cont de puterea lor. Mai mic este mai bine. Rețeaua ta nu intră în calcul.\n\n$text\n\nNu măsor interferențele care nu sunt Wi-Fi. La 5 GHz, canalele de la 52 în sus cer detecție radar. Canalul se schimbă din setările routerului.").setPositiveButton("Închide",null).show()
+            TrDialog(activity).setTitle("Alegerea canalului").setMessage("Adun suprapunerea cu rețelele vecine, ținând cont de puterea lor. Mai mic este mai bine. Rețeaua ta nu intră în calcul.\n\n$text\n\nNu măsor interferențele care nu sunt Wi-Fi. La 5 GHz, canalele de la 52 în sus cer detecție radar. Canalul se schimbă din setările routerului.").setPositiveButton("Închide",null).show()
         },0)
         val present=listOf(2,5,6).filter{b->aps.any{bandOf(it.freq)==b}};if(band !in present)band=present.first()
         val shown=all.filter{bandOf(it.frequency)==band}.sortedWith(compareByDescending<ScanResult>{it.level}.thenBy{it.BSSID}).take(20)

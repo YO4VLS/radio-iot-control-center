@@ -47,7 +47,7 @@ class ThemeSettingsPanel(private val a: Activity, private val root: LinearLayout
             option(themes, "theme:${x.id}", x.label, x.detail, x == mode, listOf(p.bg, p.surface2, p.accent)) { save { putString("themeMode", x.id) } }
         }
         val dex = ui.card(root, "Samsung DeX și monitoare")
-        ui.put(dex, CheckBox(a).apply {
+        ui.put(dex, TrCheck(a).apply {
             text = "Folosește automat tema DeX pe monitor"; isChecked = dexAuto; tag = "theme:dexAuto"; minHeight = ui.dp(48)
             setOnCheckedChangeListener { _, v -> save { putBoolean("themeDexAuto", v) } }
         })

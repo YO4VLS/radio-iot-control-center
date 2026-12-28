@@ -12,7 +12,7 @@ data class CellReading(val tech: String, val active: Boolean, val operator: Stri
 
 /** Turns modem numbers into words. The limits are common guidance, not a standard: they differ between makers and operators. */
 object CellExplain {
-    private val ro = Locale.forLanguageTag("ro-RO")
+    private val ro get() = Tr.locale
     private fun wide(tech: String) = tech.startsWith("4G") || tech.startsWith("5G")
     /** Lower limits of "slab", "acceptabil", "bun" and "excelent". 4G/5G report one reference signal, 2G/3G a wider power. */
     fun limits(tech: String) = if (wide(tech)) intArrayOf(-110, -100, -90, -80) else intArrayOf(-105, -95, -85, -70)

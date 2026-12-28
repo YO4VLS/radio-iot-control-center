@@ -67,7 +67,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
     private fun fmt(v:Double?,unit:String="",digits:Int=1):String =
         if(v==null||!v.isFinite())"Indisponibil" else String.format(Locale.getDefault(),"%.${digits}f",v)+(if(unit.isBlank())"" else " $unit")
     private fun int(v:Int,unit:String="")=if(v==Int.MAX_VALUE||v==Int.MIN_VALUE)"Indisponibil" else "$v"+if(unit.isBlank())"" else " $unit"
-    private fun help(name:String,description:String,value:String)=AlertDialog.Builder(a).setTitle(name).setMessage("$value\n\n$description").setPositiveButton("Închide",null).show()
+    private fun help(name:String,description:String,value:String)=TrDialog(a).setTitle(name).setMessage("$value\n\n$description").setPositiveButton("Închide",null).show()
     private fun metric(p:LinearLayout,key:String,name:String,description:String,initial:String="Indisponibil"):TextView {
         val line=LinearLayout(a).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,ui.dp(5),0,ui.dp(5));minimumHeight=ui.dp(46);background=ui.ripple(ui.surface,8)}
         val nameV=ui.text(name,14f).apply{setTextColor(ui.muted)}
@@ -366,7 +366,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         val p=ui.card(page,"Senzori în timp real")
         msg(p,"Alege un senzor pentru grafic. Atinge rândul pentru unități și explicație.")
         val picker=Spinner(a)
-        picker.adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,defs.map{it.name})
+        picker.adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,defs.map{it.name})
         picker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:AdapterView<*>?){}
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){val d=defs[position];chooseTrend(d.key,d.name,null,null,d.unit)}
@@ -459,7 +459,7 @@ class PhoneDiagnosticsPanel(private val a:Activity,private val root:LinearLayout
         val fields=labels.mapIndexed{i,label->ui.put(p,ui.text(label,14f,true),2);EditText(a).apply{hint=label;inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED;setSingleLine(true);if(i==2)setText("1013.25");ui.put(p,this)}}
         autoFields=fields
         val has= listOf(Sensor.TYPE_AMBIENT_TEMPERATURE,Sensor.TYPE_RELATIVE_HUMIDITY,Sensor.TYPE_PRESSURE).all{sensors?.getDefaultSensor(it)!=null}
-        val auto=Switch(a).apply{text="Preia automat de la senzori";isEnabled=has;setOnCheckedChangeListener{_,checked->environmentAuto=checked
+        val auto=TrSwitch(a).apply{text="Preia automat de la senzori";isEnabled=has;setOnCheckedChangeListener{_,checked->environmentAuto=checked
             fields.forEach{it.isEnabled=!checked}
             if(checked){fields.forEach{it.setText("")};startSensors(true)}else runCatching{sensors?.unregisterListener(sensorListener)}
         }};ui.put(p,auto)
@@ -616,11 +616,11 @@ private class DiagnosticTrend(context:Context,private var lo:Double?,private var
         var low=lo?:vs.minOrNull()?:0.0;var high=hi?:vs.maxOrNull()?:1.0
         if(high-low<.0001){val pad=max(abs(high)*.1,1.0);low-=pad;high+=pad}
         p.textSize=10*d;p.strokeWidth=d;p.color=AppTheme.palette.muted
-        c.drawText(unit,4*d,12*d,p)
+        c.drawSaid(unit,4*d,12*d,p)
         for(i in 0..4){val y=top+(bottom-top)*i/4;p.color=AppTheme.palette.stroke;c.drawLine(left,y,right,y,p);p.color=AppTheme.palette.muted
-            val n=high-(high-low)*i/4;c.drawText(String.format(Locale.getDefault(),"%.1f",n),3*d,y+3*d,p)}
+            val n=high-(high-low)*i/4;c.drawSaid(String.format(Locale.getDefault(),"%.1f",n),3*d,y+3*d,p)}
         val end=SystemClock.elapsedRealtime();val start=end-180000
-        for(i in 0..3){val x=left+(right-left)*i/3;p.color=AppTheme.palette.stroke;c.drawLine(x,top,x,bottom,p);p.color=AppTheme.palette.muted;c.drawText("${180-i*60}s",x.coerceAtMost(right-20*d),height-6*d,p)}
+        for(i in 0..3){val x=left+(right-left)*i/3;p.color=AppTheme.palette.stroke;c.drawLine(x,top,x,bottom,p);p.color=AppTheme.palette.muted;c.drawSaid("${180-i*60}s",x.coerceAtMost(right-20*d),height-6*d,p)}
         val path=Path();var open=false;p.color=AppTheme.palette.accent;p.strokeWidth=2*d
         for(pt in points){val v=pt.v
             if(v==null||pt.time<start){open=false;continue}
@@ -628,6 +628,6 @@ private class DiagnosticTrend(context:Context,private var lo:Double?,private var
             if(!open){path.moveTo(x,y);c.drawCircle(x,y,2*d,p);open=true}else path.lineTo(x,y)
         }
         p.style=Paint.Style.STROKE;c.drawPath(path,p);p.style=Paint.Style.FILL
-        if(vs.isEmpty()){p.color=AppTheme.palette.muted;p.textSize=13*d;c.drawText("Aștept date reale",left+8*d,top+(bottom-top)/2,p)}
+        if(vs.isEmpty()){p.color=AppTheme.palette.muted;p.textSize=13*d;c.drawSaid("Aștept date reale",left+8*d,top+(bottom-top)/2,p)}
     }
 }

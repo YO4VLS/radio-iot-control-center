@@ -30,7 +30,7 @@ object AppExit {
     fun ask(a: Activity, writing: Boolean) {
         val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val alerts = WeatherAlerts.enabled(a) || WeatherUpdates.on(a) || SatAlerts.rules(a).ids.isNotEmpty()
-        AlertDialog.Builder(a).setTitle("Închizi aplicația complet?")
+        TrDialog(a).setTitle("Închizi aplicația complet?")
             .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy } || MeshtasticHub.slots.any { it.busy }))
             .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()
     }

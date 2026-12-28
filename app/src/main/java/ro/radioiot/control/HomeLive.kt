@@ -91,7 +91,7 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
         val errors = CrashJournal.read(a).isNotBlank(); val problems = AppLog.problems(a).size
         ui {
             if (q > 0) show("Unelte radioamator", "$q QSO în jurnal")
-            if (level >= 0) show("Diagnostic telefon", "Baterie ${level * 100 / scale}%" + if (temp > 0) String.format(Locale.forLanguageTag("ro-RO"), " • %.0f °C", temp) else "")
+            if (level >= 0) show("Diagnostic telefon", "Baterie ${level * 100 / scale}%" + if (temp > 0) String.format(Tr.locale, " • %.0f °C", temp) else "")
             show("Diagnostice", if (errors) "Există erori în jurnal" else if (problems > 0) "$problems feluri de probleme notate" else "Nicio problemă notată", if (errors || problems > 0) AppTheme.palette.warn else ui.muted)
         }
     }
@@ -100,7 +100,7 @@ class HomeLive(private val a: Activity, private val ui: PanelUi) {
     private fun listen() { rolink?.close(); rolink = RoLinkLive { l -> ui { if (!active) return@ui; talksLive = l != null; if (l != null) talks = l; if (talks == null) show("RoLink Live", "Server indisponibil • reîncerc", ui.muted) else showTalks(System.currentTimeMillis()) } }.also { it.start() } }
     companion object {
         private val last = HashMap<String, Pair<String, Int>>()
-        private val ro = Locale.forLanguageTag("ro-RO")
+        private val ro get() = Tr.locale
         fun weatherLine(p: MetPoint) = listOfNotNull(p.temp?.let { "${it.roundToInt()} °C" }, MetMath.label(p.symbol).takeIf { p.symbol.isNotBlank() }, p.wind?.let { "vânt ${(it * 3.6).roundToInt()} km/h" }, p.precipitation?.takeIf { it > 0 }?.let { String.format(ro, "%.1f mm", it) }).joinToString(" • ")
         fun passLine(name: String, p: SatPass, now: Long): String { val h = java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(java.util.Date(p.start)); val n = name.substringBefore(" (").take(18)
             return if (p.start <= now) "$n este deasupra acum" else "$n la $h • max ${p.maxElevation.roundToInt()}°" }

@@ -74,8 +74,8 @@ class RfInstrumentsPanel(private val a:Activity,private val root:LinearLayout){
         val c=ui.card(root,"Instrumente RF • NanoVNA / tinySA")
         ui.put(c,ui.text("Conectează prin OTG, selectează dispozitivul și tipul de trasă. Compatibil experimental cu shell USB CDC NanoVNA-H/H4 și tinySA. Configurează și calibrează instrumentul pe ecranul său înainte de citire; nu se trimite comenzi de emisie sau calibrare.",13f))
         val devices=manager.deviceList.values.filter{d->(0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}}
-        val picker=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB CDC"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(c,picker)
-        val type=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("NanoVNA • SWR","NanoVNA • S11 dB","NanoVNA • S21 dB","tinySA • trace măsurat dBm"))};ui.put(c,type)
+        val picker=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB CDC"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(c,picker)
+        val type=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("NanoVNA • SWR","NanoVNA • S11 dB","NanoVNA • S21 dB","tinySA • trace măsurat dBm"))};ui.put(c,type)
         status=ui.text(if(devices.isEmpty())"Niciun instrument CDC detectat. Reconectează și redeschide modulul." else "Pregătit");ui.put(c,status)
         plot=InstrumentPlot(a);c.addView(plot,LinearLayout.LayoutParams(-1,ui.dp(250)))
         receiver=object:BroadcastReceiver(){override fun onReceive(context:Context?,intent:Intent?){if(intent?.action==action){val d=pending?:return;pending=null;if(manager.hasPermission(d))job(d,pendingKind)else status.text="Acces USB refuzat"}}}

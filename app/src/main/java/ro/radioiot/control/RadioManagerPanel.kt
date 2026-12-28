@@ -30,7 +30,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
     private val modes=YaesuCat.modes.keys.toList()+listOf("WFM","NAM","DV","DMR")
     private fun msg(s:String){a.runOnUiThread{if(active)status.text=s}}
     private fun savePlan(){prefs.edit().putString("csv",ChannelCsv.export(channels)).apply();refreshPlan()}
-    private fun refreshPlan(){selector.adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,channels.sortedBy{it.number}.map{"${it.number} • ${it.name} • %.5f".format(it.hz/1e6)});planText.text="${channels.size} canale locale • CSV CHIRP"}
+    private fun refreshPlan(){selector.adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,channels.sortedBy{it.number}.map{"${it.number} • ${it.name} • %.5f".format(it.hz/1e6)});planText.text="${channels.size} canale locale • CSV CHIRP"}
     private fun selected()=channels.sortedBy{it.number}.getOrNull(selector.selectedItemPosition)
     fun close(){active=false;pending=null;runCatching{port?.close()};port=null;pool.shutdownNow();receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
     private fun task(label:String,fn:()->Unit){
@@ -52,10 +52,10 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         val cc=ui.card(root,"Radio Manager • USB OTG")
         ui.put(cc,ui.text("CAT Yaesu FT-857 / FT-897; Quansheng UV-K5 original: backup, listă canale, editare selectivă și RAW firmware test. Nu emite, nu modifică limite RF sau calibrarea.",13f))
         val devices=manager.deviceList.values.filter{UsbBinaryPort.supported(it)}
-        val d=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(cc,d)
+        val d=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(cc,d)
         val profiles=listOf("Yaesu FT-857 / FT-897 • CAT 8N2","Quansheng UV-K5 original • 38400 8N1")
-        val profile=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,profiles)};ui.put(cc,profile)
-        val baud=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("4800","9600","38400","115200"))};ui.put(cc,baud)
+        val profile=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,profiles)};ui.put(cc,profile)
+        val baud=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("4800","9600","38400","115200"))};ui.put(cc,baud)
         ui.put(cc,ui.text("Yaesu: CAT RATE (meniul 019) și CAT/LIN/TUN = CAT. Cablu CAT dedicat, nu RS-232 direct în TTL. Nu utiliza cablu cu RTS/DTR legate la PTT.",12f))
         status=ui.text("Conectează cablul potrivit modelului");ui.put(cc,status)
         receiver=object:BroadcastReceiver(){override fun onReceive(c:Context?,i:Intent?){if(i?.action==action){val p=pending;pending=null;p?.invoke()}}}
@@ -72,7 +72,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         val cat=ui.card(root,"CAT • FT-857 / FT-897")
         val catFreq=EditText(a).apply{hint="MHz";setText("145.50000");inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL};ui.put(cat,catFreq)
         val catModes=YaesuCat.modes.keys.toList()
-        val catMode=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,catModes);setSelection(catModes.indexOf("FM"))};ui.put(cat,catMode)
+        val catMode=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,catModes);setSelection(catModes.indexOf("FM"))};ui.put(cat,catMode)
         fun show(s:CatStatus){a.runOnUiThread{if(active){catFreq.setText(String.format(Locale.US,"%.5f",s.hz/1e6));catMode.setSelection(catModes.indexOf(s.mode));status.text="CAT verificat: %.5f MHz • ${s.mode}".format(s.hz/1e6)}}}
         ui.put(cat,ui.button("Citește VFO și mod"){task("Citesc CAT…"){show(YaesuCat.status(frames("yaesu")))}})
         ui.put(cat,ui.button("Aplică frecvența și modul (VFO)"){val hz=(catFreq.text.toString().replace(',','.').toDoubleOrNull()?.times(1e6))?.toLong()?:return@button;val m=catMode.selectedItem.toString()
@@ -87,9 +87,9 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         number=EditText(a).apply{hint="Număr canal";setText("1");inputType=android.text.InputType.TYPE_CLASS_NUMBER};ui.put(plan,number)
         name=EditText(a).apply{hint="Nume canal";setSingleLine()};ui.put(plan,name)
         freq=EditText(a).apply{hint="Frecvență MHz";setText("145.500");inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL};ui.put(plan,freq)
-        mode=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,modes);setSelection(modes.indexOf("FM"))};ui.put(plan,mode)
+        mode=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,modes);setSelection(modes.indexOf("FM"))};ui.put(plan,mode)
         val duplexOptions=listOf("","+","-","off","split")
-        val duplex=Spinner(a).apply{adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,duplexOptions)};ui.put(plan,duplex)
+        val duplex=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,duplexOptions)};ui.put(plan,duplex)
         val offset=EditText(a).apply{hint="Offset MHz";setText("0");inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL};ui.put(plan,offset)
         fun load(c:RadioChannel){number.setText(c.number.toString());name.setText(c.name);freq.setText(String.format(Locale.US,"%.6f",c.hz/1e6));mode.setSelection(modes.indexOf(c.mode).coerceAtLeast(0));duplex.setSelection(duplexOptions.indexOf(c.duplex).coerceAtLeast(0));offset.setText(String.format(Locale.US,"%.6f",c.offset/1e6))}
         fun edited():RadioChannel{
@@ -118,7 +118,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             require(band(c.hz)!=0&&band(c.hz)==band(old.hz)){"Editează numai canale radioamator în aceeași bandă 144–146 / 430–440 MHz"}
             val tx=when(c.duplex){"+"->c.hz+c.offset;"-"->c.hz-c.offset;"off"->0;else->c.hz}
             require(tx==0L||band(tx)==band(c.hz)){"Frecvență TX în afara benzii"}
-            AlertDialog.Builder(a).setTitle("Scrie canal ${c.number} în stație").setMessage("Verifică frecvența, offsetul și modul. Tonurile și celelalte biți ai canalului se păstrează; nu se trimite PTT. Backup salvat.").setNegativeButton("Renunță",null).setPositiveButton("Scrie și verifică"){_,_->
+            TrDialog(a).setTitle("Scrie canal ${c.number} în stație").setMessage("Verifică frecvența, offsetul și modul. Tonurile și celelalte biți ai canalului se păstrează; nu se trimite PTT. Backup salvat.").setNegativeButton("Renunță",null).setPositiveButton("Scrie și verifică"){_,_->
                 task("Scriu canalul…"){val s=frames("k5");require(K5Protocol.hello(s)==k5version){"Firmware schimbat"}
                     val at=(c.number-1)*16;val oldRaw=K5Protocol.readBlock(s,at,16);require(oldRaw.contentEquals(b.copyOfRange(at,at+16))){"Canalul s-a modificat; recitește EEPROM"}
                     val raw=oldRaw.copyOf();val x=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);x.putInt(0,(c.hz/10).toInt());x.putInt(4,(if(c.duplex=="off")c.hz else if(c.duplex.isEmpty())0 else c.offset).div(10).toInt())
@@ -134,7 +134,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(k5,ui.button("Restaurează numai canalele din backup"){val src=restored?:run{status.text="Alege backup BIN";return@button}
             require(backupSaved&&backup!=null&&stock(k5version)){"Citește și salvează backup curent mai întâi"}
             val entry=EditText(a).apply{hint="Scrie RESTAUREAZA"}
-            AlertDialog.Builder(a).setTitle("Restaurare experimentală • 200 canale").setMessage("Numai un backup din același model și firmware. Zonele de calibrare și setările globale sunt protejate.").setView(entry).setNegativeButton("Anulează",null).setPositiveButton("Restaurare"){_,_->if(entry.text.toString()!="RESTAUREAZA"){status.text="Anulat";return@setPositiveButton}
+            TrDialog(a).setTitle("Restaurare experimentală • 200 canale").setMessage("Numai un backup din același model și firmware. Zonele de calibrare și setările globale sunt protejate.").setView(entry).setNegativeButton("Anulează",null).setPositiveButton("Restaurare"){_,_->if(entry.text.toString()!="RESTAUREAZA"){status.text="Anulat";return@setPositiveButton}
                 task("Restaurez…"){val s=frames("k5");require(K5Protocol.hello(s)==k5version);val original=backup!!
                     var written=0;for(range in listOf(0 until 0xc80,0xf50 until 0x1bd0,0xd60 until 0xe28)){
                         var at=range.first;while(at<=range.last){check(active){"Oprit"};val n=minOf(128,range.last-at+1);val next=src.copyOfRange(at,at+n);val actual=K5Protocol.readBlock(s,at,n)
@@ -153,7 +153,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             require(hash.text.toString().trim().equals(image.sha,true)){"Hash publicat trebuie să corespundă exact"}
             require(backupSaved){"Salvează mai întâi backup EEPROM în modul normal"}
             val entry=EditText(a).apply{hint="Scrie UVK5 ORIGINAL"}
-            AlertDialog.Builder(a).setTitle("Flash UV-K5 • risc de blocare").setMessage("Versiune ${image.version}. Verifică modelul și hash-ul. Pune stația în bootloader manual, menține alimentarea și cablul, nu închide ecranul. Scriere maxim 0xF000, fără bootloader.").setView(entry).setNegativeButton("Renunță",null).setPositiveButton("Instalează"){_,_->if(entry.text.toString()!="UVK5 ORIGINAL"){status.text="Anulat";return@setPositiveButton}
+            TrDialog(a).setTitle("Flash UV-K5 • risc de blocare").setMessage("Versiune ${image.version}. Verifică modelul și hash-ul. Pune stația în bootloader manual, menține alimentarea și cablul, nu închide ecranul. Scriere maxim 0xF000, fără bootloader.").setView(entry).setNegativeButton("Renunță",null).setPositiveButton("Instalează"){_,_->if(entry.text.toString()!="UVK5 ORIGINAL"){status.text="Anulat";return@setPositiveButton}
                 a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 task("Aștept bootloader…"){val s=frames("k5");K5Firmware.flash(s,image,{active}){n->if(n%2048==0||n==image.bytes.size)msg("Firmware ${n*100/image.bytes.size}% • ACK")};msg("Toate paginile confirmate. Fără readback; repornește manual și verifică stația.")}
             }.show()

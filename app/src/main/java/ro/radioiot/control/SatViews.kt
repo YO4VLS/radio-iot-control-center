@@ -18,8 +18,8 @@ class SatSkyView(c: Context, private val ui: PanelUi) : View(c) {
         p.style = Paint.Style.FILL; p.color = ui.surface2; c.drawCircle(x, y, r, p); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = ui.stroke
         for (e in listOf(0, 30, 60)) c.drawCircle(x, y, r * (90 - e) / 90, p); c.drawLine(x - r, y, x + r, y, p); c.drawLine(x, y - r, x, y + r, p)
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.textSize = 13 * d; p.color = ui.muted; p.typeface = Typeface.DEFAULT_BOLD
-        c.drawText("N", x, y - r - 6 * d, p); c.drawText("S", x, y + r + 15 * d, p); c.drawText("E", x + r + 11 * d, y + 5 * d, p); c.drawText("V", x - r - 11 * d, y + 5 * d, p)
-        p.typeface = Typeface.DEFAULT; p.textSize = 10 * d; c.drawText("30°", x + 11 * d, y - r * 2 / 3 + 11 * d, p); c.drawText("60°", x + 11 * d, y - r / 3 + 11 * d, p)
+        c.drawSaid("N", x, y - r - 6 * d, p); c.drawSaid("S", x, y + r + 15 * d, p); c.drawSaid("E", x + r + 11 * d, y + 5 * d, p); c.drawSaid(Tr.west, x - r - 11 * d, y + 5 * d, p)
+        p.typeface = Typeface.DEFAULT; p.textSize = 10 * d; c.drawSaid("30°", x + 11 * d, y - r * 2 / 3 + 11 * d, p); c.drawSaid("60°", x + 11 * d, y - r / 3 + 11 * d, p)
         fun at(l: Look) = SatGuide.sky(l).let { (a, b) -> PointF(x + (a * r).toFloat(), y + (b * r).toFloat()) }
         if (path.size > 1) { val q = path.map(::at); line.rewind(); q.forEachIndexed { i, v -> if (i == 0) line.moveTo(v.x, v.y) else line.lineTo(v.x, v.y) }
             p.style = Paint.Style.STROKE; p.strokeWidth = 3.5f * d; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.color = ui.accent; c.drawPath(line, p)

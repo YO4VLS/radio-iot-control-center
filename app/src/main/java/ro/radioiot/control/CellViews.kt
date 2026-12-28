@@ -30,11 +30,11 @@ class CellGauge(c: Context, private val ui: PanelUi) : View(c) {
         p.style = Paint.Style.FILL; p.textSize = ui.dp(11).toFloat(); p.textAlign = Paint.Align.CENTER
         for (l in CellExplain.limits(tech)) { val a = Math.PI * (1 + part(l)); val s = sin(a).toFloat(); val k = cos(a).toFloat()
             p.color = pal.surface; p.strokeWidth = ui.dp(2).toFloat(); c.drawLine(x + k * (r - thick / 2), y + s * (r - thick / 2), x + k * (r + thick / 2), y + s * (r + thick / 2), p)
-            p.color = pal.muted; c.drawText("$l", x + k * (r + thick / 2 + ui.dp(12)), y + s * (r + thick / 2 + ui.dp(8)) + ui.dp(3), p) }
+            p.color = pal.muted; c.drawSaid("$l", x + k * (r + thick / 2 + ui.dp(12)), y + s * (r + thick / 2 + ui.dp(8)) + ui.dp(3), p) }
         if (v != null) { val a = Math.PI * (1 + part(v)); p.color = pal.fg; p.strokeWidth = ui.dp(3).toFloat(); p.strokeCap = Paint.Cap.ROUND
             c.drawLine(x + cos(a).toFloat() * (r - thick * 1.5f), y + sin(a).toFloat() * (r - thick * 1.5f), x + cos(a).toFloat() * (r + thick / 2), y + sin(a).toFloat() * (r + thick / 2), p) }
-        p.color = pal.fg; p.isFakeBoldText = true; p.textSize = ui.dp(30).toFloat(); c.drawText(v?.let { "$it dBm" } ?: "—", x, y - ui.dp(26), p)
-        p.textSize = ui.dp(17).toFloat(); c.drawText(v?.let { CellExplain.word(CellExplain.level(tech, it)) } ?: "Fără măsurare", x, y, p); p.isFakeBoldText = false
+        p.color = pal.fg; p.isFakeBoldText = true; p.textSize = ui.dp(30).toFloat(); c.drawSaid(v?.let { "$it dBm" } ?: "—", x, y - ui.dp(26), p)
+        p.textSize = ui.dp(17).toFloat(); c.drawSaid(v?.let { CellExplain.word(CellExplain.level(tech, it)) } ?: "Fără măsurare", x, y, p); p.isFakeBoldText = false
     }
 }
 
@@ -50,8 +50,8 @@ class CellHistory(c: Context, private val ui: PanelUi) : View(c) {
         val (lo, hi) = CellExplain.range(tech); fun y(v: Int) = bottom - ((v - lo).toFloat() / (hi - lo)).coerceIn(0f, 1f) * (bottom - top)
         fun x(t: Long) = right - (now - t).toFloat() / SPAN * (right - left)
         p.style = Paint.Style.FILL; p.textSize = ui.dp(11).toFloat(); p.strokeWidth = 1f
-        for (l in CellExplain.limits(tech).filterIndexed { i, _ -> i % 2 == 1 } + lo) { p.color = pal.stroke; c.drawLine(left, y(l), right, y(l), p); p.color = pal.muted; p.textAlign = Paint.Align.RIGHT; c.drawText("$l", left - ui.dp(5), y(l) + ui.dp(4), p) }
-        p.textAlign = Paint.Align.LEFT; c.drawText("acum 3 min", left, height - ui.dp(5).toFloat(), p); p.textAlign = Paint.Align.RIGHT; c.drawText("acum", right, height - ui.dp(5).toFloat(), p)
+        for (l in CellExplain.limits(tech).filterIndexed { i, _ -> i % 2 == 1 } + lo) { p.color = pal.stroke; c.drawLine(left, y(l), right, y(l), p); p.color = pal.muted; p.textAlign = Paint.Align.RIGHT; c.drawSaid("$l", left - ui.dp(5), y(l) + ui.dp(4), p) }
+        p.textAlign = Paint.Align.LEFT; c.drawSaid("acum 3 min", left, height - ui.dp(5).toFloat(), p); p.textAlign = Paint.Align.RIGHT; c.drawSaid("acum", right, height - ui.dp(5).toFloat(), p)
         val shown = rows.filter { now - it.first in 0..SPAN }; if (shown.isEmpty()) return
         val path = Path(); var before = Long.MIN_VALUE; for ((t, v) in shown) { if (before == Long.MIN_VALUE || t - before > 30_000) path.moveTo(x(t), y(v)) else path.lineTo(x(t), y(v)); before = t }
         p.color = pal.accent; p.style = Paint.Style.STROKE; p.strokeWidth = ui.dp(2).toFloat(); p.strokeJoin = Paint.Join.ROUND; c.drawPath(path, p)

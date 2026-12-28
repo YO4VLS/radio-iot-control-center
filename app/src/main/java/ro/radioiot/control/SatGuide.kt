@@ -45,5 +45,5 @@ object SatGuide {
     /** Edge of the area that sees the satellite, as latitude and longitude. */
     fun footprint(u: Under, n: Int = 72): List<Pair<Double, Double>> { val d = acos(6371.0 / (6371.0 + max(1.0, u.km))); val p = Math.toRadians(u.lat)
         return (0..n).map { i -> val b = 2 * PI * i / n; val y = asin((sin(p) * cos(d) + cos(p) * sin(d) * cos(b)).coerceIn(-1.0, 1.0)); val x = Math.toRadians(u.lon) + atan2(sin(b) * sin(d) * cos(p), cos(d) - sin(p) * sin(y)); Math.toDegrees(y) to (Math.toDegrees(x) + 540).mod(360.0) - 180 } }
-    fun place(u: Under) = String.format(Locale.forLanguageTag("ro-RO"), "%.0f° %s, %.0f° %s · %.0f km înălțime", abs(u.lat), if (u.lat >= 0) "N" else "S", abs(u.lon), if (u.lon >= 0) "E" else "V", u.km)
+    fun place(u: Under) = String.format(Tr.locale, "%.0f° %s, %.0f° %s · %.0f km înălțime", abs(u.lat), if (u.lat >= 0) "N" else "S", abs(u.lon), if (u.lon >= 0) "E" else "V", u.km)
 }

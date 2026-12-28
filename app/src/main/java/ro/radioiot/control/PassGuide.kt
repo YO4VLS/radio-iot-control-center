@@ -14,6 +14,14 @@ object Sun {
 }
 
 /** Offsets that make the compass show a direction known for certain. */
+/** Compass replaced for a while by the gyroscope: [offset] turns its arbitrary zero to the true north. */
+class CompassHold(val offset: Double, val since: Long) {
+    fun minutes(now: Long) = ((now - since) / 60_000).coerceAtLeast(0)
+    /** A phone gyroscope wanders slowly; how fast depends on the phone, so the owner is asked to check again. */
+    fun old(now: Long) = minutes(now) >= 10
+    companion object { fun of(m: FloatArray, side: AntennaAim.Side, azimuth: Double, now: Long) = CompassHold(AntennaAim.off(AntennaAim.aim(m, side).azimuth, azimuth), now) }
+}
+
 object MountCalibration {
     /** New offset from the shown and the true azimuth; [old] is already inside the shown one. */
     fun azimuth(shown: Double, real: Double, old: Double) = AntennaAim.off(0.0, old + AntennaAim.off(shown, real))

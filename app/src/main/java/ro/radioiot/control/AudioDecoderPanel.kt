@@ -35,7 +35,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
     fun permissionResult(code:Int){if(active&&code==MIC){if(a.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)record()else state.text="Fără permisiunea de înregistrare nu pot asculta microfonul, cablul sau Bluetooth-ul."}}
     private fun edit(h:String,v:String)=EditText(a).apply{hint=h;setText(v);setSingleLine()}
     private fun <T:android.view.View> T.pick(f:(Int)->Unit):T{(this as Spinner).onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:AdapterView<*>?){};override fun onItemSelected(p:AdapterView<*>?,v:android.view.View?,i:Int,id:Long)=f(i)};return this}
-    private fun list(l:List<String>)=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,l)
+    private fun list(l:List<String>)=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,l)
     private fun show(v:android.view.View,on:Boolean){v.visibility=if(on)android.view.View.VISIBLE else android.view.View.GONE}
     private fun enter(p:Phase,total:Int=0){
         phase=p;if(!::main1.isInitialized||!active)return
@@ -72,10 +72,10 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
         where=ui.text("",13.5f).apply{tag="dec:where"};ui.put(what,where,4);places=ui.col();ui.put(what,places,0)
 
         mode=Spinner(a).apply{adapter=list(listOf("SSTV • recunoaștere automată")+SstvRx.modes.map{it.label})}
-        offset=edit("","0");ppm=edit("","0");tone=edit("","700");speed=edit("","20");space=edit("","2295");reverse=CheckBox(a).apply{setTextColor(ui.fg)}
+        offset=edit("","0");ppm=edit("","0");tone=edit("","700");speed=edit("","20");space=edit("","2295");reverse=TrCheck(a).apply{setTextColor(ui.fg)}
         val from=ui.card(root,"De unde vine sunetul")
         sourceList=parts.column().apply{tag="dec:sources"};show(sourceList,false);sourceRow=choice("dec:source",sourceList);ui.put(from,sourceRow,8);ui.put(from,sourceList,4)
-        netBox=ui.col();ui.put(from,netBox,0);port=edit("","${UdpAudio.PORT}");stereo=CheckBox(a).apply{text="Sunet stereo";setTextColor(ui.fg)};address=edit("https://exemplu/flux.mp3","")
+        netBox=ui.col();ui.put(from,netBox,0);port=edit("","${UdpAudio.PORT}");stereo=TrCheck(a).apply{text="Sunet stereo";setTextColor(ui.fg)};address=edit("https://exemplu/flux.mp3","")
         micTest=ui.button("Compară microfoanele telefonului"){testMics()}.apply{tag="dec:mics"};ui.put(from,micTest,2)
         ui.put(from,ui.button("Importă audio",ButtonKind.NORMAL){if(!running)a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE)},WAV)}.apply{tag="dec:import"},2)
         ui.put(from,ui.text("Ai deja o înregistrare? Merg WAV, MP3, M4A, OGG, FLAC și altele. Se folosesc primele 320 de secunde.",12f),0)

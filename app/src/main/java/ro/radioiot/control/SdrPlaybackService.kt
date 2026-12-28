@@ -221,8 +221,8 @@ class SdrPlaybackService:Service(){
         val open=PendingIntent.getActivity(this,7701,Intent(this,MainActivity::class.java).apply{putExtra("open_sdr",true);addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)},PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun action(a:String,code:Int)=PendingIntent.getService(this,code,Intent(this,SdrPlaybackService::class.java).setAction(a),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val label="${s.config?.title?:"SDR"} • %.4f MHz • ${s.config?.mode?.name?:""}".format(s.tuned/1e6)
-        val b=Notification.Builder(this,CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle(label)
-            .setContentText(if(s.playing)"Player activ · recepție în fundal" else "Recepție activă · audio oprit")
+        val b=Notification.Builder(this,CHANNEL).setSmallIcon(applicationInfo.icon).setContentTitle(Tr.of(label))
+            .setContentText(Tr.of(if(s.playing)"Player activ · recepție în fundal" else "Recepție activă · audio oprit"))
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
         val analog=s.config?.mode!=RxMode.SPECTRUM
         if(analog)b.addAction(Notification.Action.Builder(if(s.playing)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,if(s.playing)"Pauză" else "Redă",action(TOGGLE,7702)).build())

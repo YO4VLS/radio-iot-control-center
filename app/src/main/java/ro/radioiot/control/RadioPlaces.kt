@@ -20,7 +20,7 @@ data class RadioPlace(val id: String, val kind: Kind, val call: String, val name
 }
 
 object RadioPlaces {
-    const val MINE = "adăugată de tine"; const val WORLD = "hearham.com"
+    const val MINE = "adăugată de tine"; const val WORLD = "hearham.com"; const val TURKEY = "lista publică a repetoarelor din Turcia"
     fun ancom(r: Repeater, today: String) = RadioPlace(r.id, when (r.kind) { Repeater.Kind.FM -> RadioPlace.Kind.FM; Repeater.Kind.DIGITAL -> RadioPlace.Kind.DIGITAL; Repeater.Kind.BEACON -> RadioPlace.Kind.BEACON; else -> RadioPlace.Kind.OTHER }, r.call, r.label, r.lat, r.lon, r.tx, r.rx, r.tone, mode = r.kind.takeIf { it != Repeater.Kind.OTHER && it != Repeater.Kind.BEACON }?.title.orEmpty(),
         note = listOfNotNull(r.near?.let { "Județul ${it.county}" + (if (it.around.isBlank()) "." else ". În jur: ${it.around}.") }, r.net.takeIf { it.isNotBlank() }?.let { "Rețea: $it." }, r.toneBy.takeIf { it.isNotBlank() }?.let { "Tonul este indicat de $it." }, "Poziție rotunjită la circa 1 km.").joinToString(" "), source = "lista ANCOM", dated = Repeater.DATED, live = if (r.valid(today)) true else null, expired = if (r.valid(today)) "" else r.until.split('-').reversed().joinToString("."))
     /** A renewed authorisation stands in the list next to the old one: the newest is shown, with the name from either. */
@@ -28,8 +28,25 @@ object RadioPlaces {
     /** One row of the public hearham list; the offset is the way from what you hear to what you transmit on. */
     fun world(id: String, call: String, city: String, lat: Double, lon: Double, hz: Long, offset: Long, encode: String, mode: String, on: Boolean): RadioPlace? {
         if (!(abs(lat) <= 90 && abs(lon) <= 180) || lat == 0.0 && lon == 0.0 || hz !in 1_000_000..11_000_000_000) return null; val m = mode.trim().take(20)
-        return RadioPlace("world:$id", if (m.uppercase(Locale.ROOT) in setOf("FM", "NFM")) RadioPlace.Kind.FM else if (m.isBlank()) RadioPlace.Kind.OTHER else RadioPlace.Kind.DIGITAL, clean(call, 20), clean(city, 60), lat, lon, hz, (hz + offset).takeIf { offset != 0L && it > 0 }, clean(encode, 12).takeIf { it != "0" && it != "0.0" }.orEmpty(), m, source = WORLD, live = on)
+        return RadioPlace("world:$id", kindOf(m), clean(call, 20), clean(city, 60), lat, lon, hz, (hz + offset).takeIf { offset != 0L && it > 0 }, clean(encode, 12).takeIf { it != "0" && it != "0.0" }.orEmpty(), m, source = WORLD, live = on)
     }
+    /** Analogue voice is what most lists call FM, but some write NFM, WFM, "Analog" or "FM/DMR". */
+    private fun analogue(mode: String) = mode.uppercase(Locale.ROOT).replace("C4FM", "").let { m -> Regex("(^|[^A-Z])(N|W)?FM([^A-Z]|$)|ANALOG").containsMatchIn(m) }
+    private val digital = Regex("DMR|D-?\\s?STAR|C4FM|YSF|FUSION|TETRA|NXDN|IDAS|NEXEDGE|P-?25|M17|MOTOTRBO|DIGITAL|DPMR")
+    fun kindOf(mode: String) = mode.uppercase(Locale.ROOT).let { m -> if (digital.containsMatchIn(m)) RadioPlace.Kind.DIGITAL else if (analogue(m)) RadioPlace.Kind.FM else RadioPlace.Kind.OTHER }
+    /** Voice repeaters of Turkey from the open project turk-role-exporter; the shift is the usual one there, because the list does not write it. */
+    fun turkey(id: String, name: String, city: String, lat: Double, lon: Double, mhz: String, tone: String, band: String, digit: Int, on: Boolean): RadioPlace? {
+        val f = mhz.split(" - ").mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }.map { Math.round(it * 1e6) }; val hz = f.firstOrNull()?.takeIf { it in 28_000_000..1_300_000_000 } ?: return null; if (!(lat in 34.0..43.5 && lon in 25.0..46.0)) return null
+        val n = MetPlace.plain(name).uppercase(Locale.ROOT); val named = Regex("DMR|NXDN|C4FM|YSF|FUSION|D-?STAR").find(n)?.value; val mixed = digit == 2 || "ANALOG" in n || "ANOLOG" in n || "MIX" in n; val dig = digit == 1 || digit == 2 || named != null || Regex("DIGI|DIJI").containsMatchIn(n)
+        val mode = when (band) { "APRS" -> "APRS"; "ECHO" -> "EchoLink"; else -> if (!dig) "FM" else (if (mixed) "FM + " else "") + (named ?: "digital") }; val voice = band == "VHF" || band == "UHF"; val shift = if (!voice) 0L else if (hz < 300_000_000) -600_000L else -7_600_000L
+        val note = listOfNotNull(if (f.size > 1) "Trecere între benzi: a doua frecvență este ${Repeater.mhz(f[1])} MHz." else null, if (shift != 0L) "Frecvența de emisie este calculată cu decalajul obișnuit în Turcia; lista nu o scrie." else null).joinToString(" ")
+        return RadioPlace("tr:$id", if (!voice && band != "Cross") RadioPlace.Kind.OTHER else if (dig) RadioPlace.Kind.DIGITAL else RadioPlace.Kind.FM, "", listOf(clean(name, 50), clean(city, 30).replaceFirstChar { it.uppercase() }).filter { it.isNotBlank() }.joinToString(", "), lat, lon, hz, (hz + shift).takeIf { shift != 0L }, clean(tone, 20).replace(',', '.').takeIf { it.toDoubleOrNull() != 0.0 }.orEmpty(), mode, note, TURKEY, live = on)
+    }
+    fun turkeyList(json: String): List<RadioPlace> { val a = JSONArray(json); return (0 until minOf(a.length(), 5_000)).mapNotNull { i -> runCatching { val o = a.getJSONObject(i); fun s(k: String) = if (o.isNull(k)) "" else o.get(k).toString()
+        turkey(clean(s("id"), 12), s("konum"), s("sehir"), o.getDouble("lat"), o.getDouble("lon"), s("frekans"), s("ton"), s("bant"), o.optInt("digital", 0), o.optBoolean("durum", true)) }.getOrNull() } }
+    /** The same repeater in both lists appears once, with the call sign from one and the tone from the other. */
+    fun join(world: List<RadioPlace>, more: List<RadioPlace>): List<RadioPlace> { if (more.isEmpty()) return world; val by = more.filter { it.input != null }.groupBy { it.listen }; val used = HashSet<String>()
+        return world.map { w -> if (w.lat !in 34.0..43.5 || w.lon !in 25.0..46.0) w else by[w.listen]?.firstOrNull { it.id !in used && AprsProtocol.distance(it.lat, it.lon, w.lat, w.lon) < 3 && families(it).any(families(w)::contains) }?.let { t -> used += t.id; w.copy(name = w.name.ifBlank { t.name }, tone = w.tone.ifBlank { t.tone }, input = w.input ?: t.input) } ?: w } + more.filter { it.id !in used } }
     fun clean(s: String, max: Int) = s.map { if (it.isISOControl()) ' ' else it }.joinToString("").replace(Regex("\\s+"), " ").trim().take(max)
     private fun root(c: String) = c.uppercase(Locale.ROOT).substringBefore('-').substringBefore(' ').trim()
     /** The official entry is kept; what the public list adds, a tone or a network, is taken over and named. */
@@ -43,8 +60,11 @@ object RadioPlaces {
     /** The Black Sea and its shores, about 150 km inland; used to look for contacts over the water. */
     fun blackSea(y: Double, x: Double) = y in 40.4..47.3 && x in 26.8..42.2
     /** Families of modes that the lists write in different ways. */
-    val modes = listOf("DMR", "D-STAR", "C4FM", "TETRA", "NXDN", "P25")
-    private fun has(p: RadioPlace, m: String): Boolean { val s = (p.mode + " " + p.name).uppercase(Locale.ROOT).replace(" ", "").replace("DSTAR", "D-STAR"); return m in s || m == "C4FM" && ("YSF" in s || "FUSION" in s) }
+    const val ANALOGUE = "FM analogic"; const val ANY_DIGITAL = "Orice digital"
+    val modes = listOf(ANALOGUE, ANY_DIGITAL, "DMR", "D-STAR", "C4FM", "TETRA", "NXDN", "P25")
+    fun families(p: RadioPlace): Set<String> { val s = (p.mode + " " + p.name).uppercase(Locale.ROOT).replace(" ", "").replace("DSTAR", "D-STAR"); val f = LinkedHashSet<String>(); if (p.kind == RadioPlace.Kind.FM || p.kind == RadioPlace.Kind.DIGITAL && analogue(p.mode)) f += ANALOGUE; if (p.kind == RadioPlace.Kind.DIGITAL) f += ANY_DIGITAL
+        modes.drop(2).forEach { m -> if (m in s || m == "C4FM" && ("YSF" in s || "FUSION" in s)) f += m }; return f }
+    private fun has(p: RadioPlace, m: String) = m in families(p)
     fun pick(all: List<RadioPlace>, f: Filter, own: Pair<Double, Double>?): List<RadioPlace> {
         val q = MetPlace.plain(f.text.trim()); val n = f.text.trim().replace(',', '.')
         val l = all.filter { p -> (f.off || p.live != false) && p.kind in f.kinds && (f.band == null || p.listen?.let(HamBands::of)?.name == f.band) && (f.mode == null || has(p, f.mode)) && (f.km == null || own == null || p.km(own) <= f.km) && (!f.sea || blackSea(p.lat, p.lon)) &&
@@ -79,7 +99,7 @@ object RadioPlaces {
         fun hz(v: Double?) = v?.let { if (it > 100_000) it.toLong() else Math.round(it * 1e6) }?.takeIf { it in 1_000..300_000_000_000 }
         val listen = hz(d("listen_hz") ?: d("listen_mhz", "frequency", "freq", "frecventa", "output", "output freq", "rx")); val input = hz(d("input_hz") ?: d("input_mhz", "input", "input freq", "tx")) ?: d("offset")?.let { o -> listen?.plus(if (abs(o) > 1000) o.toLong() else Math.round(o * 1e6)) }?.takeIf { it > 0 && it != listen }
         val mode = clean(s("mode", "mod"), 20); val call = clean(s("call", "callsign", "indicativ"), 20); val name = clean(s("name", "nume", "city", "location", "nearest city"), 80)
-        val kind = RadioPlace.Kind.entries.firstOrNull { it.name == s("kind") } ?: if (mode.isBlank() && listen == null) RadioPlace.Kind.OTHER else if (mode.isBlank() || mode.equals("FM", true)) RadioPlace.Kind.FM else RadioPlace.Kind.DIGITAL
+        val kind = RadioPlace.Kind.entries.firstOrNull { it.name == s("kind") } ?: if (mode.isBlank()) (if (listen == null) RadioPlace.Kind.OTHER else RadioPlace.Kind.FM) else kindOf(mode)
         val url = s("url").take(300).takeIf(SdrDirectory::safe).orEmpty(); return RadioPlace(key(call, name, y, x, listen), kind, call, name, y, x, listen, input, clean(s("tone", "encode", "pl", "ctcss"), 12), mode, clean(s("note", "description", "desc"), 300), MINE, clean(s("dated"), 20), when (s("works").lowercase(Locale.ROOT)) { "true" -> true; "false" -> false; else -> null }, url)
     }
     fun key(call: String, name: String, y: Double, x: Double, hz: Long?) = "mine:" + String.format(Locale.US, "%s|%s|%.4f|%.4f|%d", call.uppercase(Locale.ROOT), name, y, x, hz ?: 0L)

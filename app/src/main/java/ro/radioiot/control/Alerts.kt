@@ -53,7 +53,7 @@ object AlertCenter {
         val mode = effective(mode(c, k), SatAlerts.night(System.currentTimeMillis(), TimeZone.getDefault()), nightSilent(c)); if (mode == 0 || !allowed(c)) return false
         val intent = (open ?: Intent(c, MainActivity::class.java).putExtra("open_module", k.open)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(c, 8100 + k.ordinal * 1000 + id % 1000, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val b = Notification.Builder(c, channel(c, k, mode)).setSmallIcon(c.applicationInfo.icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(tap).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
+        val b = Notification.Builder(c, channel(c, k, mode)).setSmallIcon(c.applicationInfo.icon).setContentTitle(Tr.of(title)).setContentText(Tr.of(text)).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(tap).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
         if (timeout > 0) b.setTimeoutAfter(timeout)
         c.getSystemService(NotificationManager::class.java).notify(tag, id, b.build()); return true
     }
@@ -68,7 +68,7 @@ object WeatherAlerts {
     private val io = Executors.newSingleThreadExecutor()
     fun plan(points: List<MetPoint>, l: WeatherLimits, now: Long, zone: TimeZone): List<WeatherAlert> {
         val p = points.filter { it.time in now - 1_800_000..now + HOURS * 3_600_000L }.sortedBy { it.time }; val out = ArrayList<WeatherAlert>()
-        val f = SimpleDateFormat("EEE HH:mm", Locale.forLanguageTag("ro-RO")).apply { timeZone = zone }; fun at(t: Long) = f.format(Date(t))
+        val f = SimpleDateFormat("EEE HH:mm", Tr.locale).apply { timeZone = zone }; fun at(t: Long) = f.format(Date(t))
         fun kmh(x: MetPoint) = maxOf(x.gust ?: 0.0, x.wind ?: 0.0) * 3.6
         fun span(l: List<MetPoint>) = if (l.size == 1) "în jur de ${at(l[0].time)}" else "${at(l.first().time)} – ${at(l.last().time)}"
         p.filter { "thunder" in it.symbol }.takeIf { it.isNotEmpty() }?.let { out += WeatherAlert(AlertKind.STORM, it[0].time, "Furtună posibilă", "Descărcări electrice ${span(it)}. Deconectează antenele exterioare.") }
@@ -132,9 +132,9 @@ class AlertsCard(private val a: Activity, private val root: LinearLayout, privat
             choice("Avertizează la ploaie peste", "rain", listOf(10, 20, 30, 50), "mm în 6 ore", l.rain, "1 mm înseamnă un litru de apă pe metru pătrat.")
             choice("Avertizează la temperaturi peste", "heat", listOf(30, 33, 35, 38, 40), "°C", l.heat, "Temperatura aerului la umbră.")
             ui.put(box, ui.text("Sunt calculate din prognoza MET Norway pentru următoarele ${WeatherAlerts.HOURS} ore. Nu înlocuiesc avertizările oficiale ANM sau RO-Alert.", 12f), 4) }
-        ui.put(box, android.widget.CheckBox(a).apply { text = "Fără sunet între 23:00 și 07:00"; setTextColor(ui.fg); isChecked = AlertCenter.nightSilent(a); setOnCheckedChangeListener { _, v -> AlertCenter.setNight(a, v) } }, 4)
+        ui.put(box, TrCheck(a).apply { text = "Fără sunet între 23:00 și 07:00"; setTextColor(ui.fg); isChecked = AlertCenter.nightSilent(a); setOnCheckedChangeListener { _, v -> AlertCenter.setNight(a, v) } }, 4)
         if (!weather) { ui.put(box, ui.button("Încearcă: fără sunet și cu sunet") { val c = a.applicationContext
-            if (!AlertCenter.allowed(c)) render() else for (m in 1..2) c.getSystemService(NotificationManager::class.java).notify("test", m, Notification.Builder(c, AlertCenter.channel(c, AlertKind.SAT, m)).setSmallIcon(c.applicationInfo.icon).setContentTitle("Probă ${AlertCenter.modes[m].lowercase()}").setContentText("Alertă de probă din aplicație").setTimeoutAfter(60_000).build()) })
+            if (!AlertCenter.allowed(c)) render() else for (m in 1..2) c.getSystemService(NotificationManager::class.java).notify("test", m, Notification.Builder(c, AlertCenter.channel(c, AlertKind.SAT, m)).setSmallIcon(c.applicationInfo.icon).setContentTitle(Tr.of("Probă ${AlertCenter.modes[m].lowercase()}")).setContentText(Tr.of("Alertă de probă din aplicație")).setTimeoutAfter(60_000).build()) })
             ui.put(box, ui.text("Volumul și sunetul le alege Android, din setările de notificări ale aplicației. Modul „Nu deranja” are prioritate.", 12f), 4) }
     }
 }

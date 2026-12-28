@@ -778,6 +778,17 @@ class SmokeInstrumentation : Instrumentation() {
             val mobile=mobileTab();check(mobile.isNotBlank()&&"permite locația" !in mobile){"Mobile tab with location allowed: $mobile"}
             android.util.Log.i("RadioIoT","Mobile signal on emulator: $mobile")
             click("nav:Acasă")
+            // English: every kind of page is built with translated texts, nothing stored changes, then Romanian comes back.
+            fun shows(s:String)=find(viewRoot()){(it as? TextView)?.text?.toString()==s}!=null
+            val langPrefs=a.getSharedPreferences(AppTheme.PREFS,0)
+            click("nav:Setări");runOnMainSync{check(find(viewRoot()){it.tag=="set:lang:en"}!=null&&find(viewRoot()){it.tag=="set:lang:ro"}!=null){"Language choice"};langPrefs.edit().putString(Tr.PREF,"en").commit();Tr.apply(a);check(Tr.english){"English dictionary not loaded"}}
+            try{
+                click("nav:Acasă");click("nav:Setări");runOnMainSync{check(shows("My callsign")&&!shows("Indicativul meu")){"Settings are not in English"}}
+                for(m in listOf("USB Analyzer","Hartă radio","APRS","Meteo","Sateliți și QO-100","SDR","MeshCore Companion","Rețea","Unelte radioamator","HF și propagare","Antenna & Propagation Lab")){click("nav:Acasă");click("module:$m");runOnMainSync{assertHealthy()}}
+                // On a wide window: Back and Forward, as on a desktop.
+                val back=find(viewRoot()){it.tag=="action:back"};if(back!=null){click("nav:Acasă");click("module:Meteo");click("action:back");runOnMainSync{check(find(viewRoot()){it.tag=="module:Meteo"}!=null){"Back does not return Home"}};click("action:forward");runOnMainSync{check(find(viewRoot()){it.tag=="module:Meteo"}==null){"Forward does not return to the page"};assertHealthy()}}
+            }finally{runOnMainSync{langPrefs.edit().putString(Tr.PREF,"ro").commit();Tr.apply(a)}}
+            click("nav:Acasă");click("nav:Setări");runOnMainSync{check(shows("Indicativul meu")){"Romanian does not come back"}};click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
             report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 38 modules; width ${a.resources.configuration.screenWidthDp}dp\n")

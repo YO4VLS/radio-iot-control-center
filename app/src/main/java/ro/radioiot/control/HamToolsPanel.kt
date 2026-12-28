@@ -104,7 +104,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         ui.put(box, ui.text(r.details(from, format("yyyy-MM-dd")), 14.5f).apply { tag = "ham:rep:details"; setTextIsSelectable(true) }, 10)
         ui.rows(box, listOfNotNull(if (hear) act("Ascultă în SDR", "ham:rep:listen", true) { listen(r.listen, m) } else null, if (hear) act("Salvează în SDR", "ham:rep:keep") { remember(r.title, r.listen, m) } else null,
             act("Corectează", "ham:rep:fix") { RadioMapPanel.start = id to true; go("Hartă radio") }, act("Pe hartă, cu direcția", "ham:rep:onmap") { RadioMapPanel.start = id to false; go("Hartă radio") }), 2, 4)
-        d = AlertDialog.Builder(a).setTitle(r.title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); d.show()
+        d = TrDialog(a).setTitle(r.title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); d.show()
     }
 
     private fun qsoForm() {
@@ -116,7 +116,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         val sdr = SdrPlayback.snapshot
         val freq = field(if (sdr.active) SdrTuning.mhz(SdrPlayback.tuned) else prefs.getString("hamFreq", "145.500").orEmpty(), true).apply { tag = "qso:freq" }
         val names = Adif.modes.keys.toList()
-        val mode = Spinner(a).apply { adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, names); setSelection(names.indexOf(prefs.getString("hamMode", "FM")).coerceAtLeast(0)) }
+        val mode = Spinner(a).apply { adapter = TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,names); setSelection(names.indexOf(prefs.getString("hamMode", "FM")).coerceAtLeast(0)) }
         val sent = field("59"); val received = field("59"); val loc = field(); val name = field(); val comment = field()
         pair(c, "Indicativ corespondent", call, "Indicativul meu", own); ui.put(c, worked, 2)
         pair(c, "Frecvență (MHz)", freq, "Mod", mode)
@@ -171,19 +171,19 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
     private fun details(q: Qso) {
         val own = prefs.getString("hamLocator", "").orEmpty()
         val text = q.fields.entries.joinToString("\n") { "${it.key}: ${it.value}" } + if (HamMath.validLocator(own) && HamMath.validLocator(q["GRIDSQUARE"])) "\n\n" + path(own, q["GRIDSQUARE"]) else ""
-        AlertDialog.Builder(a).setTitle(q.call).setMessage(text).setNegativeButton("Închide", null).setPositiveButton("Editează") { _, _ -> edit(q) }.setNeutralButton("Șterge") { _, _ ->
-            AlertDialog.Builder(a).setTitle("Ștergi QSO cu ${q.call}?").setMessage(line(q)).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> update(log.filter { it !== q }, "QSO șters") }.show()
+        TrDialog(a).setTitle(q.call).setMessage(text).setNegativeButton("Închide", null).setPositiveButton("Editează") { _, _ -> edit(q) }.setNeutralButton("Șterge") { _, _ ->
+            TrDialog(a).setTitle("Ștergi QSO cu ${q.call}?").setMessage(line(q)).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> update(log.filter { it !== q }, "QSO șters") }.show()
         }.show()
     }
     private fun edit(q: Qso) {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val known = QsoEdit.modeLabel(q); val names = (if (known == null) listOf("${q.modeName.ifBlank { "Fără mod" }} (neschimbat)") else emptyList()) + Adif.modes.keys
         val call = field(q.call).apply { tag = "qso:edit:call"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }; val freq = field(q["FREQ"], true)
-        val mode = Spinner(a).apply { adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, names); setSelection(if (known == null) 0 else names.indexOf(known)) }
+        val mode = Spinner(a).apply { adapter = TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,names); setSelection(if (known == null) 0 else names.indexOf(known)) }
         val date = field(QsoEdit.date(q)); val time = field(QsoEdit.time(q)); val sent = field(q["RST_SENT"]); val received = field(q["RST_RCVD"]); val loc = field(q["GRIDSQUARE"]); val name = field(q["NAME"]); val comment = field(q["COMMENT"])
         ui.labeled(box, "Indicativ corespondent", call); pair(box, "Data (zz.ll.aaaa)", date, "Ora UTC (oo:mm)", time); pair(box, "Frecvență (MHz)", freq, "Mod", mode)
         pair(box, "RST trimis", sent, "RST primit", received); pair(box, "Locator", loc, "Nume", name); ui.labeled(box, "Comentariu", comment)
-        val d = AlertDialog.Builder(a).setTitle("Editează QSO").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Salvează", null).create(); d.show()
+        val d = TrDialog(a).setTitle("Editează QSO").setView(android.widget.ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null).setPositiveButton("Salvează", null).create(); d.show()
         // Stays open after a validation error, so nothing typed is lost.
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val pick = names[mode.selectedItemPosition].takeIf { it in Adif.modes }
@@ -222,7 +222,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
                 if (closed) return@post
                 r.onFailure { toast("Import eșuat: ${it.message}") }.onSuccess { parsed ->
                     val merged = QsoStore.merge(log, parsed.contacts); val added = merged.size - log.size
-                    AlertDialog.Builder(a).setTitle("Import ADIF").setMessage("${parsed.contacts.size} QSO citite\n$added noi\n${parsed.contacts.size - added} deja existente\n${parsed.skipped} incomplete, ignorate")
+                    TrDialog(a).setTitle("Import ADIF").setMessage("${parsed.contacts.size} QSO citite\n$added noi\n${parsed.contacts.size - added} deja existente\n${parsed.skipped} incomplete, ignorate")
                         .setNegativeButton("Renunță", null).apply { if (added > 0 && ready) setPositiveButton("Adaugă $added") { _, _ -> update(merged, "$added QSO importate") } }.show()
                 }
             }
@@ -333,7 +333,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         var all = emptyList<Repeater>(); var band: String? = null; var kind: Repeater.Kind? = null; var shown = 15
         fun from() = prefs.getString("hamLocator", "").orEmpty().takeIf { HamMath.validLocator(it) }?.let { HamMath.center(it) }
         val find = EditText(a).apply { setSingleLine(true); hint = "Agigea, YO3KRL sau 439,025"; tag = "ham:rep:find" }
-        val old = CheckBox(a).apply { text = "Arată și autorizațiile expirate"; tag = "ham:rep:old"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("repOld", true) }
+        val old = TrCheck(a).apply { text = "Arată și autorizațiile expirate"; tag = "ham:rep:old"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("repOld", true) }
         fun show(r: Repeater) = showRepeater(r, from())
         // The map is built on first use: it holds threads and a tile cache.
         var sites = emptyList<Repeater.Site>(); var onMap = false; var gps: Pair<Double, Double>? = null; val mapBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "ham:rep:map" }
@@ -341,7 +341,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
             m.setPoints(sites.map { s -> val good = s.all.filter { it.valid(today) }; AprsMapPoint(s.key, s.label, AprsPosition(s.lat, s.lon, '/', 'r'), if ((good.ifEmpty { s.all }).any { it.kind == Repeater.Kind.FM }) "RF" else "", if (good.isEmpty()) 0L else now) } +
                 listOfNotNull((gps ?: from())?.let { AprsMapPoint("own", "Eu", AprsPosition(it.first, it.second, '/', '['), "", now, true) })) }
         fun pick(p: AprsMapPoint) { val s = sites.firstOrNull { it.key == p.key } ?: return; if (s.all.size == 1) show(s.all[0]) else { val today = format("yyyy-MM-dd")
-            AlertDialog.Builder(a).setTitle("${s.all.size} stații în acest loc").setItems(s.all.map { it.line(null, today) }.toTypedArray()) { _, i -> show(s.all[i]) }.setNegativeButton("Închide", null).show() } }
+            TrDialog(a).setTitle("${s.all.size} stații în acest loc").setItems(s.all.map { it.line(null, today) }.toTypedArray()) { _, i -> show(s.all[i]) }.setNegativeButton("Închide", null).show() } }
         fun build() { val saved = a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE); val m = AprsMapView(a, { pick(it) }, saved.getBoolean("mapOnline", false), 400); repeaterMap = m
             val f = MapFrame(a, ui, m, "Portocaliu: FM • Verde: altele • Șters: expirat", "Harta repetoarelor", false, { saved.edit().putBoolean("mapOnline", true).apply() }) { b -> if (!StationLocator.allowed(a)) { if (!m.centerOwn()) toast("Completează „Locatorul meu” sau permite locația din pagina APRS.") } else { b.busy = true; locator?.stop()
                 locator = StationLocator(a, { p, _ -> if (!closed) { b.busy = false; gps = p.latitude to p.longitude; refill?.invoke(); m.centerOwn() } }, { if (!closed) { b.busy = false; if (!m.centerOwn()) toast(it) } }).also { it.start() } } }
@@ -349,7 +349,7 @@ class HamToolsPanel(private val a: Activity, private val root: LinearLayout, pri
         // Nodes of the RoLink table have no coordinates, so they stand after the official list.
         val nodeBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; val nodeState = ui.text("", 13f).apply { tag = "ham:rep:nodestate" }; val nodeFile = java.io.File(a.filesDir, "rolink-nodes.tsv"); var nodes = emptyList<RolinkNode>(); var allNodes = false
         fun dated() = java.text.SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(java.util.Date(nodeFile.lastModified()))
-        fun showNode(n: RolinkNode) { val b = AlertDialog.Builder(a).setTitle(n.place).setMessage(n.details(dated())).setNegativeButton("Închide", null)
+        fun showNode(n: RolinkNode) { val b = TrDialog(a).setTitle(n.place).setMessage(n.details(dated())).setNegativeButton("Închide", null)
             if (n.hz in SdrTuning.MIN_HZ..SdrTuning.MAX_HZ) b.setPositiveButton("Ascultă în SDR") { _, _ -> listen(n.hz, RxMode.NFM) }.setNeutralButton("Salvează în SDR") { _, _ -> remember("RoLink ${n.place}", n.hz, RxMode.NFM) }
             b.show() }
         fun fillNodes() { nodeBox.removeAllViews(); val q = find.text.toString(); val l = RolinkTable.pick(nodes, q, band); val few = if (allNodes || q.isNotBlank()) l else l.take(3)

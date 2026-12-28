@@ -22,6 +22,16 @@ object AprsTalkV48Test {
         same(state("ACK primit de la N0DEF", 1, 0), "confirmat ✓"); same(state("REJ primit", 1, 0), "refuzat de destinatar"); same(state(SENT, 1, 0), "aștept confirmarea"); same(state(SENT, 2, 60_000), "aștept confirmarea, încercarea 2")
         same(state(SENT, 3, 3_600_000), "neconfirmat, apasă ca să retrimiți"); same(state(SENT, AprsTalk.ATTEMPTS, 3_600_000), "neconfirmat")
 
+        // The other station answers without a confirmation, from another device, or confirms inside its own message.
+        val book = AprsBook()
+        fun hear(info: String, from: String, at: Long) = book.add(AprsPacket(from, "APRS", listOf("TCPIP*"), info), false, at, "N1CALL-7")
+        fun st(id: String) = AprsTalk.state(book.outgoing.getValue(id), t + 7_200_000)
+        book.outgoing["21"] = out("N0ABC", "Unu", "21", SENT, t); book.outgoing["22"] = out("N0DEF", "Doi", "22", SENT, t); book.outgoing["23"] = out("N0ABC", "Trei", "23", SENT, t + 4_000_000)
+        hear(AprsProtocol.message("N1CALL-7", "Te aud", "5"), "N0ABC-9", t + 2_700_000); same(st("21"), "ți-a răspuns ✓"); check(!book.outgoing.getValue("21").open); same(st("22"), "neconfirmat, apasă ca să retrimiți"); check(book.outgoing.getValue("23").open) { "Sent after the answer" }
+        hear(":N1CALL-7 :Da{8}22", "N0DEF", t + 100_000); same(st("22"), "confirmat ✓"); same(book.incoming.getValue("N0DEF:8").text, "Da"); hear(":N1CALL-7 :ACK23 ", "N0ABC", t + 4_100_000); same(st("23"), "confirmat ✓")
+        // A stranger confirms nothing; a history written by an older version is corrected when it is read.
+        book.outgoing["24"] = out("N0XYZ", "Patru", "24", SENT, t); hear(":N1CALL-7 :ack24", "N0ABC", t + 5_000); check(book.outgoing.getValue("24").open); book.outgoing["21"]!!.state = SENT; val again = AprsBook(); again.read(book.write()); check(again.outgoing.getValue("21").answered && again.outgoing.getValue("24").open)
+
         // What is typed becomes something APRS accepts.
         same(AprsTalk.plain("  Mulțumesc, „73” – și ție… {|~\n😀"), "Multumesc, \"73\" - si tie..."); same(AprsTalk.plain("ĂÂÎȘȚ ăâîșț şţ"), "AAIST aaist st"); same(AprsTalk.plain("😀"), "")
         val long = AprsTalk.plain("ș".repeat(AprsTalk.LIMIT)); AprsProtocol.message("N0DEF", long, "1"); check(runCatching { AprsProtocol.message("N0DEF", long + "s", "1") }.isFailure) { "Too long accepted" }

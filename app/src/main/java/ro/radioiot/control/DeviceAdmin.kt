@@ -58,16 +58,16 @@ class ManagedDevices(private val a:Activity){
         val n=input("Nume","Ex. RoLink Spot – YO4VLS",existing?.name?.ifBlank{name}?:name)
         val k=input("Tip","Nod RoLink / SvxLink",ManagedDeviceRegistry.suggestedKind(n.text.toString(),existing?.kind?.ifBlank{kind}?:kind,existing?.url?:url))
         val types=arrayOf("Nod RoLink / SvxLink","Nod radio Pi-Star / WPSD","Home Assistant","Cameră IP","Priză inteligentă","Router / Mesh","Server Linux","Senzor IoT","Dispozitiv necunoscut")
-        ui.put(box,ui.button("Alege tipul"){AlertDialog.Builder(a).setTitle("Tip dispozitiv").setItems(types){_,i->k.setText(types[i])}.setNegativeButton("Renunță",null).show()},3)
+        ui.put(box,ui.button("Alege tipul"){TrDialog(a).setTitle("Tip dispozitiv").setItems(types){_,i->k.setText(types[i])}.setNegativeButton("Renunță",null).show()},3)
         val u=input("Adresă administrare","http(s)://IP/cale",existing?.url?:url).apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
         val loc=input("Locație (opțional)","Acasă",existing?.site?:site)
-        val fav=CheckBox(a).apply{text="Afișează pe Acasă / Favorite";isChecked=favorite?:existing?.favorite?:true}
+        val fav=TrCheck(a).apply{text="Afișează pe Acasă / Favorite";isChecked=favorite?:existing?.favorite?:true}
         ui.put(box,fav,3)
         val attached=boundIp.ifBlank{existing?.boundIp.orEmpty()}
         val scope=network.ifBlank{existing?.network.orEmpty()}
         ui.put(box,ui.text(if(attached.isNotBlank())"Cardul $attached va folosi aceste date și după scanare. Dacă MAC-ul nu este disponibil, verifică IP-ul când schimbi rețeaua." else "Adaugă doar echipamente proprii. Nu salva tokenuri sau parole în URL.",12f))
         val scroll=ScrollView(a).apply{addView(box)}
-        val d=AlertDialog.Builder(a).setTitle("Editează dispozitivul").setView(scroll).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).create()
+        val d=TrDialog(a).setTitle("Editează dispozitivul").setView(scroll).setNegativeButton("Renunță",null).setPositiveButton("Salvează",null).create()
         d.setOnShowListener{d.getButton(-1).setOnClickListener{
             val raw=u.text.toString().trim()
             val target=if(raw.isBlank())"" else DeviceCards.safeEndpoint(raw)
@@ -113,7 +113,7 @@ class ManagedDevices(private val a:Activity){
         ui.put(parent,ui.button("+ Adaugă manual"){edit(onChanged={if(onChanged!=null)onChanged()else render(parent,compact)})},0)
     }
     private fun manage(d:ManagedDevice,i:Int,parent:LinearLayout,compact:Boolean,onChanged:(()->Unit)?){
-        AlertDialog.Builder(a).setTitle(d.name).setItems(arrayOf("Editează","Mută mai sus","Mută mai jos","Elimină favoritul")){_,n->
+        TrDialog(a).setTitle(d.name).setItems(arrayOf("Editează","Mută mai sus","Mută mai jos","Elimină favoritul")){_,n->
             when(n){
                 0->edit(d,onChanged={if(onChanged!=null)onChanged()else render(parent,compact)})
                 1,2->{val list=items().toMutableList();val shown=list.filter{it.favorite};val to=i+if(n==1)-1 else 1;if(i in shown.indices&&to in shown.indices){java.util.Collections.swap(list,list.indexOf(shown[i]),list.indexOf(shown[to]));save(list);if(onChanged!=null)onChanged()else render(parent,compact)}}
@@ -153,7 +153,7 @@ class DeviceAdminActivity:Activity(){
         fun tool(n:String,op:()->Unit){tools.addView(ui.button(n,op),LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=ui.dp(3)})}
         tool("Înapoi"){if(web.canGoBack())web.goBack() else finish()};tool("Reîncarcă"){web.reload()};tool("Închide"){finish()};ui.put(root,tools,5)
         ui.put(root,ui.button("Opțiuni / browser extern"){
-            AlertDialog.Builder(this).setItems(arrayOf("Deschide în browser extern","Șterge toate autentificările salvate","Șterge sesiuni și cookie-uri WebView")){_,n->
+            TrDialog(this).setItems(arrayOf("Deschide în browser extern","Șterge toate autentificările salvate","Șterge sesiuni și cookie-uri WebView")){_,n->
                 when(n){0->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(web.url?.takeIf{DeviceCards.origin(it)==allowedOrigin}?:target)))}
                     1->{secret.clear();WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword();Notice.makeText(this,"Autentificări șterse",Notice.LENGTH_SHORT).show()}
                     2->{CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();web.clearCache(true);web.reload()}}
@@ -175,7 +175,7 @@ class DeviceAdminActivity:Activity(){
                 val record=ManagedDevice(intent.getStringExtra("recordId").orEmpty(),"","",target,intent.getStringExtra("site").orEmpty(),
                     intent.getStringExtra("boundIp").orEmpty(),intent.getStringExtra("network").orEmpty(),intent.getStringExtra("mac").orEmpty(),false)
                 val details=parsed.fields.entries.joinToString("\n"){it.key+": "+it.value}
-                AlertDialog.Builder(this).setTitle("Identificat: "+parsed.title)
+                TrDialog(this).setTitle("Identificat: "+parsed.title)
                     .setMessage(details.ifBlank{"Pagina conține semnături de dashboard. Nu sunt disponibile valori suplimentare."}+"\n\nSalvez numai câmpurile afișate aici; datele sunt marcate cu ora citirii.")
                     .setNegativeButton("Renunță",null).setPositiveButton("Salvează pe card"){_,_->
                         val ok=ManagedDevices(this).rememberObservation(record,parsed)
@@ -217,9 +217,9 @@ class DeviceAdminActivity:Activity(){
                     val form=ui.col().apply{setPadding(ui.dp(16),ui.dp(6),ui.dp(16),0)}
                     val u=EditText(this@DeviceAdminActivity).apply{hint="Utilizator";setSingleLine();setText(saved?.first.orEmpty())}
                     val p=EditText(this@DeviceAdminActivity).apply{hint="Parolă";setSingleLine();inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setText(saved?.second.orEmpty())}
-                    val remember=CheckBox(this@DeviceAdminActivity).apply{text="Salvează criptat pe telefon";isChecked=saved!=null}
+                    val remember=TrCheck(this@DeviceAdminActivity).apply{text="Salvează criptat pe telefon";isChecked=saved!=null}
                     ui.put(form,u);ui.put(form,p);ui.put(form,remember)
-                    val dlg=AlertDialog.Builder(this@DeviceAdminActivity).setTitle("Autentificare • $host").setMessage(if(target.startsWith("http://"))"HTTP: parola circulă necriptată. Continuă numai în rețeaua proprie de încredere." else "Autentificare HTTP pentru această origine.").setView(form)
+                    val dlg=TrDialog(this@DeviceAdminActivity).setTitle("Autentificare • $host").setMessage(if(target.startsWith("http://"))"HTTP: parola circulă necriptată. Continuă numai în rețeaua proprie de încredere." else "Autentificare HTTP pentru această origine.").setView(form)
                         .setNegativeButton("Renunță"){_,_->h.cancel()}.setPositiveButton("Conectează"){_,_->
                             val user=u.text.toString();val pass=p.text.toString()
                             if(remember.isChecked&&!secret.store(id,user,pass))Notice.makeText(this@DeviceAdminActivity,"Parola nu a putut fi salvată",Notice.LENGTH_LONG).show()
@@ -231,7 +231,7 @@ class DeviceAdminActivity:Activity(){
             }
         }
         root.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
-        if(target.startsWith("http://"))AlertDialog.Builder(this).setTitle("Administrare HTTP locală").setMessage("Conexiunea nu este criptată. Nu folosi parole reutilizate sau rețele publice.").setNegativeButton("Renunță"){_,_->finish()}.setPositiveButton("Deschide"){_,_->web.loadUrl(target)}.setOnCancelListener{finish()}.show()
+        if(target.startsWith("http://"))TrDialog(this).setTitle("Administrare HTTP locală").setMessage("Conexiunea nu este criptată. Nu folosi parole reutilizate sau rețele publice.").setNegativeButton("Renunță"){_,_->finish()}.setPositiveButton("Deschide"){_,_->web.loadUrl(target)}.setOnCancelListener{finish()}.show()
         else web.loadUrl(target)
     }
     override fun onDestroy(){destroyed=true;credentials?.cancel();if(::web.isInitialized){web.stopLoading();web.destroy()};super.onDestroy()}

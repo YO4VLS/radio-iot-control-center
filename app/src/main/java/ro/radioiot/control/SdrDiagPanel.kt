@@ -72,7 +72,7 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
         val names = Tuners.all.subList(1, 7); val box = ui.col().apply { tag = "sdrdiag:manual" }; val chips = ArrayList<Button>(); val list = SdrCatalog.models
         fun explain(m: SdrMeasure, spans: List<Span>) { if (spans.isNotEmpty()) { look.fact(box, "Acoperire", spans.joinToString(" și ")); look.note(box, "Bun pentru: " + SdrAdvice.uses(spans).filter { it.second }.joinToString("; ") { it.first.name }); look.note(box, "Nu ajunge la: " + SdrAdvice.missing(spans).joinToString("; ")) }
             SdrAdvice.improve(m).forEach { (n, d) -> ui.put(box, ui.text(n, 14f, true), 0); look.note(box, d) } }
-        val pick = Spinner(a).apply { tag = "sdrdiag:model"; adapter = ArrayAdapter(a, android.R.layout.simple_spinner_dropdown_item, listOf("Alege modelul…") + list.map { it.first + if (it.third.isEmpty()) "" else " • " + it.third })
+        val pick = Spinner(a).apply { tag = "sdrdiag:model"; adapter = TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Alege modelul…") + list.map { it.first + if (it.third.isEmpty()) "" else " • " + it.third })
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener { override fun onNothingSelected(p: AdapterView<*>?) {}
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { if (i == 0) return; chips.forEach { ui.mark(it, false) }; box.removeAllViews(); val (_, m, t) = list[i - 1]; val k = Tuners.named(t)
                     look.note(box, if (" sau " in t) "Vândut cu tunere diferite: $t. Codul USB este cel general, deci numai testul arată care este al tău." else m.about); if (k > 0) look.note(box, Tuners.of(k).about)

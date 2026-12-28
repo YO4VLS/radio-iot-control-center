@@ -10,19 +10,32 @@ import java.net.URL
 /** Reads the direction of the phone. Nothing leaves the phone and nothing runs with the page closed. */
 class AimSensor(c: Context, private val changed: () -> Unit) : SensorEventListener {
     private val m = c.getSystemService(SensorManager::class.java); private val turn = m?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR); private val field = m?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-    val available get() = turn != null
+    /** Gyroscope and accelerometer only: its zero is arbitrary, but iron and magnets do not touch it. */
+    private val free = m?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR); private var loose: FloatArray? = null
+    val available get() = turn != null || free != null
+    val gyro get() = free != null
+    /** When set, the magnetic field is ignored and the direction comes from the gyroscope alone. */
+    var held: CompassHold? = null; private set
+    /** The phone looks now exactly towards [azimuth]. False when there is no gyroscope reading yet. */
+    fun hold(side: AntennaAim.Side, azimuth: Double, now: Long): Boolean { val g = loose ?: return false; held = CompassHold.of(g, side, azimuth, now); return true }
+    fun release() { held = null }
+    /** The direction, compensated when the owner has asked for it. */
+    fun aim(side: AntennaAim.Side, declination: Double, azimuthOffset: Double, elevationOffset: Double): AntennaAim.Aim? { val h = held; val g = loose
+        if (h != null && g != null) return AntennaAim.aim(g, side, 0.0, h.offset, elevationOffset); return AntennaAim.aim(matrix ?: return null, side, declination, azimuthOffset, elevationOffset) }
     var matrix: FloatArray? = null; private set
     /** Strength of the magnetic field, microtesla. */
     var strength: Double? = null; private set
     var accuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH; private set
     /** Error of the heading announced by Android, degrees; not every phone announces it. */
     var error: Double? = null; private set
-    fun start() { stop(); turn?.let { m?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }; field?.let { m?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) } }
-    fun stop() { m?.unregisterListener(this) }
+    fun start() { stop(); free?.let { m?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }; turn?.let { m?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }; field?.let { m?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) } }
+    /** The zero of the gyroscope is not kept while the sensor is off, so the compensation ends too. */
+    fun stop() { m?.unregisterListener(this); held = null; loose = null }
     override fun onSensorChanged(e: SensorEvent) {
         if (e.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) { strength = Math.sqrt((e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]).toDouble()); return }
         // Some older phones reject vectors longer than four values.
-        val v = if (e.values.size > 4) e.values.copyOf(4) else e.values; val r = FloatArray(9); SensorManager.getRotationMatrixFromVector(r, v); matrix = r; error = e.values.getOrNull(4)?.takeIf { it > 0 }?.let { Math.toDegrees(it.toDouble()) }; changed()
+        val v = if (e.values.size > 4) e.values.copyOf(4) else e.values; val r = FloatArray(9); SensorManager.getRotationMatrixFromVector(r, v)
+        if (e.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) { loose = r; if (held != null || turn == null) changed(); return }; matrix = r; if (held != null) return; error = e.values.getOrNull(4)?.takeIf { it > 0 }?.let { Math.toDegrees(it.toDouble()) }; changed()
     }
     override fun onAccuracyChanged(s: Sensor, a: Int) { if (s.type == Sensor.TYPE_MAGNETIC_FIELD) accuracy = a }
 }

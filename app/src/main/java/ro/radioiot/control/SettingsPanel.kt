@@ -22,12 +22,19 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout, pri
     /** Section buttons; the sections themselves follow on the same page. */
     fun header() {
         val c = ui.card(root, "Secțiuni")
-        ui.rows(c, listOf("Stația mea", "Radio", "Aspect", "Accesibilitate", "Consum", "Alerte", "Permisiuni", "Spațiu", "Copii").map { n -> ui.chip(n) { jump(n) }.apply { tag = "set:go:$n" } }, 3, 4)
+        ui.rows(c, listOf("Limba", "Stația mea", "Radio", "Aspect", "Accesibilitate", "Consum", "Alerte", "Permisiuni", "Spațiu", "Copii").map { n -> ui.chip(n) { jump(n) }.apply { tag = "set:go:$n" } }, 3, 4)
     }
     /** A heading followed by the cards added in [build]. */
     fun section(name: String, build: () -> Unit) { val t = ui.text(name, 20f, true).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)); tag = "set:$name" }; ui.put(root, t, 4); anchors += name to t; build() }
     private fun jump(n: String) { val v = anchors.firstOrNull { it.first == n }?.second ?: return; var y = 0; var p: View = v
         while (p !is ScrollView) { y += p.top; p = p.parent as? View ?: return }; p.smoothScrollTo(0, y) }
+
+    /** Each language is written in itself, so it can be found from the other one. */
+    fun language() {
+        val c = ui.card(root, "Limba • Language"); val now = Tr.english
+        ui.rows(c, listOf("Română" to false, "English" to true).map { (n, on) -> ui.chip((if (on == now) "✓ " else "") + n) { if (on != Tr.english) { prefs.edit().putString(Tr.PREF, if (on) "en" else "ro").commit(); Tr.apply(a); if (on && !Tr.english) form.toast("Limba nu a putut fi încărcată") else a.recreate() } }.apply { tag = "set:lang:" + if (on) "en" else "ro" } }, 2, 2)
+        ui.put(c, ui.text("Se schimbă pe loc. Traducerea în engleză este în lucru: textele încă netraduse rămân în română. Jurnalul este numai în română.", 13f), 0)
+    }
 
     fun station() {
         val c = ui.card(root, "Datele stației"); ui.put(c, ui.text("Le scrii o singură dată. Le folosesc APRS, emisia, jurnalul de legături, sateliții, propagarea și EmComm.", 13f), 8)
@@ -39,7 +46,7 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout, pri
         ui.labeled(c, "Locatorul meu", locator!!, "Poziția aproximativă, de exemplu KN34AB. Folosit la distanțe, sateliți și propagare.")
         note = ui.text("", 13f); ui.put(c, note!!, 4); place(Station.locator(a))
         ui.rows(c, listOf(ui.button("Ia locatorul din GPS", ButtonKind.NORMAL) { gps() }.apply { tag = "set:gps" }, ui.button("Folosește-l și la Meteo", ButtonKind.NORMAL) { weather() }.apply { tag = "set:weather" }), 2, 2)
-        follow = android.widget.CheckBox(a).apply { text = "Locatorul urmează telefonul"; tag = "set:follow"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = OwnPlace.following(a); setOnCheckedChangeListener { _, v -> if (!own) { OwnPlace.follow(a, v); if (v && StationLocator.allowed(a)) gps(); showFollow() } } }; ui.put(c, follow!!, 0)
+        follow = TrCheck(a).apply { text = "Locatorul urmează telefonul"; tag = "set:follow"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = OwnPlace.following(a); setOnCheckedChangeListener { _, v -> if (!own) { OwnPlace.follow(a, v); if (v && StationLocator.allowed(a)) gps(); showFollow() } } }; ui.put(c, follow!!, 0)
         followText = ui.text("", 13f).apply { tag = "set:place" }; ui.put(c, followText!!, 4); allow = ui.button("", ButtonKind.NORMAL) { if (StationLocator.allowed(a) && OwnPlace.asked(a)) OwnPlace.askAlways(a) else ask() }.apply { tag = "set:allow" }; ui.put(c, allow!!, 0)
         homeCard = HomePlaceCard(a, ui, root, ask) { own = true; try { locator?.setText(Station.locator(a)) } finally { own = false }; showFollow() }; showFollow()
     }
@@ -57,7 +64,7 @@ class SettingsPanel(private val a: Activity, private val root: LinearLayout, pri
     fun permissionResult(code: Int) { if (code == LOCATION && !closed) { if (StationLocator.allowed(a)) gps() else note?.text = "Locația nu este permisă. Scrie locatorul manual." } }
     private fun weather() {
         val l = Station.locator(a); if (!HamMath.validLocator(l)) { note?.text = "Completează întâi locatorul."; return }; val (y, x) = HamMath.center(l)
-        AlertDialog.Builder(a).setTitle("Schimbi locul prognozei?").setMessage("Prognoza va fi cerută pentru centrul locatorului $l.").setNegativeButton("Renunță", null).setPositiveButton("Schimbă") { _, _ ->
+        TrDialog(a).setTitle("Schimbi locul prognozei?").setMessage("Prognoza va fi cerută pentru centrul locatorului $l.").setNegativeButton("Renunță", null).setPositiveButton("Schimbă") { _, _ ->
             a.getSharedPreferences("met-forecast", Context.MODE_PRIVATE).edit().putBoolean("auto", false).putString("lat", String.format(Locale.ROOT, "%.2f", y)).putString("lon", String.format(Locale.ROOT, "%.2f", x)).putString("name", "Zona $l").apply(); note?.text = "Meteo folosește acum zona $l și nu mai urmează telefonul. Schimbi din Meteo, la „Alege locul”." }.show()
     }
     fun radio() {

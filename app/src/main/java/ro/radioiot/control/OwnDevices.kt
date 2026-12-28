@@ -21,7 +21,7 @@ object OwnDialog {
         val n = form.field(old ?: suggested).apply { tag = "own:name" }; val t = form.field(type)
         ui.labeled(box, "Numele pe care îl vezi tu", n); ui.labeled(box, "Ce este", t); ui.put(box, ui.text("Adresă: $address", 12f), 4); if (warning.isNotBlank()) ui.put(box, ui.text(warning, 13f).apply { setTextColor(AppTheme.palette.warn) }, 4)
         ui.put(box, ui.text("Se păstrează numai pe telefon, în Echipamente.", 12f), 4)
-        val b = AlertDialog.Builder(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null)
+        val b = TrDialog(a).setTitle(title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Renunță", null)
             .setPositiveButton("Salvează") { _, _ -> inv.save(n.text.toString().trim().take(80).ifBlank { type }, t.text.toString().trim().take(80), address, notes); changed() }
         if (old != null) b.setNeutralButton("Nu este al meu") { _, _ -> inv.remove(address); changed() }
         b.show()
