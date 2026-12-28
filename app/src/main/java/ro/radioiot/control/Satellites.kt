@@ -16,7 +16,7 @@ object OrbitData {
     const val URL = "https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=csv"
     private const val HEADER = "OBJECT_NAME,NORAD_CAT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,BSTAR"
     fun format(items: List<Orbit>) = HEADER + "\n" + items.joinToString("\n") { it.csv() }
-    private fun valid(o: Orbit) = o.motion in .9..17.5 && o.ecc in 0.0..<0.99 && o.incl in 0.0..180.0 && listOf(o.raan, o.perigee, o.anomaly).all { it in -360.0..720.0 } && o.id > 0 && o.name.isNotBlank()
+    private fun valid(o: Orbit) = o.motion in .1..17.5 && o.ecc in 0.0..<0.99 && o.incl in 0.0..180.0 && listOf(o.raan, o.perigee, o.anomaly).all { it in -360.0..720.0 } && o.id > 0 && o.name.isNotBlank()
     fun parse(text: String): List<Orbit> {
         require(text.length < 8_000_000) { "Fișier prea mare" }
         val lines = text.trim('\uFEFF', ' ', '\n', '\r').lines().map { it.trimEnd() }
@@ -48,8 +48,10 @@ object OrbitData {
     }.getOrNull() }
 }
 
-/** SGP4 near-Earth propagator (Spacetrack Report No. 3 equations, WGS-72). Periods of 225 minutes or more need SDP4 and are refused. */
+/** SGP4 near-Earth propagator (Spacetrack Report No. 3 equations, WGS-72). Periods of 225 minutes or more go to [DeepOrbit]. */
 class Sgp4(private val o: Orbit) {
+    val deep get() = o.deep
+    private val far = if (o.deep) DeepOrbit(o) else null
     private val ke = 0.07436691613317; private val re = 6378.135; private val k2 = .5 * 1.082616e-3; private val k4 = -.375 * -1.65597e-6; private val a3 = 2.53881e-6 / k2
     private val i0 = Math.toRadians(o.incl); private val node0 = Math.toRadians(o.raan); private val w0 = Math.toRadians(o.perigee); private val m0 = Math.toRadians(o.anomaly)
     private val e0 = max(o.ecc, 1e-6); private val c = cos(i0); private val s = sin(i0); private val th2 = c * c
@@ -59,7 +61,6 @@ class Sgp4(private val o: Orbit) {
     private val t2: Double; private var t3 = 0.0; private var t4 = 0.0; private var t5 = 0.0; private var d2 = 0.0; private var d3 = 0.0; private var d4 = 0.0
     private val lc = .125 * a3 * s * (3 + 5 * c) / (if (abs(1 + c) > 1.5e-12) 1 + c else 1.5e-12); private val ac = .25 * a3 * s
     init {
-        require(!o.deep) { "Orbită înaltă (perioadă peste 225 min): necesită SDP4, neinclus" }
         val no = o.motion * 2 * PI / 1440; val a1 = (ke / no).pow(2.0 / 3); val del = 1.5 * k2 * x3 / (a1 * a1 * b * b2)
         val ao = a1 * (1 - del * (1.0 / 3 + del * (1 + 134.0 / 81 * del))); n = no / (1 + 1.5 * k2 * x3 / (ao * ao * b * b2)); a = (ke / n).pow(2.0 / 3)
         val height = (a * (1 - e0) - 1) * re; var s4 = 78.0; var q = 120.0 - 78
@@ -81,6 +82,7 @@ class Sgp4(private val o: Orbit) {
     }
     /** Position in km, true equator / mean equinox frame. */
     fun position(atMs: Long): DoubleArray {
+        far?.let { return it.position(atMs) }
         val t = (atMs - o.epochMs) / 60000.0; val mdf = m0 + md * t; val wdf = w0 + wd * t; val node = node0 + nd * t + nc * t * t
         var w = wdf; var mp = mdf; var ta = 1 - c1 * t; var te = o.bstar * c4 * t; var tl = t2 * t * t
         if (!simple) { val x = wc * t + mc * ((1 + eta * cos(mdf)).pow(3) - (1 + eta * cos(m0)).pow(3)); mp = mdf + x; w = wdf - x
@@ -125,6 +127,8 @@ object SatMath {
             else if (!now && rise != null) { val begin: Long = rise; val set = edge(t, n); var a = begin; var b = set; while (b - a > 1000) { val x = a + (b - a) / 3; val y = b - (b - a) / 3; if (el(x) < el(y)) a = x else b = y }
                 val top = (a + b) / 2; val e = el(top); if (e >= minimum) out.add(SatPass(begin, top, set, e, look(s, begin, lat, lon).azimuth, look(s, set, lat, lon).azimuth)); rise = null }
             t = n }
+        // A high satellite may stay up longer than the time searched.
+        if (s.deep) rise?.let { b -> val top = (b..end step 600_000L).maxBy { el(it) }; if (el(top) >= minimum) out.add(SatPass(b, top, end, el(top), look(s, b, lat, lon).azimuth, look(s, end, lat, lon).azimuth)) }
         return out
     }
     fun qo100Down(up: Long) = up + QO100_SHIFT

@@ -239,7 +239,7 @@ class SdrPlaybackService:Service(){
         val r=current;current=null;r?.cancel()
         // The last measured flow, losses, level and audio state explain a silent or broken reception.
         val last=SdrPlayback.snapshot.takeIf{r!=null&&it.active}?.status?.lines()?.joinToString(" · ")?.takeIf{it!=message}?.let{" • ultima stare: $it"}.orEmpty()
-        SdrPlayback.capture?.stop();SdrPlayback.playing=false;releaseFocus()
+        SdrPlayback.capture?.stop();RxRecorder.stop();SstvAuto.cut();SdrPlayback.playing=false;releaseFocus()
         SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false,status=message)
         if(message=="Oprit")AppLog.event(this,"SDR","oprit: $message$last") else AppLog.problem("SDR","oprit: $message$last")
         main.removeCallbacks(tick)
@@ -249,7 +249,7 @@ class SdrPlaybackService:Service(){
     }
     override fun onDestroy(){
         if(SdrPlayback.instance===this){
-            current?.cancel();current=null;SdrPlayback.capture?.stop();SdrPlayback.playing=false
+            current?.cancel();current=null;SdrPlayback.capture?.stop();RxRecorder.stop();SstvAuto.cut();SdrPlayback.playing=false
             SdrPlayback.snapshot=SdrPlayback.snapshot.copy(active=false,playing=false)
             SdrPlayback.instance=null
         }
@@ -375,7 +375,7 @@ class SdrPlaybackService:Service(){
                             rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
                             ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null;sensors=newSensors()
-                            live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity()
+                            live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity();SstvAuto.cut()
                         }
                         lastSeq=block.seq
                         SdrPlayback.capture?.iq(bytes);SdrPlayback.meter?.feed(bytes)
@@ -384,7 +384,7 @@ class SdrPlaybackService:Service(){
                             val pcm=demod.process(bytes,1f,SdrPlayback.squelch);if(mode==RxMode.NFM)aprs?.feed(pcm);dtmf?.feed(pcm);ctcss?.feed(pcm)
                             // Only the loudspeaker is silenced; decoders and recordings keep the whole signal.
                             val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
-                            RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit);if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}
+                            RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit);if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}
                             if(SdrPlayback.playing){
                                 try{if(audio==null)audio=SdrAudio();val v=if(hushed)0f else SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}

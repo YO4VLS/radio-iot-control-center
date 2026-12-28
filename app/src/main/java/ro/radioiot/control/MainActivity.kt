@@ -115,6 +115,7 @@ class MainActivity : Activity() {
     private var txPanel:TxPanel?=null
     private var satPanel:SatPanel?=null
     private var passPanel:PassPanel?=null
+    private var libraryPanel:LibraryPanel?=null
     private var hfPanel:HfPanel?=null
     private var labPanel:LabPanel?=null
     private var mapPanel:RadioMapPanel?=null
@@ -400,7 +401,7 @@ class MainActivity : Activity() {
         safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
         safeClose("Unelte radioamator"){hamPanel?.close()};hamPanel=null;txStatus=null
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
-        safeClose("Trecere"){passPanel?.close()};passPanel=null;safeClose("Sateliți"){satPanel?.close()};satPanel=null
+        safeClose("Trecere"){passPanel?.close()};passPanel=null;safeClose("Înregistrări"){libraryPanel?.close()};libraryPanel=null;safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
         safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
@@ -652,6 +653,7 @@ class MainActivity : Activity() {
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}
                 "Ascultă trecerea" -> {passPanel=PassPanel(this,body,footer,::passReceiver,::navigate);passPanel?.render()}
+                "Înregistrări și spațiu" -> {libraryPanel=LibraryPanel(this,body);libraryPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "Propagare live" -> {propPanel=PropPanel(this,body,::listenOn,::decodeOn,::navigate,::lookup);propPanel?.render()}
@@ -683,6 +685,7 @@ class MainActivity : Activity() {
                     }.render()
                     set.section("Alerte"){AlertsCard(this,body,AlertKind.entries,false).render()}
                     set.section("Permisiuni"){set.permissions()}
+                    set.section("Spațiu"){val c=ui.card(body,"Spațiu și înregistrări");put(c,text("Vezi cât ocupă aplicația și ștergi ce nu mai îți trebuie.",13f,muted),6);put(c,button("Deschide"){navigate("Înregistrări și spațiu")}.apply{tag="set:library"})}
                     set.section("Copii"){backupPanel=BackupPanel(this,body){recreate()};backupPanel?.render()}
                 }
                 "Plan dezvoltare" -> roadmap()
@@ -1582,6 +1585,11 @@ class MainActivity : Activity() {
 
         // 6. The rest
         val rec=ui.foldCard(tabs[4],"Înregistrare pentru decodoare","sdr:rec","PCM WAV 48 kHz mono (maxim 60 s) sau I/Q unsigned 8 bit (maxim 32 MiB). Nu trimite automat datele altor aplicații.")
+        val recState=text("",13f,muted).apply{tag="sdr:rec:state"};val recGo=button(if(RxRecorder.active)"Oprește înregistrarea lungă" else "Înregistrează fără limită de timp"){}
+        fun recShow(){recGo.text=if(RxRecorder.active)"Oprește înregistrarea lungă" else "Înregistrează fără limită de timp";recState.text=if(RxRecorder.active)"Se înregistrează în „Înregistrări și spațiu”." else RxRecorder.last}
+        recGo.setOnClickListener{ui.action("Înregistrare"){if(RxRecorder.active)RxRecorder.stop() else if(!SdrPlayback.snapshot.active||SdrPlayback.snapshot.config?.mode==RxMode.SPECTRUM)sdrMessage("Pornește recepția audio întâi") else RxRecorder.start(this,"SDR ${SdrTuning.mhz(SdrPlayback.tuned)} ${SdrPlayback.mode.name}")};recGo.postDelayed({recShow()},400)};recShow();put(rec,recGo.apply{tag="sdr:rec:long"});put(rec,recState,2)
+        put(rec,CheckBox(this).apply{text="Prinde și salvează singur imaginile SSTV";tag="sdr:sstv:auto";setTextColor(fg);isChecked=SstvAuto.on;minHeight=dp(48);setOnCheckedChangeListener{_,on->SstvAuto.set(this@MainActivity,on)}},2)
+        put(rec,button("Deschide înregistrările"){navigate("Înregistrări și spațiu")})
         put(rec,button("Înregistrează audio WAV"){if(!SdrPlayback.record(false)){sdrMessage("Pornește recepția audio întâi")}else{Notice.makeText(this,"Înregistrare audio pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Înregistrează I/Q brut"){if(!SdrPlayback.record(true)){sdrMessage("Pornește receptorul întâi")}else{Notice.makeText(this,"Înregistrare I/Q pornită",Notice.LENGTH_SHORT).show()}})
         put(rec,button("Oprește înregistrarea și exportă"){val r=SdrPlayback.capture;if(r==null||r.size()==0){sdrMessage("Nicio înregistrare");return@button};r.stop();exportCapture=r;startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply{type=if(r.iq)"application/octet-stream" else "audio/wav";addCategory(android.content.Intent.CATEGORY_OPENABLE);putExtra(android.content.Intent.EXTRA_TITLE,r.name())},7861)})
@@ -1763,6 +1771,7 @@ class MainActivity : Activity() {
         if(requestCode==SdrDiagPanel.REPORT||requestCode==SdrDiagPanel.EEPROM){if(resultCode==RESULT_OK)data?.data?.let{SdrDiagPanel.fileResult(this,it)};return}
         if(requestCode==CodeScanner.PICTURE){CodeScanner.fileResult(this,resultCode==RESULT_OK,data?.data);return}
         if(requestCode==HardwareReport.OUT){if(resultCode==RESULT_OK)data?.data?.let{HardwareReport.save(this,it)};return}
+        if(requestCode==LibraryPanel.SAVE){if(resultCode==RESULT_OK)data?.data?.let{LibraryPanel.fileResult(this,it)};return}
         if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
             val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
             runOnUiThread{Notice.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Notice.LENGTH_LONG).show()}}};return}

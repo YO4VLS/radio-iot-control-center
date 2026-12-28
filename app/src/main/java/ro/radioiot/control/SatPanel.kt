@@ -150,7 +150,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
     private fun put(t: TextView, s: String) { if (t.text.toString() != s) { t.text = s; if (t === live) show(t, s.isNotEmpty()) } }
     private fun showLive() {
         if (geoView) { put(state, "Receptorul trebuie legat la un LNB de 10 GHz."); return }
-        val s = sgp ?: run { put(whenText, if (chosen == null) "Fără date" else "Nu se poate calcula"); put(detail, if (chosen == null) "Deschide „Lista de sateliți” și actualizează." else "Orbita acestui satelit este prea înaltă pentru calculul din aplicație."); put(live, ""); put(state, ""); return }
+        val s = sgp ?: run { put(whenText, if (chosen == null) "Fără date" else "Nu se poate calcula"); put(detail, if (chosen == null) "Deschide „Lista de sateliți” și actualizează." else "Elementele orbitale nu pot fi folosite. Actualizează lista de sateliți."); put(live, ""); put(state, ""); return }
         val now = System.currentTimeMillis()
         runCatching { val u = SatGuide.under(s, now); val fresh = now - turnAt > 120_000; world.show(u, if (!fresh) null else (0..100).map { SatGuide.under(s, now + it * 60_000L).let { x -> x.lat to x.lon } }, place); if (fresh) turnAt = now; put(worldText, "Deasupra punctului ${SatGuide.place(u)}") }
         val (y, x) = place ?: run { put(whenText, "Unde ești?"); put(detail, "Am nevoie de poziția ta ca să calculez când trece satelitul și încotro îndrepți antena."); put(live, ""); put(state, ""); return }
@@ -225,7 +225,7 @@ class SatPanel(private val a: Activity, private val root: LinearLayout, private 
         val c = alerts; c.removeAllViews(); val r = SatAlerts.rules(a); val o = chosen
         fun change(ids: Set<Int>) { prefs.edit().putString("satAlerts", ids.joinToString(",")).apply(); showAlerts() }
         if (o != null) ui.put(c, CheckBox(a).apply { text = "Anunță trecerile: ${SatAlerts.short(o.name)}"; tag = "sat:alert"; minHeight = ui.dp(48); isChecked = o.id in r.ids; setOnCheckedChangeListener { _, on ->
-            if (on && o.deep) { form.toast("Orbită înaltă: trecerile nu se pot calcula"); showAlerts() } else if (on && r.ids.size >= SatAlerts.MAX) { form.toast("Cel mult ${SatAlerts.MAX} sateliți"); showAlerts() }
+            if (on && r.ids.size >= SatAlerts.MAX) { form.toast("Cel mult ${SatAlerts.MAX} sateliți"); showAlerts() }
             else { change(if (on) r.ids + o.id else r.ids - o.id); if (on && android.os.Build.VERSION.SDK_INT >= 33 && !SatAlerts.allowed(a)) a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFY) } } }, 0)
         val rest = r.ids.filter { it != o?.id }; if (rest.isNotEmpty()) { ui.put(c, ui.text("Și pentru: " + rest.joinToString { n -> SatAlerts.short(orbits.firstOrNull { it.id == n }?.name ?: "NORAD $n") }, 13f), 2); ui.put(c, ui.button("Oprește toate alertele") { change(emptySet()) }) }
         upcoming = ui.text("Se calculează…", 14f, true).apply { tag = "sat:alert:next" }; ui.put(c, upcoming!!, 6)
