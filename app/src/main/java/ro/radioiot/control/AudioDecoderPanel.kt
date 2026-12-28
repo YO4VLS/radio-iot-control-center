@@ -22,7 +22,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
     private val prefs=a.getSharedPreferences("decoder",Activity.MODE_PRIVATE);private val parts=AprsPage(a,ui)
     private lateinit var main1:Button;private lateinit var progress:ProgressBar;private lateinit var kindRow:LinearLayout;private lateinit var kindList:LinearLayout;private lateinit var where:TextView;private lateinit var places:LinearLayout;private lateinit var sourceRow:LinearLayout;private lateinit var sourceList:LinearLayout;private lateinit var tuning:LinearLayout
     private lateinit var resultCard:LinearLayout;private lateinit var resultTitle:TextView;private lateinit var resultText:TextView;private lateinit var save:Button;private lateinit var copy:Button;private lateinit var again:Button
-    private lateinit var picture:ImageView
+    private lateinit var picture:ImageView;private lateinit var saved:TextView
     private lateinit var tone:EditText;private lateinit var speed:EditText;private lateinit var space:EditText;private lateinit var reverse:CheckBox;private lateinit var offset:EditText;private lateinit var ppm:EditText;private lateinit var seconds:EditText
     private lateinit var fields:LinearLayout;private lateinit var durationNote:TextView;private lateinit var netBox:LinearLayout;private lateinit var port:EditText;private lateinit var stereo:CheckBox;private lateinit var address:EditText;private lateinit var micTest:Button
     private data class Source(val key:String,val name:String,val note:String,val device:AudioDeviceInfo?=null,val input:AudioInput?=null)
@@ -63,6 +63,7 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
         copy=ui.button("Copiază textul",ButtonKind.NORMAL){(a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodare",resultText.text));Notice.makeText(a,"Copiat",Notice.LENGTH_SHORT).show()}.apply{tag="dec:copy"}
         again=ui.button("Decodează din nou",ButtonKind.NORMAL){decode()}.apply{tag="dec:run"}
         for(b in listOf(save,copy,again))ui.put(resultCard,b,2)
+        saved=ui.text("",13f).apply{tag="dec:saved"};ui.put(resultCard,saved,2)
         ui.put(resultCard,ui.text("Poți schimba semnalul sau reglajele și decoda din nou același sunet, fără altă înregistrare.",12f),0);ui.put(root,resultCard,14);show(resultCard,false)
         val what=ui.card(root,"Ce semnal auzi")
         kindList=parts.column().apply{tag="dec:signals"};show(kindList,false);kindRow=choice("dec:kind",kindList);ui.put(what,kindRow,8);ui.put(what,kindList,4)
@@ -265,6 +266,8 @@ class AudioDecoderPanel(private val a:Activity,private val root:LinearLayout,pri
         val peak=if(none)samples.maxOf{abs(it.toInt())} else 0
         resultText.text=if(none)(if(text.isBlank())"" else text+"\n\n")+"Ce poți încerca:\n"+SignalGuide.advice(s,peak,samples.size/48000.0,CaptureTime.seconds(k,null)) else text
         picture.setImageBitmap(image);show(picture,image!=null);show(save,image!=null);show(copy,!none&&image==null);show(resultCard,true)
+        if(!none&&Library.auto(a)){val app=a.applicationContext;val keep=image!=null&&k==0&&Library.sound(a);worker.execute{val r=runCatching{val title=s.name;if(image!=null)Library.picture(app,title,image) else Library.text(app,title,text);if(keep)Library.sound(app,title,samples)}
+            a.runOnUiThread{if(active)saved.text=r.fold({"Salvat în „Înregistrări și spațiu”."},{"Nesalvat: ${it.message}"})}}} else saved.text=""
         (root.parent as? ScrollView)?.let{x->x.post{x.smoothScrollTo(0,0)}}
     }
 }

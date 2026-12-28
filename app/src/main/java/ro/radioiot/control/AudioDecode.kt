@@ -88,6 +88,8 @@ object SstvRx {
             };ms+=3
         };return null
     }
+    /** Mode and start of the picture, milliseconds, when the sound contains a complete header. */
+    fun header(pcm:ShortArray,rate:Int)=vis(Tone(pcm,rate),pcm.size*1000.0/rate)
     fun decode(pcm:ShortArray,rate:Int,manual:Mode?,shiftMs:Double=0.0,correctionPpm:Double=0.0,progress:(Int,Int)->Unit={_,_->}):Image{
         require(pcm.size>=rate/2&&rate in 8000..96000&&shiftMs in -1000.0..1000.0&&abs(correctionPpm)<=5000)
         val t=Tone(pcm,rate);val total=pcm.size*1000.0/rate;val v=vis(t,total)

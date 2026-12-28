@@ -26,7 +26,7 @@ object SatEmcommV26Test {
             require(abs(el(p.start)) < .1 && abs(el(p.end)) < .1 && el(p.top) >= p.maxElevation - .01 && p.end - p.start in 1000..720000) }
         val best = passes.maxBy { it.maxElevation }; val a = SatMath.doppler(s, best.start, 45.0, 25.0, 145_800_000); val b = SatMath.doppler(s, best.end, 45.0, 25.0, 145_800_000); val c = SatMath.doppler(s, best.top, 45.0, 25.0, 145_800_000)
         check("Doppler at 145.8 MHz: %.0f / %.0f / %.0f Hz".format(a, c, b), a in 1500.0..3700.0 && b in -3700.0..-1500.0 && abs(c) < 400)
-        check("Deep-space orbit refused", runCatching { Sgp4(o.copy(motion = 2.0)) }.isFailure)
+        check("Deep-space orbit computed", Sgp4(o.copy(motion = 2.0)).position(o.epochMs).all { it.isFinite() })
         val q = SatMath.geo(44.4, 26.1, SatMath.QO100_LON); check("QO-100 from 44.4N 26.1E: az %.1f el %.1f".format(q.azimuth, q.elevation), abs(q.azimuth - 180.3) < .3 && abs(q.elevation - 38.9) < .4)
         check("QO-100 frequencies", SatMath.qo100Down(2_400_250_000) == 10_489_750_000 && SatMath.qo100Up(10_489_860_000) == 2_400_360_000L && SatMath.qo100Refusal(2_400_100_000) == null && SatMath.qo100Refusal(2_400_250_000) != null && SatMath.qo100Refusal(2_400_001_000) != null)
         val equinox = java.time.Instant.parse("2026-03-20T12:07:00Z").toEpochMilli(); val (dec, lon) = SunMath.declinationAndLongitude(equinox); check("Sun at the equinox: %.2f, %.2f".format(dec, lon), abs(dec) < .1 && abs(lon) < .3)

@@ -66,6 +66,10 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
         numbers = ui.text("", 14f).apply { tag = "pass:numbers"; fontFeatureSettings = "tnum" }; ui.put(c, numbers, 8); levelText = ui.text("", 14f, true).apply { tag = "pass:level"; fontFeatureSettings = "tnum" }; ui.put(c, levelText, 2); level = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 80; minimumHeight = ui.dp(14) }; ui.put(c, level, 4)
         warn = ui.text("", 13.5f).apply { tag = "pass:warn"; setTextColor(AppTheme.palette.warn) }; ui.put(c, warn, 0)
         reportCard = ui.card(root, "Cum a fost trecerea"); report = ui.text("", 15f).apply { tag = "pass:report" }; ui.put(reportCard, report); show(reportCard, false)
+        val k = ui.card(root, "Păstrează trecerea"); fun box(t: String, key: String, on: Boolean, go: (Boolean) -> Unit) = CheckBox(a).apply { text = t; tag = key; isChecked = on; minHeight = ui.dp(48); setTextColor(ui.fg); setOnCheckedChangeListener { _, v -> go(v) } }
+        ui.put(k, box("Înregistrează trecerea întreagă", "pass:record", recording()) { prefs.edit().putBoolean("passRecord", it).apply(); if (!it && RxRecorder.active) RxRecorder.stop() }, 0)
+        if (!p.linear) ui.put(k, box("Prinde și salvează singur imaginile SSTV", "pass:sstv", prefs.getBoolean("passSstv", true)) { prefs.edit().putBoolean("passSstv", it).apply(); if (listening || !it) SstvAuto.set(a, it) }, 0)
+        keepText = ui.text("", 13.5f).apply { tag = "pass:keep" }; ui.put(k, keepText, 4); ui.put(k, ui.button("Deschide înregistrările", ButtonKind.NORMAL) { open("Înregistrări și spațiu") }.apply { tag = "pass:library" }, 0)
         station(p); calibration()
         footer.removeAllViews(); state = ui.text("", 13.5f).apply { tag = "pass:state"; maxLines = 2; fontFeatureSettings = "tnum" }; ui.put(footer, state, 4)
         talk = ui.button("Ține apăsat și vorbește", ButtonKind.DANGER) {}.apply { tag = "pass:ptt"; minHeight = ui.dp(64); textSize = 17f * AppTheme.scale / 100f; visibility = View.GONE
@@ -75,10 +79,16 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
     }
     private fun search() { val p = plan ?: return; searched = System.currentTimeMillis(); io.execute { val r = runCatching { SatMath.passes(p.orbit, System.currentTimeMillis() - 20 * 60_000L, 48, p.place.first, p.place.second, 3.0).firstOrNull { it.end > System.currentTimeMillis() } }; main.post { if (!closed) { pass = r.getOrNull(); if (pass == null) put(time, "Nicio trecere în 48 de ore") } } } }
 
+    private lateinit var keepText: TextView; private var recorded = 0L
+    private fun recording() = prefs.getBoolean("passRecord", true)
+    /** Starts by itself once per pass, when there is something to hear; it ends at the set of the satellite even with the page closed. */
+    private fun record(now: Long, up: Boolean) { val p = plan ?: return; val q = pass; if (!listening) recorded = 0
+        if (up && q != null && listening && recording() && !RxRecorder.active && recorded != q.start) { recorded = q.start; try { RxRecorder.start(a, "Trecere ${p.name}", q.end + 5000) } catch (e: Exception) { form.toast(e.message ?: "Înregistrarea nu a pornit") } }
+        put(keepText, listOfNotNull(if (RxRecorder.active) "● Se înregistrează: ${SatGuide.span((RxRecorder.seconds * 1000).toLong())}" else if (RxRecorder.last.isNotEmpty()) RxRecorder.last else if (recording()) "Înregistrarea pornește singură când satelitul răsare și receptorul merge." else null, SstvAuto.status.takeIf { SstvAuto.on && it.isNotEmpty() }?.let { "SSTV: $it" }).joinToString("\n")) }
     /** Receiver with the correction inside it. */
     private fun listen() { val p = plan ?: return
         if (SdrPlayback.snapshot.active && listening) { listening = false; receiver(false, 0, RxMode.NFM); return }
-        SdrPlayback.track = p.track(); val why = receiver(true, p.down, if (p.linear) RxMode.USB else RxMode.NFM); if (why != null) form.toast(why) else listening = true
+        SdrPlayback.track = p.track(); val why = receiver(true, p.down, if (p.linear) RxMode.USB else RxMode.NFM); if (why != null) form.toast(why) else { listening = true; if (!p.linear && prefs.getBoolean("passSstv", true)) SstvAuto.set(a, true) }
     }
     private fun look(now: Long): Look? = plan?.let { p -> runCatching { SatMath.look(p.orbit, now, p.place.first, p.place.second) }.getOrNull() }
     /** The satellite while it is up, otherwise the place where it will appear. */
@@ -97,7 +107,7 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
         put(levelText, if (db == null) "Receptor oprit" else "Semnal ${AntennaPattern.one(db)} dBFS"); level.progress = if (db == null) 0 else (db + 90).roundToInt().coerceIn(0, 80)
         val f = sensor.strength; val cal = lab.getFloat("calField", 0f).toDouble(); val bad = if (f == null) "" else if (AntennaAim.disturbed(f, expected)) "Câmp magnetic deranjat: ${f.roundToInt()} µT, normal ${expected.roundToInt()}. Depărtează telefonul de metal sau calibrează pe suport." else if (MountCalibration.moved(cal, f)) "Câmpul magnetic s-a schimbat de la calibrare. Calibrează din nou." else ""; put(warn, bad); show(warn, bad.isNotEmpty())
         val d = if (up) Math.round(p.track().doppler(now, p.down)) else 0L; val r = rig; put(state, listOfNotNull(if (up) "Doppler ${if (d >= 0) "+" else "−"}${abs(d)} Hz · recepție ${hz(p.down + d)}" else "Doppler pornește singur când satelitul răsare", r?.takeIf { it.working && it.rx > 0 }?.let { "Stație ↓ ${hz(it.rx)}" + if (it.tx > 0) " ↑ ${hz(it.tx)}" else "" }).joinToString("\n"))
-        put(go, if (listening) "■  Oprește receptorul" else "▶  Pornește receptorul SDR"); rigState(); sun()
+        put(go, if (listening) "■  Oprește receptorul" else "▶  Pornește receptorul SDR"); rigState(); sun(); record(now, up)
     }
 
     // Station

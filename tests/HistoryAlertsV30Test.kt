@@ -38,7 +38,7 @@ object HistoryAlertsV30Test {
         val r = SatAlertRules(setOf(25544), 20, 10, false); val all = SatAlerts.plan(listOf(o, o.copy(id = 1, name = "X")), r, 45.0, 25.0, now, z); val want = SatMath.passes(Sgp4(o), now, SatAlerts.HOURS, 45.0, 25.0, 20.0).filter { it.start > now }
         check("Alerts: ${all.size} passes over 20 degrees, ten minutes early", all.isNotEmpty() && all.map { it.pass } == want && all.all { it.id == 25544 && it.pass.start - it.at == 600_000L && it.pass.maxElevation >= 20 })
         val quiet = SatAlerts.plan(listOf(o), r.copy(minimum = 5, quiet = true), 45.0, 25.0, now, z); val loud = SatAlerts.plan(listOf(o), r.copy(minimum = 5), 45.0, 25.0, now, z); check("Night passes are left out only when asked", quiet.none { SatAlerts.night(it.pass.start, z) } && quiet.size == loud.count { !SatAlerts.night(it.pass.start, z) } && quiet.size < loud.size)
-        check("Deep-space or unselected satellites give no alert", SatAlerts.plan(listOf(o.copy(motion = 2.0)), r, 45.0, 25.0, now, z).isEmpty() && SatAlerts.plan(listOf(o), r.copy(ids = emptySet()), 45.0, 25.0, now, z).isEmpty())
+        check("Deep-space satellites give alerts, unselected ones do not", SatAlerts.plan(listOf(o.copy(motion = 2.0)), r, 45.0, 25.0, now, z).let { l -> l.isNotEmpty() && l.all { it.pass.maxElevation >= 20 } } && SatAlerts.plan(listOf(o), r.copy(ids = emptySet()), 45.0, 25.0, now, z).isEmpty())
         val x = all.first(); check("Alert text: ${SatAlerts.title(x, x.at)} | ${SatAlerts.text(x, x.at, z)}", SatAlerts.title(x, x.at) == "ISS: trecere peste 10 min" && "maxim" in SatAlerts.text(x, x.at, z) && "vechi" !in SatAlerts.text(x, x.at, z) && "vechi" in SatAlerts.text(x, x.at + 20 * 24 * h, z))
     }
 }
