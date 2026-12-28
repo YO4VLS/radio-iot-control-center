@@ -203,7 +203,7 @@ class AprsTrackerService:Service(){
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
                 (if(c.rf!=null&&c.rf.tnc.kind!=TncKind.TCP)ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0))
             else startForeground(NOTIFICATION,n)
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,if(c.smart)5000L else 15000L,0f,gps,Looper.getMainLooper());listening=true
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,if(c.smart)5000L else PowerMode.now(this).gpsMs,0f,gps,Looper.getMainLooper());listening=true
             if(c.rf!=null){
                 // The radio link has to be served between GPS positions too; released when the tracker stops.
                 @Suppress("WakelockTimeout") run{wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:aprs").apply{setReferenceCounted(false);acquire()}}

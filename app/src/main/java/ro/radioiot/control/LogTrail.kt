@@ -13,12 +13,12 @@ object LogTrail {
 
     /** Label of a button without callsigns and places; the log is meant to be shared. */
     fun label(s: String) = call.replace(locator.replace(s.replace('\n', ' ').trim(), "[locator]"), "[indicativ]").let { if (it.length > 60) it.take(60) + "…" else it }
-    private val meshWords = setOf("Caută", "Conectează", "Deconectează", "Trimite", "Reîmprospătează", "Renunță", "Închide", "Salvează", "Citește", "Șterge", "Bluetooth", "USB")
+    private val meshWords = setOf("Caută", "Conectează", "Deconectează", "Trimite", "Reîmprospătează", "Renunță", "Închide", "Salvează", "Citește", "Șterge", "Setări", "Intră", "Ieși", "Starea", "Vecinii", "Traseu", "Află", "Măsoară", "Repornește", "Bluetooth", "USB")
     /** MeshCore buttons may carry the names of other people: only a known first word is written. */
     fun mesh(label: String) = label.trim().substringBefore(' ').takeIf { it in meshWords }
     fun tap(label: String, now: Long = System.currentTimeMillis()) {
         if (AppLog.app == null || label.isBlank()) return
-        val t = "${AppLog.screen}: ${if (AppLog.screen == "MeshCore Companion") mesh(label) ?: return else label(label)}"; synchronized(this) { if (t == pressed && now - pressedAt < 1000) return; pressed = t; pressedAt = now }
+        val t = "${AppLog.screen}: ${if (AppLog.screen == "Mesh" || AppLog.screen == "MeshCore Companion" || AppLog.screen == "Meshtastic") mesh(label) ?: return else label(label)}"; synchronized(this) { if (t == pressed && now - pressedAt < 1000) return; pressed = t; pressedAt = now }
         AppLog.note("APĂSAT", t)
     }
     /** True when the message says something new; counters that only advance are not repeated. */

@@ -40,7 +40,7 @@ object MeshNodeV36Test {
 
         // Position: exact bytes, and the other preferences of command 38 unchanged.
         same("lat/lon", "0e" + "40b2ae02" + "c0a3a801", MeshCoreProtocol.hex(MeshFrames.setPosition(45.003328, 27.829184)))
-        same("share", listOf(38, 1, 0x15, 1), MeshFrames.sharePosition(s, true).map { it.toInt() }); same("hide", 0, MeshFrames.sharePosition(s, false)[3].toInt()); same("flood", listOf(7, 1), MeshFrames.advert(true).map { it.toInt() })
+        same("share", listOf(38, 1, 0x15, 1, 0), MeshFrames.sharePosition(s, true).map { it.toInt() }); same("hide", 0, MeshFrames.sharePosition(s, false)[3].toInt()); same("flood", listOf(7, 1), MeshFrames.advert(true).map { it.toInt() })
         same("rounded", "Locația mea: 45.12,25.99", MeshPlace.text(45.12345, 25.98765, 2)); same("found", 45.12 to 25.99, MeshPlace.find("Locația mea: 45.12,25.99")); same("version", null, MeshPlace.find("v1.2,3"))
         // Documented key of the #test channel.
         same("hashtag", "9cd8fcf22a47333b591d96a2b848b73f", MeshCoreProtocol.hex(MeshFrames.hashtag(MeshFrames.topic("Test"))))

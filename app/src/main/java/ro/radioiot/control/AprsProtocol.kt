@@ -27,7 +27,7 @@ class KissDecoder(private val emit:(Int,ByteArray)->Unit){
 data class AprsPacket(val source:String,val destination:String,val path:List<String>,val info:String){
     fun line()=source+">"+destination+path.joinToString(",",prefix=if(path.isEmpty())"" else ",")+":"+info
 }
-data class AprsPosition(val lat:Double,val lon:Double,val table:Char,val symbol:Char,val comment:String="",val course:Int?=null,val speedKnots:Int?=null)
+data class AprsPosition(val lat:Double,val lon:Double,val table:Char,val symbol:Char,val comment:String="",val course:Int?=null,val speedKnots:Int?=null,val at:Long=0)
 data class AprsMessage(val to:String,val text:String,val id:String?=null,val ack:String?=null,val rejection:Boolean=false)
 object AprsProtocol{
     private val call=Regex("[A-Z0-9]{1,6}(-([1-9]|1[0-5]|0))?")

@@ -63,12 +63,16 @@ object DesktopLayout {
 
 object AppTheme {
     const val PREFS = "radio_iot"
-    val scales = listOf(90, 100, 115, 130)
+    val scales = listOf(90, 100, 115, 130, 150, 175)
 
     @Volatile var palette: Palette = resolve(ThemeMode.DARK, ThemeAccent.MINT, dexAuto = true, desktop = false, night = true)
         private set
     /** Percent; phone and monitor keep separate values. */
     @Volatile var scale = 100
+        private set
+    @Volatile var bold = false
+        private set
+    @Volatile var leftHand = false
         private set
     @Volatile var desktop = false
         private set
@@ -124,6 +128,7 @@ object AppTheme {
     fun apply(a: Activity) {
         val prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         fun text(key: String) = runCatching { prefs.getString(key, null) }.getOrNull()
+        fun flag(key: String) = runCatching { prefs.getBoolean(key, false) }.getOrDefault(false)
         val accent = accent(text("themeAccent"))
         val mode = mode(text("themeMode"))
         desktop = isDesktop(a)
@@ -132,7 +137,7 @@ object AppTheme {
             if (it == Configuration.UI_MODE_NIGHT_UNDEFINED) a.getSystemService(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO
             else it == Configuration.UI_MODE_NIGHT_YES
         }
-        palette = resolve(mode, accent, runCatching { prefs.getBoolean("themeDexAuto", true) }.getOrDefault(true), desktop, night)
+        palette = resolve(mode, accent, runCatching { prefs.getBoolean("themeDexAuto", true) }.getOrDefault(true), desktop, night).let { if (flag("strongContrast")) Contrast.strong(it) else it }; bold = flag("boldText"); leftHand = flag("leftHand")
         // Names instead of the R class: build-apk-local.sh compiles the sources without generated code.
         fun style(name: String) = a.resources.getIdentifier(name, "style", a.packageName)
         style(if (palette.light) "AppTheme.Light" else "AppTheme").takeIf { it != 0 }?.let { a.setTheme(it) }

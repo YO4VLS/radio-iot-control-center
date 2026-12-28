@@ -59,7 +59,7 @@ object AppLog {
     fun time(at: Long): String = synchronized(this) { stamp.format(Date(at)).substring(0, 19) }
 
     /** Message seen by the user. MeshCore reports its own states, and its texts may be private conversations. */
-    fun shown(s: CharSequence) { if (app == null || screen in setOf("MeshCore Companion", "Diagnostice") || s.length >= 600) return
+    fun shown(s: CharSequence) { if (app == null || screen in setOf("Mesh", "MeshCore Companion", "Meshtastic", "Diagnostice") || s.length >= 600) return
         val own = withoutPackets(s.toString()); if (soundsLikeFailure(own)) problem("ECRAN", "$screen: ${own.replace('\n', ' ').take(220)}") }
     /** Event without a context at hand. */
     fun note(area: String, message: String) { app?.let { event(it, area, message) } }

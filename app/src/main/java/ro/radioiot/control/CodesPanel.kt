@@ -31,7 +31,12 @@ object CodeActions {
         fun raw() { ui.put(box, ui.text(c.text.take(1200), 14f).apply { setTextIsSelectable(true) }, 8) }
         fun mine() = act("Adaugă la echipamentele mele") { val code = c.text.trim(); OwnDialog.show(a, inv, "Echipament nou", "", "Echipament", c.mac ?: code.take(120), "Eticheta: " + code.take(400)) { toast(a, "Salvat în Echipamente") } }
         val title = when (val x = c.content) {
-            is CodeContent.MeshChannel -> { fact("Canal", x.name); if (x.region.isNotEmpty()) fact("Regiune", x.region + " • nu este preluată"); ui.put(box, ui.text("Cine are acest cod poate citi și scrie pe canal. Adăugarea scrie canalul în nodul tău, fără să emită.", 13f), 8); act("Adaugă în nod", true) { node(a) { addChannel(a, it, x) } }; "Canal MeshCore" }
+            is CodeContent.MeshChannel -> { fact("Canal", x.name); if (x.region.isNotEmpty()) fact("Regiune", x.region); ui.put(box, ui.text("Cine are acest cod poate citi și scrie pe canal. Adăugarea scrie canalul în nodul tău, fără să emită.", 13f), 8); act("Adaugă în nod", true) { node(a) { addChannel(a, it, x) } }; "Canal MeshCore" }
+            is CodeContent.MeshtasticChannels -> { val l = MtLink.readChannels(x.url)!!; fact("Canale", l.names.joinToString(", ") { it.ifBlank { "cel obișnuit" } }); l.region?.let { fact("Regiune", MtFacts.region(it)) }; l.preset?.let { fact("Reglaj", MtFacts.preset(it)) }; ui.put(box, ui.text("Cine are acest cod poate citi și scrie pe aceste canale.", 13f), 8)
+                fun use(all: Boolean) = tastic(a) { n -> fun go() { val why = n.useChannels(l, all); toast(a, why ?: "Canalele au fost scrise în nod") }
+                    if (all) AlertDialog.Builder(a).setTitle("Înlocuiești toate canalele nodului?").setMessage("Canalele de acum și setările radio ale nodului se pierd. Nodul repornește.").setNegativeButton("Renunță", null).setPositiveButton("Înlocuiește") { _, _ -> if (MeshtasticHub.slots.any { it.node === n }) go() }.show() else go() }
+                act("Adaugă la canalele mele", true) { use(false) }; if (!l.add) act("Înlocuiește toate canalele") { use(true) }; "Canale Meshtastic" }
+            is CodeContent.MeshtasticContact -> { val p = MtLink.readContact(x.url)!!; fact("Nume", p.name); fact("Număr", MtFacts.id(p.num)); act("Adaugă în nod", true) { tastic(a) { n -> toast(a, n.addContact(p) ?: "Contactul a fost adăugat") } }; "Contact Meshtastic" }
             is CodeContent.MeshContact -> { fact("Nume", x.name); fact("Tip", kind(x.type)); fact("Cheie publică", x.key.take(8) + "…" + x.key.takeLast(8)); act("Adaugă în nod", true) { node(a) { addContact(a, it, x) } }; "Contact MeshCore" }
             is CodeContent.Wifi -> { fact("Rețea", x.name); fact("Protecție", x.security.ifEmpty { "fără parolă" }); if (x.hidden) fact("Rețea ascunsă", "da")
                 if (Build.VERSION.SDK_INT >= 30 && x.security in setOf("", "WPA", "WPA2", "SAE", "WPA3")) act("Salvează rețeaua în telefon", true) { join(a, x) } else act("Deschide setările Wi-Fi", true) { open(a, Intent(Settings.ACTION_WIFI_SETTINGS), "Setările Wi-Fi nu pot fi deschise") }
@@ -48,6 +53,9 @@ object CodeActions {
         runCatching { val b = WifiNetworkSuggestion.Builder().setSsid(x.name).setIsHiddenSsid(x.hidden); if (x.password.isNotEmpty()) { if (x.security in setOf("SAE", "WPA3")) b.setWpa3Passphrase(x.password) else b.setWpa2Passphrase(x.password) }
             a.startActivity(Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(b.build()))) }.onFailure { toast(a, "Android nu acceptă această rețea. Copiază parola și adaug-o din setările Wi-Fi.") } }
 
+    /** The connected Meshtastic node, or the one chosen by the owner when there are two. */
+    private fun tastic(a: Activity, then: (MtNode) -> Unit) { val l = MeshtasticHub.slots.filter { it.loaded }.map { it.node }; when (l.size) { 0 -> toast(a, "Conectează întâi nodul Meshtastic"); 1 -> then(l[0])
+        else -> AlertDialog.Builder(a).setTitle("În care nod?").setItems(l.map { "${it.peers[it.me]?.title.orEmpty()} • ${MeshBand.of(it)}" }.toTypedArray()) { _, i -> if (l[i].ready) then(l[i]) }.show() } }
     private fun node(a: Activity, then: (MeshNode) -> Unit) { val l = MeshHub.slots.filter { it.node.ready }
         when (l.size) { 0 -> toast(a, "Conectează întâi nodul în MeshCore Companion, apoi citește codul din nou."); 1 -> then(l[0].node)
             else -> AlertDialog.Builder(a).setTitle("În care nod?").setItems(l.map { it.node.self?.name.orEmpty().ifBlank { "Nodul ${it.index + 1}" } }.toTypedArray()) { _, i -> if (l[i].node.ready) then(l[i].node) else toast(a, "Nodul s-a deconectat") }.show() } }
@@ -55,7 +63,7 @@ object CodeActions {
     fun refuse(n: MeshNode, x: CodeContent.MeshChannel) = when { n.loading -> "Nodul își citește încă lista. Încearcă din nou peste câteva secunde."; n.channels.values.any { it.secret == x.secret } -> "Canalul este deja în nod"; n.channels.values.any { it.name == x.name } -> "Nodul are deja alt canal cu numele ${x.name}"; free(n) == null -> "Nodul nu mai are loc pentru canale"; else -> null }
     fun refuse(n: MeshNode, x: CodeContent.MeshContact) = when { n.loading -> "Nodul își citește încă lista. Încearcă din nou peste câteva secunde."; n.self?.key == x.key -> "Este codul nodului tău"; x.key in n.contacts && x.key !in n.discovered -> "Contactul este deja în nod"; else -> null }
     private fun free(n: MeshNode) = (0 until (n.device?.channels ?: 8)).firstOrNull { it !in n.channels }
-    private fun addChannel(a: Activity, n: MeshNode, x: CodeContent.MeshChannel) { refuse(n, x)?.let { toast(a, it); return }; n.change(MeshFrames.setChannel(free(n)!!, x.name, MeshFrames.bytes(x.secret))) { why -> toast(a, why ?: "Canalul ${x.name} a fost adăugat"); n.loadChannels() } }
+    private fun addChannel(a: Activity, n: MeshNode, x: CodeContent.MeshChannel) { refuse(n, x)?.let { toast(a, it); return }; n.change(MeshFrames.setChannel(free(n)!!, x.name, MeshFrames.bytes(x.secret))) { why -> if (why == null && x.region.isNotBlank()) runCatching { n.scopes["h:" + x.name] = MeshMore.region(x.region) }; toast(a, why ?: "Canalul ${x.name} a fost adăugat"); n.loadChannels() } }
     private fun addContact(a: Activity, n: MeshNode, x: CodeContent.MeshContact) { refuse(n, x)?.let { toast(a, it); return }; n.change(MeshFrames.addContact(x.key, x.type, x.name)) { why -> toast(a, why ?: "Contactul ${x.name} a fost adăugat"); n.loadContacts() } }
 
     /** Shows a code for somebody else to scan. Black on white in every theme. */

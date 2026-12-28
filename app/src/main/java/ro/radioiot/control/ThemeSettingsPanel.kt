@@ -58,7 +58,7 @@ class ThemeSettingsPanel(private val a: Activity, private val root: LinearLayout
         val size = ui.card(root, "Mărimea interfeței")
         ui.put(size, ui.text(if (AppTheme.desktop) "Se aplică pe monitor. Telefonul își păstrează propria mărime." else "Se aplică pe telefon. Monitorul are propria mărime, reglabilă din DeX.", 13f))
         AppTheme.scales.forEach { n ->
-            option(size, "scale:$n", "$n%", when (n) { 90 -> "Compact, mai multe informații"; 100 -> "Normal"; 115 -> "Mare"; else -> "Foarte mare, monitor privit de la distanță" }, n == AppTheme.scale, emptyList()) {
+            option(size, "scale:$n", "$n%", when (n) { 90 -> "Compact, mai multe informații"; 100 -> "Normal"; 115 -> "Mare"; 130 -> "Foarte mare, monitor privit de la distanță"; else -> "Pentru vedere slabă; unele rânduri devin mai lungi" }, n == AppTheme.scale, emptyList()) {
                 save { putInt(AppTheme.scaleKey(AppTheme.desktop), n) }
             }
         }

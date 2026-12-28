@@ -10,8 +10,8 @@ import kotlin.math.roundToInt
 
 /** Frames of the MeshCore companion protocol, checked against examples/companion_radio/MyMesh.cpp (protocol 14). */
 object MeshFrames {
-    data class Device(val protocol: Int, val contacts: Int, val channels: Int, val build: String, val model: String, val version: String)
-    data class Self(val txDbm: Int, val maxDbm: Int, val key: String, val lat: Double, val lon: Double, val sharesPosition: Int, val telemetry: Int, val manualAdd: Int, val freqKhz: Long, val bandwidthHz: Long, val sf: Int, val cr: Int, val name: String) {
+    data class Device(val protocol: Int, val contacts: Int, val channels: Int, val build: String, val model: String, val version: String, val repeats: Boolean = false, val hashBytes: Int = 1, val pin: Int = 0)
+    data class Self(val txDbm: Int, val maxDbm: Int, val key: String, val lat: Double, val lon: Double, val sharesPosition: Int, val telemetry: Int, val manualAdd: Int, val freqKhz: Long, val bandwidthHz: Long, val sf: Int, val cr: Int, val name: String, val confirmations: Int = 0) {
         val placed get() = lat != 0.0 || lon != 0.0
     }
     data class Channel(val index: Int, val name: String, val secret: String)
@@ -25,12 +25,12 @@ object MeshFrames {
     fun device(b: ByteArray): Device? {
         if (b.size < 2 || u(b, 0) != 13) return null
         fun s(from: Int, to: Int) = if (b.size > from) MeshCoreProtocol.str(b, from, minOf(to, b.size)) else ""
-        return Device(u(b, 1), if (b.size > 2) u(b, 2) * 2 else 0, if (b.size > 3) u(b, 3) else 8, s(8, 20), s(20, 60), s(60, 80))
+        return Device(u(b, 1), if (b.size > 2) u(b, 2) * 2 else 0, if (b.size > 3) u(b, 3) else 8, s(8, 20), s(20, 60), s(60, 80), b.size > 80 && u(b, 80) != 0, if (b.size > 81) (u(b, 81) + 1).coerceIn(1, 3) else 1, if (b.size >= 8) MeshCoreProtocol.i32(b, 4) else 0)
     }
     fun self(b: ByteArray): Self? {
         if (b.size < 58 || u(b, 0) != 5) return null
         return Self(b[2].toInt(), b[3].toInt(), MeshCoreProtocol.hex(b.copyOfRange(4, 36)), MeshCoreProtocol.i32(b, 36) / 1e6, MeshCoreProtocol.i32(b, 40) / 1e6, u(b, 45), u(b, 46), u(b, 47),
-            MeshCoreProtocol.u32(b, 48), MeshCoreProtocol.u32(b, 52), u(b, 56), u(b, 57), MeshCoreProtocol.str(b, 58))
+            MeshCoreProtocol.u32(b, 48), MeshCoreProtocol.u32(b, 52), u(b, 56), u(b, 57), MeshCoreProtocol.str(b, 58), u(b, 44))
     }
     fun channel(b: ByteArray) = if (b.size < 50 || u(b, 0) != 18) null else Channel(u(b, 1), MeshCoreProtocol.str(b, 2, 34), MeshCoreProtocol.hex(b.copyOfRange(34, 50)))
     fun received(b: ByteArray): Received? {
@@ -45,14 +45,14 @@ object MeshFrames {
     }
     fun setPosition(lat: Double, lon: Double): ByteArray { require(lat in -90.0..90.0 && lon in -180.0..180.0); return byteArrayOf(14) + le((lat * 1e6).roundToInt()) + le((lon * 1e6).roundToInt()) }
     /** Command 38 writes several preferences at once, so the ones read from the node are sent back unchanged. */
-    fun sharePosition(s: Self, on: Boolean) = byteArrayOf(38, s.manualAdd.toByte(), s.telemetry.toByte(), if (on) 1 else 0)
+    fun sharePosition(s: Self, on: Boolean) = byteArrayOf(38, s.manualAdd.toByte(), s.telemetry.toByte(), if (on) 1 else 0, s.confirmations.toByte())
     fun advert(flood: Boolean) = byteArrayOf(7, if (flood) 1 else 0)
     fun name(n: String): ByteArray { val b = n.trim().toByteArray(); require(b.size in 1..31 && n.none { it < ' ' }) { "Numele trebuie să aibă 1–31 de octeți" }; return byteArrayOf(8) + b }
     fun time(seconds: Long) = byteArrayOf(6) + le(seconds.toInt())
     fun power(dbm: Int, max: Int): ByteArray { require(dbm in -9..max) { "Puterea poate fi între -9 și $max dBm" }; return byteArrayOf(12, dbm.toByte()) }
-    fun radio(khz: Long, hz: Long, sf: Int, cr: Int): ByteArray {
+    fun radio(khz: Long, hz: Long, sf: Int, cr: Int, repeats: Boolean = false): ByteArray {
         require(khz in 150_000..2_500_000 && hz in 7_000..500_000 && sf in 5..12 && cr in 5..8) { "Parametri radio în afara limitelor nodului" }
-        return byteArrayOf(11) + le(khz.toInt()) + le(hz.toInt()) + byteArrayOf(sf.toByte(), cr.toByte())
+        return byteArrayOf(11) + le(khz.toInt()) + le(hz.toInt()) + byteArrayOf(sf.toByte(), cr.toByte()) + if (repeats) byteArrayOf(1) else ByteArray(0)
     }
     fun setChannel(index: Int, name: String, secret: ByteArray): ByteArray {
         val n = name.toByteArray(); require(index in 0..255 && n.size <= 31 && secret.size == 16) { "Nume de canal prea lung sau cheie greșită" }
@@ -123,6 +123,46 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     val channels = sortedMapOf<Int, MeshFrames.Channel>()
     val chats = linkedMapOf<String, MutableList<MeshMsg>>()
     val unread = hashMapOf<String, Int>()
+    /** Last frame of each contact, needed to change one thing about it. */
+    val raw = hashMapOf<String, ByteArray>()
+    val far = hashMapOf<String, MeshFar>(); fun far(key: String) = far.getOrPut(key.take(12)) { MeshFar() }
+    val near = linkedMapOf<String, MeshMore.Found>(); private var nearTag = 0
+    val stats = linkedMapOf<String, String>(); var region: String? = null; private set
+    var autoAdd: Int? = null; private set
+    var autoHops = 0; private set
+    var variables = emptyMap<String, String>(); private set
+    /** Regions chosen for single conversations; every other message uses the region of the node. */
+    val scopes = hashMapOf<String, String>()
+    var notice: (String) -> Unit = {}
+    private class Wait(val what: String, val key: String, val until: Long, val answer: (ByteArray) -> Unit) { var tag = 0 }
+    private val waits = ArrayList<Wait>(); private val rnd = java.security.SecureRandom()
+    fun favorite(key: String) = (raw[key]?.getOrNull(34)?.toInt() ?: 0) and 1 != 0
+    fun path(key: String): Pair<Int, ByteArray>? = raw[key]?.takeIf { it.size >= 100 }?.let { val n = it[35].toInt() and 255; if (n == 255) null else n to it.copyOfRange(36, 100) }
+    /** Name of a node known only by the beginning of its key. */
+    fun named(hash: String): String { val l = contacts.values.filter { it.key.startsWith(hash) && it.type == 2 }.ifEmpty { contacts.values.filter { it.key.startsWith(hash) } }; return when { self?.key?.startsWith(hash) == true && l.isEmpty() -> "eu"; l.isEmpty() -> hash; l.size == 1 -> l[0].name.ifBlank { hash }; else -> l[0].name.ifBlank { hash } + " sau alt nod" } }
+
+    /** A question for another node: the own node says for how long it is worth waiting. */
+    private fun question(what: String, key: String, frame: ByteArray, answer: (ByteArray) -> Unit) = send(frame) { r -> when (r?.get(0)?.toInt()) {
+        6 -> { val ms = if (r.size >= 10) MeshCoreProtocol.u32(r, 6).coerceIn(2000, 120_000) else 30_000; waits += Wait(what, key.take(12), now() + ms + 5000, answer).also { if (r.size >= 6) it.tag = MeshCoreProtocol.i32(r, 2) }; note("$what: cerere emisă") }
+        else -> notice("$what: " + if (r == null) "nodul nu a răspuns" else refusal(r)) } }
+    private fun answered(what: String, key: String? = null, tag: Int? = null): Wait? { val w = waits.firstOrNull { it.what == what && (key == null || it.key == key) && (tag == null || it.tag == tag) } ?: return null; waits -= w; return w }
+    fun waiting(key: String) = waits.filter { it.key == key.take(12) }.map { it.what }.distinct()
+
+    fun login(c: MeshCoreProtocol.Contact, password: String) { val f = runCatching { MeshMore.login(c.key, password) }.getOrElse { notice(it.message ?: "Parolă greșită"); return }; far(c.key).note = "Aștept răspunsul…"; question("Autentificare", c.key, f) {}; changed() }
+    fun logout(c: MeshCoreProtocol.Contact) = send(MeshMore.logout(c.key)) { far(c.key).let { it.open = false; it.admin = false; it.note = "" }; changed() }
+    fun askStatus(c: MeshCoreProtocol.Contact) = question("Stare", c.key, MeshMore.status(c.key)) {}
+    fun askTelemetry(c: MeshCoreProtocol.Contact) = question("Senzori", c.key, MeshFrames.askTelemetry(c.key)) {}
+    fun askNear(c: MeshCoreProtocol.Contact) = question("Vecini", c.key, MeshMore.request(c.key, MeshMore.neighbours(0, rnd.nextInt()))) { b -> MeshMore.neighbours(b)?.let { (n, l) -> far(c.key).let { it.near = l; it.nearTotal = n } } }
+    fun askPeople(c: MeshCoreProtocol.Contact) = question("Lista de acces", c.key, MeshMore.request(c.key, MeshMore.people)) { b -> far(c.key).people = MeshMore.people(b) }
+    fun askOwner(c: MeshCoreProtocol.Contact) = question("Proprietar", c.key, MeshMore.request(c.key, MeshMore.owner)) { b -> far(c.key).owner = b.toString(Charsets.UTF_8).trim() }
+    fun askWays(c: MeshCoreProtocol.Contact) = question("Drumuri", c.key, MeshMore.discover(c.key)) {}
+    fun askTrace(c: MeshCoreProtocol.Contact) { val p = path(c.key); if (p == null) { notice("Drumul până la el nu este cunoscut. Caută întâi drumul."); return }; question("Traseu", c.key, MeshMore.trace(rnd.nextInt(), p.first, p.second, c.key)) {} }
+    fun command(c: MeshCoreProtocol.Contact, text: String, secret: Boolean = false) { val f = runCatching { MeshMore.command(c.key, text.trim(), now() / 1000) }.getOrElse { notice(it.message ?: "Comandă greșită"); return }
+        far(c.key).line("> " + if (secret) text.substringBeforeLast(' ') + " •••" else text.trim()); send(f) { r -> if (r?.get(0)?.toInt() != 6) far(c.key).line("! " + if (r == null) "nodul nu a răspuns" else refusal(r)) }; changed() }
+    fun lookAround() { near.clear(); nearTag = rnd.nextInt(); send(MeshMore.around(nearTag, 0b11100)) { r -> if (r?.get(0)?.toInt() != 0) notice(if (r == null) "Nodul nu a răspuns" else refusal(r)) }; changed() }
+    fun preferences() { send(byteArrayOf(59)) { r -> if (r != null && r[0].toInt() == 25 && r.size >= 2) { autoAdd = r[1].toInt() and 255; autoHops = r.getOrNull(2)?.toInt()?.and(255) ?: 0 } }; send(byteArrayOf(64)) { r -> if (r != null && r[0].toInt() == 28) region = if (r.size >= 32) MeshCoreProtocol.str(r, 1, 32) else "" }; send(byteArrayOf(40)) { r -> if (r != null) variables = MeshMore.variables(r) }; readStats() }
+    fun readStats() { for (k in 0..2) send(byteArrayOf(56, k.toByte())) { r -> if (r != null) stats += MeshMore.stats(r) } }
+    fun changeContact(key: String, frame: ByteArray, done: (String?) -> Unit) = change(frame) { why -> if (why == null) { val f = frame.copyOf(148); f[0] = 3; MeshCoreProtocol.contact(f)?.let { contacts[key] = it; raw[key] = f } }; done(why); changed() }
     val telemetry = hashMapOf<String, List<Pair<String, String>>>()
     val log = ArrayDeque<String>()
     var open: String? = null; set(v) { field = v; if (v != null) unread.remove(v) }
@@ -163,16 +203,17 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     /** Call about once a second. */
     fun tick() {
         current?.let { val first = it.bytes[0].toInt() == 22 && !ready; if (now() - it.at > (if (first) 3000 else 8000)) { note(if (first) "Nodul încă nu a răspuns; întreb din nou" else "Fără răspuns la comanda ${it.bytes[0]}"); finish(null) } }
+        waits.filter { it.until < now() }.forEach { w -> waits -= w; if (w.what == "Autentificare") far(w.key).note = "Niciun răspuns. Parola este greșită sau nodul nu te aude."; note("${w.what}: niciun răspuns"); notice("${w.what}: niciun răspuns") }
         var c = false; for (l in chats.values) for (m in l) if (m.state == MeshMsg.SENT && m.due in 1 until now()) { m.state = MeshMsg.SILENT; c = true; note("Mesaj fără confirmare") }; if (c) changed()
     }
-    fun closed() { queue.clear(); current = null; loading = false }
+    fun closed() { queue.clear(); waits.clear(); current = null; loading = false }
 
     fun frame(b: ByteArray) {
         if (b.isEmpty()) return; val code = b[0].toInt() and 255; val asked = current?.bytes
         when {
-            code == 3 -> { MeshCoreProtocol.contact(b)?.let { store(it) }; if (asked?.get(0)?.toInt() == 30) finish(b) else current?.at = now() }
+            code == 3 -> { MeshCoreProtocol.contact(b)?.let { store(it); raw[it.key] = b }; if (asked?.get(0)?.toInt() == 30) finish(b) else current?.at = now() }
             code == 2 -> current?.at = now()
-            code == 0x8b && b.size >= 8 -> { val from = MeshCoreProtocol.hex(b.copyOfRange(2, 8)); telemetry[from] = MeshFrames.telemetry(b.copyOfRange(8, b.size)); note("Telemetrie primită"); if (asked?.get(0)?.toInt() == 39 && asked.size == 4) finish(b) else changed() }
+            code == 0x8b && b.size >= 8 -> { val from = MeshCoreProtocol.hex(b.copyOfRange(2, 8)); telemetry[from] = MeshFrames.telemetry(b.copyOfRange(8, b.size)); answered("Senzori", from); note("Telemetrie primită"); if (asked?.get(0)?.toInt() == 39 && asked.size == 4) finish(b) else changed() }
             code < 0x80 -> if (current == null) note("Răspuns neașteptat $code") else finish(b)
             else -> push(code, b)
         }
@@ -180,11 +221,18 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     private fun push(code: Int, b: ByteArray) {
         when (code) {
             0x80 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
-            0x8a -> MeshCoreProtocol.contact(b)?.let { if (it.key !in contacts) { if ((self?.manualAdd ?: 0) and 1 != 0) discovered += it.key; note("Nod nou auzit: ${it.name}", true) }; contacts[it.key] = it }
+            0x8a -> MeshCoreProtocol.contact(b)?.let { if (it.key !in contacts) { if ((self?.manualAdd ?: 0) and 1 != 0) discovered += it.key; note("Nod nou auzit: ${it.name}", true) }; contacts[it.key] = it; raw[it.key] = b }
             0x81 -> if (b.size >= 33) send(byteArrayOf(30) + b.copyOfRange(1, 33))
             0x82 -> if (b.size >= 5) { val id = MeshCoreProtocol.hex(b.copyOfRange(1, 5)); chats.values.asSequence().flatten().lastOrNull { it.mine && it.ack == id }?.let { it.state = MeshMsg.DELIVERED; note("mesaj confirmat în ${(now() - it.at) / 1000} s") } }
             0x83 -> again()
             0x8f -> if (b.size >= 33) contacts.remove(MeshCoreProtocol.hex(b.copyOfRange(1, 33)))
+            0x85 -> if (b.size >= 8) { val k = MeshCoreProtocol.hex(b.copyOfRange(2, 8)); far(k).let { it.open = true; it.rights = b.getOrNull(12)?.toInt()?.and(3) ?: if (b[1].toInt() and 1 != 0) 3 else 0; it.admin = it.rights == 3 || b[1].toInt() and 1 != 0; it.note = if (it.admin) "Intrat ca administrator" else if (it.rights == 1) "Intrat numai pentru citire" else "Intrat" }; answered("Autentificare", k); note("autentificare reușită") }
+            0x86 -> if (b.size >= 8) { val k = MeshCoreProtocol.hex(b.copyOfRange(2, 8)); far(k).let { it.open = false; it.admin = false; it.note = "Parola nu a fost acceptată" }; answered("Autentificare", k); note("autentificare refuzată") }
+            0x87 -> if (b.size > 8) { val k = MeshCoreProtocol.hex(b.copyOfRange(2, 8)); val room = contacts.entries.firstOrNull { it.key.startsWith(k) }?.value?.type == 3; MeshMore.status(b.copyOfRange(8, b.size), room)?.let { s -> far(k).let { it.status = s; it.statusAt = now() } }; answered("Stare", k) }
+            0x89 -> MeshMore.trace(b)?.let { t -> answered("Traseu", tag = t.tag)?.let { far(it.key).trace = t } }
+            0x8c -> if (b.size >= 6) waits.firstOrNull { it.tag == MeshCoreProtocol.i32(b, 2) }?.let { waits -= it; it.answer(b.copyOfRange(6, b.size)) }
+            0x8d -> MeshMore.ways(b)?.let { far(it.key).ways = it; answered("Drumuri", it.key) }
+            0x8e -> MeshMore.found(b, nearTag)?.let { near[it.key.take(16)] = it }
             0x90 -> note("Lista de contacte a nodului este plină")
         }
         changed()
@@ -192,6 +240,7 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     private fun store(c: MeshCoreProtocol.Contact) { if (contacts.size < 2000 || c.key in contacts) { contacts[c.key] = c; discovered -= c.key } }
     private fun incoming(b: ByteArray) {
         val r = MeshFrames.received(b) ?: return; val t = now()
+        if (r.channel == null && r.type == 1) { r.text.lines().filter { it.isNotBlank() }.forEach { far(r.from).line(it) }; Regex("^(?:> ?)?(.*)$").find(r.text.trim())?.let { m -> asking[r.from]?.removeFirstOrNull()?.let { n -> far(r.from).values[n] = m.groupValues[1] } }; note("răspuns la comandă"); return }
         val at = (r.sentAt * 1000).takeIf { it in t - 7 * 86_400_000L..t + 600_000L } ?: t
         if (r.channel != null) {
             val c = channels[r.channel]; val who = r.text.substringBefore(": ", ""); val text = if (who.isBlank()) r.text else r.text.substringAfter(": ")
@@ -199,6 +248,9 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
         } else { val who = if (r.author.isBlank()) "" else contacts.entries.firstOrNull { it.key.startsWith(r.author) }?.value?.name ?: r.author
             add("c:" + r.from, MeshMsg(false, who, r.text, at, r.hops, r.snr)) }
     }
+    /** Settings asked as text come back in order, without their name. */
+    private val asking = hashMapOf<String, ArrayDeque<String>>()
+    fun askSetting(c: MeshCoreProtocol.Contact, name: String) { asking.getOrPut(c.key.take(12)) { ArrayDeque() }.let { it.clear(); it.addLast(name) }; command(c, "get $name") }
     /** Only what describes the link: never who, where or what was written. */
     private fun traffic(chat: String, m: MeshMsg) = note((if (chat.startsWith("h:")) "mesaj primit pe canal" else "mesaj primit direct") + (m.hops?.let { ", $it salturi" } ?: "") + (m.snr?.let { ", SNR $it dB" } ?: "") + ", ${m.text.toByteArray().size} octeți, întârziere ${((now() - m.at) / 1000).coerceAtLeast(0)} s")
     private fun add(chat: String, m: MeshMsg) {
@@ -212,16 +264,18 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
         val frame = runCatching { val c = channel(chat); val p = contact(chat); when { c != null -> MeshCoreProtocol.channel(c.index, s, sec); p != null -> MeshCoreProtocol.direct(p.key, s, sec); else -> return "Destinatarul nu mai este în nod" } }
             .getOrElse { return "Mesaj prea lung: cel mult ${if (chat.startsWith("h:")) 110 else 160} de octeți" }
         val m = MeshMsg(true, "", s, now(), state = MeshMsg.WAITING); add(chat, m)
+        val scope = scopes[chat]; if (scope != null) send(MeshMore.nextRegion(scope))
         send(frame) { r -> when (r?.get(0)?.toInt()) {
             0 -> { m.state = MeshMsg.SENT; note("mesaj pe canal predat nodului") }
             6 -> { m.state = MeshMsg.SENT; if (r.size >= 10) { m.ack = MeshCoreProtocol.hex(r.copyOfRange(2, 6)); m.due = now() + MeshCoreProtocol.u32(r, 6).coerceIn(1000, 120_000) + 5000 } }
             else -> { m.state = MeshMsg.FAILED; note(if (r == null) "Nodul nu a răspuns la mesaj" else refusal(r)) }
         } }
+        if (scope != null) send(MeshMore.nextRegion(null))
         changed(); return null
     }
-    fun save(): String = JSONObject().put("v", 1).put("chats", JSONArray().also { l -> chats.forEach { (id, m) -> l.put(JSONObject().put("id", id).put("n", unread[id] ?: 0).put("m", JSONArray().also { k -> m.forEach { x ->
+    fun save(): String = JSONObject().put("v", 1).put("scopes", JSONObject(scopes.toMap())).put("chats", JSONArray().also { l -> chats.forEach { (id, m) -> l.put(JSONObject().put("id", id).put("n", unread[id] ?: 0).put("m", JSONArray().also { k -> m.forEach { x ->
         k.put(JSONArray().put(if (x.mine) 1 else 0).put(x.who).put(x.text).put(x.at).put(x.hops ?: -1).put(x.snr ?: -99.0).put(x.state)) } })) } }).toString()
-    fun restore(s: String) { val l = JSONObject(s).getJSONArray("chats")
+    fun restore(s: String) { JSONObject(s).optJSONObject("scopes")?.let { o -> o.keys().forEach { k -> scopes[k] = o.getString(k) } }; val l = JSONObject(s).getJSONArray("chats")
         for (i in 0 until l.length()) { val o = l.getJSONObject(i); val id = o.getString("id"); val m = o.getJSONArray("m"); val old = (0 until m.length()).map { k -> val x = m.getJSONArray(k)
             MeshMsg(x.getInt(0) == 1, x.getString(1), x.getString(2), x.getLong(3), x.getInt(4).takeIf { it >= 0 }, x.getDouble(5).takeIf { it > -99 }, x.getInt(6).let { st -> if (st == MeshMsg.WAITING) MeshMsg.FAILED else st }) }
             val fresh = chats[id].orEmpty(); chats[id] = (old + fresh).takeLast(300).toMutableList(); o.optInt("n").takeIf { it > 0 }?.let { unread[id] = (unread[id] ?: 0) + it } } }

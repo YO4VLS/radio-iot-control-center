@@ -59,7 +59,9 @@ class MainActivity : Activity() {
     private val groups = listOf(
         Group("Radio", "radio", listOf(
             Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
+            Module("Mesh","MeshCore și Meshtastic la un loc: mesaje, noduri, hartă","mesh"),
             Module("MeshCore Companion","Mesaje, contacte, canale, hartă, locația mea","mesh"),
+            Module("Meshtastic","Mesaje, noduri, canale, hartă","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
             Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","bars"),
             Module("RF Analyzer","Wi-Fi, Bluetooth, 4G/5G, drone, NFC, 2,4 GHz","signal"),
@@ -67,6 +69,7 @@ class MainActivity : Activity() {
             Module("RoLink Live","Ultimele transmisii • status oficial","headset"),
             Module("Stații la distanță","FT-857 și X6100 • CAT / audio RX","radio"),
             Module("Radio Manager","CAT Yaesu, canale CSV, UV-K5","gear"),
+            Module("Caută indicativ","Unde este, cine îl aude, legături, QRZ, HamQTH, aprs.fi","search"),
             Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","list"),
             Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","mic"),
             Module("Antenna & Propagation Lab","Busolă, teren, diagrama antenei","globe"),
@@ -128,6 +131,8 @@ class MainActivity : Activity() {
     private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
     private var meshPanel:MeshCorePanel?=null
+    private var meshtasticPanel:MeshtasticPanel?=null
+    private var meshPage:MeshPage?=null
     private var diagnosticPhone:PhoneDiagnosticsPanel?=null
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
@@ -170,7 +175,7 @@ class MainActivity : Activity() {
         override fun run(){
             if(!dashboardResumed||homeLive==null)return
             refreshDashboard()
-            dashboardHandler.postDelayed(this,3000)
+            dashboardHandler.postDelayed(this,PowerMode.now(this@MainActivity).homeMs)
         }
     }
     private val goodStatus get()=AppTheme.palette.good
@@ -212,10 +217,10 @@ class MainActivity : Activity() {
     private val sdrPoll=object:Runnable{override fun run(){
         if(!dashboardResumed||screen!="SDR")return
         refreshSdr()
-        sdrPollHandler.postDelayed(this,80)
+        sdrPollHandler.postDelayed(this,sdrPace)
     }}
-    private fun startSdrPoll(){sdrPollHandler.removeCallbacks(sdrPoll);if(dashboardResumed&&screen=="SDR")sdrPollHandler.post(sdrPoll)}
-    private var sdrTick=0
+    private fun startSdrPoll(){sdrPollHandler.removeCallbacks(sdrPoll);sdrPace=PowerMode.now(this).screenMs;if(dashboardResumed&&screen=="SDR")sdrPollHandler.post(sdrPoll)}
+    private var sdrPace=80L;private var sdrTick=0
     private var sdrDevices:(()->Unit)?=null
     private var sdrSync:(()->Unit)?=null
     private var sdrBar:SdrLevelBar?=null
@@ -390,7 +395,7 @@ class MainActivity : Activity() {
         safeClose("Diagnostic SDR"){sdrDiagPanel?.close()};sdrDiagPanel=null
         safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null
         safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
-        safeClose("MeshCore"){meshPanel?.close()};meshPanel=null
+        safeClose("MeshCore"){meshPanel?.close()};meshPanel=null;safeClose("Meshtastic"){meshtasticPanel?.close()};meshtasticPanel=null;safeClose("Mesh"){meshPage?.close()};meshPage=null
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
         safeClose("Acasă"){homeLive?.close()};homeLive=null;homePage=null;homeClock=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
@@ -420,7 +425,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();meshPage?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close()
@@ -428,7 +433,7 @@ class MainActivity : Activity() {
         WeatherData.flush()
         dashboardResumed=false;ownPlace.pause();homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
-        safeClose("MeshCore — pauză"){meshPanel?.pause()}
+        safeClose("MeshCore — pauză"){meshPanel?.pause()};safeClose("Meshtastic — pauză"){meshtasticPanel?.pause()};safeClose("Mesh — pauză"){meshPage?.pause()}
         dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
@@ -449,7 +454,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(e:android.view.KeyEvent):Boolean=passPanel?.key(e)==true||super.dispatchKeyEvent(e)
     override fun onBackPressed() {
         // First inside the module, then along the path that led here, and only then out of the application.
-        if(aprsPanel?.back()==true||meshPanel?.back()==true)return
+        if(aprsPanel?.back()==true||meshPanel?.back()==true||meshtasticPanel?.back()==true||meshPage?.back()==true)return
         val last=path.back()
         if(last==null){if(screen=="Acasă")super.onBackPressed() else navigate("Acasă")}
         else{screen=last.first;AppLog.event(this,"NAV","înapoi: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,last.second)}}}
@@ -483,6 +488,7 @@ class MainActivity : Activity() {
         ui.action("Permisiune poziție"){OwnPlace.permissionResult(this,ownPlace,requestCode)}
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiune cameră"){CodeScanner.permissionResult(this,requestCode)}
+        ui.action("Permisiuni Meshtastic"){meshtasticPanel?.permissionResult(requestCode);meshPage?.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
@@ -522,10 +528,38 @@ class MainActivity : Activity() {
         if(showLabel){setPadding(dp(14),0,dp(16),0);addView(text(label,14f,if(active)accent else fg).apply{setPadding(dp(8),0,0,0)})}
         setOnClickListener{ui.action(label,tap)}
     }
-    private fun lookup(call:String){CallLookup(this,{key->navigate("APRS");aprsPanel?.showOnMap(key)},{to->navigate("APRS");aprsPanel?.write(to)}).open(call)}
+    private fun lookup(call:String){CallLookup(this,{key->navigate("APRS");aprsPanel?.showOnMap(key)},{to->navigate("APRS");aprsPanel?.write(to)}).open(call,true)}
+    private val menuRight get()=prefs.getBoolean("menuRight",false)
+    private fun menuGroups()=HomeOrder.normalize(groups.map{it.name},MenuOrder.read(this,"menuGroups")).mapNotNull{n->groups.firstOrNull{it.name==n}}
+    private fun menuModules(g:Group)=HomeOrder.normalize(g.modules.map{it.name},MenuOrder.read(this,"menuOrder")).mapNotNull{n->g.modules.firstOrNull{it.name==n}}
+    /** Right click, or a long press, on an entry of the side menu. */
+    private fun menuOn(v:View,name:String,key:String,order:()->List<String>){
+        fun show():Boolean{
+            val m=PopupMenu(this,v)
+            fun item(s:String,f:()->Unit)=m.menu.add(s).setOnMenuItemClickListener{ui.action("Meniu",f);true}
+            fun go(by:Int){val all=MenuOrder.read(this,key);val mine=MenuOrder.step(order(),name,by);MenuOrder.write(this,key,all.filter{it !in mine}+mine);draw()}
+            if(key=="menuOrder")item("Deschide"){navigate(name)}
+            item("Mută mai sus"){go(-1)};item("Mută mai jos"){go(1)};item("Mută primul"){go(-1000)};item("Mută ultimul"){go(1000)}
+            item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
+            item(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul"){toggleSidebar()}
+            m.show();return true
+        }
+        v.isContextClickable=true;v.setOnContextClickListener{show()};v.setOnLongClickListener{show()}
+    }
+    /** A right click that no control has used. */
+    override fun onGenericMotionEvent(event:android.view.MotionEvent):Boolean{
+        if(event.actionMasked!=android.view.MotionEvent.ACTION_BUTTON_PRESS||event.actionButton!=android.view.MotionEvent.BUTTON_SECONDARY)return super.onGenericMotionEvent(event)
+        val top=window.decorView as? FrameLayout?:return false
+        val spot=View(this);top.addView(spot,FrameLayout.LayoutParams(1,1).apply{leftMargin=event.x.toInt();topMargin=event.y.toInt()})
+        val m=PopupMenu(this,spot);fun item(s:String,f:()->Unit)=m.menu.add(s).setOnMenuItemClickListener{ui.action("Meniu",f);true}
+        item("Înapoi"){@Suppress("DEPRECATION")onBackPressed()};item("Acasă"){navigate("Acasă")};item("Caută un modul sau un indicativ"){searchModules()};item("Notează o problemă"){reportProblem()};item("Copiază tot jurnalul"){copyDiagnostics()}
+        if(wide)item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
+        item("Accesibilitate și setări"){navigate("Setări")}
+        m.setOnDismissListener{top.removeView(spot)};spot.post{runCatching{m.show()}.onFailure{top.removeView(spot)}};return true
+    }
     private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
     private fun searchModules(){
-        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"+if(m.name=="Sateliți și QO-100")" q100 qo100 es'hail" else ""}+("Setări" to "temă culoare aspect DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
+        val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"+if(m.name=="Sateliți și QO-100")" q100 qo100 es'hail" else ""}+("Setări" to "temă culoare aspect accesibilitate contrast stângaci baterie performanță consum DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
         fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
         var shown=all.map{it.first};val seek="Caută indicativul "
         val names=ArrayAdapter(this,android.R.layout.simple_list_item_1,shown.toMutableList())
@@ -592,20 +626,24 @@ class MainActivity : Activity() {
         tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
         tool("Setări","gear","nav:Setări",screen=="Setări"){navigate("Setări")}
         if(wide)tool("Închide","power","action:exit",false){exitApp()}
+        // For a left hand the tools stand before the name.
+        if(AppTheme.leftHand&&!wide){val tools=(0 until header.childCount).map{header.getChildAt(it)}.filter{it.tag!=null};tools.forEachIndexed{i,v->header.removeView(v);header.addView(v,i)}}
         put(root,header,12)
+        var menuBar:Pair<View,LinearLayout.LayoutParams>?=null
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
             val collapsed=sidebarCollapsed||(screen=="SDR"||screen=="APRS")&&resources.configuration.screenWidthDp<1000
             fun side(label:String,icon:String,active:Boolean,destination:String)=navItem(if(collapsed)"" else label,icon,active,true,destination).apply{contentDescription=label;tooltipText=label;minimumHeight=dp(44)}
             val nav=col().apply{background=ui.shape(panel,20,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
             put(nav,side("Acasă","home",screen=="Acasă","Acasă"),4)
-            groups.forEach { group ->
+            menuGroups().forEach { group ->
                 if(collapsed)put(nav,View(this).apply{setBackgroundColor(ui.stroke);minimumHeight=dp(1)},6)
-                else put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f},2)
-                group.modules.forEach { m -> put(nav,side(m.name,m.icon,screen==m.name,m.name),2) }
+                else put(nav,text(group.name.uppercase(),11f,muted,true).apply{setPadding(dp(12),dp(12),dp(4),dp(4));letterSpacing=.08f;tag="menu:group:${group.name}";menuOn(this,group.name,"menuGroups"){menuGroups().map{it.name}}},2)
+                menuModules(group).forEach { m -> put(nav,side(m.name,m.icon,screen==m.name,m.name).apply{menuOn(this,m.name,"menuOrder"){menuModules(group).map{it.name}}},2) }
             }
             val sidebar=ScrollView(this).apply{isFillViewport=true;isVerticalScrollBarEnabled=false;addView(nav)}
-            frame.addView(sidebar,LinearLayout.LayoutParams(dp(if(collapsed)66 else 232),-1).apply{rightMargin=dp(18)})
+            menuBar=sidebar to LinearLayout.LayoutParams(dp(if(collapsed)66 else 232),-1).apply{if(menuRight)leftMargin=dp(18) else rightMargin=dp(18)}
+            if(!menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=false}
@@ -613,10 +651,10 @@ class MainActivity : Activity() {
         footer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE;setPadding(0,dp(4),0,dp(4))}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(footer,LinearLayout.LayoutParams(-1,-2))}
         frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
+        if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         if(!wide) {
             val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
-            nav.addView(navItem("Acasă","home",screen=="Acasă",false,"Acasă"),LinearLayout.LayoutParams(0,-2,1f))
-            groups.forEach{g->nav.addView(navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g)),LinearLayout.LayoutParams(0,-2,1f))}
+            (listOf(navItem("Acasă","home",screen=="Acasă",false,"Acasă"))+groups.map{g->navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g))}).let{if(AppTheme.leftHand)it.reversed() else it}.forEach{nav.addView(it,LinearLayout.LayoutParams(0,-2,1f))}
             frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
         }
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);root.requestApplyInsets()
@@ -640,6 +678,8 @@ class MainActivity : Activity() {
                     networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
                     networkPanel?.render()
                 }
+                "Mesh" -> {meshPage=MeshPage(this,body,::navigate);meshPage?.render()}
+                "Meshtastic" -> {meshtasticPanel=MeshtasticPanel(this,body,footer);meshtasticPanel?.render()}
                 "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")},::aprsReceiver,::prepareTx);aprsPanel?.render()}
                 "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
@@ -647,6 +687,7 @@ class MainActivity : Activity() {
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
                 "Radio Manager" -> {radioManagerPanel=RadioManagerPanel(this,body);radioManagerPanel?.render()}
+                "Caută indicativ" -> CallPage(this,body,::lookup).render()
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn,::navigate);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
@@ -683,6 +724,8 @@ class MainActivity : Activity() {
                         draw()
                         (body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
                     }.render()
+                    fun again(){val y=(body.parent as? ScrollView)?.scrollY?:0;draw();(body.parent as? ScrollView)?.let{x->x.post{x.scrollTo(0,y)}}}
+                    val comfort=ComfortPanel(this,body,::again);set.section("Accesibilitate"){comfort.access()};set.section("Consum"){comfort.power()}
                     set.section("Alerte"){AlertsCard(this,body,AlertKind.entries,false).render()}
                     set.section("Permisiuni"){set.permissions()}
                     set.section("Spațiu"){val c=ui.card(body,"Spațiu și înregistrări");put(c,text("Vezi cât ocupă aplicația și ștergi ce nu mai îți trebuie.",13f,muted),6);put(c,button("Deschide"){navigate("Înregistrări și spațiu")}.apply{tag="set:library"})}
@@ -754,6 +797,7 @@ class MainActivity : Activity() {
         .putExtra(android.content.Intent.EXTRA_TITLE,"jurnal-radio-iot-${java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.ROOT).format(java.util.Date())}.txt"),LOG_OUT)
     private fun diagnostics() {
         title("Jurnal beta","Versiune ${appVersion(this)} beta. Jurnalul rămâne pe telefon; îl trimiți numai tu.")
+        put(body,ui.button("Copiază tot jurnalul",ButtonKind.PRIMARY){copyDiagnostics()}.apply{tag="log:copy"},10)
         val problems=AppLog.problems(this);val errors=CrashJournal.read(this)
         val s=card(body,if(problems.isEmpty())"Nicio problemă notată în această versiune" else if(problems.size==1)"O problemă în această versiune" else "${problems.size} feluri de probleme în această versiune")
         fun forget(p:AppLog.Problem)=AlertDialog.Builder(this).setTitle(if(p.area==AppLog.MINE)"Ștergi nota?" else "Ștergi problema?").setMessage(p.text.take(200)).setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->AppLog.forget(this,p);draw()}.show()
@@ -764,7 +808,6 @@ class MainActivity : Activity() {
         if(found.size>8)put(s,text("Restul de ${found.size-8} sunt în raport.",12f,muted),6)
         put(s,button("Notează o problemă"){reportProblem()}.apply{tag="log:report"},4)
         put(s,ui.button("Trimite raportul",ButtonKind.PRIMARY){shareDiagnostics()},4)
-        put(s,button("Copiază tot jurnalul"){copyDiagnostics()}.apply{tag="log:copy"},4)
         put(s,ui.button("Salvează ca fișier",ButtonKind.NORMAL){saveDiagnostics()})
         put(s,text("Parolele, pozițiile, adresele MAC, IP și e-mail sunt mascate. Raportul poate conține indicative, nume de dispozitive și ce scrii tu; citește-l înainte de a-l trimite.",12f,muted),0)
         val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
@@ -974,7 +1017,8 @@ class MainActivity : Activity() {
         homePage?.now(listOfNotNull(
             if(ss.active)NowItem("SDR","%.4f MHz · ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6)+if(ss.playing)"" else " · fără sunet"){SdrPlayback.stop(this);dashboardHandler.postDelayed({refreshDashboard()},400)} else null,
             if(AprsTrackerState.active)NowItem("APRS",v("aprs")+" · "+AprsTrackerState.gpsStatus) else null,
-            if(MeshHub.slots.any{it.loaded})NowItem("MeshCore Companion",v("meshcore")+" · "+d("meshcore")) else null))
+            if(MeshHub.slots.any{it.loaded})NowItem("MeshCore Companion",v("meshcore")+" · "+d("meshcore")) else null,
+            MeshtasticHub.slots.filter{it.loaded}.takeIf{it.isNotEmpty()}?.let{l->NowItem("Meshtastic",l.joinToString(", "){it.node.peers[it.node.me]?.title.orEmpty()}+" · "+l.sumOf{it.node.unread.values.sum()}.let{if(it>0)"$it noi" else "conectat"})}))
         live.show("SDR",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(Locale.ROOT,ss.tuned/1e6) else "Oprit",if(ss.active)goodStatus else muted)
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
         live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} Bluetooth"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
@@ -996,7 +1040,7 @@ class MainActivity : Activity() {
         val date=text("",20f,fg,true).apply{tag="home:date"};val clock=text("",13f,muted).apply{tag="home:clock";fontFeatureSettings="tnum"};homeClock=date to clock
         put(body,row().apply{gravity=Gravity.CENTER_VERTICAL
             addView(LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(date);addView(clock)},LinearLayout.LayoutParams(0,-2,1f))
-            if(!wide)addView(iconButton("Închide","power","action:exit",false,true){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
+            if(!wide)addView(iconButton("Închide","power","action:exit",false,resources.displayMetrics.widthPixels>=dp(300)){exitApp()},LinearLayout.LayoutParams(-2,dp(44)).apply{leftMargin=dp(8)})},10)
         if(CrashJournal.read(this).isNotBlank())put(body,button("Există erori în jurnal • vezi jurnalul beta"){navigate("Diagnostice")},10)
         val (page,live)=openCards();put(body,page.now,0);put(body,page.weather(live),8);WhereCard(this,ui,body,::navigate){OwnPlace.ask(this,ownPlace)}
         val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="home:grid"};put(body,grid,4);homeTiles(grid)

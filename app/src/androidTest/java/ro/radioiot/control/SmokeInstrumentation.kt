@@ -267,7 +267,7 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("placeAsked",true).putBoolean("satGps",false).putBoolean("satAuto",false).commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
-            val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
+            val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","Mesh","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
                 "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
@@ -275,6 +275,8 @@ class SmokeInstrumentation : Instrumentation() {
             fun assertHealthy(){
                 check(find(viewRoot()){it is TextView && (it.text.toString()=="Modul indisponibil" || it.text.toString().startsWith("Radio & IoT • recuperare"))}==null){"Module or startup fallback rendered"}
             }
+            // A check box without its own click listener answers false to performClick although it changes.
+            fun tick(tag:String){runOnMainSync{val x=find(viewRoot()){it.tag==tag} as? android.widget.CheckBox?:error("Missing check box: $tag");val was=x.isChecked;x.performClick();check(x.isChecked!=was){"Check box did not change: $tag"};assertHealthy()};waitForIdleSync()}
             fun click(tag:String) {
                 runOnMainSync {
                     val v=find(viewRoot()){it.tag==tag}?:error("Missing navigation: $tag")
@@ -321,6 +323,7 @@ class SmokeInstrumentation : Instrumentation() {
             for((page,text) in listOf(3 to "Remote ID",4 to "NFC",5 to "HackRF")){click("rf:tab:$page")
                 runOnMainSync{assertHealthy();check(find(viewRoot()){it is TextView&&text in it.text}!=null){"RF page $page is empty"}
                     if(page==4)check((find(viewRoot()){it.tag=="nfc:status"} as TextView).text.isNotBlank()){"NFC state missing"}}}
+            click("rf:tab:3");runOnMainSync{check((find(viewRoot()){it.tag=="drone:state"} as TextView).text.toString()=="Căutare oprită"){"Drone search state"};check(find(viewRoot()){it is TextView&&"nu poate găsi drone militare" in it.text}!=null){"Drone guide"}};click("rf:tab:5")
             click("band24:start");runOnMainSync{val t=(find(viewRoot()){it.tag=="band24:status"} as TextView).text.toString();check("HackRF" in t){"Missing HackRF message: $t"}}
             click("rf:tab:1")
             click("nav:Acasă")
@@ -471,7 +474,16 @@ class SmokeInstrumentation : Instrumentation() {
             Library.items(targetContext).forEach{it.file.delete()};RxRecorder.start(targetContext,"Proba smoke");repeat(4){RxRecorder.feed(ShortArray(48000){i->(i%200*50).toShort()})};Thread.sleep(500);RxRecorder.stop();waitFor("recording closed"){RxRecorder.last.startsWith("Înregistrare oprită")}
             check(Library.items(targetContext).single().size==44L+4*96000){"Recording size"};click("nav:Setări");click("set:library");waitFor("recordings"){find(viewRoot()){it.tag=="lib:item:0"}!=null};click("lib:item:0");shows("lib:play","Ascultă");click("lib:delete")
             waitFor("delete question"){windows().any{w->find(w){(it as? TextView)?.text?.toString()=="Șterge"&&it.id==android.R.id.button1}!=null}};check(Library.items(targetContext).size==1){"Deleted without agreement"};runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
-            waitFor("recording deleted"){Library.items(targetContext).isEmpty()};waitFor("empty list"){find(viewRoot()){it.tag=="lib:empty"}!=null};click("nav:Acasă");click("module:Sateliți și QO-100")
+            waitFor("recording deleted"){Library.items(targetContext).isEmpty()};waitFor("empty list"){find(viewRoot()){it.tag=="lib:empty"}!=null};click("nav:Acasă")
+            // A simulated Meshtastic node: connecting reads it and transmits nothing.
+            val meshServer=java.net.ServerSocket(0);val meshSeen=java.util.Collections.synchronizedList(ArrayList<PbIn>())
+            Thread{val k=try{meshServer.accept()}catch(e:Exception){return@Thread};runCatching{val o=k.getOutputStream();val framer=MtFramer();val b=ByteArray(600)
+                fun put(m:PbOut){o.write(MtFramer.frame(m.done()));o.flush()}
+                while(true){val n=k.getInputStream().read(b);if(n<0)break;framer.feed(b.copyOf(n)){x->val m=PbIn(x);meshSeen+=m;if(m.has(3)){put(PbOut().msg(3,PbOut().int(1,1000)));put(PbOut().msg(4,PbOut().int(1,2000).msg(2,PbOut().data(2,"Nod Test".toByteArray()))));put(PbOut().msg(5,PbOut().msg(6,PbOut().int(1,1).int(7,3).int(8,3).int(9,1))));put(PbOut().msg(10,PbOut().msg(2,PbOut().data(2,byteArrayOf(1))).int(3,1)));put(PbOut().int(7,m.int(3)))}}}};runCatching{k.close()}}.start()
+            targetContext.getSharedPreferences("meshtastic",0).edit().putInt("way",2).putString("host","127.0.0.1").putString("port","${meshServer.localPort}").commit()
+            click("module:Meshtastic");click("mt:tcp");waitFor("Meshtastic node"){find(viewRoot()){it.tag=="mt:me"}!=null};shows("mt:me","Europa, 868 MHz");click("mt:tab:1");waitFor("Meshtastic peers"){find(viewRoot()){it.tag=="mt:peer:!000007d0"}!=null}
+            click("mt:settings");click("mt:sec:6");waitFor("Meshtastic settings"){find(viewRoot()){it.tag=="mt:save"}!=null};shows("mt:f:6:8","3");click("mt:back");click("mt:back")
+            click("nav:Acasă");click("module:Mesh");waitFor("common page"){find(viewRoot()){it.tag=="mx:node:mt0"}!=null};click("mx:tab:1");click("mx:tab:2");click("mx:node:mt0");click("mt:tab:0");click("mt:settings");check(MeshBook.all(targetContext).any{it.kind==MeshKind.TASTIC&&it.band=="868 MHz"}){"node not remembered"};click("mt:drop");waitFor("Meshtastic closed"){find(viewRoot()){it.tag=="mt:status"}!=null};check(meshSeen.none{it.has(1)}){"Transmission without the owner"};runCatching{meshServer.close()};targetContext.getSharedPreferences("meshtastic",0).edit().clear().commit();click("nav:Acasă");click("module:Sateliți și QO-100")
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
                 // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
@@ -636,6 +648,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("sonde:prepare");runOnMainSync{assertHealthy();check(sdrShows("402.7")){"Radiosonde preset frequency"};check(!SdrPlayback.snapshot.active)}
             click("nav:Acasă");click("module:Diagnostice")
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
+            runOnMainSync{val c=find(viewRoot()){it.tag=="log:copy"}!!;val first=IntArray(2);c.getLocationOnScreen(first);val p=IntArray(2);find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.getLocationOnScreen(p);check(p[1]==0||first[1]<p[1]){"The copy button is not first"}}
             click("log:copy")
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
@@ -710,8 +723,22 @@ class SmokeInstrumentation : Instrumentation() {
                 if(!AppTheme.desktop&&x!=ThemeMode.AUTO)check(AppTheme.palette==AppTheme.resolve(x,ThemeAccent.MINT,true,false,true)){"Theme not applied: ${x.id}"}
                 click("nav:Acasă");click("module:SDR");click("nav:Setări")
             }
-            for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");click("nav:Setări")}
-            homePrefs.edit().remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
+            for(n in AppTheme.scales){click("scale:$n");check(AppTheme.scale==n){"Interface size not applied: $n"};click("nav:Acasă");runOnMainSync{check((find(viewRoot()){it.tag=="nav:MQTT"}!=null)!=(find(viewRoot()){it.tag=="nav:group:Radio"}!=null)){"No menu, or two, at $n"}};click("nav:Setări")}
+            // The largest text may leave too little room for the side menu; the pages must then be reachable from the bottom.
+            click("nav:Acasă");click("nav:Setări");click("scale:100");check(AppTheme.scale==100)
+            // Accessibility and power: every choice is applied at once and undone.
+            tick("comfort:strongContrast");check(AppTheme.palette.outlines&&AppTheme.palette.muted==AppTheme.palette.fg){"High contrast"};tick("comfort:strongContrast")
+            tick("comfort:boldText");check(AppTheme.bold);tick("comfort:boldText");tick("comfort:leftHand");check(AppTheme.leftHand)
+            runOnMainSync{val home=find(viewRoot()){it.tag=="nav:Acasă"};val set=find(viewRoot()){it.tag=="action:settings"||it.tag=="nav:Setări"};check(home!=null||set!=null){"Left-handed page"}}
+            click("nav:Acasă");click("nav:Setări");tick("comfort:leftHand");check(!AppTheme.leftHand)
+            for(m in PowerMode.entries.reversed()){click("power:${m.id}");check(PowerMode.now(a)==m){"Power mode ${m.id}"}};click("power:normal")
+            if(a.resources.configuration.screenWidthDp>=760){
+                fun x():Int{val p=IntArray(2);runOnMainSync{find(viewRoot()){it.tag=="nav:MQTT"}!!.getLocationOnScreen(p)};return p[0]}
+                val left=x();tick("comfort:menuRight");check(x()>left+300){"Menu did not move to the right"};tick("comfort:menuRight");check(x()==left)
+            }
+            // Callsign page: a wrong callsign asks nothing from the internet.
+            click("nav:Acasă");click("module:Caută indicativ");runOnMainSync{assertHealthy();check(find(viewRoot()){it.tag=="call:key:hamqth"}!=null&&find(viewRoot()){it.tag=="call:field"}!=null){"Callsign page"}};click("call:go");runOnMainSync(::assertHealthy);click("nav:Setări")
+            homePrefs.edit().remove("powerMode").remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
             click("nav:Acasă")
             if(a.resources.configuration.screenWidthDp>=760){
                 click("action:sidebar");click("nav:MQTT");click("action:sidebar");click("nav:Acasă")
@@ -730,7 +757,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 35 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 38 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

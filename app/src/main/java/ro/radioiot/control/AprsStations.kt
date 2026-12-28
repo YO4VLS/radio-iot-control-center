@@ -72,6 +72,24 @@ data class AprsFilter(val query: String = "", val source: String? = null, val ma
 }
 
 /** Observed track: ignores repeats and keeps a bounded number of points. */
+/** Finding whose track was touched, and what is known about it. */
+object AprsTrack {
+    /** Distance from a touched place to the nearest piece of a drawn line, with the index of the closer end. */
+    fun nearest(line: List<Pair<Float, Float>>, x: Float, y: Float): Pair<Float, Int>? { var best: Pair<Float, Int>? = null
+        for (i in 1 until line.size) { val (ax, ay) = line[i - 1]; val (bx, by) = line[i]; val dx = bx - ax; val dy = by - ay; val n = dx * dx + dy * dy; val t = if (n == 0f) 0f else (((x - ax) * dx + (y - ay) * dy) / n).coerceIn(0f, 1f)
+            val d = kotlin.math.hypot(x - ax - t * dx, y - ay - t * dy); if (best == null || d < best.first) best = d to if (t < .5f) i - 1 else i }
+        return best }
+    fun km(l: List<AprsPosition>) = l.zipWithNext().sumOf { (a, b) -> AprsProtocol.distance(a.lat, a.lon, b.lat, b.lon) }
+    private fun clock(t: Long, z: java.util.TimeZone, now: Long): String { fun f(p: String): java.text.SimpleDateFormat { return java.text.SimpleDateFormat(p, java.util.Locale.ROOT).apply { timeZone = z } }; return f(if (f("yyyyMMdd").format(t) == f("yyyyMMdd").format(now)) "HH:mm" else "dd.MM HH:mm").format(t) }
+    private fun length(v: Double) = if (v < 10) String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ',') + " km" else "${Math.round(v)} km"
+    /** "12 poziții · 34 km · 14:02–15:10" */
+    fun words(l: List<AprsPosition>, now: Long, z: java.util.TimeZone = java.util.TimeZone.getDefault()): String { if (l.size < 2) return ""; val t = l.map { it.at }.filter { it > 0 }
+        return listOfNotNull("${l.size} poziții", length(km(l)), if (t.size < 2) null else clock(t.first(), z, now) + "–" + clock(t.last(), z, now)).joinToString(" · ") }
+    /** What was heard at one place of the track. */
+    fun point(l: List<AprsPosition>, i: Int, now: Long, z: java.util.TimeZone = java.util.TimeZone.getDefault()): String { val p = l.getOrNull(i) ?: return ""
+        return listOfNotNull("poziția ${i + 1} din ${l.size}", if (p.at > 0) "la " + clock(p.at, z, now) else null, p.speedKnots?.takeIf { it > 0 }?.let { "${Math.round(it * 1.852)} km/h" }).joinToString(", ") }
+}
+
 fun appendTrail(trail: List<AprsPosition>, next: AprsPosition, limit: Int = 60): List<AprsPosition> {
     val last = trail.lastOrNull()
     if (last != null && abs(last.lat - next.lat) < 1e-5 && abs(last.lon - next.lon) < 1e-5) return trail
