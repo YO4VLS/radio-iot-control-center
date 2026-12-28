@@ -26,7 +26,7 @@ object HomePlan {
             "Ce semnale sunt în jur" to listOf("RF Analyzer")),
         "Instrumente" to listOf(
             "Echipamentele mele" to listOf("Echipamente", "Coduri QR", "Diagnostic SDR", "Instrumente RF"),
-            "USB, terminal și firmware" to listOf("USB diagnostic", "USB Serial", "Consolă TCP", "Firmware"),
+            "USB, terminal și firmware" to listOf("USB Analyzer", "USB Serial", "Consolă TCP", "Firmware"),
             "Telefon și aplicație" to listOf("Diagnostic telefon", "Diagnostice", "Baze de date", "Plan dezvoltare")))
     /** Every module appears exactly once; one without a section is listed at the end. */
     fun sections(group: String, modules: List<String>): List<Pair<String, List<String>>> {

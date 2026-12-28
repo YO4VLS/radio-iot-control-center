@@ -25,7 +25,7 @@ object MassStorageBot {
         require(size%512==0L){"Imagine nealiniată la sectoare"};return Image(size,hex(digest.digest()))
     }
 }
-/** SCSI direct-access removable, one LUN, BOT only. Never force-claims a mounted drive. */
+/** SCSI direct-access removable, one LUN, BOT only. The caller has checked that Android uses no removable volume; its idle kernel driver is detached here and comes back at close. */
 class UsbSdWriter private constructor(private val conn:UsbDeviceConnection,private val iface:UsbInterface,private val epIn:UsbEndpoint,private val epOut:UsbEndpoint):Closeable{
     data class Medium(val name:String,val block:Int,val blocks:Long){val bytes get()=blocks*block}
     private var seq=1;@Volatile private var closed=false
@@ -60,7 +60,7 @@ class UsbSdWriter private constructor(private val conn:UsbDeviceConnection,priva
             val eps=(0 until f.endpointCount).map{f.getEndpoint(it)}.filter{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK}
             val input=eps.singleOrNull{it.direction==UsbConstants.USB_DIR_IN}?:error("Bulk IN absent");val output=eps.singleOrNull{it.direction==UsbConstants.USB_DIR_OUT}?:error("Bulk OUT absent")
             val c=manager.openDevice(d)?:error("Permisiune USB absentă")
-            try{check(c.claimInterface(f,false)){"Unitate ocupată. Demonteaz-o (Eject) în Android; nu forțez accesul"};val lun=ByteArray(1);val r=c.controlTransfer(0xa1,0xfe,0,f.id,lun,1,1000);require(r<0||r==1&&lun[0].toInt()==0){"Numai un singur LUN"};return UsbSdWriter(c,f,input,output)}catch(e:Exception){c.close();throw e}
+            try{check(c.claimInterface(f,true)){"Unitate ocupată de altă aplicație"};val lun=ByteArray(1);val r=c.controlTransfer(0xa1,0xfe,0,f.id,lun,1,1000);require(r<0||r==1&&lun[0].toInt()==0){"Numai un singur LUN"};return UsbSdWriter(c,f,input,output)}catch(e:Exception){c.close();throw e}
         }
     }
 }
