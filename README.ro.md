@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română, pentru rad
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă: v0.67.0 (build 72)
+## Sursa curentă: v0.68.0 (build 73)
+USB Analyzer arată capacitatea și spațiul liber ale unui disc USB și îl poate formata și ejecta fără setările Android. Discurile numai UAS cer în continuare setările. Neîncercat cu un disc real.
+
+### Versiunea anterioară: v0.67.0 (build 72)
 Meshtastic și MeshCore se folosesc complet din aplicație: mesaje, noduri, hartă, toate setările, trasee, administrarea nodurilor la distanță. Pagina nouă „Mesh” le pune la un loc. Pot fi conectate deodată câte două noduri din fiecare, de exemplu pe 433 și 868 MHz; aplicația le ține minte și le reconectează. Vocea din casca Bluetooth poate ajunge la stațiile cu sunet prin USB. Verificat numai cu noduri simulate.
 
 ### Versiunea anterioară: v0.64.0 (build 69)

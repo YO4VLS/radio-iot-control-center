@@ -44,44 +44,69 @@ object DiskJob { @Volatile var running = false; private set
     private fun show(s: String, p: Int) { if (stop && !writing) throw InterruptedException(); step = s; part = p; tell() }
     fun cancel() { stop = true; if (!writing) step = "Se oprește…"; tell() }
 
-    /** Android must have let go of every removable volume; otherwise two systems would write to the same disk. */
-    fun mounted(c: Context): Boolean = c.getSystemService(StorageManager::class.java).storageVolumes.any { it.isRemovable && it.state in listOf("mounted", "mounted_ro", "checking") }
+    /** USB name of the disk ejected here; it stays invisible for Android until it is plugged in again. */
+    @Volatile var ejected = ""; private set
+    fun mounted(c: Context): Boolean = state(c, "mounted", "mounted_ro", "checking")
+    private fun state(c: Context, vararg s: String) = c.getSystemService(StorageManager::class.java).storageVolumes.any { it.isRemovable && it.state in s }
+    /** Asks Android to finish every pending write. False when that cannot be confirmed. */
+    internal fun settle(seconds: Int = 120): Boolean = runCatching { val p = ProcessBuilder("/system/bin/sync").redirectErrorStream(true).start(); try { p.waitFor(seconds.toLong(), java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0 } finally { p.destroy() } }.getOrDefault(false)
+    /** Takes the disk from Android. Its driver is detached by the claim, which fails if anything else holds the disk. */
+    private fun take(c: Context, d: UsbDevice): UsbDisk { check(!state(c, "checking", "ejecting")) { "Android lucrează acum cu discul. Așteaptă câteva secunde și încearcă din nou." }
+        if (mounted(c)) { step = "Aștept ca Android să termine de scris"; part = 50; tell(); check(settle()) { "Android nu a confirmat că a terminat de scris. Nu am atins discul. Așteaptă sfârșitul copierilor sau folosește Eject din setările de stocare." } }
+        return UsbDisk.open(c.getSystemService(UsbManager::class.java), d) }
 
     private fun start(c: Context, name: String, writes: Boolean, work: (Context) -> Unit) { if (running) return; running = true; writing = writes; stop = false; title = name; step = "Pornesc"; part = 0; error = ""; note = ""; val app = c.applicationContext; tell()
         Thread({ var problem = ""; try { work(app) } catch (e: InterruptedException) { note = "Oprit de tine." } catch (e: OutOfMemoryError) { problem = "Telefonul nu are destulă memorie pentru acest disc." } catch (e: Throwable) { problem = (e.message ?: e.javaClass.simpleName).trimEnd('.') + "." }
             error = problem; AppLog.event(app, "STOCARE", "$name • " + if (problem.isNotEmpty()) "eroare: $problem" else if (note.isNotEmpty()) note else "gata"); if (e2(problem)) release(); running = false; writing = false; if (leaving) release(); tell() }, "RadioIoT-disk").start() }
     /** After a lost connection the old handle is useless. */
     private fun e2(s: String) = listOf("nu mai răspunde", "Răspuns USB", "Legătura a fost").any { it in s }
-    fun release() { val d = disk; disk = null; device = ""; slots = emptyList(); slot = null; map = null; volumes = emptyMap(); smart = null; smartAsked = false; tests = emptyList(); if (d != null) Thread { runCatching { d.close() } }.start() }
+    fun release() { val d = disk; forget(); if (d != null) Thread { runCatching { d.close() } }.start() }
+    private fun forget() { disk = null; device = ""; slots = emptyList(); slot = null; map = null; volumes = emptyMap(); smart = null; smartAsked = false; tests = emptyList() }
     /** The cable was pulled out. */
-    fun gone(name: String) { if (name.isNotEmpty() && name == device) { val was = running && writing; runCatching { disk?.close() }; if (!running) { release(); error = "Discul a fost scos." }; if (was) error = "Discul a fost scos în timpul scrierii."; tell() } }
-    private fun guard(c: Context) = check(!mounted(c)) { "Android folosește un disc extern. Scoate-l întâi din Setări, Stocare." }
+    fun gone(name: String) { if (name.isNotEmpty() && name == ejected) { ejected = ""; if (!running) { note = ""; tell() } }; if (name.isNotEmpty() && name == device) { val was = running && writing; runCatching { disk?.close() }; if (!running) { release(); error = "Discul a fost scos." }; if (was) error = "Discul a fost scos în timpul scrierii."; tell() } }
+    /** Writes everything, stops the disk and leaves it free to be unplugged. [d] null means the disk opened here. */
+    fun eject(c: Context, d: UsbDevice?) { if (running) return; val held = disk?.takeIf { d == null || d.deviceName == device }; if (held == null) { if (d == null) return; release() }; val name = d?.deviceName ?: device; leaving = false
+        // A disk may leave the bus by itself when it stops; that must not look like a cable pulled out.
+        start(c, "Ejectez discul", true) { app -> val x = held ?: take(app, d!!); device = ""; try { step = "Golesc memoria discului"; part = 600; tell(); x.eject() } catch (e: Throwable) { if (held == null) x.close() else device = name; throw e }; x.leave(); forget(); ejected = name
+            note = "Discul este ejectat. Îl poți scoate acum. Ca să-l folosești din nou, scoate-l și conectează-l." } }
 
-    fun open(c: Context, d: UsbDevice) { release(); leaving = false; start(c, "Deschid discul", false) { app -> guard(app); val x = UsbDisk.open(app.getSystemService(UsbManager::class.java), d); try { slots = x.slots() } catch (e: Throwable) { x.close(); throw e }; disk = x; device = d.deviceName
+    fun open(c: Context, d: UsbDevice) { release(); leaving = false; start(c, "Deschid discul", false) { app -> val used = mounted(app); val x = take(app, d); try { slots = x.slots() } catch (e: Throwable) { x.close(); throw e }; disk = x; device = d.deviceName; if (used) note = "Android folosea discul până acum. De aceea, la verificare poate apărea că nu a fost scos corect."
             slots.singleOrNull { it.count > 0 }?.let { x.choose(it); slot = it; look() } } }
     fun choose(c: Context, s: UsbDisk.Slot) { val x = disk ?: return; start(c, "Citesc discul", false) { x.choose(s); slot = s; volumes = emptyMap(); tests = emptyList(); smart = null; smartAsked = false; look() } }
     private fun look() { map = null; show("Citesc tabela de partiții", 200); map = DiskReader.map(disk!!) }
     fun check(c: Context, p: DiskPart) { val x = disk ?: return; start(c, "Verific partiția ${p.number}", false) { val r = VolumeChecker.check(x.part(p.start, p.count), p.fs) { s, k -> show(s, k) }; volumes = volumes + (p.number to r); AppLog.event(it, "STOCARE", "${r.fs} • ${r.findings.joinToString("; ") { f -> f.title }}") } }
     /** [p] null means the partition table itself. Old content is saved on the phone before anything is written. */
     fun repair(c: Context, p: DiskPart?, fixes: List<Fix>) { val x = disk ?: return; val s = slot ?: return; if (fixes.isEmpty()) return
-        start(c, "Repar ${if (p == null) "tabela de partiții" else "partiția ${p.number}"}", true) { app -> guard(app); same(x, s); val st = p?.start ?: 0L; val n = p?.count ?: x.count; val w = x.part(st, n); val o = Overlay(w); show("Pregătesc schimbările", 100); fixes.forEach { it.run(o) }; val d = o.diff()
+        start(c, "Repar ${if (p == null) "tabela de partiții" else "partiția ${p.number}"}", true) { app -> same(x, s); val st = p?.start ?: 0L; val n = p?.count ?: x.count; val w = x.part(st, n); val o = Overlay(w); show("Pregătesc schimbările", 100); fixes.forEach { it.run(o) }; val d = o.diff()
             if (d.isEmpty()) { note = "Nu a fost nimic de schimbat." } else { show("Salvez conținutul vechi pe telefon", 300); val need = d.sumOf { it.second.size.toLong() * 2 }; check(app.filesDir.usableSpace > need + 50_000_000) { "Nu este loc pe telefon pentru copia de siguranță" }; val t = File(app.filesDir, "disk_undo.tmp"); FileOutputStream(t).use { f -> DiskUndo.write(f, DiskUndo.Saved(s.name, x.size, System.currentTimeMillis(), st, n, d)); f.fd.sync() }; val to = undoFile(app); to.delete(); check(t.renameTo(to)) { "Copia de siguranță nu a putut fi salvată" }
                 Overlay.commit(w, d) { i -> show("Scriu ${i + 1} din ${d.size}", 400 + 400 * i / d.size) }; note = "Reparat și recitit. Conținutul vechi este păstrat pe telefon." }
             volumes = if (p == null) emptyMap() else volumes - p.number; look(); map?.parts?.firstOrNull { it.start == st && p != null }?.let { q -> val r = VolumeChecker.check(x.part(q.start, q.count), q.fs) { a, k -> show(a, 800 + k / 5) }; volumes = volumes + (q.number to r) } } }
     fun undoFile(c: Context) = File(c.filesDir, "disk_undo.bin")
     fun undoFor(c: Context): Long? = slot?.let { s -> runCatching { DataInputStream(undoFile(c).inputStream()).use { i -> i.readInt(); val n = i.readUTF(); val z = i.readLong(); val t = i.readLong(); t.takeIf { n == s.name && z == s.size } } }.getOrNull() }
-    fun undo(c: Context) { val x = disk ?: return; val s = slot ?: return; start(c, "Anulez ultima reparație", true) { app -> guard(app); same(x, s); val u = undoFile(app).inputStream().use { DiskUndo.read(it) }; require(u.disk == s.name) { "Nu este același disc" }; DiskUndo.undo(x, u); undoFile(app).delete(); volumes = emptyMap(); look(); note = "Discul este ca înainte de reparație." } }
+    fun undo(c: Context) { val x = disk ?: return; val s = slot ?: return; start(c, "Anulez ultima reparație", true) { app -> same(x, s); val u = undoFile(app).inputStream().use { DiskUndo.read(it) }; require(u.disk == s.name) { "Nu este același disc" }; DiskUndo.undo(x, u); undoFile(app).delete(); volumes = emptyMap(); look(); note = "Discul este ca înainte de reparație." } }
     /** A card changed in the reader keeps the same USB address, so its size and name are read again. */
     private fun same(x: UsbDisk, s: UsbDisk.Slot) { val now = x.slots().firstOrNull { it.lun == s.lun }; check(now != null && now.name == s.name && now.count == s.count && now.block == s.block) { "Discul sau cardul a fost schimbat. Deschide-l din nou." }; check(!now.locked) { "Discul este protejat la scriere" } }
-    fun format(c: Context, k: DiskFormat.Kind, label: String) { val x = disk ?: return; val s = slot ?: return; start(c, "Formatez", true) { app -> guard(app); same(x, s); undoFile(app).delete(); map = null; volumes = emptyMap(); DiskFormat.run(x, k, label, System.nanoTime()) { a, p -> show(a, p) }; look(); note = "Gata: ${if (k == DiskFormat.Kind.FAT32) "FAT32" else "exFAT"}, verificat prin recitire." } }
+    fun format(c: Context, k: DiskFormat.Kind, label: String) { val x = disk ?: return; val s = slot ?: return; start(c, "Formatez", true) { app -> same(x, s); undoFile(app).delete(); map = null; volumes = emptyMap(); DiskFormat.run(x, k, label, System.nanoTime()) { a, p -> show(a, p) }; look(); note = "Gata: ${if (k == DiskFormat.Kind.FAT32) "FAT32" else "exFAT"}, verificat prin recitire. Acum îl poți ejecta sau îl poți da înapoi lui Android." } }
     fun surface(c: Context, points: Int) { val x = disk ?: return; start(c, if (points > 0) "Test rapid de citire" else "Citire completă", false) { val r = DiskTests.surface(x, points, { !stop }) { p, v -> step = "%.1f MB/s".format(java.util.Locale.ROOT, v).replace('.', ',') + " • ${p / 10}%"; part = p.toInt(); tell() }; tests = r.findings(); if (stop) note = "Oprit înainte de final." } }
     /** Marked as not writing for the stop button: it may end at any time, the disk is already erased. */
-    fun capacity(c: Context, full: Boolean) { val x = disk ?: return; val s = slot ?: return; start(c, if (full) "Test complet de capacitate" else "Test rapid de capacitate", false) { app -> guard(app); same(x, s); undoFile(app).delete(); map = null; volumes = emptyMap(); note = "Discul nu mai are partiții. Formatează-l înainte de folosire."
+    fun capacity(c: Context, full: Boolean) { val x = disk ?: return; val s = slot ?: return; start(c, if (full) "Test complet de capacitate" else "Test rapid de capacitate", false) { app -> same(x, s); undoFile(app).delete(); map = null; volumes = emptyMap(); note = "Discul nu mai are partiții. Formatează-l înainte de folosire."
             x.write(0, ByteArray(65536)); val r = if (full) DiskTests.fill(x, System.nanoTime(), { !stop }) { a, p -> step = a; part = p; tell() } else DiskTests.capacity(x, 1500, System.nanoTime(), { !stop }) { a, p -> step = a; part = p; tell() }; tests = listOf(r.finding()); x.write(0, ByteArray(65536)); x.flush(); look() } }
     fun askSmart(c: Context) { val x = disk ?: return; start(c, "Citesc SMART", false) { smart = x.smart(); smartAsked = true } }
 
     /** For rehearsals and tests only: shows a finished state without a disk. */
     internal fun preview(s: UsbDisk.Slot, m: DiskMap, v: Map<Int, VolumeCheck>, t: List<Finding>) { device = "preview"; slots = listOf(s); slot = s; map = m; volumes = v; tests = t; tell() }
+}
+
+/** Size of the volumes Android uses. Apps may not look inside a USB volume, so the system's storage statistics are asked by the volume's identifier. */
+object VolumeSpace { class Row(val name: String, val state: String, val total: Long, val free: Long)
+    /** The identifier StorageManager gives to a FAT or exFAT volume such as 1A2B-3C4D; null for other kinds. */
+    fun id(s: String?): java.util.UUID? = when { s == null -> null; Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}").matches(s) -> java.util.UUID.fromString("fafafafa-fafa-5afa-8afa-fafa" + s.replace("-", "")); s.length == 36 -> runCatching { java.util.UUID.fromString(s) }.getOrNull(); else -> null }
+    /** Total is the size of the whole disk, rounded by Android to the size written on the package. */
+    fun rows(c: Context): List<Row> { val m = c.getSystemService(android.app.usage.StorageStatsManager::class.java)
+        return c.getSystemService(StorageManager::class.java).storageVolumes.filter { it.isRemovable }.map { v -> val on = v.state == "mounted" || v.state == "mounted_ro"; val u = if (on) id(v.uuid) else null; val dir = if (on && android.os.Build.VERSION.SDK_INT >= 30) v.directory else null
+            fun ask(f: (java.util.UUID) -> Long) = u?.let { runCatching { f(it) }.getOrNull() }?.takeIf { it > 0 }
+            Row(v.getDescription(c).orEmpty(), v.state, ask { m.getTotalBytes(it) } ?: dir?.totalSpace ?: 0L, ask { m.getFreeBytes(it) } ?: dir?.usableSpace ?: 0L) } }
+    fun text(r: Row): String = if (r.total <= 0) "" else GB.text(r.total) + if (r.free > 0) ", liberi ${GB.text(r.free)}" else ""
 }
 
 /** What was plugged in and when, only on this phone. Serial numbers are not kept. */
