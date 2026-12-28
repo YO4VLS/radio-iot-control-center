@@ -5,6 +5,7 @@ This is the live changelog; archived version notes and files are unchanged.
 ## [Unreleased]
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
+- CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
 
 ## [0.65.0] — 2026-12-28 (build 70)
 - New module Meshtastic, requested by the owner: connection by Bluetooth, USB cable or network; messages on channels and to one node with confirmation, node list with battery, sensors and distance, channels, map, position sent once with chosen precision. Connecting only reads; each transmission asks first. History is kept on the phone and can be deleted. Written from the public protocol description, without copied code.
