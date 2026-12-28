@@ -17,6 +17,8 @@ enum class RigModel(val title: String, val way: Way, val bauds: List<Int>, val s
     enum class Way { USB, BLUETOOTH, NETWORK }
     /** The uplink may be moved during transmission; elsewhere it is set just before each one. */
     val movesOnAir get() = this == FT847
+    /** The voice of the phone can reach the station through a USB sound card, its own or that of the CAT interface. */
+    val sound get() = way == Way.USB
 }
 enum class RigMode { FM, USB, LSB, CW }
 data class RigSide(val hz: Long, val mode: RigMode, val tone: Double? = null)

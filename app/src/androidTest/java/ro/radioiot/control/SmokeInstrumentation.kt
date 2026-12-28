@@ -267,7 +267,7 @@ class SmokeInstrumentation : Instrumentation() {
             homePrefs.edit().putString("homeOrder", "[\"SDR\",\"APRS\"]").putBoolean("satGpsAsked",true).putBoolean("placeAsked",true).putBoolean("satGps",false).putBoolean("satAuto",false).commit()
             val intent=Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val a=startActivitySync(intent);activity=a
-            val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Receptoare / Decodoare","Baze de date",
+            val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB diagnostic","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
                 "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
@@ -471,7 +471,15 @@ class SmokeInstrumentation : Instrumentation() {
             Library.items(targetContext).forEach{it.file.delete()};RxRecorder.start(targetContext,"Proba smoke");repeat(4){RxRecorder.feed(ShortArray(48000){i->(i%200*50).toShort()})};Thread.sleep(500);RxRecorder.stop();waitFor("recording closed"){RxRecorder.last.startsWith("Înregistrare oprită")}
             check(Library.items(targetContext).single().size==44L+4*96000){"Recording size"};click("nav:Setări");click("set:library");waitFor("recordings"){find(viewRoot()){it.tag=="lib:item:0"}!=null};click("lib:item:0");shows("lib:play","Ascultă");click("lib:delete")
             waitFor("delete question"){windows().any{w->find(w){(it as? TextView)?.text?.toString()=="Șterge"&&it.id==android.R.id.button1}!=null}};check(Library.items(targetContext).size==1){"Deleted without agreement"};runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
-            waitFor("recording deleted"){Library.items(targetContext).isEmpty()};waitFor("empty list"){find(viewRoot()){it.tag=="lib:empty"}!=null};click("nav:Acasă");click("module:Sateliți și QO-100")
+            waitFor("recording deleted"){Library.items(targetContext).isEmpty()};waitFor("empty list"){find(viewRoot()){it.tag=="lib:empty"}!=null};click("nav:Acasă")
+            // A simulated Meshtastic node: connecting reads it and transmits nothing.
+            val meshServer=java.net.ServerSocket(0);val meshSeen=java.util.Collections.synchronizedList(ArrayList<PbIn>())
+            Thread{val k=try{meshServer.accept()}catch(e:Exception){return@Thread};runCatching{val o=k.getOutputStream();val framer=MtFramer();val b=ByteArray(600)
+                fun put(m:PbOut){o.write(MtFramer.frame(m.done()));o.flush()}
+                while(true){val n=k.getInputStream().read(b);if(n<0)break;framer.feed(b.copyOf(n)){x->val m=PbIn(x);meshSeen+=m;if(m.has(3)){put(PbOut().msg(3,PbOut().int(1,1000)));put(PbOut().msg(4,PbOut().int(1,2000).msg(2,PbOut().data(2,"Nod Test".toByteArray()))));put(PbOut().msg(5,PbOut().msg(6,PbOut().int(1,1).int(7,3).int(8,3).int(9,1))));put(PbOut().msg(10,PbOut().msg(2,PbOut().data(2,byteArrayOf(1))).int(3,1)));put(PbOut().int(7,m.int(3)))}}}};runCatching{k.close()}}.start()
+            targetContext.getSharedPreferences("meshtastic",0).edit().putInt("way",2).putString("host","127.0.0.1").putString("port","${meshServer.localPort}").commit()
+            click("module:Meshtastic");click("mt:tcp");waitFor("Meshtastic node"){find(viewRoot()){it.tag=="mt:me"}!=null};shows("mt:me","Europa, 868 MHz");click("mt:tab:1");waitFor("Meshtastic peers"){find(viewRoot()){it.tag=="mt:peer:!000007d0"}!=null}
+            click("mt:tab:0");click("mt:drop");waitFor("Meshtastic closed"){find(viewRoot()){it.tag=="mt:status"}!=null};check(meshSeen.none{it.has(1)}){"Transmission without the owner"};runCatching{meshServer.close()};targetContext.getSharedPreferences("meshtastic",0).edit().clear().commit();click("nav:Acasă");click("module:Sateliți și QO-100")
             val upLink=LinearBand.known(44909)!!.up(homePrefs.getLong("satDial:44909",0));shows("sat:lin:dial",SdrTuning.mhz(upLink));click("sat:lin:tx");shows("tx:freq",SdrTuning.mhz(upLink))
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
                 // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
@@ -730,7 +738,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 35 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 36 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

@@ -6,6 +6,11 @@ This is the live changelog; archived version notes and files are unchanged.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 
+## [0.65.0] — 2026-12-28 (build 70)
+- New module Meshtastic, requested by the owner: connection by Bluetooth, USB cable or network; messages on channels and to one node with confirmation, node list with battery, sensors and distance, channels, map, position sent once with chosen precision. Connecting only reads; each transmission asks first. History is kept on the phone and can be deleted. Written from the public protocol description, without copied code. Node settings (region, name, channels) are not included.
+- In "Ascultă trecerea" the voice can come from the microphone of a Bluetooth headset or of the phone and goes to the station through its USB sound card, requested by the owner. The station is keyed only after the sound reaches it and is released before the sound stops. Not possible for the RT-950 Pro or for stations reached through rigctld.
+- Checked with a simulated node, tests and simulated screens only. No real Meshtastic node, headset or station was tried.
+
 ## [0.64.0] — 2026-12-28 (build 69)
 - Whole-pass recording, requested by the owner: in "Ascultă trecerea" the sound is written to a WAV file from the moment the satellite rises until it sets, also with the page closed. The SDR page has a recording without time limit. A file cut by a stopped application is repaired when the list is opened.
 - SSTV caught, decoded and saved automatically while the receiver runs, also with the screen off; optionally with its sound. Pictures can also be searched for in a saved recording. Results of Receptoare / Decodoare are saved by themselves; this can be turned off.

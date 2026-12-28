@@ -38,7 +38,7 @@ object AppExit {
     private fun close(a: Activity) {
         val app = a.applicationContext; AppLog.event(app, "APP", "închidere completă cerută din aplicație")
         app.getSharedPreferences("beta_log", Context.MODE_PRIVATE).edit().putLong("userExit", System.currentTimeMillis()).commit()
-        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; AprsStore.flush()
+        runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; runCatching { MeshtasticHub.drop() }; AprsStore.flush()
         runCatching { app.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }; a.finishAndRemoveTask()
         val main = Handler(Looper.getMainLooper()); val start = SystemClock.uptimeMillis()
         // Services and USB receivers release their devices first; the process ends even if one does not answer.

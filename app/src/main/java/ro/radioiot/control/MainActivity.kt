@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         Group("Radio", "radio", listOf(
             Module("APRS","KISS Bluetooth / USB / TCP și APRS-IS","pin"),
             Module("MeshCore Companion","Mesaje, contacte, canale, hartă, locația mea","mesh"),
+            Module("Meshtastic","Mesaje, noduri, canale, hartă","mesh"),
             Module("SDR","Spectru, waterfall și audio","wave"),
             Module("Receptoare / Decodoare","SSTV, FT8/4, ACARS, APRS și moduri audio","bars"),
             Module("RF Analyzer","Wi-Fi, Bluetooth, 4G/5G, drone, NFC, 2,4 GHz","signal"),
@@ -128,6 +129,7 @@ class MainActivity : Activity() {
     private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
     private var meshPanel:MeshCorePanel?=null
+    private var meshtasticPanel:MeshtasticPanel?=null
     private var diagnosticPhone:PhoneDiagnosticsPanel?=null
     private var rfPanel:RfPanel?=null
     private var networkPanel:NetworkPanel?=null
@@ -390,7 +392,7 @@ class MainActivity : Activity() {
         safeClose("Diagnostic SDR"){sdrDiagPanel?.close()};sdrDiagPanel=null
         safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null
         safeClose("Decodoare audio"){audioDecoder?.close()};audioDecoder=null
-        safeClose("MeshCore"){meshPanel?.close()};meshPanel=null
+        safeClose("MeshCore"){meshPanel?.close()};meshPanel=null;safeClose("Meshtastic"){meshtasticPanel?.close()};meshtasticPanel=null
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
         safeClose("Acasă"){homeLive?.close()};homeLive=null;homePage=null;homeClock=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
@@ -420,7 +422,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close()
@@ -428,7 +430,7 @@ class MainActivity : Activity() {
         WeatherData.flush()
         dashboardResumed=false;ownPlace.pause();homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
-        safeClose("MeshCore — pauză"){meshPanel?.pause()}
+        safeClose("MeshCore — pauză"){meshPanel?.pause()};safeClose("Meshtastic — pauză"){meshtasticPanel?.pause()}
         dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
         safeClose("Diagnostic telefon — pauză"){diagnosticPhone?.pause()}
@@ -449,7 +451,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(e:android.view.KeyEvent):Boolean=passPanel?.key(e)==true||super.dispatchKeyEvent(e)
     override fun onBackPressed() {
         // First inside the module, then along the path that led here, and only then out of the application.
-        if(aprsPanel?.back()==true||meshPanel?.back()==true)return
+        if(aprsPanel?.back()==true||meshPanel?.back()==true||meshtasticPanel?.back()==true)return
         val last=path.back()
         if(last==null){if(screen=="Acasă")super.onBackPressed() else navigate("Acasă")}
         else{screen=last.first;AppLog.event(this,"NAV","înapoi: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,last.second)}}}
@@ -483,6 +485,7 @@ class MainActivity : Activity() {
         ui.action("Permisiune poziție"){OwnPlace.permissionResult(this,ownPlace,requestCode)}
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiune cameră"){CodeScanner.permissionResult(this,requestCode)}
+        ui.action("Permisiuni Meshtastic"){meshtasticPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
@@ -640,6 +643,7 @@ class MainActivity : Activity() {
                     networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
                     networkPanel?.render()
                 }
+                "Meshtastic" -> {meshtasticPanel=MeshtasticPanel(this,body,footer);meshtasticPanel?.render()}
                 "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")},::aprsReceiver,::prepareTx);aprsPanel?.render()}
                 "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}

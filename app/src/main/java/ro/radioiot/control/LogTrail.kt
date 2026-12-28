@@ -18,7 +18,7 @@ object LogTrail {
     fun mesh(label: String) = label.trim().substringBefore(' ').takeIf { it in meshWords }
     fun tap(label: String, now: Long = System.currentTimeMillis()) {
         if (AppLog.app == null || label.isBlank()) return
-        val t = "${AppLog.screen}: ${if (AppLog.screen == "MeshCore Companion") mesh(label) ?: return else label(label)}"; synchronized(this) { if (t == pressed && now - pressedAt < 1000) return; pressed = t; pressedAt = now }
+        val t = "${AppLog.screen}: ${if (AppLog.screen == "MeshCore Companion" || AppLog.screen == "Meshtastic") mesh(label) ?: return else label(label)}"; synchronized(this) { if (t == pressed && now - pressedAt < 1000) return; pressed = t; pressedAt = now }
         AppLog.note("APĂSAT", t)
     }
     /** True when the message says something new; counters that only advance are not repeated. */

@@ -28,7 +28,7 @@ class PassPlan(val id: Int, val name: String, val orbit: Sgp4, val place: Pair<D
 
 /** A pass from beginning to end on one page: receiver and station with Doppler, where to turn the antenna, the strength and the talk button. */
 class PassPanel(private val a: Activity, private val root: LinearLayout, private val footer: LinearLayout, private val receiver: (Boolean, Long, RxMode) -> String?, private val open: (String) -> Unit) {
-    companion object { var plan: PassPlan? = null; const val BLE = 8171; private var ptt: ((Boolean) -> Unit)? = null
+    companion object { var plan: PassPlan? = null; const val BLE = 8171; const val MIC = 8172; private var ptt: ((Boolean) -> Unit)? = null
         /** Buttons of a headset arrive through the media session of the receiver. Returns true when the talk button took them. */
         fun headset(): Boolean { val f = ptt ?: return false; f(true); return true } }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val parts = AprsPage(a, ui); private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); @Volatile private var closed = false
@@ -43,7 +43,7 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
     private val action = a.packageName + ".PASS_USB"
     private val usbReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action != action || closed) return; val d = usbPending ?: return; usbPending = null; if (a.getSystemService(UsbManager::class.java).hasPermission(d)) begin(RigSession.Place.Usb(d)) else say("Accesul la USB nu a fost permis.") } }
 
-    fun close() { if (closed) return; hold(false); closed = true; a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; ptt = null; rig?.close(); rig = null; sensor.stop(); main.removeCallbacksAndMessages(null); io.shutdownNow(); runCatching { a.unregisterReceiver(usbReceiver) }; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    fun close() { if (closed) return; hold(false); hush(); closed = true; a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; ptt = null; rig?.close(); rig = null; sensor.stop(); main.removeCallbacksAndMessages(null); io.shutdownNow(); runCatching { a.unregisterReceiver(usbReceiver) }; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     /** With the page out of sight nobody holds the button. */
     fun pause() { hold(false); sensor.stop() }
     fun resume() { if (!closed && plan != null) sensor.start() }
@@ -118,19 +118,32 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
         fields = parts.column(); ui.put(c, fields, 0); connect = ui.button("Conectează stația", ButtonKind.NORMAL) { if (rig != null) { hold(false); rig?.close(); rig = null; say("Deconectat. Stația a fost readusă la frecvența dinainte."); rigState() } else join() }.apply { tag = "pass:rig" }; ui.put(c, connect, 4)
         stationText = ui.text("Neconectată. Corecția merge cât timp acest ecran este deschis.", 14f).apply { tag = "pass:rig:state" }; ui.put(c, stationText, 6)
         allowBox = CheckBox(a).apply { text = "Permite emisia din aplicație"; tag = "pass:allow"; minHeight = ui.dp(48); isEnabled = false; setOnCheckedChangeListener { v, on -> if (!on) { allow = false; hold(false); rigState() } else if (!allow) { v.isChecked = false; permit(p) } } }; ui.put(c, allowBox, 0)
+        voiceText = ui.text("", 14f, true).apply { tag = "pass:voice"; setTextColor(AppTheme.palette.warn) }; ui.put(c, voiceText, 2)
         ui.put(c, ui.text("Emisia merge numai cât ții apăsat, cel mult ${RigFollower.MAX_MS / 60_000} minute, și numai cu satelitul deasupra orizontului. Pune și în stație limita ei de timp la emisie (TOT): dacă se rupe cablul în timpul emisiei, numai ea o mai poate opri.\n\nCa buton merg și tasta de volum +, o telecomandă Bluetooth de poze (ții apăsat) sau butonul căștii (o apăsare pornește, următoarea oprește). Butonul căștii merge cu receptorul SDR pornit.", 12.5f), 4)
         ui.put(c, ui.text("Funcție nouă, verificată numai cu stații simulate. Prima probă: pe sarcină artificială, la putere mică.", 12.5f, true), 0); fieldsFor()
     }
-    private lateinit var pin: EditText; private lateinit var host: EditText; private lateinit var port: EditText
+    private lateinit var voiceText: TextView; private lateinit var pin: EditText; private lateinit var host: EditText; private lateinit var port: EditText
     private fun fieldsFor() { val m = model(); fields.removeAllViews(); ui.put(fields, ui.text(m.note, 13f), 4)
         if (!m.split) ui.put(fields, ui.text("Folosește numai PTT-ul din aplicație: la această stație butonul microfonului ar emite pe frecvența de recepție.", 13f, true).apply { setTextColor(AppTheme.palette.warn) }, 4)
+        if (m.sound) ui.labeled(fields, "Vocea vine din", form.spinner(RigVoice.Source.entries.map { it.title }, mic().ordinal) { if (it != mic().ordinal) { hold(false); prefs.edit().putInt("satMic", it).apply() } }.apply { tag = "pass:mic" }, "Pentru cască sau telefon, sunetul ajunge la stație prin același cablu USB. Alege în meniul stației modularea din USB: la Yaesu, FM MIC SELECT și SSB MIC SELECT pe REAR, cu PORT SELECT pe USB; la Icom, DATA OFF MOD pe USB. Numele diferă după model, verifică în manual. La cască, emisia începe cam la o secundă după apăsare, cât se deschide microfonul ei. Funcția nu a fost probată cu o stație reală.")
         if (m.way == RigModel.Way.BLUETOOTH) { pin = form.field("", true); ui.labeled(fields, "PIN-ul stației, dacă are unul", pin) }
         if (m.way == RigModel.Way.NETWORK) { host = form.field(prefs.getString("satRigHost", "").orEmpty()); port = form.field(prefs.getString("satRigPort", "4532").orEmpty(), true); form.pair(fields, "Adresa calculatorului", host, "Port", port) } }
     private fun permit(p: PassPlan) = AlertDialog.Builder(a).setTitle("Permiți emisia din aplicație?").setMessage("Stația va emite pe ${p.sides().third?.let { SatGuide.mhz(it.hz) } ?: "—"} MHz, corectat Doppler, cât ții apăsat butonul. Răspunzi de frecvență, putere, antenă și autorizație.\n\nVerifică: antena este legată, puterea este mică, stația are pornită limita de timp la emisie.").setNegativeButton("Renunță", null).setPositiveButton("Permit") { _, _ -> if (!closed && rig?.working == true) { allow = true; allowBox.isChecked = true; rigState() } }.show()
     private fun rigState() { if (!::talk.isInitialized) return; val r = rig; if (r != null) { put(stationText, r.status); if (r.failed && !r.keyed) { allow = false; pressed = false; if (allowBox.isChecked) allowBox.isChecked = false } }
         put(connect, if (r == null) "Conectează stația" else if (r.failed) "Închide și încearcă din nou" else "Deconectează stația"); val can = r?.working == true && plan?.sides()?.third != null; allowBox.isEnabled = can; if (!can && allowBox.isChecked) allowBox.isChecked = false; val on = can && allow; show(talk, on); ptt = if (on) { _ -> hold(!pressed) } else null
-        if (r?.keyed == false && pressed && r.status.let { !it.startsWith("Conectat") }) pressed = false; put(talk, if (r?.keyed == true) "● EMISIE" else "Ține apăsat și vorbește") }
-    private fun hold(on: Boolean) { val r = rig; if (on && (r == null || !allow || closed)) return; if (on == pressed) return; pressed = on; r?.key(on) }
+        if (r?.keyed == false && pressed && r.status.let { !it.startsWith("Conectat") }) pressed = false; if (!pressed) hush(); put(talk, if (r?.keyed == true) "● EMISIE" + (voice?.let { " · voce: ${RigVoice.level(it.peak)}" } ?: "") else if (pressed && voice != null) "Pregătesc microfonul…" else "Ține apăsat și vorbește"); if (::voiceText.isInitialized) put(voiceText, voiceNote) }
+    private var voice: RigVoice? = null; private var voiceNote = ""
+    private fun mic() = RigVoice.Source.entries[prefs.getInt("satMic", 0).coerceIn(0, RigVoice.Source.entries.size - 1)].takeIf { model().sound } ?: RigVoice.Source.STATION
+    /** With the voice from the phone, the station is keyed only after the sound reaches it, and released before the sound stops. */
+    private fun hold(on: Boolean) { val r = rig; if (on && (r == null || !allow || closed)) return; if (on == pressed) return
+        if (on && mic() != RigVoice.Source.STATION && !RigVoice.allowed(a)) { a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC); return }
+        pressed = on; if (!on) { r?.key(false); hush(); return }; if (mic() == RigVoice.Source.STATION) { r?.key(true); return }
+        voiceNote = "Pregătesc microfonul…"; lateinit var v: RigVoice
+        v = RigVoice(a.applicationContext, mic(), { main.post { if (voice === v && pressed && !closed) { voiceNote = ""; r?.key(true); rigState() } } }, { why -> main.post { if (voice === v) { AppLog.problem("VOCE", why); hold(false); voiceNote = why; rigState() } } }); voice = v; rigState() }
+    private fun hush() { val v = voice ?: return; voice = null; voiceNote = ""; val r = rig; var n = 0
+        // Not before the station confirms the release, but never longer than a second and a half.
+        val end = object : Runnable { override fun run() { if (r?.keyed == true && n++ < 15) late.postDelayed(this, 100) else v.close() } }; late.post(end) }
+    private val late = Handler(Looper.getMainLooper())
     /** Volume keys, remote shutters and wired headsets. Returns true when the key was used. */
     fun key(e: KeyEvent): Boolean { if (rig?.working != true || !allow || e.keyCode !in setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_HEADSETHOOK)) return false
         if (e.keyCode == KeyEvent.KEYCODE_HEADSETHOOK) { if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) hold(!pressed) } else if (e.repeatCount == 0) hold(e.action == KeyEvent.ACTION_DOWN); return true }

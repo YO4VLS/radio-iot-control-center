@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.64.0 (build 69)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.65.0 (build 70)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.64.0 (build 69)
+## Current source — v0.65.0 (build 70)
+New Meshtastic module: messages, nodes, channels and map of a node connected by Bluetooth, USB or network. The voice of a Bluetooth headset can reach stations with USB sound. Checked only with a simulated node.
+
+### Previous — v0.64.0 (build 69)
 A whole satellite pass can be recorded, SSTV pictures are caught and saved by themselves, and the new page "Înregistrări și spațiu" shows what the application keeps and lets the owner delete it. Satellites with high orbits are computed too. Not tried yet on a real pass.
 
 ### Previous — v0.60.0 to v0.63.0

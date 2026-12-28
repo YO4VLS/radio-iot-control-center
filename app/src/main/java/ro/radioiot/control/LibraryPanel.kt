@@ -32,7 +32,7 @@ class Stored(val key: String, val name: String, val about: String, val files: (C
             Stored("aprs", "Istoric APRS", "Stații, trasee și mesaje primite, inclusiv traseul tău.", { f(it, "aprs") }, { AprsStore.clear() }),
             plain("signal", "Măsurători de semnal", "Hărțile de semnal Wi-Fi și mobil făcute de tine.", false) { f(it, "signal") },
             Stored("logs", "Jurnalul aplicației", "Ajută la găsirea problemelor. Dacă ai o problemă nerezolvată, trimite-l înainte.", { f(it, "logs") }, { AppLog.clear(it) }),
-            Stored("mesh", "Date MeshCore", "Contacte și mesaje, câte un fișier pentru fiecare nod. Se șterg din pagina MeshCore.", { c -> c.filesDir.listFiles().orEmpty().filter { it.name.startsWith("meshcore-") } }, null),
+            Stored("mesh", "Mesaje MeshCore și Meshtastic", "Câte un fișier pentru fiecare nod. Se șterg din paginile lor.", { c -> c.filesDir.listFiles().orEmpty().filter { it.name.startsWith("meshcore-") || it.name.startsWith("meshtastic-") } }, null),
             Stored("work", "Jurnal QSO, EmComm, sateliți", "Munca ta. Se șterge numai din paginile respective.", { f(it, "qso", "emcomm", "satellites") }, null))
         fun words(n: Long) = when { n < 1024 -> "$n B"; n < 1 shl 20 -> "${n / 1024} KB"; n < 1 shl 30 -> String.format(Locale.ROOT, "%.1f MB", n / 1048576.0).replace('.', ','); else -> String.format(Locale.ROOT, "%.2f GB", n / 1073741824.0).replace('.', ',') }
     }
