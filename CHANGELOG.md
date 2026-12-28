@@ -3,12 +3,14 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
-- USB Analyzer, requested by the owner: the capacity and free space of a USB disk are shown on its card and in "Stocare" while Android still uses it. The size told by Android is rounded; "Deschide" reads the exact one.
-- A disk can be opened, formatted and ejected without going to the Android settings. The application waits for Android to finish writing, then takes only that disk; if this cannot be confirmed, the disk is not touched. The typed confirmation before erasing is unchanged. "Ejectează" writes everything, stops the disk and leaves it invisible until it is plugged in again.
-- Limits: Android may announce that the disk was removed unexpectedly and the volume can keep the sign of an incorrect removal, because the official eject is reserved for system applications. Disks with UAS only still need the settings. Not tried with a real disk.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
+
+## [0.68.0] — 2026-12-28 (build 73)
+- USB Analyzer, requested by the owner: the capacity and free space of a USB disk are shown on its card and in "Stocare" while Android still uses it. The size told by Android is rounded; "Deschide" reads the exact one.
+- A disk can be opened, formatted and ejected without going to the Android settings. The application waits for Android to finish writing, then takes only that disk; if this cannot be confirmed, the disk is not touched. The typed confirmation before erasing is unchanged. "Ejectează" writes everything, stops the disk and leaves it invisible until it is plugged in again.
+- Limits: Android may announce that the disk was removed unexpectedly and the volume can keep the sign of an incorrect removal, because the official eject is reserved for system applications. Disks with UAS only still need the settings. Not tried with a real disk.
 
 ## [0.67.0] — 2026-12-28 (build 72)
 - "Verifică o placă" in USB Analyzer, requested by the owner: is a Raspberry Pi, Orange Pi, ESP, Pico or other board still good. Choose the model and follow four steps: USB without a card, meter, a good card with the meaning of the LED flashes, then a test over the network.
