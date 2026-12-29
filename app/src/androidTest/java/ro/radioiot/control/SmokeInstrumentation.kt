@@ -192,6 +192,19 @@ class SmokeInstrumentation : Instrumentation() {
             until("digipeater not reported",5){AprsTrackerState.heardVia=="N1DIG"}
             current.get().close();until("no reconnection",25){links.get()>=before+2&&AprsTrackerState.verified};fix();Thread.sleep(4000);check(frames.isEmpty()){"Beacon caused by reconnection"}
             ended.set(false);runOnMainSync{AprsTrackerState.stop(a)};until("connection left open",6){ended.get()&&!AprsTrackerState.active};check(frames.isEmpty()){"Beacon after stop"}
+            // v0.72.1: one session moves from the internet to the radio and back, without stopping and without extra positions.
+            val lines=java.util.concurrent.LinkedBlockingQueue<String>();val logins=java.util.concurrent.atomic.AtomicInteger();val isServer=java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"));isServer.soTimeout=60000
+            Thread{runCatching{while(true){val sock=isServer.accept();runCatching{val i=sock.getInputStream().bufferedReader();sock.getOutputStream().write("# mock\r\n".toByteArray());i.readLine();logins.incrementAndGet();sock.getOutputStream().write("# logresp N0CALL verified, server test\r\n".toByteArray());while(true)lines.add(i.readLine()?:break)}}}}.apply{isDaemon=true;start()}
+            try{
+                val net=config.copy(host="127.0.0.1",port=isServer.localPort,pass="1",publish=true,rf=null,net=true)
+                runOnMainSync{AprsTrackerState.start(a,net)};until("no internet",15){AprsTrackerState.verified(false)};fix()
+                check(lines.poll(8,java.util.concurrent.TimeUnit.SECONDS)?.contains("TCPIP*")==true){"No internet beacon"};runOnMainSync{check(AprsTrackerState.route==AprsRoute.NET&&AprsTrackerState.sentAt(false)>0&&!AprsTrackerState.txAllowed(config))}
+                ended.set(false);runOnMainSync{AprsTrackerState.move(config.copy(publish=true));check(AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO)};until("no radio after move",15){AprsTrackerState.verified(true)};fix()
+                val q=frames.poll(8,java.util.concurrent.TimeUnit.SECONDS);check(q!=null&&q.path==rf.path){"No radio beacon after move"};check(lines.isEmpty()){"Internet still used"}
+                runOnMainSync{AprsTrackerState.move(net);check(AprsTrackerState.active&&AprsTrackerState.txAllowed(config))};until("no internet after return",15){AprsTrackerState.verified(false)&&logins.get()==2};until("radio left open",6){ended.get()}
+                fix();Thread.sleep(3500);check(lines.isEmpty()&&frames.isEmpty()){"Extra position after return"}
+                runOnMainSync{AprsTrackerState.stop(a)};until("no stop after move",5){!AprsTrackerState.active}
+            }finally{isServer.close()}
             // What the tracker heard is on disk after it stopped, and can be read back.
             val saved=java.io.File(a.filesDir,"aprs/history.json");until("history not saved",8){saved.exists()&&runCatching{AprsBook().apply{read(saved.readText())}.stations.containsKey("N1CALL")}.getOrDefault(false)}
             runOnMainSync{AprsStore.clear()};until("history not erased",5){!saved.exists()}
@@ -805,6 +818,19 @@ class SmokeInstrumentation : Instrumentation() {
             }
             testAprsMapAndTracker(a)
             testRadioTracker(a)
+            // v0.72.1: choosing another way takes the running tracker along. Listening only, against closed local ports: nothing is sent.
+            val moving=a.getSharedPreferences("aprs_settings",0);moving.edit().clear().putString("call","N1CALL-9").putString("path","WIDE1-1").putInt("profile",0).putString("isHost","127.0.0.1").putString("isPort","9").putString("tncAddress",Tnc(TncKind.TCP,"127.0.0.1",9,"TNC test").store()).commit()
+            click("nav:Acasă");click("module:APRS")
+            runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
+            click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)
+            click("aprs:use:0");waitFor("Move to the internet"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.NET};click("aprs:use:2");waitFor("Back to the radio"){AprsTrackerState.route==AprsRoute.RADIO};check(moving.getString("path","")=="WIDE1-1"){"Radio path lost"}
+            // With the position allowed on the internet, the radio must ask first, and a refusal changes nothing.
+            runOnMainSync{AprsTrackerState.stop(a)};waitFor("Tracker stop"){!AprsTrackerState.active};click("aprs:use:0");runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"1","",5,"/>","Test",true))};waitFor("Second start"){AprsTrackerState.active}
+            click("aprs:use:2")
+            fun question()=windows().firstOrNull{w->find(w){it is TextView&&it.text.toString()=="Emiți poziția prin radio?"}!=null}
+            waitFor("No question before transmitting"){question()!=null};runOnMainSync{find(question()!!){it.id==android.R.id.button2}!!.performClick()};waitForIdleSync();check(AprsTrackerState.route==AprsRoute.NET&&moving.getInt("use",-1)==0){"Refused move changed the way"}
+            runOnMainSync{AprsTrackerState.stop(a)};waitFor("Second stop"){!AprsTrackerState.active};runOnMainSync{AprsStore.clear()}
+            moving.edit().clear().commit()
             // The tracker test granted the location: now the tab must read the modem by itself.
             click("nav:Acasă");click("status:wifi")
             val mobile=mobileTab();check(mobile.isNotBlank()&&"permite locația" !in mobile){"Mobile tab with location allowed: $mobile"}

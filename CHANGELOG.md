@@ -4,6 +4,12 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 
+## [0.72.1] — build 78
+- APRS: urmărirea pornită trece singură de pe internet pe stație și înapoi, când schimbi alegerea, fără oprire. Poziția GPS, stațiile și mesajele rămân. Emisia radio se confirmă o singură dată pe sesiune, pentru aceeași stație, cale și interval.
+- APRS: la schimbări repetate nu se trimit poziții în plus; calea radio și intervalul se păstrează la întoarcere.
+- APRS: în timpul urmăririi, cardul arată calea folosită real. Înainte arăta alegerea din meniu, chiar dacă urmărirea mergea pe internet.
+- APRS: „pus în coadă” este înlocuit cu „trimis spre internet” sau „predat stației”, fără confirmare de sosire. Neverificat pe o stație reală.
+
 ## [0.72.0] — build 77
 - Lansare experimentală pentru stabilitate SDR, APRS, USB și diagnostic. Pachetul Android și preferințele se păstrează. Probele pe echipamente reale rămân deschise.
 - SDR, RTL-SDR prin USB: driverul ține 15 transferuri USB în așteptare și un tampon de 2 MiB. Înainte cerea câte un transfer de 4 ms și putea pierde eșantioane între ele, fără să le numere. Datele aruncate din cauza întârzierii aplicației apar acum la „IQ pierdute”.

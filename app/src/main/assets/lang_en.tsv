@@ -2063,11 +2063,8 @@ Deconectează internetul	Disconnect the internet
 Conectează la internet	Connect to the internet
 Conectează stația Radtel	Connect the Radtel radio
 Conectează stația sau TNC-ul	Connect the radio or the TNC
-Urmărire pornită	Tracking on
  · aștept GPS	 · waiting for GPS
  · doar ascultă	 · listening only
-Urmărire pornită · doar ascultă	Tracking on · listening only
-Urmărire: {}	Tracking: {}
 Ascult 144,800 MHz · 	Listening on 144.800 MHz · 
 încă niciun pachet	no packets yet
 pachete primite: {}	packets received: {}
@@ -4325,3 +4322,22 @@ Un bâzâit aspru, continuu, asemănător cu DMR.	A harsh, continuous buzz, simi
 Cere sunet nefiltrat, de discriminator. Folosește receptorul SDR din aplicație, pe „NFM date”.	Needs unfiltered discriminator sound. Use the SDR receiver in the app, on “NFM data”.
 P25 faza 1 • discriminator (rețea și tip)	P25 phase 1 • discriminator (network and type)
 Codul rețelei și tipul cadrelor; fără voce și fără identități	Network code and frame types; no voice and no identities
+Pornită · doar ascultă	On · listening only
+Pornită · aștept GPS	On · waiting for GPS
+Pornită · {}	On · {}
+Urmărire prin internet	Tracking over the internet
+Urmărire prin radio	Tracking over radio
+Urmărire prin internet și radio	Tracking over the internet and radio
+trimis spre internet și predat stației {}	sent towards the internet and handed to the radio {}
+trimis spre internet {}	sent towards the internet {}
+predat stației {}	handed to the radio {}
+aștept alegerea stației	waiting for the choice of radio
+Ultima poziție trimisă spre internet: {}	Last position sent towards the internet: {}
+Ultima poziție predată stației: {}	Last position handed to the radio: {}
+Poziția a fost predată stației. Emisia nu este confirmată.	The position was handed to the radio. Transmission is not confirmed.
+Poziția a fost trimisă spre internet. Sosirea nu este confirmată.	The position was sent towards the internet. Arrival is not confirmed.
+Alege stația; urmărirea trece singură pe ea. Până atunci merge pe calea veche.	Choose the radio; tracking moves to it by itself. Until then it keeps the old way.
+Urmărirea trece pe {} fără oprire.	Tracking moves to {} without stopping.
+Pentru aceleași setări nu te mai întreb până oprești urmărirea.	For the same settings you are not asked again until you stop tracking.
+„Doar ascultă” oprește și trimiterea prin internet.	“Listen only” also stops sending over the internet.
+Calea nu a putut fi schimbată	The way could not be changed

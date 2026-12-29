@@ -1,11 +1,11 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.72.0 (build 77)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.72.1 (build 78)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.72.0 (build 77)
-This experimental preview adds continuous USB streaming for RTL-SDR and HackRF, RF overload warnings, APRS Bluetooth reconnection, background USB disk operations, a Diagnostic Center with charts, history and mesh status, TCP latency, and call metadata for DMR, C4FM and P25 (no speech). These changes are tested on synthetic or simulated data only; hardware validation remains open. See the [current backlog](BACKLOG-v0.72.md).
+## Current source — v0.72.1 (build 78)
+This experimental preview adds continuous USB streaming for RTL-SDR and HackRF, RF overload warnings, APRS Bluetooth reconnection, background USB disk operations, a Diagnostic Center with charts, history and mesh status, TCP latency, and call metadata for DMR, C4FM and P25 (no speech). These changes are tested on synthetic or simulated data only; hardware validation remains open. See the [current backlog](BACKLOG-v0.72.1.md).
 
 ### Previous version — v0.70.0 (build 75)
 Online receivers stop and start with one button, and their controls are at the top. QO-100 can be heard through a public receiver, without an own antenna. In Samsung DeX, pages that need USB say that Android asks on the phone and can let it remember the device. Not tried yet on a real phone.

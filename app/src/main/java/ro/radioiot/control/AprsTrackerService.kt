@@ -51,7 +51,17 @@ object AprsTrackerState {
     var call="";internal set
     var publish=false;internal set
     var fix:Location?=null;internal set
-    var lastQueuedAt=0L;internal set
+    /** Last packet handed over, by way: internet, radio. */
+    private val sentAt=LongArray(2)
+    fun sentAt(radio:Boolean)=sentAt[side(radio)]
+    internal fun sent(radio:Boolean){sentAt[side(radio)]=System.currentTimeMillis()}
+    val lastQueuedAt get()=maxOf(sentAt[0],sentAt[1])
+    /** The owner chose to send the position when the session began; listening on one way does not change it. */
+    var wanted=false;private set
+    /** What transmitting was allowed for in this session, see [AprsRoute.allowed]. */
+    private var txFor=""
+    fun txAllowed(c:TrackerConfig)=active&&txFor.isNotEmpty()&&txFor==AprsRoute.allowed(c)
+    val route get()=AprsRoute.of(rf,net)
     var receivedMessages=0;internal set
     /** Bluetooth signal of the radio, when it is connected that way. */
     val signal get()=if(active)service?.signal() else null
@@ -71,8 +81,14 @@ object AprsTrackerState {
     private val messages=ArrayDeque<TrackerEvent>()
     private val positions=linkedMapOf<String,TrackerEvent>()
     internal fun begin(c:TrackerConfig){
-        clearHistory();call=c.call;rf=c.rf!=null;net=c.net;heardVia="";heardAt=0;publish=c.publish;sides.fill("Conectare…");oks.fill(false);lastQueuedAt=0;fix=null;gpsStatus="Aștept GPS"
+        clearHistory();call=c.call;rf=c.rf!=null;net=c.net;heardVia="";heardAt=0;publish=c.publish;sides.fill("Conectare…");oks.fill(false);sentAt.fill(0);wanted=c.publish;txFor=if(c.publish)AprsRoute.allowed(c) else "";fix=null;gpsStatus="Aștept GPS"
         starting=false;active=true
+    }
+    /** Moves the running session to the way in [c], without stopping it: position, stations and messages stay. */
+    fun move(c:TrackerConfig){c.validate();val s=service;require(active&&s!=null){"Urmărirea nu rulează"};s.move(c)}
+    internal fun moved(c:TrackerConfig,freshNet:Boolean,freshRadio:Boolean){
+        rf=c.rf!=null;net=c.net;publish=c.publish;if(c.publish&&c.rf!=null)txFor=AprsRoute.allowed(c)
+        if(freshNet){sides[0]="Conectare…";oks[0]=false};if(freshRadio){sides[1]="Conectare…";oks[1]=false};if(!rf){heardVia="";heardAt=0}
     }
     fun clearHistory(){recent.clear();messages.clear();positions.clear();receivedMessages=0}
     internal fun record(p:AprsPacket,radio:Boolean=false){
@@ -133,9 +149,11 @@ class AprsTrackerService:Service(){
     private var link:AprsIsLink?=null
     private var kiss:KissLink?=null
     /** One connection with its own retries and beacon schedule. */
-    private class Side(c:TrackerConfig,var next:Long){val kissRetry=KissRetry(next);var generation=0;var delay=15_000L;var ready=false;val schedule=BeaconSchedule(c.minutes,c.smart)
+    private class Side(c:TrackerConfig,var next:Long){val kissRetry=KissRetry(next);var generation=0;var delay=15_000L;var ready=false;var schedule=BeaconSchedule(c.minutes,c.smart)
         fun retry(now:Long){next=now+delay;delay=(delay*2).coerceAtMost(120_000L)}}
     private var net:Side?=null;private var radio:Side?=null
+    /** Kept after a way is left, for the case when it is used again. */
+    private var netSent:BeaconSchedule?=null;private var radioSent:BeaconSchedule?=null
     private var wake:PowerManager.WakeLock?=null
     private var lastNotification=""
     private var listening=false
@@ -181,7 +199,7 @@ class AprsTrackerService:Service(){
             if(!side.schedule.due(now,speed,bearing))continue
             val info=AprsProtocol.beacon(loc.latitude,loc.longitude,c.symbol[0],c.symbol[1],c.comment)
             if(send(AprsPacket(c.call,"APZRIO",if(onRadio)c.rf!!.path else listOf("TCPIP*"),info))){
-                AprsTrackerState.lastQueuedAt=System.currentTimeMillis();side.schedule.sent(now,bearing)
+                AprsTrackerState.sent(onRadio);side.schedule.sent(now,bearing)
                 if(onRadio)AppLog.event(this,"APRS","Beacon pus în coada KISS (scriere și RF neconfirmate)")
             }
         }}
@@ -204,20 +222,37 @@ class AprsTrackerService:Service(){
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Tracker APRS",NotificationManager.IMPORTANCE_LOW))
             val n=notification(if(c.rf!=null&&c.net)"Conectare internet și TNC…" else if(c.rf!=null)"Conectare TNC…" else "Conectare APRS-IS…")
-            if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
-                (if(c.rf!=null&&c.rf.tnc.kind!=TncKind.TCP)ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0))
-            else startForeground(NOTIFICATION,n)
+            foreground(c,n)
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,if(c.smart)5000L else PowerMode.now(this).gpsMs,0f,gps,Looper.getMainLooper());listening=true
-            if(c.rf!=null){
-                // The radio link has to be served between GPS positions too; released when the tracker stops.
-                @Suppress("WakelockTimeout") run{wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:aprs").apply{setReferenceCounted(false);acquire()}}
-            }
+            stayAwake(c.rf!=null)
             main.post(tick)
         }catch(e:Exception){
             AprsTrackerState.status="Tracker indisponibil: "+(e.message?:e.javaClass.simpleName)
             AprsTrackerState.starting=false;stopSelf()
         }
         return START_NOT_STICKY
+    }
+    private fun foreground(c:TrackerConfig,n:Notification){
+        if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
+            (if(c.rf!=null&&c.rf.tnc.kind!=TncKind.TCP)ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0))
+        else startForeground(NOTIFICATION,n)
+    }
+    /** The radio link has to be served between GPS positions too; released when the radio is no longer used. */
+    private fun stayAwake(on:Boolean){
+        if(on&&wake==null)@Suppress("WakelockTimeout") run{wake=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RadioIoT:aprs").apply{setReferenceCounted(false);acquire()}}
+        else if(!on){wake?.let{runCatching{it.release()}};wake=null}
+    }
+    internal fun move(c:TrackerConfig){
+        val old=config?:error("Urmărirea nu rulează");require(c.call==old.call){"Indicativul s-a schimbat. Oprește urmărirea și pornește-o din nou."}
+        // First what Android may refuse; until here nothing has changed.
+        foreground(c,notification("Schimb calea…"));lastNotification=""
+        val sameNet=net!=null&&c.net&&c.host==old.host&&c.port==old.port&&c.pass==old.pass;val sameRadio=radio!=null&&c.rf?.tnc==old.rf?.tnc
+        net?.let{netSent=it.schedule};radio?.let{radioSent=it.schedule}
+        if(!sameNet){net?.let{it.generation++};link?.close();link=null;net=if(c.net)Side(c,0L) else null}
+        // The screen may have just released the station.
+        if(!sameRadio){radio?.let{it.generation++};kiss?.close();kiss=null;radio=if(c.rf!=null)Side(c,SystemClock.elapsedRealtime()+1_500L) else null}
+        net?.schedule=BeaconSchedule(c.minutes,c.smart).follow(netSent);radio?.schedule=BeaconSchedule(c.minutes,c.smart).follow(radioSent)
+        config=c;stayAwake(c.rf!=null);AprsTrackerState.moved(c,!sameNet,!sameRadio);AppLog.event(this,"APRS","Cale schimbată: ${AprsRoute.title(AprsTrackerState.route)}");step()
     }
     private fun connect(c:TrackerConfig,side:Side,now:Long){
         link?.close();val gen=++side.generation
