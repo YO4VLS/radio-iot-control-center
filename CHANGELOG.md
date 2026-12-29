@@ -5,6 +5,7 @@ This is the live changelog; archived version notes and files are unchanged.
 ## [Unreleased]
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
+- Diagnostice: contoarele zero din testele USB nu mai declanșează alarme false. Erorile din același mesaj rămân vizibile.
 - CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
 
 ## [0.70.0] — 2026-12-28 (build 75)
@@ -460,6 +461,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - HackRF bench TX: result and refusal reasons are shown next to the button and logged; the test signal is an FM 1 kHz tone. RF level and duration are unchanged.
 - SDR: audio modes change without restarting reception; named frequency memories; PortaPack hint.
 - New Amateur radio tools module: local QSO log with ADIF import/export, Maidenhead locator, distance and bearing, power/SWR/antenna/link calculators, UTC clock.
+- Diagnostice: contoarele zero din testele USB nu mai declanșează alarme false. Erorile din același mesaj rămân vizibile.
 - CI: the emulator log dump after the smoke tests is retried once if adb drops the connection; the test assertions are unchanged.
 - Not verified on physical radios. See BACKLOG-v0.25.md.
 
