@@ -4299,3 +4299,23 @@ Destinatarul poate fi oprit sau drumul s-a schimbat. Caută din nou drumul pân�
 {}: ceasul este decalat cu {}	{}: the clock is off by {}
 Mesajele pot apărea cu ora greșită. Potrivește ceasul din setările nodului.	Messages may show the wrong time. Set the clock in the settings of the node.
 Ceasul nodului este înainte, deci mesajele pot apărea cu ora greșită.	The clock of the node is ahead, so messages may show the wrong time.
+deschidere {}	opened in {}
+deschidere {} (mediană din {})	opened in {} (median of {})
+cea mai lungă pauză în flux {}	longest pause in the stream {}
+nereușite {} din ultimele {}	failed {} of the last {}
+Stație prin rețea	Radio over the network
+Nod mesh TCP	Mesh node TCP
+{}: {} conexiuni TCP nereușite	{}: {} failed TCP connections
+Verifică dacă serviciul este pornit, adresa, portul și Tailscale, dacă îl folosești.	Check that the service is running, the address, the port and Tailscale if you use it.
+{}: conexiune lentă, {}	{}: slow connection, {}
+Comenzile răspund cu întârziere. Compară pe Wi-Fi și pe date mobile.	Commands answer late. Compare Wi-Fi with mobile data.
+{}: pauze de {} în flux	{}: pauses of {} in the stream
+Rețeaua nu livrează regulat, deci sunetul se poate întrerupe. Folosește Wi-Fi de 5 GHz sau o rată mai mică.	The network does not deliver evenly, so the sound may break. Use 5 GHz Wi-Fi or a lower rate.
+Nicio conexiune reușită din {}	No successful connection of {}
+Conexiuni reușite: {} din {} • minim {} • mediană {} • maxim {} • variație {} • căutarea numelui {}	Successful connections: {} of {} • minimum {} • median {} • maximum {} • variation {} • name lookup {}
+Conexiuni reușite: {} din {} • minim {} • mediană {} • maxim {} • căutarea numelui {}	Successful connections: {} of {} • minimum {} • median {} • maximum {} • name lookup {}
+Deschide și închide 8 conexiuni, fără să trimită nimic. Nu folosi testul pe un server rtl_tcp: primește un singur client.	Opens and closes 8 connections without sending anything. Do not use the test on an rtl_tcp server: it takes a single client.
+Măsoară latența	Measure latency
+Măsor…	Measuring…
+Adresă sau port invalid	Invalid address or port
+Adresa nu a fost găsită	The address was not found

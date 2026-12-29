@@ -18,6 +18,9 @@ This is the live changelog; archived version notes and files are unchanged.
 - USB Analyzer: după o eroare, blocurile mici revin treptat la mărimea inițială, dacă legătura rămâne stabilă.
 - APRS prin Bluetooth LE: trackerul așteaptă reapariția stației și se reconectează singur, alternând așteptarea Android cu încercări directe. Pagina APRS arată semnalul stației în dBm. Neverificat pe o stație reală.
 - Bluetooth: explicații separate pentru codurile 8, 34, 62 și 147. Corectat codul 22: legătura a fost închisă de telefon, nu de stație. Vezi [analiza](docs/APRS-BLUETOOTH-072.md).
+- Diagnostice: timpul de deschidere al conexiunilor TCP folosite de module, încercările nereușite, răspunsul brokerului MQTT și pauzele fluxului RTL-TCP, cu recomandări. Nu se păstrează adrese și nu se trimite trafic suplimentar.
+- Consola TCP: test de latență la cerere, cu 8 conexiuni succesive, fără date trimise.
+- Documentație: [cercetarea pentru DMR, C4FM, P25 și TETRA](docs/DIGITAL-VOICE-072.md). Niciun decodor nou în această etapă.
 
 ## [0.71.0] — build 76
 - Consolidare experimentală a PR-urilor #54–#65. Pachetul Android și preferințele se păstrează. Validarea fizică rămâne deschisă.

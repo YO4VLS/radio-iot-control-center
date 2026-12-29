@@ -50,7 +50,7 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
         var delay=1000L
         while(!cancelled){
             try{
-                val base=Socket();socket=base;check(!cancelled);base.connect(InetSocketAddress(host,port),4000);base.soTimeout=5000
+                val base=Socket();socket=base;check(!cancelled);NetDelay.connect(base,"MQTT",host,port,4000);base.soTimeout=5000
                 if(tls){val s=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(base,host,port,true) as SSLSocket;s.sslParameters=s.sslParameters.apply{endpointIdentificationAlgorithm="HTTPS"};socket=s;s.startHandshake()}
                 val s=socket?:return;send(MqttWire.connect(user,pass));val input=s.getInputStream()
                 val ack=MqttWire.read(input);require(ack.first==0x20&&ack.second.size==2&&ack.second[1].toInt()==0){"CONNACK refuzat: ${ack.second.lastOrNull()}"}
@@ -61,7 +61,7 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
                     if(head==-1)error("Brokerul a închis conexiunea")
                     if(head>=0){
                         s.soTimeout=5000;val (h,b)=MqttWire.read(input,head);s.soTimeout=1000
-                        if(h==0xd0){require(b.isEmpty());ping=0}
+                        if(h==0xd0){require(b.isEmpty());if(ping>0)NetDelay.reply("MQTT",(System.nanoTime()-ping)/1e6);ping=0}
                         else handle(h,b)
                     }
                     val now=System.nanoTime()

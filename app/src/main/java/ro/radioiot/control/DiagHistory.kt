@@ -107,7 +107,7 @@ internal class HaReport(val total: Int, val unavailable: Int, val unknown: Int, 
 /** Everything the rules look at, besides the points. */
 internal class DiagState(
     val sdr: Boolean = false, val rf: String? = null, val cause: String? = null, val online: Boolean? = null, val needsNet: Boolean = false, val signal: Int? = null, val radioLost: Boolean = false,
-    val ha: List<Pair<String, HaReport?>> = emptyList(), val haFaults: List<String> = emptyList(), val meshSearching: Int = 0, val mesh: List<Pair<String, MeshHealth>> = emptyList()
+    val ha: List<Pair<String, HaReport?>> = emptyList(), val haFaults: List<String> = emptyList(), val meshSearching: Int = 0, val mesh: List<Pair<String, MeshHealth>> = emptyList(), val net: List<NetDelay.Row> = emptyList()
 )
 
 /** Local rules. Each one names the measurement it comes from. */
@@ -132,6 +132,7 @@ internal object DiagAdvice {
         s.haFaults.forEach { f += Finding(Level.CHECK, "Home Assistant nu a putut fi citit", it) }
         s.ha.forEach { (name, r) -> if (r != null && r.total > 0 && r.unavailable * 5 >= r.total) f += Finding(Level.CHECK, "$name: ${r.unavailable} din ${r.total} entități indisponibile", "Verifică în Home Assistant integrările cu cele mai multe: ${r.worst.joinToString(", ") { it.first }}.") }
         if (s.meshSearching > 0) f += Finding(Level.CHECK, "Nod mesh pierdut", "Aplicația îl caută din nou. Verifică alimentarea nodului și distanța.")
+        f += NetDelay.advice(s.net)
         s.mesh.forEach { (name, h) -> f += h.advice(name) }
         if (f.none { it.level == Level.CHECK || it.level == Level.BAD }) f.add(0, if (near.size < 3) Finding(Level.INFO, "Se adună măsurători", "Primele recomandări apar după câteva zeci de secunde.") else Finding(Level.GOOD, "Nicio problemă în măsurătorile recente", "Se verifică temperatura, procesorul, bateria și legăturile active."))
         return f.sortedByDescending { it.level.ordinal } }
