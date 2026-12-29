@@ -697,6 +697,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("log:copy")
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
+            waitFor("Diagnostic measurements missing"){DiagMonitor.live.points.size>=2&&listOf("diag:advice","diag:charts","diag:links","diag:history").all{t->find(viewRoot()){it.tag==t}!=null}}
             waitFor("Process resource snapshot missing"){find(viewRoot()){it.tag=="resources:values"}?.let{(it as TextView).text.contains("Timp CPU proces")}==true}
             AppLog.newVersion();AppLog.screen="SDR";runOnMainSync{Notice.makeText(a,"Operația a eșuat pentru 192.168.4.23",Notice.LENGTH_SHORT)}
             AppLog.problem("SEMNALAT DE TINE","test automat");runOnMainSync{Thread.sleep(4500)}

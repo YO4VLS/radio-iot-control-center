@@ -132,7 +132,7 @@ class MeshService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (i?.action == STOP) { AppLog.note("MESHCORE", "oprit din notificare"); MeshHub.closeAll(); MeshtasticHub.closeAll(); stopSelf(); return START_NOT_STICKY }
-        MeshHub.open(this); MeshHub.service = this
+        MeshHub.open(this); MeshHub.service = this; DiagMonitor.wake(this)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Noduri mesh conectate", NotificationManager.IMPORTANCE_LOW))
         try { shown = text(); val n = notification(shown)
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else startForeground(NOTE, n)

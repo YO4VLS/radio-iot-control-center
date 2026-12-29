@@ -56,8 +56,8 @@ internal class ResourcePanel(private val a: Activity, private val ui: PanelUi) {
         ui.put(card, readout, 4)
         ui.put(card, ui.text("Media CPU include timpul în repaus. Stare termică de la 0 (normal) la 6 (oprire). Exportul conține numai valorile de mai sus, fără jurnal.", 13f), 4)
         var snapshot: ResourceSnapshot? = null
-        val txt = ui.button("Salvează TXT") { snapshot?.let { save(it.text(), "txt", "text/plain") } }
-        val json = ui.button("Salvează JSON") { snapshot?.let { save(it.json(), "json", "application/json") } }
+        val txt = ui.button("Salvează TXT") { snapshot?.let { save(it.text(), "resurse-radio-iot.txt", "text/plain") } }
+        val json = ui.button("Salvează JSON") { snapshot?.let { save(it.json(), "resurse-radio-iot.json", "application/json") } }
         var loading = false
         fun refresh() {
             if (loading) return
@@ -81,12 +81,12 @@ internal class ResourcePanel(private val a: Activity, private val ui: PanelUi) {
         refresh()
     }
 
-    private fun save(content: String, suffix: String, type: String) {
+    fun save(content: String, name: String, type: String) {
         if (pending != null) return
         pending = content
         runCatching {
             a.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(type).putExtra(Intent.EXTRA_TITLE, "resurse-radio-iot.$suffix"), OUT)
+                .setType(type).putExtra(Intent.EXTRA_TITLE, name), OUT)
         }.onFailure { pending = null; notice("Selectorul de fișiere nu este disponibil.") }
     }
 
