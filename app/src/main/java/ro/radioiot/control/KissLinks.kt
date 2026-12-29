@@ -30,7 +30,7 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
     }
     override fun send(data:ByteArray):Boolean{
         val dest=out?:return false;if(closed)return false
-        return runCatching{writer.execute{try{dest.write(data);dest.flush();status("Cadru predat TNC (RF neconfirmat)")}catch(e:Exception){status("KISS scriere eșuată");close()}};true}.getOrDefault(false)
+        return runCatching{writer.execute{try{dest.write(data);dest.flush();status("Scriere KISS finalizată pe flux (RF neconfirmat)")}catch(e:Exception){status("KISS scriere eșuată");close()}};true}.getOrDefault(false)
     }
     override fun close(){closed=true;out=null;runCatching{socket?.close()};worker.shutdownNow();writer.shutdownNow()}
 }
@@ -38,19 +38,20 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
 class BleKissLink(private val context:Context,private val onData:(ByteArray)->Unit,private val report:(String)->Unit):KissLink{
     private fun status(s:String){AppLog.note("KISS",s);report(s)}
     private val handler=Handler(Looper.getMainLooper())
-    private var gatt:BluetoothGatt?=null
+    @Volatile private var gatt:BluetoothGatt?=null
     private var tx:BluetoothGattCharacteristic?=null
-    private var rx:BluetoothGattCharacteristic?=null
+    @Volatile private var rx:BluetoothGattCharacteristic?=null
     override var ready=false;private set
     private var closed=false;private var writing=false
     override val canSend get()=ready&&tx!=null
     override val isClosed get()=closed
-    private val queue=ArrayDeque<ByteArray>()
+    private val queue=BleWrites()
+    private var trackerManaged=false
     private val cccd=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private fun uuid(s:String)=UUID.fromString(s)
     private var target:BluetoothDevice?=null;private var attempt=0
     private val timeout=Runnable{if(ready)fail("Stația nu mai răspunde la scriere") else retry("Stația nu a răspuns în 15 secunde. Verifică Bluetooth-ul stației și apropie telefonul.")}
-    fun connect(device:BluetoothDevice){closed=false;target=device;attempt=0;open()}
+    fun connect(device:BluetoothDevice, managedByTracker:Boolean=false){trackerManaged=managedByTracker;closed=false;target=device;attempt=0;open()}
     private fun open(){
         if(closed)return;val device=target?:return
         attempt++;status(if(attempt==1)"Mă conectez la stație…" else "Mă conectez la stație, încercarea $attempt din $TRIES…")
@@ -59,7 +60,7 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
     /** Android often loses the first connection (code 133); a new one on a clean client usually succeeds. */
     private fun retry(why:String){
         if(closed)return;handler.removeCallbacks(timeout);runCatching{gatt?.disconnect()};runCatching{gatt?.close()};gatt=null
-        if(attempt>=TRIES){fail(why);return};AppLog.note("KISS","Încercarea $attempt: $why");handler.postDelayed({open()},900L*attempt)
+        if(trackerManaged||attempt>=TRIES){fail(why);return};AppLog.note("KISS","Încercarea $attempt: $why");handler.postDelayed({open()},900L*attempt)
     }
     private fun fail(msg:String){if(!closed){status(msg);close()}}
     private val callback=object:BluetoothGattCallback(){
@@ -87,23 +88,25 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
         override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,code:Int){handler.post{
             if(closed||g!==gatt)return@post;if(code!=0){retry("Stația a refuzat abonarea (cod $code)");return@post};handler.removeCallbacks(timeout);ready=true;status(if(tx!=null)"Stație conectată" else "Stație conectată, doar recepție")
         }}
-        override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic,value:ByteArray){if(c.uuid==rx?.uuid&&!closed)onData(value.copyOf())}
-        override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic){if(Build.VERSION.SDK_INT<33&&c.uuid==rx?.uuid&&!closed)onData(c.value?.copyOf()?:byteArrayOf())}
+        override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic,value:ByteArray){if(g===gatt&&c.uuid==rx?.uuid&&!closed)onData(value.copyOf())}
+        override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic){if(g===gatt&&Build.VERSION.SDK_INT<33&&c.uuid==rx?.uuid&&!closed)onData(c.value?.copyOf()?:byteArrayOf())}
         override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,code:Int){handler.post{
-            if(closed)return@post;handler.removeCallbacks(timeout)
+            if(closed || g !== gatt || c.uuid != tx?.uuid) return@post
+            val last = queue.complete() ?: return@post
+            handler.removeCallbacks(timeout)
             if(code!=0){fail("Scriere BLE eșuată ($code)");return@post}
-            handler.postDelayed({writing=false;writeNext()},PACE_MS)
+            if(last) status("Scriere BLE finalizată local (RF neconfirmat)")
+            handler.postDelayed({if(!closed && g === gatt){writing=false;writeNext()}},PACE_MS)
         }}
     }
     override fun send(data:ByteArray):Boolean{
-        if(!ready||closed||tx==null||queue.size>200)return false
-        // Default GATT MTU 23 => 20 payload bytes. Serialize writes.
-        for(i in data.indices step 20)queue.add(data.copyOfRange(i,minOf(i+20,data.size)))
-        writeNext();return true
+        if(!ready||closed||tx==null||!queue.enqueue(data))return false
+        writeNext()
+        return !closed
     }
     private fun writeNext(){
-        if(closed||writing||queue.isEmpty())return
-        val g=gatt?:return;val c=tx?:return;val b=queue.removeFirst()
+        if(closed||writing)return
+        val g=gatt?:return;val c=tx?:return;val b=queue.begin()?:return
         // RT-950 Pro: FFE1 feeds a 9600 baud serial line, so its own tools write without response, 20 bytes at a time, with a pause.
         val serial=c.uuid==uuid("0000ffe1-0000-1000-8000-00805f9b34fb")&&c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE!=0
         val type=if(!serial&&c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE!=0)BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
@@ -125,6 +128,6 @@ class UsbKissLink(private val onData:(ByteArray)->Unit,private val report:(Strin
     fun open(manager:android.hardware.usb.UsbManager,d:android.hardware.usb.UsbDevice,baud:Int){
         pool.execute{try{UsbBinaryPort.open(manager,d,baud).use{p->if(closed)return@execute;port=p;status("USB KISS conectat");while(!closed){val b=p.read();if(b.isNotEmpty())onData(b)}}}catch(e:Exception){if(!closed)status("USB KISS: ${e.message}")}finally{port=null;close()}}
     }
-    override fun send(data:ByteArray):Boolean{val p=port?:return false;if(closed)return false;return runCatching{writer.execute{runCatching{p.write(data)}.onFailure{status("USB KISS TX eșuat");close()}};true}.getOrDefault(false)}
+    override fun send(data:ByteArray):Boolean{val p=port?:return false;if(closed)return false;return runCatching{writer.execute{runCatching{p.write(data)}.onSuccess{status("Scriere KISS USB finalizată local (RF neconfirmat)")}.onFailure{status("USB KISS TX eșuat");close()}};true}.getOrDefault(false)}
     override fun close(){closed=true;runCatching{port?.close()};port=null;pool.shutdownNow();writer.shutdownNow()}
 }
