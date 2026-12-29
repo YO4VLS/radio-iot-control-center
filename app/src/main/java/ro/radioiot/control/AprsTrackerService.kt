@@ -131,7 +131,7 @@ class AprsTrackerService:Service(){
     private var link:AprsIsLink?=null
     private var kiss:KissLink?=null
     /** One connection with its own retries and beacon schedule. */
-    private class Side(c:TrackerConfig,var next:Long){var generation=0;var delay=15_000L;var ready=false;val schedule=BeaconSchedule(c.minutes,c.smart)
+    private class Side(c:TrackerConfig,var next:Long){val kissRetry=KissRetry(next);var generation=0;var delay=15_000L;var ready=false;val schedule=BeaconSchedule(c.minutes,c.smart)
         fun retry(now:Long){next=now+delay;delay=(delay*2).coerceAtMost(120_000L)}}
     private var net:Side?=null;private var radio:Side?=null
     private var wake:PowerManager.WakeLock?=null
@@ -156,11 +156,11 @@ class AprsTrackerService:Service(){
         val r=radio
         if(c.rf!=null&&r!=null){
             val ready=kiss?.ready==true
-            if(ready&&!r.ready){r.delay=15_000L;r.next=now+5_000L;r.schedule.connected(now)}
-            if(!ready&&r.ready){AppLog.event(this,"APRS","TNC deconectat: ${AprsTrackerState.status(true)}");r.next=now+5_000L}
+            if(ready&&!r.ready){r.schedule.connected(now)}
+            if(!ready&&r.ready){AppLog.event(this,"APRS","TNC deconectat: ${AprsTrackerState.status(true)}")}
             r.ready=ready
             if(c.rf.tnc.kind==TncKind.USB&&ready&&trackerUsb(this,c.rf.tnc)==null)kiss?.close()
-            if(kiss?.isClosed!=false&&now>=r.next)connectRf(c.rf,r,now)
+            if(r.kissRetry.startIfDue(now,kiss?.isClosed!=false,ready))connectRf(c.rf,r)
             AprsTrackerState.verified(true,ready&&kiss?.canSend==true)
         }
         net?.let{n->
@@ -178,7 +178,7 @@ class AprsTrackerService:Service(){
             val info=AprsProtocol.beacon(loc.latitude,loc.longitude,c.symbol[0],c.symbol[1],c.comment)
             if(send(AprsPacket(c.call,"APZRIO",if(onRadio)c.rf!!.path else listOf("TCPIP*"),info))){
                 AprsTrackerState.lastQueuedAt=System.currentTimeMillis();side.schedule.sent(now,bearing)
-                if(onRadio)AppLog.event(this,"APRS","Beacon predat TNC (emisie neconfirmată)")
+                if(onRadio)AppLog.event(this,"APRS","Beacon pus în coada KISS (scriere și RF neconfirmate)")
             }
         }}
         updateNotification()
@@ -227,10 +227,9 @@ class AprsTrackerService:Service(){
             }}})
         link=l;l.connect(c.host,c.port,c.call,c.pass,c.filter)
     }
-    private fun connectRf(rf:TrackerRf,side:Side,now:Long){
+    private fun connectRf(rf:TrackerRf,side:Side){
         kiss?.close();val gen=++side.generation;side.ready=false
         AprsTrackerState.status(true,"Conectare ${rf.tnc.name}…");AprsTrackerState.verified(true,false)
-        side.retry(now)
         val decoder=KissDecoder{cmd,frame->if(cmd and 15==0)AprsProtocol.decode(frame)?.let{p->main.post{if(gen==side.generation&&config!=null)AprsTrackerState.record(p,true)}}}
         val data:(ByteArray)->Unit={b->synchronized(decoder){decoder.feed(b)}}
         val say:(String)->Unit={s->main.post{if(gen==side.generation&&config!=null)AprsTrackerState.status(true,s)}}
@@ -241,7 +240,7 @@ class AprsTrackerService:Service(){
                 else->{
                     val adapter=getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.takeIf{it.isEnabled}?:error("Bluetooth oprit")
                     val d=adapter.getRemoteDevice(rf.tnc.target.uppercase(Locale.ROOT))
-                    if(rf.tnc.kind==TncKind.BLE)BleKissLink(this,data,say).also{it.connect(d)} else StreamKissLink(data,say).also{it.classic(d)}
+                    if(rf.tnc.kind==TncKind.BLE)BleKissLink(this,data,say).also{it.connect(d,managedByTracker=true)} else StreamKissLink(data,say).also{it.classic(d)}
                 }
             }
         }catch(e:Exception){kiss=null;AprsTrackerState.status(true,e.message?:"TNC indisponibil")}

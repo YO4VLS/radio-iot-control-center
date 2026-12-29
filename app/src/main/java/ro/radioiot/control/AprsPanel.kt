@@ -458,7 +458,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
                 (if(asksTx)" Confirmarea permite emisia radio până închizi ecranul APRS." else ""),if(rf)"Emite" else "Trimite"){
             if(asksTx)allowTx()
             require(send(packet(AprsProtocol.beacon(y,x,sym[0],sym[1],comment.text.toString()),rf),rf)){whyNot(rf)}
-            lastBeacon=System.currentTimeMillis();AppLog.note("APRS","Beacon manual predat ${if(rf)"stației (emisie neconfirmată)" else "serverului"}");say(if(rf)"Beacon predat stației. Emisia se confirmă când îl repetă un digipeater." else "Beacon trimis la server.");showUse()
+            lastBeacon=System.currentTimeMillis();AppLog.note("APRS","Beacon manual pus în coadă spre ${if(rf)"stație (emisie neconfirmată)" else "server"}");say(if(rf)"Beacon pus în coada KISS. Scrierea și emisia RF nu sunt confirmate." else "Beacon pus în coada APRS-IS.");showUse()
         }
     }
     /** Nothing is transmitted here: the transmit page shows the packet, the power and the confirmation, and the owner starts it. */
@@ -521,7 +521,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         useAction?.let{if(it.text.toString()!=label)it.text=label};otherRadio?.visibility=if(u==0||u==SDR)View.GONE else View.VISIBLE
         if(!::tx.isInitialized||!::isStatus.isInitialized||!::smart.isInitialized||!::trackButton.isInitialized)return
         val rf=u!=0;val t=AprsTrackerState;val running=t.active||t.starting;val sent=maxOf(lastBeacon,if(running)t.lastQueuedAt else 0L)
-        val after=if(sent>0)" · trimis "+AprsTalk.heard(sent,System.currentTimeMillis()) else ""
+        val after=if(sent>0)" · pus în coadă "+AprsTalk.heard(sent,System.currentTimeMillis()) else ""
         var good=false
         val now=when{
             running&&t.verified->{good=true;"Urmărire pornită"+(if(t.publish)after.ifBlank{" · aștept GPS"} else " · doar ascultă")}
@@ -581,14 +581,14 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         save()
         val ok=if(rf){
             // The tracker owns the TNC and carries its own session permission.
-            if(trackerHere(true))return AprsTrackerState.send(p).also{if(it)append("TX KISS prin tracker (RF neconfirmat): "+p.line())}
+            if(trackerHere(true))return AprsTrackerState.send(p).also{if(it)append("În coada KISS prin tracker (RF neconfirmat): "+p.line())}
             if(!tx.isChecked)return false
             val raw=AprsProtocol.encode(p)
             // Limits for small handheld TNCs; conservative maximum.
             require(raw.size<=180){"Cadru prea mare pentru profilul portabil"}
             link?.send(KissDecoder.encode(raw))==true
         }else if(trackerHere(false))AprsTrackerState.send(p) else isLink?.send(p.line())==true
-        if(ok)append("TX ${if(rf)"KISS (RF neconfirmat)" else "IS (predat socketului)"}: "+p.line())
+        if(ok)append("TX ${if(rf)"în coada KISS (RF neconfirmat)" else "în coada APRS-IS"}: "+p.line())
         return ok
     }
     private fun scheduleRetry(id:String){
@@ -680,7 +680,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(viaSdr(rf)){do serial++ while((serial%100000).toString() in messages);handOver(packet(AprsProtocol.message(dest,text,(serial%100000).toString()),true));return}
         askSend(rf,if(rf)"Emiți mesajul prin radio?" else "Trimiți mesajul?","Către $dest: „$text”",if(rf)"Emite" else "Trimite"){
             do serial++ while((serial%100000).toString() in messages);val id=(serial%100000).toString();val p=packet(AprsProtocol.message(dest,text,id),rf)
-            if(!send(p,rf))say(whyNot(rf)) else{messages[id]=AprsOutgoing(p,dest,id,rf,"Predat conexiunii; ACK așteptat");input.setText("");updateMessages();if(retry.isChecked)scheduleRetry(id)}
+            if(!send(p,rf))say(whyNot(rf)) else{messages[id]=AprsOutgoing(p,dest,id,rf,"În coadă, ACK așteptat");input.setText("");updateMessages();if(retry.isChecked)scheduleRetry(id)}
         }
     }
     private fun again(m:AprsOutgoing){
@@ -865,7 +865,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(!::trackerStatus.isInitialized||!::log.isInitialized)return
         val st=AprsTrackerState
         val sent=if(st.lastQueuedAt>0)java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(st.lastQueuedAt)) else "—"
-        val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Beacon: $sent (predat ${if(st.rf&&st.net)"spre internet sau TNC" else if(st.rf)"TNC-ului" else "conexiunii"})" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status
+        val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Beacon pus în coadă: $sent" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status
         if(status!=lastTrackerStatus){lastTrackerStatus=status;trackerSays(if(status=="Oprit")"" else "Tracker: $status")}
         if(st.active&&st.net&&isLink==null)isStatus.text="Internet prin tracker" else if((!st.active||!st.net)&&isLink==null)isStatus.text="Internet deconectat"
         updateStates();iss?.tick();showTalk()

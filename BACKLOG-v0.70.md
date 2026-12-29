@@ -1133,3 +1133,7 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 ## Consolidare 0.71 — USB
 - [x] Politică separată pentru scriere, ștergere și anulare, cu 24 de verificări JVM locale.
 - [ ] Regresii Android și validare fizică. Vezi [planul și inventarul](docs/CONSOLIDARE-071.md).
+
+## Consolidare 0.71 — KISS și APRS
+- [x] Tracker cu o singură temporizare de reconectare, pauză progresivă după eșec. Evenimente distincte pentru coadă și scriere locală. KissSessionTest trecut pe JVM pentru întârzieri, fragmente și deconectare.
+- [ ] Teste BLE, SPP, USB și TCP cu transport real, inclusiv RT-950 Pro și Ferrite. RSSI și reapariția dispozitivului rămân de implementat. Vezi [procedura de verificare](docs/KISS-071.md).
