@@ -330,7 +330,8 @@ class SdrPlaybackService:Service(){
                             }
                         }
                         val b=pool.poll()?:queue.poll()?.let{dropped.addAndGet(it.data.size/2L);it.data}?:ByteArray(size)
-                        try{input.readFully(b)}catch(e:Exception){pool.offer(b);throw e}
+                        val asked=System.nanoTime()
+                        try{input.readFully(b);if(s!=null)NetDelay.pause("RTL-TCP",(System.nanoTime()-asked)/1e6-b.size*500.0/at.rate,android.os.SystemClock.elapsedRealtime())}catch(e:Exception){pool.offer(b);throw e}
                         if(h!=null&&at.hackAuto&&auto.feed(b,at.rate)){h.gains(auto.lna,auto.vga);SdrPlayback.hackGain=auto.lna to auto.vga}
                         if(rtl!=null&&at.follows&&smart.feed(b,at.rate)){rtl.gain(smart.total);rtlNow=smart.total}
                         if(rtl!=null){val before=rtl.late;if(rtl.checkLate()){dropped.addAndGet(rtl.late-before);seq++};singleReads=!rtl.continuous}

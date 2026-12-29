@@ -70,7 +70,7 @@ object RtlTcp {
     fun gain(socket:Socket,tenths:Int?){if(tenths==null)send(socket,3 to 0L) else send(socket,3 to 1L,4 to tenths.toLong())}
     fun connect(socket:Socket, host:String, port:Int, frequency:Long, rate:Int, gainTenths:Int?=null, ppm:Int=0, directSampling:Int?=null): DataInputStream {
         require(port in 1..65535 && frequency in 1..4294967295L && rate>0) { "Parametri RTL-TCP invalizi: port $port, frecvență $frequency, rată $rate" }
-        socket.connect(InetSocketAddress(host,port),5000)
+        NetDelay.connect(socket,"RTL-TCP",host,port,5000)
         socket.soTimeout=5000
         val input=DataInputStream(socket.getInputStream().buffered(65536))
         val header=ByteArray(12); input.readFully(header)

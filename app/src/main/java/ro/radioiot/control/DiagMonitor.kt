@@ -84,6 +84,7 @@ internal object DiagMonitor {
         fun mesh(name: String, status: String, h: MeshHealth?) { val more = h?.text().orEmpty(); rows += name to status + if (more.isEmpty()) "" else "\n$more"; if (h != null) mesh += name to h }
         MeshHub.slots.filter { it.busy }.forEach { x -> x.node.refreshStats(); mesh("MeshCore ${x.index + 1}", x.status, if (x.loaded) MeshHealth.of(x.node, wall) else null) }
         MeshtasticHub.slots.filter { it.busy }.forEach { x -> mesh("Meshtastic ${x.index + 1}", x.status, if (x.loaded) MeshHealth.of(x.node, wall) else null) }
+        val net = NetDelay.rows(SystemClock.elapsedRealtime()); net.forEach { r -> rows += "TCP • ${r.name}" to r.text() }
         return Links(rows, DiagState(s.active, s.rf, s.cause, online, t.active && t.net, t.signal?.substringBefore(" dBm")?.toIntOrNull(), t.active && t.rf && !t.verified(true), ha, faults,
-            MeshHub.slots.count { it.searching } + MeshtasticHub.slots.count { it.searching }, mesh)) }
+            MeshHub.slots.count { it.searching } + MeshtasticHub.slots.count { it.searching }, mesh, net)) }
 }

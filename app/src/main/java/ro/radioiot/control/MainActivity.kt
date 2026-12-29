@@ -1182,6 +1182,10 @@ class MainActivity : Activity() {
         watch(host){tcpHost=it};watch(port){tcpPort=it};put(c,host);put(c,port)
         tcpCaption=text(tcpStatus,14f,accent);put(c,tcpCaption!!)
         val r=row();r.addView(button("Conectează"){connect()},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Deconectează"){disconnect()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
+        val delay=text("Deschide și închide 8 conexiuni, fără să trimită nimic. Nu folosi testul pe un server rtl_tcp: primește un singur client.",12f,muted)
+        put(c,button("Măsoară latența"){val h=tcpHost.trim();val p=tcpPort.toIntOrNull()
+            if(h.isBlank()||p==null||p !in 1..65535){delay.text="Adresă sau port invalid";return@button};if(measuring)return@button;measuring=true;delay.text="Măsor…"
+            Thread({val r=runCatching{NetDelay.probe(h,p){!isDestroyed}.text()}.getOrElse{"Adresa nu a fost găsită"};runOnUiThread{measuring=false;delay.text=r}},"RadioIoT-latency").apply{isDaemon=true}.start()}.apply{tag="tcp:latency"},0);put(c,delay,0)
         val terminal=card(body,"Jurnal")
         console=text(logs.toString(),13f,accent).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true);setPadding(dp(9),dp(8),dp(9),dp(8))}
         consoleScroll=ScrollView(this).apply{setBackgroundColor(bg);addView(console)}
@@ -1201,6 +1205,7 @@ class MainActivity : Activity() {
             worker.execute{try{synchronized(s){s.getOutputStream().write((value+suffix).toByteArray(Charsets.UTF_8));s.getOutputStream().flush()}}catch(e:Exception){runOnUiThread{appendLog("[Eroare trimitere: ${e.message}]\n")}}}
         },0)
     }
+    private var measuring=false
     private fun connect(){
         val host=tcpHost.trim();val port=tcpPort.toIntOrNull()
         if(host.isBlank()||port==null||port !in 1..65535){appendLog("[Adresă sau port invalid]\n");return}

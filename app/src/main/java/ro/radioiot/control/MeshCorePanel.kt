@@ -117,7 +117,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
                 ui.labeled(c, "Adresa IP sau numele nodului", host, "Pentru noduri cu firmware „WiFi companion” sau pentru un server meshcore-proxy din rețeaua ta."); ui.labeled(c, "Port", port, "5000 este portul obișnuit al firmware-ului WiFi. Legătura nu este criptată: folosește doar rețeaua ta sau un VPN.")
                 ui.put(c, ui.button("Conectează", ButtonKind.PRIMARY) { val h = host.text.toString().trim(); val p = port.text.toString().toIntOrNull(); if (h.isBlank() || p == null || p !in 1..65535) form.toast("Scrie adresa și un port între 1 și 65535") else {
                     prefs.edit().putString("host", h).putString("port", "$p").apply()
-                    slot.connect("$h:$p", "TCP", true) { ev -> MeshWireLink(setOf(0x3c, 0x3e), { val s = Socket(); try { s.connect(InetSocketAddress(h, p), 5000); s.soTimeout = 200; CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }, ev) } } })
+                    slot.connect("$h:$p", "TCP", true) { ev -> MeshWireLink(setOf(0x3c, 0x3e), { val s = Socket(); try { NetDelay.connect(s, "MeshCore TCP", h, p, 5000); s.soTimeout = 200; CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }, ev) } } })
                 refresh = { status.text = "Stare: ${slot.status}" } }
         }
     }

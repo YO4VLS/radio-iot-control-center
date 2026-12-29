@@ -33,7 +33,7 @@ object MeshConnect {
     private const val FULL = "Sunt deja conectate două noduri de acest fel. Deconectează unul."
     private fun taken(place: String) = MeshHub.slots.any { it.busy && it.where == place } || MeshtasticHub.slots.any { it.busy && it.where == place }
     private fun core() = MeshHub.slots.firstOrNull { !it.busy }; private fun tastic() = MeshtasticHub.slots.firstOrNull { !it.busy }
-    private fun tcp(host: String, port: Int): CompanionWire { val s = Socket(); try { s.connect(InetSocketAddress(host, port), 8000); s.soTimeout = 200; s.tcpNoDelay = true; return CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }
+    private fun tcp(host: String, port: Int): CompanionWire { val s = Socket(); try { NetDelay.connect(s, "Nod mesh TCP", host, port, 8000); s.soTimeout = 200; s.tcpNoDelay = true; return CompanionTcp(s) } catch (e: Exception) { s.close(); throw e } }
     /** Null when the connection was started, otherwise the reason. */
     fun ble(c: Context, d: BluetoothDevice, k: MeshKind): String? { val app = c.applicationContext
         if (taken(d.address)) return "Nodul este deja conectat"

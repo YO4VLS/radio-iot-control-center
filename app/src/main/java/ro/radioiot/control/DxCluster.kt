@@ -44,7 +44,7 @@ class DxLink(private val spot: (DxSpot) -> Unit, private val state: (String, Boo
     /** [robots]: true asks for the automatic announcements, false stops them, null leaves the setting of the node as it is. */
     fun open(node: DxCluster.Node, call: String, robots: Boolean?) { require(DxCluster.validCall(call)) { "Indicativ greșit" }
         Thread({ var why = "Nodul a închis legătura."
-            try { Socket().use { s -> socket = s; if (closed) return@use; s.connect(InetSocketAddress(node.host, node.port), 8000); s.soTimeout = 25_000; val t = DxCluster.Telnet(s.getInputStream().buffered()); val o = s.getOutputStream(); fun say(x: String) { o.write("$x\r\n".toByteArray(Charsets.US_ASCII)); o.flush() }
+            try { Socket().use { s -> socket = s; if (closed) return@use; NetDelay.connect(s, "DX Cluster", node.host, node.port, 8000); s.soTimeout = 25_000; val t = DxCluster.Telnet(s.getInputStream().buffered()); val o = s.getOutputStream(); fun say(x: String) { o.write("$x\r\n".toByteArray(Charsets.US_ASCII)); o.flush() }
                 state("Conectat. Aștept cererea de indicativ…", true); val b = StringBuilder(); var inside = false; val limit = System.currentTimeMillis() + 40_000
                 while (!closed) { val c = t.read(); if (c < 0) break
                     if (c == 10 || c == 13) { val x = b.toString(); b.setLength(0); DxCluster.parse(x)?.let(spot); if (x.startsWith("Sorry", true)) { why = "Nodul a refuzat: ${x.filter { it >= ' ' }.take(120)}"; break } }

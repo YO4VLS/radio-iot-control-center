@@ -18,7 +18,7 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
     override val canSend get()=ready
     override val isClosed get()=closed
     fun tcp(host:String,port:Int){
-        worker.execute{try{val s=Socket();socket=s;check(!closed);s.connect(InetSocketAddress(host,port),5000);s.tcpNoDelay=true;s.keepAlive=true;run(s.getInputStream(),s.getOutputStream())}catch(e:Exception){if(!closed)status(KissText.tcp(host,port,e.message))}finally{close()}}
+        worker.execute{try{val s=Socket();socket=s;check(!closed);NetDelay.connect(s,"KISS TCP",host,port,5000);s.tcpNoDelay=true;s.keepAlive=true;run(s.getInputStream(),s.getOutputStream())}catch(e:Exception){if(!closed)status(KissText.tcp(host,port,e.message))}finally{close()}}
     }
     fun classic(device:BluetoothDevice){
         worker.execute{try{val s=device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"));socket=s;check(!closed);s.connect();run(s.inputStream,s.outputStream)}catch(e:Exception){if(!closed)status("SPP: ${e.message}")}finally{close()}}

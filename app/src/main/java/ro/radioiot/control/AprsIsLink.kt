@@ -12,7 +12,7 @@ class AprsIsLink(private val packet:(AprsPacket)->Unit,private val status:(Strin
     fun connect(host:String,port:Int,call:String,pass:String,filter:String){
         require(AprsProtocol.validCall(call)&&pass.matches(Regex("-1|[0-9]{1,6}"))&&filter.length<=200&&!filter.any{it=='\r'||it=='\n'})
         pool.execute{
-            try{val s=Socket();socket=s;check(!closed);s.connect(InetSocketAddress(host,port),5000);s.tcpNoDelay=true;s.soTimeout=15000
+            try{val s=Socket();socket=s;check(!closed);NetDelay.connect(s,"APRS-IS",host,port,5000);s.tcpNoDelay=true;s.soTimeout=15000
                 val input=s.getInputStream().bufferedReader(Charsets.ISO_8859_1);val out=s.getOutputStream().bufferedWriter(Charsets.ISO_8859_1);output=out
                 val banner=input.readLine()?:error("Server fără răspuns")
                 out.write("user $call pass $pass vers RadioIoT 0.11"+if(filter.isBlank())"" else " filter $filter");out.write("\r\n");out.flush()
