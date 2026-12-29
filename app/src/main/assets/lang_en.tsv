@@ -4260,3 +4260,10 @@ Home Assistant nu a putut fi citit	Home Assistant could not be read
 Nod mesh pierdut	Mesh node lost
 Aplicația îl caută din nou. Verifică alimentarea nodului și distanța.	The app is looking for it again. Check the power of the node and the distance.
 Stickul SDR conectat este alimentat tot din telefon.	A connected SDR stick is powered by the phone too.
+Semnal prea puternic. Oprește amplificatorul HackRF.	Signal too strong. Turn off the HackRF amplifier.
+Semnal prea puternic, deși reglarea este automată. Folosește un atenuator, un filtru sau îndepărtează antena de emițător.	Signal too strong although the gain is automatic. Use an attenuator or a filter, or move the antenna away from the transmitter.
+Semnal prea puternic. Micșorează câștigul la Sunet sau alege reglarea automată.	Signal too strong. Lower the gain under Sound or choose automatic gain.
+Semnal sub rezoluția receptorului. Mărește câștigul la Sunet și verifică antena.	Signal below the resolution of the receiver. Raise the gain under Sound and check the antenna.
+Semnal foarte slab la câștigul ales automat. Verifică antena.	Very weak signal at the gain chosen automatically. Check the antenna.
+Nivelul semnalului SDR nu este potrivit	The SDR signal level is not right
+După nivelul semnalului (experimental, numai prin USB)	By signal level (experimental, USB only)

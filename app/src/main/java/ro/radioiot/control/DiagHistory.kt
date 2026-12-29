@@ -106,7 +106,7 @@ internal class HaReport(val total: Int, val unavailable: Int, val unknown: Int, 
 
 /** Everything the rules look at, besides the points. */
 internal class DiagState(
-    val sdr: Boolean = false, val cause: String? = null, val online: Boolean? = null, val needsNet: Boolean = false, val signal: Int? = null, val radioLost: Boolean = false,
+    val sdr: Boolean = false, val rf: String? = null, val cause: String? = null, val online: Boolean? = null, val needsNet: Boolean = false, val signal: Int? = null, val radioLost: Boolean = false,
     val ha: List<Pair<String, HaReport?>> = emptyList(), val haFaults: List<String> = emptyList(), val meshSearching: Int = 0, val meshBattery: List<Int> = emptyList()
 )
 
@@ -119,6 +119,7 @@ internal object DiagAdvice {
         if ((last?.thermal ?: 0) >= 3) f += Finding(Level.BAD, "Telefonul este supraîncălzit", "Android raportează starea termică ${last!!.thermal} din 6 și încetinește procesorul. Oprește recepția sau micșorează rata și lasă-l să se răcească.")
         else if ((last?.tempTenths ?: 0) >= 430) f += Finding(Level.CHECK, "Baterie caldă: ${DiagText.n(last!!.tempTenths!! / 10.0, 1)} °C", "Scoate husa, ferește telefonul de soare și evită încărcarea în timpul recepției.")
         if (s.sdr) {
+            s.rf?.let { f += Finding(Level.CHECK, "Nivelul semnalului SDR nu este potrivit", it) }
             if (flow != null && flow < 98) f += Finding(Level.CHECK, "Receptorul trimite numai ${DiagText.n(flow, 1)}% din flux", "Media ultimelor două minute. Încearcă alt cablu, conectare fără hub sau o rată mai mică.")
             if (lost > 0) f += Finding(Level.CHECK, "Telefonul nu ține pasul cu receptorul", "$lost eșantioane IQ aruncate în ultimele două minute. Micșorează rata sau oprește decodoarele de care nu ai nevoie.")
             if (breaks > 0) f += Finding(Level.CHECK, "Întreruperi de sunet: $breaks în ultimele două minute", s.cause?.let { "Cauză probabilă: $it." } ?: "Cauza nu se poate stabili încă.")
