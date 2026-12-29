@@ -1,0 +1,7 @@
+# Limita adaptivă AudioTrack
+
+La 48 kHz mono PCM16, limita inițială rămâne cea din 0.70 (minimum 200 ms sau de trei ori minimul Android). Rezervăm cel mult 120 ms suplimentare. Pragul de pornire rămâne 5.760 de cadre. Firul audio citește contorul Android după scrieri, cel mult o dată pe secundă. Două underrun-uri într-un interval de eșantionare sau în intervale la maximum zece secunde unul de altul permit o creștere cu 40 ms, cel mult o dată la cinci secunde. După un minut fără evenimente limita scade cu 20 ms pe minut până la baza inițială. Contorul indisponibil suspendă ajustările.
+
+[AudioTrack.setBufferSizeInFrames](https://developer.android.com/reference/android/media/AudioTrack#setBufferSizeInFrames(int)) limitează volumul de date acceptat. Android poate ajusta dimensiunea. Raportăm limita acceptată și estimăm restul din cadrele scrise minus poziția de redare, cu tratarea revenirii contorului la zero după 32 de biți. Estimarea exclude coada aplicației și latența căștii. Valorile imposibile apar indisponibile. Mărirea limitei nu poate compensa un deficit susținut de PCM. Nu se inserează tăcere și nu se schimbă rata de eșantionare.
+
+Folosește [procedura de recepție](SDR-PCM-071.md) cu difuzor și căști Bluetooth, inclusiv schimbarea rutei în timpul redării. Înregistrează limita efectivă, restul estimat și diferența de underrun la fiecare citire. Verifică dacă rezerva se umple efectiv și dacă întârzierea revine după stabilizare. Testul JVM simulează politica, nu implementarea Android sau calitatea audio.

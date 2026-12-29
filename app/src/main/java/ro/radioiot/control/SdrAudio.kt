@@ -9,10 +9,31 @@ import kotlin.math.*
 class SdrAudio : AutoCloseable {
     private val hz=48000
     private val buffer=AudioTrack.getMinBufferSize(hz,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT)
-    private val track=AudioTrack.Builder()
+    private val baseFrames = maxOf(buffer * 3, 19200) / 2
+    private val policy = PcmBufferPolicy(baseFrames)
+    private fun buildTrack(frames: Int) = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         .setAudioFormat(AudioFormat.Builder().setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-        .setBufferSizeInBytes(maxOf(buffer*3,19200)).setTransferMode(AudioTrack.MODE_STREAM).build()
+        .setBufferSizeInBytes(frames * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
+    // Some devices cannot allocate the extra headroom. Fall back to the original request.
+    private val track = try {
+        buildTrack(baseFrames + PcmBufferPolicy.EXTRA_FRAMES).let {
+            if (it.state == AudioTrack.STATE_INITIALIZED) it
+            else { it.release(); buildTrack(baseFrames) }
+        }
+    } catch (_: UnsupportedOperationException) { buildTrack(baseFrames) }
+    private var requestedFrames = 0
+    @Volatile private var actualFrames = 0
+    @Volatile private var pendingMs: Long? = null
+    @Volatile private var resizeFailed = false
+    private fun resize(target: Int) {
+        if (requestedFrames == target) return
+        requestedFrames = target
+        val accepted = runCatching { track.setBufferSizeInFrames(target) }.getOrDefault(-1)
+        resizeFailed = accepted <= 0
+        actualFrames = if (accepted > 0) accepted else runCatching { track.bufferSizeInFrames }.getOrDefault(0)
+    }
+
     private val pipe = PcmPipe()
     @Volatile private var closed=false
     @Volatile private var failure:String?=null
@@ -22,12 +43,14 @@ class SdrAudio : AutoCloseable {
     private val thread:Thread
     init {
         if(track.state!=AudioTrack.STATE_INITIALIZED){track.release();error("AudioTrack neinițializat")}
+        resize(baseFrames)
         thread=Thread({
             try {
                 runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) }
                 // Prime the sink before playback; avoid initial underrun.
                 var started=false
                 var primed=0
+                var nextSample = 0L
                 while(!closed){
                     val b=pipe.take(150)?:continue
                     var at=0
@@ -38,9 +61,18 @@ class SdrAudio : AutoCloseable {
                         pipe.wrote(System.nanoTime()-before)
                         check(n>=0){"AudioTrack write: $n"}
                         if(n==0){if(!started){track.play();started=true}else Thread.sleep(2);continue}
-                        at+=n;writtenFrames+=n;primed+=n
+                        at+=n;writtenFrames+=n;if(!started)primed+=n
                     }
                     pipe.recycle(b)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (!closed && started && now >= nextSample) {
+                        nextSample = now + 1000
+                        val count = runCatching { track.underrunCount }.getOrDefault(-1)
+                        resize(policy.sample(now, count))
+                        pendingMs = runCatching {
+                            PcmBufferPolicy.pendingMs(writtenFrames, track.playbackHeadPosition, track.bufferCapacityInFrames)
+                        }.getOrNull()
+                    }
                     if(!started&&!closed&&primed>=5760){track.play();started=true}
                 }
             }catch(e:Exception){if(!closed)failure=e.message?:"Redare audio eșuată"}
@@ -52,6 +84,9 @@ class SdrAudio : AutoCloseable {
         levelDbfs=(10*log10((energy/samples.size).coerceAtLeast(1e-12))).toFloat()
     }
     fun diagnostics()="PCM ${"%.0f".format(levelDbfs)} dBFS • ${writtenFrames/48} ms trimise • pierderi $droppedFrames • underrun ${runCatching{track.underrunCount}.getOrNull()?:"indisponibil"}" +
+        " • AudioTrack limită ${actualFrames.takeIf { it > 0 }?.let { "${it/48} ms" } ?: "indisponibilă"}" +
+        (if (resizeFailed) " (reglaj indisponibil)" else "") +
+        " • rest estimat ${pendingMs?.let { "$it ms" } ?: "indisponibil"}" +
         " • coadă ${pipe.depth}/12 (max ${pipe.maxDepth}) • maxime ms: interval PCM ${pipe.maxGapMs}, așteptare ${pipe.maxWaitMs}, scriere ${pipe.maxWriteMs}"
     fun finish(timeoutMillis:Long=2500){val deadline=System.currentTimeMillis()+timeoutMillis
         pipe.finish()

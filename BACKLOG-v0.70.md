@@ -1115,6 +1115,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Limba română sau engleză din Setări.
 - [ ] Traducerea textelor rămase: Meshtastic, diagnostic telefon, RF Analyzer, BLE, decodoare, cunoștințe SDR, ghidul plăcilor, Radio Manager, instrumente. `lang_en.tsv` are circa 4.150 din 9.270 de texte găsite în cod.
 
+## Reglaj PCM pentru 0.71
+- [x] [Politică adaptivă AudioTrack](docs/PCM-BUFFER-071.md) verificată pe JVM cu PcmBufferPolicyTest, inclusiv revenirea după 30 minute virtuale și contorul de redare pe 32 de biți.
+- [ ] Eficacitatea pe Android, latența efectivă și comutarea rutelor audio rămân de măsurat.
+
 ## Consolidare AIS pentru 0.71
 - [x] Context per cadru, verificări structurale și test NRZI/HDLC cu CRC valid și corupt pe JVM.
 - [ ] Reproducerea fizică a cazului 420,050 MHz. Vezi [analiza](docs/AIS-071.md). Extindere la celelalte decodoare.

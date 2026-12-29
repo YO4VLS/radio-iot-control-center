@@ -6,6 +6,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - APRS: trackerul gestionează reconectarea KISS. Separăm punerea în coadă de finalizarea locală a scrierii și de observarea unei repetări prin radio.
 - USB: testul de capacitate este o scriere distructivă anulabilă. Ieșirea completă așteaptă finalizarea scrierilor și ejectării.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
+- SDR: limită AudioTrack adaptivă la underrun-uri repetate, cu reducere graduală după stabilizare și estimarea cadrelor rămase.
 - DeX: receptorul pentru răspunsul USB este instalat înainte de cerere. Închiderea ferestrei vechi păstrează mesajul ferestrei noi.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - Diagnostice: contoarele zero din testele USB nu mai declanșează alarme false. Erorile din același mesaj rămân vizibile.
