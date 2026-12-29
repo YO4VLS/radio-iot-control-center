@@ -1164,3 +1164,11 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 ## v0.71.0 (build 76) — consolidare experimentală
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
+
+### În lucru pentru 0.72 — flux SDR și decodoare
+- [x] RTL-SDR: transferuri USB multiple, tampon propriu, pierderi numărate, revenire la citirea simplă. Testat numai pe PC, cu USB simulat (ThreadSanitizer, AddressSanitizer).
+- [x] APRS, DTMF, ADS-B, OOK și senzorii separate de firul audio. AIS, RDS și CTCSS rămân pe firul DSP. Teste JVM.
+- [x] Indicatorul fluxului de la receptor și cauza probabilă a underrun-urilor.
+- [ ] Confirmarea pe RTL-SDR V4 a cauzei underrun-urilor: [probe comparate 0.71 / 0.72](docs/SDR-USB-072.md) de 30, 60 și 120 de minute.
+- [ ] HackRF: aceeași citire cu un singur transfer; trebuie cereri USB asincrone și probă pe placă.
+- [ ] Restul etapei 0.72: APRS și Bluetooth (RSSI, reapariția dispozitivului, codurile 8 și 147), operații USB lungi în fundal, Diagnostic Center Pro cu istoric și grafice.

@@ -121,6 +121,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run native RTL-SDR stream tests with simulated USB
+        run: bash native/driver/test/run.sh
       - name: Run existing standalone test suites
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload JVM test evidence
