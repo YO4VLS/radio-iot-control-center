@@ -40,6 +40,10 @@ object DmrLinkControl{
             var r=0;for(v in bytes)r=mul(r,root) xor v
             if(r!=0)return null
         }
+        return call(bytes)
+    }
+    /** The nine bytes of a link control that has passed the checks of its own burst type. */
+    fun call(bytes:IntArray):Call?{
         val op=bytes[0] and 63
         if(bytes[0] and 0x80!=0||bytes[1]!=0||op !in listOf(0,3))return null
         fun id(i:Int)=(bytes[i] shl 16) or (bytes[i+1] shl 8) or bytes[i+2]

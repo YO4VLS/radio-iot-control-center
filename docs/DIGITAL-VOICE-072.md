@@ -1,6 +1,6 @@
 # DMR, C4FM, P25 și TETRA: ce se poate face în aplicație
 
-Cercetare pentru v0.72.0, 29 decembrie 2026. Nu este consultanță juridică. Niciun mod nou nu a fost implementat prin acest document.
+Cercetare pentru v0.72.0, 29 decembrie 2026. Nu este consultanță juridică. Cercetarea nu a adăugat decodoare; completările ulterioare sunt marcate.
 
 ## Concluzie
 1. Merită extinse **metadatele**, nu vocea. Vocea se lasă unei aplicații separate.
@@ -15,7 +15,7 @@ Cercetare pentru v0.72.0, 29 decembrie 2026. Nu este consultanță juridică. Ni
 ## Comparație
 | Mod | Semnal | Ce există acum | Primul pas posibil | Greutate estimată |
 |---|---|---|---|---|
-| DMR | 4FSK, 4800 simboluri/s, 12,5 kHz | sincronizare de date, Color Code, tipul de burst, sursă și grup din antet și final | sincronizarea de voce și LC-ul repetat în timpul vorbirii | mică |
+| DMR | 4FSK, 4800 simboluri/s, 12,5 kHz | sincronizare de date, Color Code, tipul de burst, sursă și grup din antet și final (starea la data cercetării) | sincronizarea de voce și LC-ul repetat în timpul vorbirii | mică |
 | C4FM / YSF | 4FSK, 4800 simboluri/s | nimic | FICH: tip de cadru, mod, grup DG-ID, repetor; apoi indicativele | medie |
 | P25 faza 1 | C4FM, 4800 simboluri/s | nimic | NID: codul rețelei (NAC) și tipul cadrului | medie |
 | P25 faza 2 | TDMA, alt demodulator | nimic | nerecomandat | mare |
@@ -24,7 +24,9 @@ Cercetare pentru v0.72.0, 29 decembrie 2026. Nu este consultanță juridică. Ni
 Greutatea este estimarea noastră. TETRA nu poate folosi discriminatorul FM existent ca atare: are nevoie de un demodulator din IQ.
 
 ### DMR
-Standardul este ETSI TS 102 361-1; ultima ediție găsită este V2.6.1 din mai 2023 (rezumat, [copia DMR Association](https://www.DMRassociation.org/downloads/standards/ts_10236101v020601p.pdf)). Decodorul actual vede apelul numai dacă prinde antetul sau finalul. Dacă începi recepția la mijlocul vorbirii, grupul nu apare. Aceasta este lipsa cu cel mai mare folos practic.
+Standardul este ETSI TS 102 361-1; ultima ediție găsită este V2.6.1 din mai 2023 (rezumat, [copia DMR Association](https://www.DMRassociation.org/downloads/standards/ts_10236101v020601p.pdf)). Decodorul actual vede apelul numai dacă prinde antetul sau finalul. Dacă începi recepția la mijlocul vorbirii, grupul nu apare. Aceasta era lipsa cu cel mai mare folos practic.
+
+**Completat ulterior în v0.72:** `DmrVoiceLc.kt` citește LC-ul repetat în vorbire (supercadru de 360 ms), slotul din CACH și numele stației. Formatul a fost comparat cu MMDVMHost, MMDVM și DSD/DSD-FME (cod citit, necopiat); ETSI nu s-a putut deschide. Pragul la semnal slab nu a fost măsurat pe un semnal real: sincronizarea se cere fără nicio eroare.
 
 ### C4FM / System Fusion
 - Rata de 4800 simboluri/s cu doi biți pe simbol, 9600 bit/s: rezumat, [prezentare CARA](https://cara.wildapricot.org/resources/Documents/Learning%20Conference%202015/Yaesu%20Fusion.pdf) și documentele Yaesu [găzduite la qsl.net](https://qsl.net/kb9mwr/projects/dv/yaesu/).
@@ -76,7 +78,7 @@ Decodoarele noi se scriu de la zero după specificații, cu teste pe cadre sinte
 3. AMBE+2 inclus în APK: nerecomandat până la clarificarea brevetelor.
 
 ## Pași propuși, fiecare în PR separat
-1. DMR: sincronizare de voce și LC-ul din vorbire, cu test pe cadre sintetice.
+1. DMR: sincronizare de voce și LC-ul din vorbire, cu test pe cadre sintetice. Făcut; lipsește proba pe semnal real.
 2. C4FM: FICH, apoi indicative, după confirmarea specificației.
 3. P25 faza 1: NAC și tipul cadrului.
 4. TETRA: evaluare separată a demodulatorului IQ, numai pentru burstul de sincronizare.
