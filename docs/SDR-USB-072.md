@@ -27,7 +27,19 @@ Folosește [procedura de 30/60/120 de minute](SDR-PCM-071.md), cu 0.71 și cu ac
 
 ## Rămâne
 
-- HackRF citește în continuare câte un transfer USB. Noul indicator de flux îl măsoară, dar corecția necesită cereri USB asincrone și o probă pe placă.
+- HackRF ține acum cereri USB în așteptare (vezi mai jos). Mai trebuie proba pe placă.
 - Compensarea diferenței de ceas dintre receptor și telefon, numai dacă probele arată că este necesară.
 
 Surse: [librtlsdr](https://github.com/osmocom/rtl-sdr/blob/master/src/librtlsdr.c), [Android AudioTrack](https://developer.android.com/reference/android/media/AudioTrack#getUnderrunCount()). Teste pe PC, fără hardware: `native/driver/test/run.sh`, `DecoderWorkerV72Test`, `AdsbSpeedV72Test`.
+
+## HackRF
+
+**Verificat în cod:** recepția cerea câte un transfer cu `bulkTransfer`. Între două cereri, placa nu avea unde trimite datele. libhackrf ține patru transferuri de 256 KiB în așteptare ([hackrf.c](https://github.com/greatscottgadgets/hackrf/blob/main/host/libhackrf/src/hackrf.c)).
+
+**Corecția:** `UsbPump` ține în așteptare tot 1 MiB, prin `UsbRequest` ([sursa Android](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/hardware/usb/UsbRequest.java)). Un transfer cuprinde cel mult 8 ms de semnal, dar nu mai puțin de 16 KiB. Android 8.0 și 8.1 acceptă numai 16 KiB pe cerere, deci acolo așteaptă cel mult 512 KiB. Dacă telefonul refuză transferurile mari, le încearcă pe cele mici, apoi revine la citirea veche.
+
+- Se aplică recepției continue și testului de debit. Scanarea HackRF și pagina 2,4 GHz citesc ca înainte: acolo receptorul se mută des și continuitatea nu contează.
+- La fiecare 5 secunde aplicația citește contorul propriu al plăcii (firmware cu API USB 1.06 sau mai nou). Starea arată „goluri raportate de placă”. Este numărul de goluri, nu de eșantioane pierdute.
+- `UsbPumpV72Test` verifică pe o gazdă USB simulată ordinea datelor, mutarea frecvenței, telefoanele cu puțină memorie USB, deconectarea și închiderea. Nu dovedește comportamentul unui telefon sau al unei plăci reale.
+
+**Proba pe placă, numai recepție:** PortaPack H4 în modul HackRF USB, 15 minute la 8 MS/s, apoi testul de debit până la 20 MS/s. Notează fluxul, golurile raportate de placă și underrun-urile. Repetă cu ecranul stins, apoi scoate cablul în timpul recepției.

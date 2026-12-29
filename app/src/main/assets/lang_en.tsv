@@ -4200,3 +4200,4 @@ receptorul trimite prea puține eșantioane; verifică USB, cablul, hubul sau re
 pauză de {} ms în producerea sunetului	pause of {} ms in making the sound
 fluxul radio este complet; de căutat în redarea Android sau în ruta audio	the radio stream is complete; look at Android playback or the audio route
 Decodor oprit: {}	Decoder stopped: {}
+goluri raportate de placă {}	gaps reported by the board {}

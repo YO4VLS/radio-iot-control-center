@@ -107,7 +107,7 @@ object SdrDiag {
     }
 
     private fun hackProbe(usb: UsbManager, d: UsbDevice, rate: Int, b: ByteArray): SdrRateProbe =
-        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30).use { r ->
+        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30, queued = true).use { r ->
             val input = DataInputStream(r)
             repeat(4) { input.readFully(b) }
             val before = r.shortfalls()

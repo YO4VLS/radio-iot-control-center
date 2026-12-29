@@ -112,6 +112,8 @@ class SdrPlaybackService:Service(){
         private const val STOP="ro.radioiot.control.SDR_STOP"
         private const val CHANNEL="sdr_receiver"
         private const val NOTE=7701
+        /** How often a HackRF is asked about its own losses. */
+        private const val BOARD_NS=5_000_000_000L
         private val executor=Executors.newSingleThreadExecutor{r->Thread(r,"RadioIoT-DSP")}
     }
     private val main=Handler(Looper.getMainLooper())
@@ -272,6 +274,8 @@ class SdrPlaybackService:Service(){
         @Volatile private var readerStatus="Inițializare USB/TCP…"
         private val clock=SampleClock(config.rate)
         @Volatile private var singleReads=false
+        @Volatile private var boardLost=0L
+        @Volatile private var boardKnown=false
         private val total=AtomicLong();private val dropped=AtomicLong();private val reconnects=AtomicLong()
         private val size=if(config.rate>=8000000)65536 else 16384
         private val queue=ArrayBlockingQueue<Block>(48)
@@ -281,7 +285,7 @@ class SdrPlaybackService:Service(){
         private fun read(){
             // The value of THREAD_PRIORITY_AUDIO: the display and the decoders may wait, the samples may not.
             runCatching{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)}
-            var seq=0L;var attempts=0;val auto=HackGain()
+            var seq=0L;var attempts=0;var breaks=0L;var nextBoard=0L;var shortBefore:Long?=null;val auto=HackGain()
             while(!canceled){
                 val begin=System.nanoTime();var at=config
                 var s:Socket?=null;var h:HackRfRx?=null;var rtl:RtlNativeRx?=null
@@ -289,7 +293,7 @@ class SdrPlaybackService:Service(){
                     val input=if(config.source=="hack"){
                         val d=usb.deviceList[at.deviceName]?:error("HackRF deconectat")
                         require(usb.hasPermission(d)){"Permisiune USB absentă"}
-                        h=HackRfRx.open(usb,d,at.center,at.rate,if(at.hackAuto)auto.lna else at.lna,if(at.hackAuto)auto.vga else at.vga,at.hackPpm);native=h;if(at.hackAmp)h.amplifier(true);SdrPlayback.hackGain=if(at.hackAuto)auto.lna to auto.vga else null
+                        h=HackRfRx.open(usb,d,at.center,at.rate,if(at.hackAuto)auto.lna else at.lna,if(at.hackAuto)auto.vga else at.vga,at.hackPpm,queued=true);native=h;shortBefore=h.shortfalls();nextBoard=System.nanoTime()+BOARD_NS;breaks=0L;if(at.hackAmp)h.amplifier(true);SdrPlayback.hackGain=if(at.hackAuto)auto.lna to auto.vga else null
                         DataInputStream(h)
                     }else if(config.source=="rtl-native"){
                         val d=usb.deviceList[config.deviceName]?:error("RTL-SDR deconectat")
@@ -319,6 +323,12 @@ class SdrPlaybackService:Service(){
                         try{input.readFully(b)}catch(e:Exception){pool.offer(b);throw e}
                         if(h!=null&&at.hackAuto&&auto.feed(b,at.rate)){h.gains(auto.lna,auto.vga);SdrPlayback.hackGain=auto.lna to auto.vga}
                         if(rtl!=null){val before=rtl.late;if(rtl.checkLate()){dropped.addAndGet(rtl.late-before);seq++};singleReads=!rtl.continuous}
+                        if(h!=null){
+                            if(h.breaks!=breaks){breaks=h.breaks;seq++};singleReads=!h.continuous
+                            // The board itself counts the moments when it had no place for its samples.
+                            val old=shortBefore
+                            if(old!=null&&System.nanoTime()>=nextBoard){val v=h.shortfalls();if(v!=null&&v>old)boardLost+=v-old;shortBefore=v;boardKnown=v!=null;nextBoard=System.nanoTime()+BOARD_NS}
+                        }
                         total.addAndGet(b.size/2L);clock.add(b.size/2,System.nanoTime())
                         val block=Block(b,++seq,System.currentTimeMillis(),at.center)
                         if(!queue.offer(block)){queue.poll()?.let{dropped.addAndGet(it.data.size/2L);pool.offer(it.data)}
@@ -443,7 +453,7 @@ class SdrPlaybackService:Service(){
                             val late=iqDecoders.skipped+pcmDecoders.skipped
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()} • FFT max ${spectrum.maxComputeMs} ms, afișări omise ${spectrum.skipped}"+
-                                "\nFlux de la receptor: ${SampleClock.text(clock.missingPpm)}"+(if(singleReads)" • telefonul permite un singur transfer USB odată" else "")+(if(late>0)" • blocuri nedecodate $late (telefon prea lent)" else "")+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
+                                "\nFlux de la receptor: ${SampleClock.text(clock.missingPpm)}"+(if(boardKnown)" • goluri raportate de placă $boardLost" else "")+(if(singleReads)" • telefonul permite un singur transfer USB odată" else "")+(if(late>0)" • blocuri nedecodate $late (telefon prea lent)" else "")+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(this.config.source=="hack")" • "+(SdrPlayback.hackGain?.let{"câștig automat LNA ${it.first} + VGA ${it.second} dB"}?:"câștig LNA ${this.config.lna} + VGA ${this.config.vga} dB")+(if(this.config.hackAmp)" + amplificator" else "")else "")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
