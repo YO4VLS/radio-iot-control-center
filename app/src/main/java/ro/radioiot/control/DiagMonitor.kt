@@ -81,6 +81,6 @@ internal object DiagMonitor {
         if (s.active && s.config?.source == "tcp") rows += "RTL-TCP" to if (s.flow > 0) "primește flux" else "fără flux"
         if (t.active && t.net) rows += "APRS-IS" to t.status(false); if (t.active && t.rf) rows += "Stație APRS" to t.status(true)
         MeshHub.slots.filter { it.busy }.forEach { x -> rows += "MeshCore ${x.index + 1}" to x.status + (x.node.batteryMv.takeIf { it > 0 }?.let { ", baterie ≈${MeshFrames.battery(it)}%" } ?: "") }; MeshtasticHub.slots.filter { it.busy }.forEach { rows += "Meshtastic ${it.index + 1}" to it.status }
-        return Links(rows, DiagState(s.active, s.cause, online, t.active && t.net, t.signal?.substringBefore(" dBm")?.toIntOrNull(), t.active && t.rf && !t.verified(true), ha, faults,
+        return Links(rows, DiagState(s.active, s.rf, s.cause, online, t.active && t.net, t.signal?.substringBefore(" dBm")?.toIntOrNull(), t.active && t.rf && !t.verified(true), ha, faults,
             MeshHub.slots.count { it.searching } + MeshtasticHub.slots.count { it.searching }, MeshHub.slots.mapNotNull { it.node.batteryMv.takeIf { v -> v > 0 }?.let(MeshFrames::battery) })) }
 }

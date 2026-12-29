@@ -249,6 +249,7 @@ class MainActivity : Activity() {
     private fun sdrPlain(state:SdrSnapshot){
         val c=state.config?:return;val first=state.status.lineSequence().first()
         val s=if("flux" !in first)first else when{
+            state.overload&&state.rf!=null->state.rf
             state.rds.isNotBlank()->state.rds
             c.mode==RxMode.SPECTRUM->if(c.adsb||c.ook)"Decodez. Rezultatele sunt la Decodoare." else "Numai spectru. Alege un mod ca să auzi."
             c.mode==RxMode.NFM_DATA->"Mod pentru decodoare. Rezultatele sunt la Decodoare."
@@ -286,6 +287,7 @@ class MainActivity : Activity() {
     private var hackAmp=false
     private var hackLna=32
     private var hackVga=30
+    private val rtlSmart get()=prefs.getBoolean("rtlSmart",false)
     private val hackAuto get()=prefs.getBoolean("hackAuto",true)
     private fun hackManual(l:Int,v:Int){hackLna=l;hackVga=v;prefs.edit().putInt("hackLna",l).putInt("hackVga",v).apply()}
     private var sdrActionStatus:TextView?=null
@@ -1356,7 +1358,7 @@ class MainActivity : Activity() {
         val keep=SdrTuning.inBand(hz,c.center,c.rate)&&!(adsb&&hz!=c.center)&&!SdrTuning.recentres(c.source,hz,c.center,c.mode,mode)
         val at=center?:if(keep)c.center else SdrTuning.center(hz,c.rate,offset).coerceIn(limits.first,limits.last)
         return c.copy(hz=hz.coerceIn(at-(c.rate*.36).toLong(),at+(c.rate*.36).toLong()),center=at,mode=mode,adsb=adsb,ook=decodeOok,aprs=decodeAprs&&mode==RxMode.NFM,ais=decodeAis&&mode==RxMode.NFM,dtmf=decodeDtmf,rds=decodeRds,
-            live=if(liveMode.required==mode)liveMode else LiveMode.OFF,lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()?.let{(it*10).toInt()}?:c.gain,
+            live=if(liveMode.required==mode)liveMode else LiveMode.OFF,lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,rtlSmart=rtlSmart,gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()?.let{(it*10).toInt()}?:c.gain,
             direct=if(sdrDirectQ&&hz<24_000_000)2 else null,volume=rxVolume,squelch=rxSquelch)
     }
     /** Brings the running receiver to [n]; it is started again only when the change cannot be made on the way. */
@@ -1542,9 +1544,10 @@ class MainActivity : Activity() {
         put(hear,button("Sari la cel mai puternic semnal"){view.peakInView()?.let{(hz,_)->view.onTune?.invoke(hz)}?:Notice.makeText(this,"Pornește întâi recepția.",Notice.LENGTH_LONG).show()}.apply{tag="sdr:peak"},4)
         put(hear,text("„Reglează acum” pune pragul puțin peste zgomot. Apasă-l când nu vorbește nimeni. Pragul apare galben pe bara de semnal.",12f,muted),6)
         val gains=card(tabs[1],"Sensibilitate")
-        fun hackGain(){val s=SdrPlayback.snapshot;val c=s.config;if(s.active&&c!=null)SdrPlayback.change(c.copy(lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,gain=if(sdrGain.isBlank())null else ((sdrGain.toDoubleOrNull()?:0.0)*10).toInt()))}
+        fun hackGain(){val s=SdrPlayback.snapshot;val c=s.config;if(s.active&&c!=null)SdrPlayback.change(c.copy(lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,rtlSmart=rtlSmart,gain=if(sdrGain.isBlank())null else ((sdrGain.toDoubleOrNull()?:0.0)*10).toInt()))}
         val rtlGain=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val rtlSlider=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=if(sdrGain.isBlank())View.GONE else View.VISIBLE}
-        put(rtlGain,TrCheck(this).apply{text="RTL-SDR: reglare automată";tag="sdr:gain:auto";isChecked=sdrGain.isBlank();setOnCheckedChangeListener{_,v->sdrGain=if(v)"" else "30";rtlSlider.visibility=if(v)View.GONE else View.VISIBLE;prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()}},2)
+        val rtlFollow=TrCheck(this).apply{text="După nivelul semnalului (experimental, numai prin USB)";tag="sdr:gain:smart";isChecked=rtlSmart;visibility=if(sdrGain.isBlank())View.VISIBLE else View.GONE;setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("rtlSmart",v).apply();hackGain()}}
+        put(rtlGain,TrCheck(this).apply{text="RTL-SDR: reglare automată";tag="sdr:gain:auto";isChecked=sdrGain.isBlank();setOnCheckedChangeListener{_,v->sdrGain=if(v)"" else "30";rtlSlider.visibility=if(v)View.GONE else View.VISIBLE;rtlFollow.visibility=if(v)View.VISIBLE else View.GONE;prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()}},2);put(rtlGain,rtlFollow,2)
         control(rtlSlider,"RTL-SDR",0,50,sdrGain.replace(',','.').toDoubleOrNull()?.toInt()?.coerceIn(0,50)?:30,{"$it dB"}){sdrGain="$it";prefs.edit().putString("sdrGain",sdrGain).apply();hackGain()};put(rtlGain,rtlSlider,0);put(gains,rtlGain,2)
         val hackSliders=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=if(hackAuto)View.GONE else View.VISIBLE}
         control(hackSliders,"HackRF, intrare (LNA)",0,5,hackLna/8,{"${it*8} dB"}){hackManual(it*8,hackVga);hackGain()}
@@ -1913,7 +1916,7 @@ class MainActivity : Activity() {
         val source=if(isHack)"hack" else if(isRtl)"rtl-native" else if(local)"rtl" else "tcp"
         lastSdrSource=source;prefs.edit().putString("sdrSource",source).apply()
         val config=SdrConfig(source,native?.deviceName,host,port!!,hz,center,sampleRate,mode,gain?.let{(it*10).toInt()},ppm?:0,direct,
-            hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode,hackPpm?:0.0,hackAuto,hackAmp)
+            hackLna,hackVga,aprs,adsb,ook,dtmf,decodeRds,rxVolume,rxSquelch,decodeAis&&mode==RxMode.NFM,liveMode,hackPpm?:0.0,hackAuto,hackAmp,rtlSmart)
         try{
             SdrPlayback.start(this,config,quiet=sdrSilent);sdrSilent=false
             sdrMessage("Pornesc receptorul…")

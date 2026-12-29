@@ -1176,6 +1176,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Confirmarea pe RTL-SDR V4 a cauzei underrun-urilor: [probe comparate 0.71 / 0.72](docs/SDR-USB-072.md) de 30, 60 și 120 de minute.
 - [x] HackRF: până la 1 MiB de cereri USB în așteptare și contorul de goluri al plăcii în starea SDR. Teste JVM pe o gazdă USB simulată.
 - [ ] HackRF: probă pe PortaPack H4 la 8–20 MS/s, cu ecranul stins și cu scoaterea cablului.
-- [ ] Restul etapei 0.72: AGC și avertizări de suprasarcină RF, jurnale pentru decodoare.
+- [ ] Restul etapei 0.72: consum energetic, consolidarea decodoarelor cu înregistrări reale.
+- [x] Avertizări de suprasarcină RF, câștig RTL-SDR după semnal (opțional), jurnal comun pentru decodoare. Teste JVM.
+- [ ] Compară pe RTL-SDR V4 câștigul automat al tunerului cu cel după semnal: zgomot, underrun-uri, stații puternice.
 - [x] Diagnostic Center: monitorizare, grafice, istoric pe sesiuni, conexiuni, raport Home Assistant, stare mesh, recomandări locale. Teste JVM.
 - [ ] Diagnostic Center: compară consumul estimat cu un wattmetru USB sau cu scăderea bateriei în 30 de minute; diagnostic mesh detaliat (SNR, retransmisii) și măsurarea latenței TCP.

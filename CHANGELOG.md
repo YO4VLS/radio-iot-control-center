@@ -7,6 +7,9 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR, HackRF prin USB: recepția continuă și testul de debit țin până la 1 MiB de cereri USB în așteptare, cu revenire la citirea veche dacă telefonul le refuză. Starea arată golurile raportate de placă. Verificat numai pe USB simulat.
 - SDR: APRS, DTMF, ADS-B, OOK și senzorii radio au fire proprii și nu mai întârzie sunetul. Blocurile sărite se numără, iar eroarea unui decodor nu mai oprește recepția. Detectorul ADS-B este de circa trei ori mai rapid pe PC, cu aceleași rezultate în test.
 - SDR: starea arată cât din fluxul cerut a sosit de la receptor și, la underrun, cauza probabilă. Vezi [analiza și probele](docs/SDR-USB-072.md). Neverificat pe un receptor real.
+- SDR: avertizare când semnalul umple convertorul receptorului sau este sub rezoluția lui, cu sfatul potrivit și durata suprasarcinii. Nu vede distorsiunile apărute mai devreme, în amplificatoare.
+- RTL-SDR USB: reglare opțională a câștigului după nivelul semnalului, experimentală și oprită implicit. Neprobată pe un receptor real.
+- Decodoare: jurnal cu ora UTC, receptorul, frecvența, modul și CRC-ul verificat, după modelul AIS, plus numărul mesajelor pe decodor.
 - Diagnostice: recomandări din reguli locale, grafice pentru procesor, consum, temperatură și flux SDR, starea conexiunilor și istoricul ultimelor 100 de sesiuni, cu export JSON. Consumul este estimat pentru întregul telefon.
 - Home Assistant: o citire eșuată spune cauza (autentificare, acces refuzat, certificat, DNS, timp depășit), iar Diagnosticele numără entitățile indisponibile.
 - USB Analyzer: verificarea, reparația, formatarea, citirea completă și testele de capacitate continuă cu ecranul stins sau din altă pagină, cu progres în notificări. Rezultatul rămâne pe pagină până la următoarea operație. Neverificat pe un disc real.
