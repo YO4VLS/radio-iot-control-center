@@ -20,7 +20,7 @@ class DiskService : Service() {
             if (!DiskJob.running) { finish(); return START_NOT_STICKY }
             instance = this
             if (wake == null) wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RadioIoT:disk").apply { setReferenceCounted(false); acquire() }
-            DiskJob.changed?.invoke()
+            DiskJob.changed?.invoke(); DiagMonitor.wake(this)
         } catch (e: Exception) { AppLog.problem("STOCARE", "serviciu de fundal: ${e.message}"); finish() }
         return START_NOT_STICKY
     }

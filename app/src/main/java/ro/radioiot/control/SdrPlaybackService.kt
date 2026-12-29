@@ -39,6 +39,8 @@ data class SdrSnapshot(
     val tuned:Long=0,val status:String="Oprit",val frame:FloatArray?=null,val journal:String="",val rds:String="",
     /** Measured samples per second and samples dropped since the start. */
     val flow:Double=0.0,val lost:Long=0,
+    /** Breaks of the player since it started and their probable cause. */
+    val underruns:Int?=null,val cause:String?=null,
     /** CTCSS tone heard now in NFM, Hz. */
     val tone:Double?=null,
     /** Band shown by [frame]; it differs from the wanted one for a moment after a move. */
@@ -350,6 +352,7 @@ class SdrPlaybackService:Service(){
         }
         fun run(){
             if(canceled)return
+            DiagMonitor.wake(this@SdrPlaybackService)
             val reader=Thread({try{read()}catch(e:Exception){if(!canceled)ended=e.message?:"Eroare citire"}},"RadioIoT-IQ").apply{isDaemon=true;start()}
             runCatching{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)}
             var mode=config.mode
@@ -449,7 +452,8 @@ class SdrPlaybackService:Service(){
                         if(now>=nextStats){
                             nextStats=now+interval
                             if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
-                            val db=demod?.powerDbfs;val stats=audio?.let{a->a.diagnostics()+(UnderrunCause.of(a.underruns?:0,dropped.get()-lostBeforeAudio,clock.missingPpm,a.maxGapMs)?.let{"\nCauză probabilă a întreruperilor: $it"}?:"")}?:"Player oprit"
+                            val db=demod?.powerDbfs;val breaks=audio?.underruns;val cause=audio?.let{a->UnderrunCause.of(breaks?:0,dropped.get()-lostBeforeAudio,clock.missingPpm,a.maxGapMs)}
+                            val stats=audio?.let{a->a.diagnostics()+(cause?.let{"\nCauză probabilă a întreruperilor: $it"}?:"")}?:"Player oprit"
                             val late=iqDecoders.skipped+pcmDecoders.skipped
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
                                 "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()} • FFT max ${spectrum.maxComputeMs} ms, afișări omise ${spectrum.skipped}"+
@@ -458,7 +462,7 @@ class SdrPlaybackService:Service(){
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
                             val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
-                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get())}
+                            publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get(),underruns=breaks,cause=cause)}
                         }
                     }finally{pool.offer(block.data)}
                 }

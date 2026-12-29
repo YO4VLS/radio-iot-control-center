@@ -4217,3 +4217,46 @@ pauză de {} ms în producerea sunetului	pause of {} ms in making the sound
 fluxul radio este complet; de căutat în redarea Android sau în ruta audio	the radio stream is complete; look at Android playback or the audio route
 Decodor oprit: {}	Decoder stopped: {}
 goluri raportate de placă {}	gaps reported by the board {}
+Recomandări	Recommendations
+Monitorizare	Monitoring
+Conexiuni	Connections
+Istoric pe sesiuni	Session history
+Procesor, 100% = un nucleu	Processor, 100% = one core
+Consum estimat al întregului telefon	Estimated consumption of the whole phone
+Temperatura bateriei	Battery temperature
+Flux primit de la receptor	Stream received from the receiver
+Se măsoară…	Measuring…
+Indisponibil cât timp telefonul se încarcă	Not available while the phone is charging
+Telefonul nu raportează curentul bateriei	The phone does not report the battery current
+Indisponibilă	Not available
+Pornește recepția SDR	Start SDR reception
+Atinge un grafic ca să vezi valoarea de atunci. Se măsoară la 10 secunde cât timp pagina este deschisă sau lucrează recepția SDR, și la 30 de secunde pentru tracker, mesh sau disc. Consumul vine din curentul și tensiunea raportate de telefon, deci este orientativ și nu arată numai aplicația.	Touch a chart to see the value at that moment. It measures every 10 seconds while the page is open or SDR reception works, and every 30 seconds for the tracker, mesh or disk. Consumption comes from the current and voltage reported by the phone, so it is a guide and does not show the app alone.
+O sesiune durează cel puțin un minut și ține cât timp lucrează același echipament. Se păstrează ultimele {}, numai pe telefon, fără frecvențe, poziții sau indicative.	A session lasts at least one minute and goes on while the same equipment works. The last {} are kept, only on the phone, without frequencies, positions or call signs.
+Salvează istoricul	Save the history
+Ștergi istoricul sesiunilor?	Delete the session history?
+Se șterg numai rezumatele măsurătorilor, nu și jurnalul.	Only the measurement summaries are deleted, not the log.
+Nicio sesiune încă. Pornește recepția SDR, trackerul sau un nod mesh.	No session yet. Start SDR reception, the tracker or a mesh node.
+necitit în această sesiune	not read in this session
+Nicio problemă în măsurătorile recente	No problem in the recent measurements
+Se verifică temperatura, procesorul, bateria și legăturile active.	Temperature, processor, battery and active links are checked.
+Se adună măsurători	Collecting measurements
+Primele recomandări apar după câteva zeci de secunde.	The first recommendations appear after a few tens of seconds.
+Telefonul este supraîncălzit	The phone is overheated
+Android raportează starea termică {} din 6 și încetinește procesorul. Oprește recepția sau micșorează rata și lasă-l să se răcească.	Android reports thermal state {} of 6 and slows the processor. Stop reception or lower the rate and let it cool.
+Baterie caldă: {} °C	Warm battery: {} °C
+Scoate husa, ferește telefonul de soare și evită încărcarea în timpul recepției.	Remove the case, keep the phone out of the sun and avoid charging during reception.
+Receptorul trimite numai {}% din flux	The receiver sends only {}% of the stream
+Media ultimelor două minute. Încearcă alt cablu, conectare fără hub sau o rată mai mică.	Average of the last two minutes. Try another cable, a connection without a hub or a lower rate.
+Telefonul nu ține pasul cu receptorul	The phone does not keep up with the receiver
+{} eșantioane IQ aruncate în ultimele două minute. Micșorează rata sau oprește decodoarele de care nu ai nevoie.	{} IQ samples dropped in the last two minutes. Lower the rate or turn off decoders you do not need.
+Întreruperi de sunet: {} în ultimele două minute	Sound breaks: {} in the last two minutes
+Semnal Bluetooth slab: {} dBm	Weak Bluetooth signal: {} dBm
+Apropie telefonul de stație înainte să se piardă legătura.	Move the phone closer to the radio before the link is lost.
+Trackerul nu are legătură cu stația	The tracker has no link to the radio
+Verifică dacă stația este pornită și în modul KISS. Trackerul o caută în continuare.	Check that the radio is on and in KISS mode. The tracker keeps looking for it.
+Fără internet confirmat	Internet not confirmed
+Android nu confirmă accesul la internet, deci APRS-IS nu poate funcționa.	Android does not confirm internet access, so APRS-IS cannot work.
+Home Assistant nu a putut fi citit	Home Assistant could not be read
+Nod mesh pierdut	Mesh node lost
+Aplicația îl caută din nou. Verifică alimentarea nodului și distanța.	The app is looking for it again. Check the power of the node and the distance.
+Stickul SDR conectat este alimentat tot din telefon.	A connected SDR stick is powered by the phone too.

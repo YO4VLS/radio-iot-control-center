@@ -200,7 +200,7 @@ class AprsTrackerService:Service(){
             require(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Permisiune GPS precis necesară"}
             val lm=getSystemService(LocationManager::class.java)
             require(lm.isProviderEnabled(LocationManager.GPS_PROVIDER)){"Activează GPS-ul telefonului"}
-            AprsStore.open(this);/* The TNC accepts one connection and the screen has just released it, so the radio waits a little. */net=if(c.net)Side(c,0L) else null;radio=if(c.rf!=null)Side(c,SystemClock.elapsedRealtime()+1_500L) else null;config=c;AprsTrackerState.service=this;AprsTrackerState.begin(c)
+            AprsStore.open(this);/* The TNC accepts one connection and the screen has just released it, so the radio waits a little. */net=if(c.net)Side(c,0L) else null;radio=if(c.rf!=null)Side(c,SystemClock.elapsedRealtime()+1_500L) else null;config=c;AprsTrackerState.service=this;AprsTrackerState.begin(c);DiagMonitor.wake(this)
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Tracker APRS",NotificationManager.IMPORTANCE_LOW))
             val n=notification(if(c.rf!=null&&c.net)"Conectare internet și TNC…" else if(c.rf!=null)"Conectare TNC…" else "Conectare APRS-IS…")

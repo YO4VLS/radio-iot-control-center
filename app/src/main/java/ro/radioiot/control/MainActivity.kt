@@ -855,6 +855,7 @@ class MainActivity : Activity() {
         put(s,text("Parolele, pozițiile, adresele MAC, IP și e-mail sunt mascate. Raportul poate conține indicative, nume de dispozitive și ce scrii tu; citește-l înainte de a-l trimite.",12f,muted),0)
         val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
         Thread{val r=runCatching{SelfCheck.run(applicationContext)};runOnUiThread{if(state.isAttachedToWindow)r.onSuccess{l->check.removeView(state);l.sortedByDescending{it.state}.forEach{i->put(check,text(i.line,14f,when(i.state){SelfCheck.State.OK->muted;SelfCheck.State.NOTE->fg;else->AppTheme.palette.danger}).apply{tag="log:check:"+i.name},4)}}.onFailure{state.text="Verificarea a eșuat: ${it.javaClass.simpleName}"}}}.start()
+        DiagCenter(this,ui,{(0..1).filter{prefString("haUrl$it","").isNotBlank()}.map{i->Triple("Home Assistant ${i+1}",haData[i]?.let{HaReport.of(it)},if(haCheckedAt[i]>0&&haData[i]==null)haStatus[i] else null)}}){text,kind->resourcePanel.save(text,"istoric-radio-iot.$kind","application/json")}.render(body)
         resourcePanel.render(body)
         val events=card(body,"Evenimente")
         put(events,text("Ultimele 120 de linii: pornire, închideri, internet, USB, SDR, MeshCore, pagini web, navigare. „!” înseamnă problemă.",12f,muted))
@@ -1336,7 +1337,7 @@ class MainActivity : Activity() {
                 val data=result.second?:error("HTTP ${result.first}")
                 val updated=current
                 runOnUiThread{if(request==haRequest[slot]){if(updated!=null)oauth[slot]=updated;haData[slot]=data;WeatherData.ha(slot,data);haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}
-            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Citirea a eșuat. Verifică adresa, TLS și autentificarea.";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}
+            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Citirea a eșuat. "+HaReport.fault(e);if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}
         }
     }
     private fun keepUsb(d:android.hardware.usb.UsbDevice){val id="%04X:%04X".format(d.vendorId,d.productId);offerInventory(d.productName?:"USB $id","USB","USB $id",d.manufacturerName?:"")}
