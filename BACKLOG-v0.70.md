@@ -1120,8 +1120,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Reproducerea fizică a cazului 420,050 MHz. Vezi [analiza](docs/AIS-071.md). Extindere la celelalte decodoare.
 
 ## Consolidare SDR pentru 0.71
+- [x] Spectru separat de DSP. SdrEngineTest și SpectrumWorkerTest trecute pe JVM, inclusiv RTL-TCP local, echivalența celor 2048 valori și păstrarea cadrului după reutilizarea IQ.
+- [ ] Probe fizice de consum și continuitate, verificarea căutării RS41 după schimbarea centrului.
 - [x] Instrumentare PCM și reutilizare blocuri. JVM local, 35 combinații mod/rată și 30 minute PCM virtuale.
-- [ ] [Probe RX](docs/SDR-PCM-071.md) 30/60/120 min, identificarea cauzei, buffer adaptiv și separarea procesării spectrului și decodoarelor.
+- [ ] [Probe RX](docs/SDR-PCM-071.md) 30/60/120 min, identificarea cauzei, buffer adaptiv și separarea procesării decodoarelor.
 
 ## v0.70 — SDR online, QO-100 online și permisiunea USB în DeX (cererea proprietarului, 28.12.2026)
 - [x] SDR Online: același buton oprește și pornește, în card și deasupra paginii; cardul este deasupra listei, iar comenzile sunt sus.

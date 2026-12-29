@@ -66,7 +66,7 @@ class SondePanel(private val a: Activity, private val root: LinearLayout, privat
     private fun search() {
         val s = SdrPlayback.snapshot; val now = SystemClock.elapsedRealtime(); if (!s.active && now > until - 3000) { stop("Receptorul s-a oprit: ${s.status.lineSequence().first()}"); return }
         if (step < SondeFinder.windows.size) { val c = s.config ?: return
-            if (s.active && c.center == SondeFinder.windows[step]) s.frame?.let { if (it !== lastFrame) { lastFrame = it; spectra += it } }
+            if (s.active && s.frameCenter == c.center && c.center == SondeFinder.windows[step]) s.frame?.let { if (it !== lastFrame) { lastFrame = it; spectra += it } }
             if (spectra.size >= 14 || now > until) { if (spectra.size > 4) SondeFinder.average(spectra.drop(3))?.let { signals += SondeFinder.peaks(it, c.center, c.rate) }; next() }; return }
         // Some receivers are a few kilohertz off; the FM decoder accepts that, so one position per signal is enough.
         if (SondeStore.changes != before && SondeStore.list().firstOrNull()?.let { Math.abs(it.tuned - wanted) < 1000 && System.currentTimeMillis() - it.at < 6000 } == true) { stop("Am găsit o radiosondă pe ${mhz(wanted)} MHz.", true); return }

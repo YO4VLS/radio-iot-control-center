@@ -104,9 +104,6 @@ internal fun sdrErrorText(e:Throwable):String{
     return "${e::class.java.simpleName}: ${e.message?:"sem detalii"} [$where]"
 }
 
-/** The oscillator of a HackRF leaves a constant spike in the middle; on the picture it is replaced by its neighbours. */
-internal fun hideSpike(v:FloatArray){val m=v.size/2;val a=v[m-4];val b=v[m+4];for(i in -3..3)v[m+i]=minOf(v[m+i],a+(b-a)*(i+4)/8)}
-
 /** Service owns USB/TCP, DSP and PCM; no Activity or View reference is retained. */
 class SdrPlaybackService:Service(){
     companion object{
@@ -343,6 +340,10 @@ class SdrPlaybackService:Service(){
             var config=this.config;var center=config.center
             fun newLive()=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz;if(config.live==LiveMode.RS41)SondeStore.load(this@SdrPlaybackService)} else null
             var live=newLive()
+            val spectrum = SpectrumWorker()
+            val power = getSystemService(PowerManager::class.java)
+            var nextDisplayCheck = 0L
+            var interactive = true
             try{
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
@@ -362,7 +363,7 @@ class SdrPlaybackService:Service(){
                 var ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null
                 fun newSensors()=if(config.ook)WeatherRadio(config.rate,(tuned-center).toDouble()){f->emit(f.line());WeatherChoice.radio(f,System.currentTimeMillis())}else null
                 var sensors=newSensors()
-                val fft=SdrFft(2048);var frame:FloatArray?=null;var frameCenter=center;var nextShift=0L;var shift=0.0
+                var nextShift=0L;var shift=0.0
                 while(!canceled){
                     if(!SdrPlayback.playing&&audio!=null){audio.close();audio=null}
                     val block=queue.poll(200,TimeUnit.MILLISECONDS)
@@ -397,30 +398,31 @@ class SdrPlaybackService:Service(){
                         }
                         adsb?.feed(bytes);ook?.feed(bytes);sensors?.feed(bytes)
                         val now=System.nanoTime()
-                        // Plot at 12 Hz, even when running offscreen; avoid an unbounded UI queue.
-                        if(now-lastDraw>=80_000_000L){
-                            lastDraw=now;val powers=DoubleArray(2048)
-                            if(bytes.size>=16384){
-                                for(offset in 0 until 16384 step 4096){val spec=fft.spectrum(bytes,offset);for(i in spec.indices)powers[i]+=10.0.pow(spec[i]/10.0)}
-                                frame=FloatArray(2048){(10*log10((powers[it]/4).coerceAtLeast(1e-16))).toFloat()}.also{if(config.source=="hack")hideSpike(it)};frameCenter=block.center
-                            }else android.util.Log.w("RadioIoT-SDR","Bloc IQ scurt ignorat pentru spectru: ${bytes.size} octeți din ${size}, seq ${block.seq}")
+                        if(now >= nextDisplayCheck) {
+                            interactive = power.isInteractive
+                            nextDisplayCheck = now + 500_000_000L
+                        }
+                        val interval = SpectrumWorker.intervalNs(interactive, config.live != LiveMode.OFF)
+                        if(now-lastDraw >= interval) {
+                            lastDraw = now
+                            spectrum.offer(bytes, block.center, config.source == "hack")
                         }
                         if(now>=nextStats){
-                            nextStats=now+80_000_000L
+                            nextStats=now+interval
                             if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
                             val db=demod?.powerDbfs;val stats=audio?.diagnostics()?:"Player oprit"
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
-                                "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
+                                "\nIQ pierdute ${dropped.get()} • reconectări ${reconnects.get()} • FFT max ${spectrum.maxComputeMs} ms, afișări omise ${spectrum.skipped}"+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(this.config.source=="hack")" • "+(SdrPlayback.hackGain?.let{"câștig automat LNA ${it.first} + VGA ${it.second} dB"}?:"câștig LNA ${this.config.lna} + VGA ${this.config.vga} dB")+(if(this.config.hackAmp)" + amplificator" else "")else "")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
-                            val f=frame;val at=frameCenter;val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
+                            val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
                             publish(this){it.copy(tuned=hz,status=status+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get())}
                         }
                     }finally{pool.offer(block.data)}
                 }
             }catch(e:Exception){android.util.Log.e("RadioIoT-SDR","Bucla DSP a eșuat",e);if(!canceled)ended="SDR: ${sdrErrorText(e)}"}
-            finally{live?.close();if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis(),true);canceled=true;runCatching{socket?.close()};reader.interrupt();runCatching{reader.join(3500)};runCatching{audio?.close()}
+            finally{spectrum.close();live?.close();if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis(),true);canceled=true;runCatching{socket?.close()};reader.interrupt();runCatching{reader.join(3500)};runCatching{audio?.close()}
                 val reason=ended?:"Recepție oprită"
                 main.post{if(current===this)stopReceiver(reason)}
             }

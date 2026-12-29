@@ -13,3 +13,9 @@ SdrEngine gestionează rezerva de blocuri IQ. SdrPlaybackService separă cititor
 5. Oprește proba la supraîncălzire sau deconectare, păstrează rezultatul parțial. Urmărește zero pierderi și întreruperi, fără degradarea semnalului sau a decodărilor. Testul JVM comprimă 30 minute PCM în timp virtual, fără USB, Android sau AudioTrack.
 
 Referințe Android [AudioTrack](https://developer.android.com/reference/android/media/AudioTrack) și [prioritatea audio](https://developer.android.com/reference/android/os/Process#THREAD_PRIORITY_AUDIO).
+
+## Spectru separat de demodulare
+
+SpectrumWorker copiază numai primii 16.384 octeți necesari celor patru FFT. Dacă lucrează deja, se contorizează o afișare omisă. Pierderile IQ și PCM au contoare separate. O imagine terminată se publică la următoarea actualizare a stării și poate avea un interval de afișare întârziere. Căutarea radiosondelor acceptă doar spectrul cu centrul cerut.
+
+Intervalul minim rămâne 80 ms când telefonul este interactiv sau există un decodor LiveMode. Altfel, când Android raportează stare neinteractivă, spectrul și raportarea trec la 500 ms. Pe telefon, compară timpul maxim FFT, afișările omise, underrun și consumul în aceleași condiții. Verifică navigarea, revenirea din standby, DeX și scanarea radiosondelor.
