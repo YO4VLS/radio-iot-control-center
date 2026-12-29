@@ -1107,6 +1107,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Limba română sau engleză din Setări.
 - [ ] Traducerea textelor rămase: Meshtastic, diagnostic telefon, RF Analyzer, BLE, decodoare, cunoștințe SDR, ghidul plăcilor, Radio Manager, instrumente. `lang_en.tsv` are circa 4.150 din 9.270 de texte găsite în cod.
 
+## Consolidare SDR pentru 0.71
+- [x] Instrumentare PCM și reutilizare blocuri. JVM local, 35 combinații mod/rată și 30 minute PCM virtuale.
+- [ ] [Probe RX](docs/SDR-PCM-071.md) 30/60/120 min, identificarea cauzei, buffer adaptiv și separarea procesării spectrului și decodoarelor.
+
 ## v0.70 — SDR online, QO-100 online și permisiunea USB în DeX (cererea proprietarului, 28.12.2026)
 - [x] SDR Online: același buton oprește și pornește, în card și deasupra paginii; cardul este deasupra listei, iar comenzile sunt sus.
 - [x] QO-100: „Ascultă online, fără antenă” pe frecvența aleasă și „Alte receptoare”.

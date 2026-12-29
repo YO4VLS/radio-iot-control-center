@@ -386,7 +386,7 @@ class SdrPlaybackService:Service(){
                             val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
                             RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain(emit);if(config.live==LiveMode.RS41)SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}
                             if(SdrPlayback.playing){
-                                try{if(audio==null)audio=SdrAudio();val v=if(hushed)0f else SdrPlayback.volume;audio.write(ShortArray(pcm.size){(pcm[it]*v).toInt().toShort()})}
+                                try{if(audio==null)audio=SdrAudio();val v=if(hushed)0f else SdrPlayback.volume;audio.write(pcm,v)}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
                             }
                         }
