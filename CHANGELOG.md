@@ -3,6 +3,9 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.71.0] — build 76
+- Consolidare experimentală a PR-urilor #54–#65. Pachetul Android și preferințele se păstrează. Validarea fizică rămâne deschisă.
 - SDR: FFT pe fir separat, statistici pentru afișările omise, actualizări vizuale mai rare în standby și filtrarea centrului în căutarea radiosondelor.
 - APRS: trackerul gestionează reconectarea KISS. Separăm punerea în coadă de finalizarea locală a scrierii și de observarea unei repetări prin radio.
 - Ieșire: comenzi distincte pentru trecerea în fundal și oprirea sesiunilor active. Verificăm operațiile protejate la apăsare.

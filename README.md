@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.70.0 (build 75)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.71.0 (build 76)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.70.0 (build 75)
+## Current source — v0.71.0 (build 76)
+This experimental preview combines adaptive SDR audio, independent spectrum processing, USB diagnostics and write protection, KISS reconnection, AIS frame context, weather caching, resource reports and separate exit options. Hardware validation remains open. See the [current backlog](BACKLOG-v0.71.md).
+
+### Previous version — v0.70.0 (build 75)
 Online receivers stop and start with one button, and their controls are at the top. QO-100 can be heard through a public receiver, without an own antenna. In Samsung DeX, pages that need USB say that Android asks on the phone and can let it remember the device. Not tried yet on a real phone.
 
 ### Previous version — v0.69.0 (build 74)
