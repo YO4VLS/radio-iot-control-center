@@ -3,6 +3,7 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- SDR: FFT pe fir separat, statistici pentru afișările omise, actualizări vizuale mai rare în standby și filtrarea centrului în căutarea radiosondelor.
 - APRS: trackerul gestionează reconectarea KISS. Separăm punerea în coadă de finalizarea locală a scrierii și de observarea unei repetări prin radio.
 - USB: testul de capacitate este o scriere distructivă anulabilă. Ieșirea completă așteaptă finalizarea scrierilor și ejectării.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.

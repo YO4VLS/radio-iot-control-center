@@ -24,7 +24,11 @@ class SdrFft(val size: Int = 1024) {
     private val norm = window.sum()
     private val real = DoubleArray(size)
     private val imag = DoubleArray(size)
-    fun spectrum(iq: ByteArray, offset: Int = 0): FloatArray {
+    fun spectrum(iq: ByteArray, offset: Int = 0): FloatArray =
+        FloatArray(size).also { spectrumInto(iq, offset, it) }
+
+    internal fun spectrumInto(iq: ByteArray, offset: Int, result: FloatArray) {
+        require(result.size == size)
         require(offset >= 0 && iq.size - offset >= size * 2) { "Buffer IQ prea mic pentru FFT: ${iq.size} octeți, offset $offset, dimensiune $size" }
         for (i in 0 until size) {
             real[i] = (((iq[offset+2*i].toInt() and 255) - 127.5) / 127.5) * window[i]
@@ -51,9 +55,9 @@ class SdrFft(val size: Int = 1024) {
             }
             length*=2
         }
-        return FloatArray(size) { i ->
+        for (i in result.indices) {
             val idx=(i+size/2)%size
-            (20*log10(max(1e-8,hypot(real[idx],imag[idx])/norm))).toFloat()
+            result[i] = (20*log10(max(1e-8,hypot(real[idx],imag[idx])/norm))).toFloat()
         }
     }
 }
