@@ -231,7 +231,16 @@ class SmokeInstrumentation : Instrumentation() {
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
             check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
-            runOnMainSync{a.moveTaskToBack(true)}
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                runOnMainSync { checkNotNull(find(a.window.decorView) { it.tag == "action:exit" }).performClick() }
+                waitForIdleSync()
+                runOnMainSync {
+                    val choice = android.view.inspector.WindowInspector.getGlobalWindowViews()
+                        .firstNotNullOfOrNull { w -> find(w) { it.tag == "exit:background" } }
+                    checkNotNull(choice).performClick()
+                }
+                until { !a.hasWindowFocus() && !a.isFinishing }
+            } else runOnMainSync { a.moveTaskToBack(true) }
             Thread.sleep(800)
             val old=SdrPlayback.snapshot.frame
             until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id&&SdrPlayback.snapshot.frame!==old}
@@ -726,7 +735,9 @@ class SmokeInstrumentation : Instrumentation() {
                 find(w){it.id==android.R.id.button2}!!.performClick()}
             // Closing completely asks first; cancelling keeps the screen. Confirming would end this test process.
             click("nav:Acasă");click("action:exit");waitFor("Exit window did not open"){windows().any{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null}}
-            runOnMainSync{val w=windows().first{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!a.isFinishing){"Cancel closed the application"}}
+            runOnMainSync{val w=windows().first{w->find(w){it is TextView&&it.text.toString()=="Închizi aplicația complet?"}!=null}
+                check(find(w){it.tag=="exit:background"}!=null && find(w){it.tag=="exit:stop"}!=null){"Exit choices missing"}
+                find(w){it.id==android.R.id.button2}!!.performClick();check(!a.isFinishing){"Cancel closed the application"}}
             // Station data are entered once and reach the other modules.
             click("nav:Setări");set("set:call","n1call");set("set:locator","kn34ab")
             check(homePrefs.getString("hamCall","")=="N1CALL"&&homePrefs.getString("hamLocator","")=="KN34AB"&&aprsPrefs.getString("call","").orEmpty().startsWith("N1CALL")){"Station data"}

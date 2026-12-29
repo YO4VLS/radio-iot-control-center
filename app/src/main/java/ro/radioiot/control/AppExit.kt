@@ -2,7 +2,6 @@ package ro.radioiot.control
 
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -27,12 +26,43 @@ object AppExit {
     /** True when Android's exit record belongs to the last use of the button. */
     fun byButton(pressed: Long, ended: Long) = pressed > 0 && ended - pressed in 0..LIMIT + 6_000
 
-    fun ask(a: Activity, writing: Boolean) {
-        val busy = writing || a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+    fun ask(a: Activity, writing: () -> Boolean, transmitting: () -> Boolean) {
+        val ui = PanelUi(a)
+        val options = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(12)) }
         val alerts = WeatherAlerts.enabled(a) || WeatherUpdates.on(a) || SatAlerts.rules(a).ids.isNotEmpty()
-        TrDialog(a).setTitle("Închizi aplicația complet?")
-            .setMessage(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts, MeshHub.slots.any { it.busy } || MeshtasticHub.slots.any { it.busy }))
-            .setNegativeButton("Renunță", null).setPositiveButton("Închide") { _, _ -> close(a) }.show()
+        val busy = writing() || DiskJob.writing || transmitting() ||
+            a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        val dialog = TrDialog(a).setTitle("Închizi aplicația complet?")
+            .setView(android.widget.ScrollView(a).apply { addView(options) })
+            .setNegativeButton("Renunță", null).create()
+
+        fun blocked(): Boolean {
+            if (!writing() && DiskJob.operation?.blocksExit != true) return false
+            Notice.makeText(a, "Așteaptă terminarea operației de stocare sau firmware.", Notice.LENGTH_LONG).show()
+            return true
+        }
+
+        ui.put(options, ui.text("Fereastra trece în fundal. Serviciile active pot continua, inclusiv recepția SDR și trackerul APRS cu publicarea deja autorizată.", 14f))
+        ui.put(options, ui.button("Închide interfața") {
+            if (blocked()) return@button
+            if (transmitting()) {
+                Notice.makeText(a, "Oprește mai întâi emisia.", Notice.LENGTH_LONG).show()
+                return@button
+            }
+            if (a.moveTaskToBack(true)) {
+                dialog.dismiss()
+                AppLog.event(a, "APP", "interfață trecută în fundal")
+            } else Notice.makeText(a, "Android nu a putut muta fereastra în fundal.", Notice.LENGTH_LONG).show()
+        }.apply { tag = "exit:background" })
+        ui.put(options, ui.text(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts,
+            MeshHub.slots.any { it.busy } || MeshtasticHub.slots.any { it.busy }), 14f))
+        ui.put(options, ui.button("Oprește toate activitățile", ButtonKind.DANGER) {
+            if (!blocked()) {
+                dialog.dismiss()
+                close(a)
+            }
+        }.apply { tag = "exit:stop" })
+        dialog.show()
     }
 
     private fun close(a: Activity) {

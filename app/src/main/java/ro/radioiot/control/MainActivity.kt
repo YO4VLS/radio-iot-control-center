@@ -1071,7 +1071,9 @@ class MainActivity : Activity() {
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
     private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
     /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
-    private fun exitApp()=AppExit.ask(this,firmwarePanel?.working==true||sdImagePanel?.working==true||DiskJob.writing)
+    private fun exitApp() = AppExit.ask(this,
+        writing = { firmwarePanel?.working == true || sdImagePanel?.working == true },
+        transmitting = { txActive || txPanel?.transmitting == true })
     private var homeClock:Pair<TextView,TextView>?=null
     private fun home(){
         val date=text("",20f,fg,true).apply{tag="home:date"};val clock=text("",13f,muted).apply{tag="home:clock";fontFeatureSettings="tnum"};homeClock=date to clock

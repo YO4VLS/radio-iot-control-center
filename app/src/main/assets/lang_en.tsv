@@ -4181,3 +4181,8 @@ Cataloage și altă adresă	Catalogues and another address
 Ascultă online, fără antenă	Listen online, no antenna
 Alte receptoare	Other receivers
 Scrie o frecvență între 10489,500 și 10490,000 MHz	Type a frequency between 10489.500 and 10490.000 MHz
+Închide interfața	Close the interface
+Oprește toate activitățile	Stop all activities
+Fereastra trece în fundal. Serviciile active pot continua, inclusiv recepția SDR și trackerul APRS cu publicarea deja autorizată.	The window moves to the background. Active services may continue, including SDR reception and the APRS tracker with previously authorized publishing.
+Așteaptă terminarea operației de stocare sau firmware.	Wait for the storage or firmware operation to finish.
+Android nu a putut muta fereastra în fundal.	Android could not move the window to the background.

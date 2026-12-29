@@ -4,6 +4,7 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - APRS: trackerul gestionează reconectarea KISS. Separăm punerea în coadă de finalizarea locală a scrierii și de observarea unei repetări prin radio.
+- Ieșire: comenzi distincte pentru trecerea în fundal și oprirea sesiunilor active. Verificăm operațiile protejate la apăsare.
 - USB: testul de capacitate este o scriere distructivă anulabilă. Ieșirea completă așteaptă finalizarea scrierilor și ejectării.
 - Development infrastructure: shared AGENTS.md and CLAUDE.md, review process, repository/archive integrity checks, Gradle host test integration and versioned CI APK artifacts with SHA-256 and source provenance. No application behavior or version number changed.
 - DeX: receptorul pentru răspunsul USB este instalat înainte de cerere. Închiderea ferestrei vechi păstrează mesajul ferestrei noi.
