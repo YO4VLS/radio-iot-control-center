@@ -1180,4 +1180,6 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Avertizări de suprasarcină RF, câștig RTL-SDR după semnal (opțional), jurnal comun pentru decodoare. Teste JVM.
 - [ ] Compară pe RTL-SDR V4 câștigul automat al tunerului cu cel după semnal: zgomot, underrun-uri, stații puternice.
 - [x] Diagnostic Center: monitorizare, grafice, istoric pe sesiuni, conexiuni, raport Home Assistant, stare mesh, recomandări locale. Teste JVM.
-- [ ] Diagnostic Center: compară consumul estimat cu un wattmetru USB sau cu scăderea bateriei în 30 de minute; diagnostic mesh detaliat (SNR, retransmisii) și măsurarea latenței TCP.
+- [ ] Diagnostic Center: compară consumul estimat cu un wattmetru USB sau cu scăderea bateriei în 30 de minute; măsurarea latenței TCP.
+- [x] Diagnostic mesh pentru nodul propriu, cu recomandări. Teste JVM cu noduri simulate; neprobat pe noduri reale.
+- [x] Demodulator SDR mai rapid, cu sunet identic. Câștigul de baterie pe telefon nu este măsurat.

@@ -383,6 +383,7 @@ class SdrPlaybackService:Service(){
             var interactive = true
             try{
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
+                var text="";var got="";var nextText=0L;var textHz=0L;var textMode=mode
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(32000)}
                 var rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
                 var blockEndMs = 0L
@@ -466,6 +467,9 @@ class SdrPlaybackService:Service(){
                             nextStats=now+interval
                             if(now-rateAt>=1_000_000_000L){val samples=total.get();ms=(samples-rateCount)/((now-rateAt)/1e9)/1e6;rateCount=samples;rateAt=now}
                             val db=demod?.powerDbfs;val breaks=audio?.underruns;val cause=audio?.let{a->UnderrunCause.of(breaks?:0,dropped.get()-lostBeforeAudio,clock.missingPpm,a.maxGapMs)}
+                            val now2=this.config;val rf=IqGuard.advice(guard.state,now2.source,if(now2.source=="hack")now2.hackAuto else now2.gain==null,now2.hackAmp)
+                            // The picture moves 12 times a second; nobody reads texts that fast, and building them costs battery.
+                            if(now>=nextText||tuned!=textHz||mode!=textMode){nextText=now+500_000_000L;textHz=tuned;textMode=mode;got=decoded.summary(System.currentTimeMillis())
                             val stats=audio?.let{a->a.diagnostics()+(cause?.let{"\nCauză probabilă a întreruperilor: $it"}?:"")}?:"Player oprit"
                             val late=iqDecoders.skipped+pcmDecoders.skipped
                             val status="${if(config.source=="rtl-native"&&readerStatus.startsWith("RTL-SDR"))readerStatus.substringBefore(" • ") else config.title} · ${mode.name} · %.6f MHz · flux %.2f / %.2f MS/s".format(tuned/1e6,ms,config.rate/1e6)+
@@ -473,11 +477,11 @@ class SdrPlaybackService:Service(){
                                 "\nFlux de la receptor: ${SampleClock.text(clock.missingPpm)}"+(if(boardKnown)" • goluri raportate de placă $boardLost" else "")+(if(singleReads)" • telefonul permite un singur transfer USB odată" else "")+(if(late>0)" • blocuri nedecodate $late (telefon prea lent)" else "")+(if(db!=null)"\nRF %.1f dBFS • $stats".format(db)else " • spectru")+
                                 (if(this.config.source=="hack")" • "+(SdrPlayback.hackGain?.let{"câștig automat LNA ${it.first} + VGA ${it.second} dB"}?:"câștig LNA ${this.config.lna} + VGA ${this.config.vga} dB")+(if(this.config.hackAmp)" + amplificator" else "")else "")+
                                 (if(SdrPlayback.capture?.stopped==true)"\nCaptură oprită (limită, Stop sau întrerupere)" else "")
-                            val now2=this.config;val rf=IqGuard.advice(guard.state,now2.source,if(now2.source=="hack")now2.hackAuto else now2.gain==null,now2.hackAmp);val got=decoded.summary(System.currentTimeMillis())
                             val extra="\nNivel IQ %.0f dBFS".format(guard.level)+(rtlNow?.let{" • câștig după semnal %.1f dB".format(it/10.0)}?:"")+(if(guard.overSeconds>0)" • suprasarcină ${guard.overSeconds} s" else "")+(rf?.let{"\n$it"}?:"")+(if(got.isEmpty())"" else "\nDecodate: $got")
-                            val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
-                            publish(this){it.copy(tuned=hz,status=status+extra+follow+(live?.let{"\n"+it.status()}?:""),frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get(),underruns=breaks,cause=cause,rf=rf,overload=guard.state==IqGuard.State.OVERLOAD,decoded=got)}
+                            text=status+extra+follow+(live?.let{"\n"+it.status()}?:"")}
+                            val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
+                            publish(this){it.copy(tuned=hz,status=text,frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get(),underruns=breaks,cause=cause,rf=rf,overload=guard.state==IqGuard.State.OVERLOAD,decoded=got)}
                         }
                     }finally{pool.offer(block.data)}
                 }

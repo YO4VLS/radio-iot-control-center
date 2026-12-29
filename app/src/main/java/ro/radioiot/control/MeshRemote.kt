@@ -78,6 +78,10 @@ object MeshMore {
     fun nextRegion(name: String?): ByteArray = byteArrayOf(54, 0) + (name?.let { MeshFrames.hashtag(region(it)) } ?: ByteArray(0))
     val restart = byteArrayOf(19) + "reboot".toByteArray()
     fun console(text: String): ByteArray { val b = text.toByteArray(); require(b.size in 2..150) { "Scrie o comandă" }; return byteArrayOf(66) + b }
+    /** The same reply as numbers: seconds, packets and dBm. */
+    fun counters(b: ByteArray): Map<String, Long> { if (b.size < 2 || u(b, 0) != 24) return emptyMap(); fun l(i: Int): Long { return MeshCoreProtocol.u32(b, i) }; return when (u(b, 1)) {
+        0 -> if (b.size < 11) emptyMap() else mapOf("up" to l(4)); 1 -> if (b.size < 14) emptyMap() else mapOf("noise" to s16(b, 2).toLong(), "air" to l(6))
+        2 -> if (b.size < 26) emptyMap() else mapOf("rx" to l(2), "tx" to l(6)) + if (b.size >= 30) mapOf("bad" to l(26)) else emptyMap(); else -> emptyMap() } }
     fun stats(b: ByteArray): Map<String, String> { if (b.size < 2 || u(b, 0) != 24) return emptyMap(); fun l(i: Int): Long { return MeshCoreProtocol.u32(b, i) }; return when (u(b, 1)) {
         0 -> if (b.size < 11) emptyMap() else linkedMapOf("Pornit de" to span(l(4)), "Pachete la rând" to "${u(b, 10)}", "Erori" to "${u16(b, 8)}")
         1 -> if (b.size < 14) emptyMap() else linkedMapOf("Zgomot radio" to "${s16(b, 2)} dBm", "Ultimul semnal" to "${b[4]} dBm, SNR ${AprsFacts.number(b[5] / 4.0)} dB", "Timp de emisie" to span(l(6)), "Timp de recepție" to span(l(10)))

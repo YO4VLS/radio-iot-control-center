@@ -161,7 +161,10 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
         far(c.key).line("> " + if (secret) text.substringBeforeLast(' ') + " •••" else text.trim()); send(f) { r -> if (r?.get(0)?.toInt() != 6) far(c.key).line("! " + if (r == null) "nodul nu a răspuns" else refusal(r)) }; changed() }
     fun lookAround() { near.clear(); nearTag = rnd.nextInt(); send(MeshMore.around(nearTag, 0b11100)) { r -> if (r?.get(0)?.toInt() != 0) notice(if (r == null) "Nodul nu a răspuns" else refusal(r)) }; changed() }
     fun preferences() { send(byteArrayOf(59)) { r -> if (r != null && r[0].toInt() == 25 && r.size >= 2) { autoAdd = r[1].toInt() and 255; autoHops = r.getOrNull(2)?.toInt()?.and(255) ?: 0 } }; send(byteArrayOf(64)) { r -> if (r != null && r[0].toInt() == 28) region = if (r.size >= 32) MeshCoreProtocol.str(r, 1, 32) else "" }; send(byteArrayOf(40)) { r -> if (r != null) variables = MeshMore.variables(r) }; readStats() }
-    fun readStats() { for (k in 0..2) send(byteArrayOf(56, k.toByte())) { r -> if (r != null) stats += MeshMore.stats(r) } }
+    val counters = HashMap<String, Long>(); private var countedAt = 0L
+    fun readStats() { countedAt = now(); for (k in 0..2) send(byteArrayOf(56, k.toByte())) { r -> if (r != null) { stats += MeshMore.stats(r); counters += MeshMore.counters(r) } } }
+    /** For the diagnostics page: asks only the own node, never the radio, at most once a minute and only when nothing else waits. */
+    fun refreshStats() { if (ready && !loading && current == null && queue.isEmpty() && (device?.protocol ?: 0) >= 8 && now() - countedAt >= 60_000) { readStats(); battery(); readClock() } }
     fun changeContact(key: String, frame: ByteArray, done: (String?) -> Unit) = change(frame) { why -> if (why == null) { val f = frame.copyOf(148); f[0] = 3; MeshCoreProtocol.contact(f)?.let { contacts[key] = it; raw[key] = f } }; done(why); changed() }
     val telemetry = hashMapOf<String, List<Pair<String, String>>>()
     val log = ArrayDeque<String>()
@@ -184,9 +187,10 @@ class MeshNode(private val now: () -> Long, private val write: (ByteArray) -> Un
     fun begin(again: Int = 2) { send(MeshCoreProtocol.query()) { r -> if (r == null && again > 0) { begin(again - 1); return@send }; device = r?.let(MeshFrames::device); refreshSelf { load() } } }
     fun refreshSelf(then: () -> Unit = {}) = send(MeshCoreProtocol.start()) { r -> val s = r?.let(MeshFrames::self); if (s != null && device != null) { self = s; changed(); then() } else note("Dispozitivul nu răspunde ca un nod MeshCore") }
     fun load() {
-        loading = true; send(byteArrayOf(5)) { r -> if (r != null && r[0].toInt() == 9 && r.size >= 5) clockDrift = MeshCoreProtocol.u32(r, 1) - now() / 1000 }
+        loading = true; readClock()
         battery(); loadChannels(); loadContacts(); sync(); send(byteArrayOf(20)) { loading = false }
     }
+    private fun readClock() = send(byteArrayOf(5)) { r -> if (r != null && r[0].toInt() == 9 && r.size >= 5) clockDrift = MeshCoreProtocol.u32(r, 1) - now() / 1000 }
     fun battery() = send(byteArrayOf(20)) { r -> if (r != null && r[0].toInt() == 12 && r.size >= 3) batteryMv = (r[1].toInt() and 255) or ((r[2].toInt() and 255) shl 8) }
     fun loadChannels() { channels.clear(); for (i in 0 until (device?.channels ?: 8).coerceIn(1, 64)) send(byteArrayOf(31, i.toByte())) { r -> r?.let(MeshFrames::channel)?.takeIf { it.name.isNotBlank() }?.let { channels[it.index] = it } } }
     fun loadContacts() = send(byteArrayOf(4)) { r -> note(if (r == null || r[0].toInt() != 4) "Lista de contacte nu a sosit complet" else "Contacte: ${contacts.size}, canale: ${channels.size}, baterie: $batteryMv mV, ceas: ${clockDrift?.let { "$it s diferență" } ?: "necunoscut"}") }

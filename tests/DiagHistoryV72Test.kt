@@ -32,7 +32,7 @@ object DiagHistoryV72Test {
         // Losses from long ago are not a present problem.
         yes(titles(hour.map { it.copy(lost = if (it.at < 100_000) 0 else 9, underruns = 0) }, DiagState(sdr = true)).none { "pasul" in it }, "old losses")
         val hot = DiagAdvice.of(hour.map { it.copy(thermal = 4, underruns = it.at / 1000) }, DiagState(sdr = true, cause = "test")); yes(hot.first().level == Level.BAD && hot.any { "test" in it.detail }, "hot")
-        val all = titles(hour.map { it.copy(battery = 9) }, DiagState(online = false, needsNet = true, signal = -92, radioLost = true, meshSearching = 1, meshBattery = listOf(12, 80), haFaults = listOf("x")))
+        val all = titles(hour.map { it.copy(battery = 9) }, DiagState(online = false, needsNet = true, signal = -92, radioLost = true, meshSearching = 1, mesh = listOf("A" to MeshHealth(battery = 12), "B" to MeshHealth(battery = 80)), haFaults = listOf("x")))
         for (w in listOf("Baterie 9%", "internet", "-92 dBm", "Trackerul", "Nod mesh", "≈12%", "Home Assistant")) yes(all.any { w in it }, "$w in $all")
 
         val e = JSONArray("""[{"entity_id":"sensor.a","state":"unavailable"},{"entity_id":"sensor.b","state":"unavailable"},{"entity_id":"light.c","state":"unavailable"},{"entity_id":"light.d","state":"on"},{"entity_id":"sensor.e","state":"unknown"}]""")
