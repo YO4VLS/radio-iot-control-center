@@ -144,7 +144,8 @@ data class SdrMeasure(
     /** Frequency in MHz to the state: 1 locked, 0 not, 2 tuned without report. */
     val sweep: List<Pair<Double, Int>> = emptyList(), val warm: List<Pair<Double, Int>> = emptyList(),
     val stream: Stream? = null, val single: Stream? = null, val points: List<RadioPoint> = emptyList(), val gainRise: Double? = null,
-    val board: String = "", val firmware: String = "", val usbApi: Int = 0, val selfTest: Pair<Boolean, String>? = null, val shortfalls: Long? = null, val error: String = "") {
+    val board: String = "", val firmware: String = "", val usbApi: Int = 0, val selfTest: Pair<Boolean, String>? = null, val shortfalls: Long? = null, val error: String = "",
+    val probes: List<SdrRateProbe> = emptyList()) {
     data class Stream(val bytes: Long, val gaps: Long, val ms: Long, val wanted: Int) { val rate get() = if (ms > 0) bytes / 2.0 / ms * 1000 else 0.0 }
 }
 
@@ -183,7 +184,15 @@ object SdrAdvice {
     /** RTL2832U sticks run from a 28.8 MHz crystal, whose multiples are heard inside the stick; cheap crystals are up to 100 ppm off. */
     fun ownSignal(m: SdrMeasure, mhz: Double): Boolean { if (m.model.test != SdrTest.RTL) return false; val k = Math.round(mhz / 28.8); return k > 0 && kotlin.math.abs(mhz - k * 28.8) < mhz * 1e-4 + .005 }
     fun findings(m: SdrMeasure, latest: String = HACKRF_KNOWN): List<Finding> { val out = ArrayList<Finding>(); fun add(l: Level, t: String, d: String) { out += Finding(l, t, d) }
-        if (m.error.isNotEmpty()) add(Level.BAD, "Test întrerupt", m.error + " Încearcă alt cablu OTG sau un hub alimentat, apoi repetă testul.")
+        if (m.probes.isNotEmpty()) {
+            add(Level.INFO, SdrRateProbe.summary(m.probes),
+                "Doar transfer USB. O limită la rată mare nu dovedește o defecțiune. Alimentarea nu a fost măsurată.")
+            for (row in m.probes) add(if (row.stable) Level.GOOD else Level.CHECK,
+                "Cerut ${SdrRateProbe.format(row.wanted)} MS/s", row.detail())
+        }
+        if (m.error.isNotEmpty() && (m.probes.isNotEmpty() || m.error.startsWith("Oprit de tine")))
+            add(Level.CHECK, "Test incomplet", m.error)
+        else if (m.error.isNotEmpty()) add(Level.BAD, "Test întrerupt", m.error + " Încearcă alt cablu OTG sau un hub alimentat, apoi repetă testul.")
         if (m.model.test == SdrTest.RTL && m.tuner >= 0) {
             val t = Tuners.of(m.tuner)
             if (m.tuner == 0) add(Level.CHECK, "Tuner necunoscut", t.about) else if (m.tuner > 6) add(Level.BAD, "Tuner nefolosibil ca SDR: ${t.name}", t.about) else add(Level.GOOD, "Tuner: ${t.name}", t.about)
@@ -216,8 +225,11 @@ object SdrAdvice {
             if (s.bytes == 0L) add(Level.BAD, "Nu vin date prin USB", "Aparatul răspunde la comenzi, dar nu trimite semnal. De obicei este cablul OTG, un hub fără alimentare sau alt program care îl folosește.")
             else if (s.gaps > 0) add(if (s.gaps > 5) Level.BAD else Level.CHECK, "Pierderi pe USB: ${s.gaps}", "Au venit $rate MS/s. Încearcă alt cablu, fără hub, sau o rată mai mică.")
             else if (s.rate < s.wanted * .97) add(Level.CHECK, "Flux prea lent", "Au venit $rate MS/s din ${"%.2f".format(Locale.US, s.wanted / 1e6).replace('.', ',')}.")
-            else add(Level.GOOD, "Flux USB fără pierderi", "$rate MS/s timp de ${s.ms / 1000} s.")
-            m.single?.let { x -> if (x.gaps > 0 && s.gaps == 0L && x.bytes > 0) add(Level.INFO, "Întreruperi la citirea simplă: ${x.gaps}", "Stickul și cablul sunt bune. Pierderile apar între citirile făcute de aplicație și țin de telefon, nu de aparat.") } }
+            else if (m.model.test == SdrTest.HACKRF && m.shortfalls != 0L)
+                add(Level.INFO, "Debit măsurat pe USB", "$rate MS/s timp de ${s.ms / 1000} s." +
+                    if (m.shortfalls == null) " Contorul de întreruperi este indisponibil." else "")
+            else add(Level.GOOD, "Flux USB fără pierderi observate", "$rate MS/s timp de ${s.ms / 1000} s.")
+            m.single?.let { x -> if (x.gaps > 0 && s.gaps == 0L && x.bytes > 0) add(Level.INFO, "Întreruperi la citirea simplă: ${x.gaps}", "În această probă apar întreruperi la citirea simplă, dar nu la transferurile puse în coadă. Repetă testul înainte de a atribui cauza.") } }
         val seen = m.points.mapNotNull { p -> p.level?.let { p to it } }
         if (seen.isNotEmpty()) { val outside = seen.filterNot { ownSignal(m, it.first.mhz + it.second.peakAt / 1e6) }; val own = seen.filter { it !in outside && it.second.peak >= 15 }
             val best = outside.maxByOrNull { it.second.peak }; val fm = outside.filter { it.first.mhz in 87.0..109.0 }.maxByOrNull { it.second.peak }
@@ -263,7 +275,7 @@ object SdrAdvice {
 
     fun report(m: SdrMeasure, latest: String, date: String): String = buildString { val f = findings(m, latest)
         appendLine("DIAGNOSTIC SDR • $date"); appendLine("Aparat: ${name(m)}"); appendLine("Cod USB: ${m.id}"); if (m.maker.isNotEmpty() || m.product.isNotEmpty()) appendLine("Se prezintă ca: ${m.maker} ${m.product}".trim()); if (m.serial.isNotEmpty()) appendLine("Serie: …${m.serial.takeLast(4)}")
-        appendLine("Rezultat: ${word(verdict(f))}"); if (m.tuner < 0 && m.firmware.isEmpty()) appendLine("Numai recunoaștere după codul USB, fără măsurători."); appendLine(); appendLine("CONSTATĂRI"); f.forEach { appendLine("[${word(it.level)}] ${it.title}. ${it.detail}") }
+        appendLine("Rezultat: ${word(verdict(f))}"); if (m.tuner < 0 && m.firmware.isEmpty() && m.probes.isEmpty() && m.error.isEmpty()) appendLine("Numai recunoaștere după codul USB, fără măsurători."); appendLine(); appendLine("CONSTATĂRI"); f.forEach { appendLine("[${word(it.level)}] ${it.title}. ${it.detail}") }
         if (m.points.isNotEmpty()) { appendLine(); appendLine("RECEPȚIE (dBFS = nivel relativ, nu dBm)"); m.points.forEach { p -> appendLine("%-28s %9.3f MHz  ".format(Locale.US, p.name, p.mhz) + (p.level?.let { "nivel %.1f dBFS, vârf %.1f dB peste zgomot la %.3f MHz, depășiri %.2f%%".format(Locale.US, it.dbfs, it.peak, p.mhz + it.peakAt / 1e6, it.clipped * 100) } ?: "neacordat")) } }
         m.eeprom?.let { appendLine(); appendLine("EEPROM SHA-256: ${it.sha256}") }
         val u = uses(spans(m)); if (u.isNotEmpty() && m.model.iq) { appendLine(); appendLine("CE POȚI RECEPȚIONA"); u.forEach { (x, all) -> appendLine("- ${x.name}, ${x.span}" + if (all) "" else " (numai o parte din bandă)") } }

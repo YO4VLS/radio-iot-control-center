@@ -9,6 +9,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - DeX: receptorul pentru răspunsul USB este instalat înainte de cerere. Închiderea ferestrei vechi păstrează mesajul ferestrei noi.
 - Owner-approved permanent RSA-4096 signing key generated and stored as encrypted environment secrets in GitHub preview-signing, restricted to main. Historical v0.22 certificate retained separately. Future signed APKs use the permanent certificate; initial migration from old APK requires backup and reinstall. Signed releases remain manual and gated by all application checks.
 - Diagnostice: contoarele zero din testele USB nu mai declanșează alarme false. Erorile din același mesaj rămân vizibile.
+- Diagnostic SDR: test USB progresiv opțional pentru RTL-SDR și HackRF, cu debit măsurat pe treaptă și marcarea continuității necunoscute.
 - CI: the emulator log is written on the device and copied, with three attempts, after `adb logcat -d` twice ended in the middle of a line. The test checks are unchanged.
 
 - SDR: rezervă PCM reutilizabilă, prioritate audio și măsurarea întârzierilor de producție, coadă și scriere.
@@ -469,6 +470,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR: audio modes change without restarting reception; named frequency memories; PortaPack hint.
 - New Amateur radio tools module: local QSO log with ADIF import/export, Maidenhead locator, distance and bearing, power/SWR/antenna/link calculators, UTC clock.
 - Diagnostice: contoarele zero din testele USB nu mai declanșează alarme false. Erorile din același mesaj rămân vizibile.
+- Diagnostic SDR: test USB progresiv opțional pentru RTL-SDR și HackRF, cu debit măsurat pe treaptă și marcarea continuității necunoscute.
 - CI: the emulator log dump after the smoke tests is retried once if adb drops the connection; the test assertions are unchanged.
 - Not verified on physical radios. See BACKLOG-v0.25.md.
 

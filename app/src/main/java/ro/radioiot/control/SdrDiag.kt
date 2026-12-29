@@ -33,6 +33,11 @@ class RtlDiag(manager: UsbManager, d: UsbDevice, val rate: Int) : AutoCloseable 
     val gains: IntArray get() = nativeGains(h) ?: IntArray(0)
     fun gain(tenths: Int) = nativeGain(h, tenths)
     fun stream(secs: Int, queued: Boolean) = nativeStream(h, secs, queued)?.let { SdrMeasure.Stream(it[0], it[1], it[2], rate) }
+    fun probe(): SdrRateProbe {
+        val v = nativeStream(h, 5, true)
+        if (v == null || v.size < 4) return SdrRateProbe(rate, 0, 0, null, "Rezultat nativ indisponibil")
+        return SdrRateProbe(rate, v[0], v[2], v[1], if (v[3] < 0) "Transfer RTL întrerupt (cod ${v[3]})" else "")
+    }
     fun level(): IqLevel { nativeReset(h); val b = ByteArray(262144); fun fill(n: Int) { var at = 0; while (at < n) { val r = nativeRead(h, b, at, minOf(n - at, 131072)); check(r > 0) { "Stickul nu mai trimite date" }; at += r } }
         fill(131072); fill(b.size); return IqLevel.of(b, rate) }
     override fun close() { val x = h; h = 0; try { if (x != 0L) nativeClose(x) } finally { usb.close() } }
@@ -54,14 +59,70 @@ object SdrDiag {
     fun cancel() { stop = true }
 
     fun plain(d: UsbDevice, m: SdrModel) = SdrMeasure(m, SdrCatalog.id(d.vendorId, d.productId), d.manufacturerName.orEmpty().trim(), d.productName.orEmpty().trim(), runCatching { d.serialNumber }.getOrNull().orEmpty())
-    fun start(c: Context, d: UsbDevice, m: SdrModel) { if (running) return
+    fun start(c: Context, d: UsbDevice, m: SdrModel, rates: Boolean = false) { if (running) return
         running = true; stop = false; step = "Pornesc testul"; part = 0; result = null; previous = ""; val app = c.applicationContext; val usb = app.getSystemService(UsbManager::class.java); AppLog.event(app, "DIAGNOSTIC SDR", "${m.name} • ${SdrCatalog.id(d.vendorId, d.productId)}")
-        Thread({ var x = plain(d, m)
-            try { when (m.test) { SdrTest.RTL -> rtl(usb, d, x) { x = it }; SdrTest.HACKRF, SdrTest.VERSION -> hack(usb, d, x) { x = it }; SdrTest.NONE -> {} } }
+        Thread({ var x = SdrMeasure(m, SdrCatalog.id(d.vendorId, d.productId))
+            try {
+                x = plain(d, m)
+                if (rates) probeRates(usb, d, m) { rows -> x = x.copy(probes = rows) }
+                else when (m.test) { SdrTest.RTL -> rtl(usb, d, x) { x = it }; SdrTest.HACKRF, SdrTest.VERSION -> hack(usb, d, x) { x = it }; SdrTest.NONE -> {} } }
             catch (e: InterruptedException) { x = x.copy(error = "Oprit de tine înainte de final.") }
             catch (e: Throwable) { x = x.copy(error = (e.message ?: e.javaClass.simpleName).trimEnd('.') + ".") }
             val f = SdrAdvice.findings(x, latest(app)); time = System.currentTimeMillis(); if (!stop) remember(app, x, f); AppLog.event(app, "DIAGNOSTIC SDR", "${SdrAdvice.name(x)} • ${SdrAdvice.word(SdrAdvice.verdict(f))}" + f.filter { it.level == Level.CHECK || it.level == Level.BAD }.joinToString("") { " • " + it.title } + if (x.error.isEmpty()) "" else " • ${x.error}")
             result = x; running = false; main.post { changed?.invoke() } }, "RadioIoT-sdr-diag").start() }
+
+    private fun probeRates(usb: UsbManager, d: UsbDevice, model: SdrModel, save: (List<SdrRateProbe>) -> Unit) {
+        val hack = HackRfRx.matches(d)
+        require(hack || model.test == SdrTest.RTL)
+        val buffer = ByteArray(262144)
+        fun problem(): String? {
+            val now = usb.deviceList[d.deviceName]
+            return when {
+                now == null || now.deviceId != d.deviceId || now.vendorId != d.vendorId || now.productId != d.productId ->
+                    "Dispozitiv deconectat sau schimbat. Repornește manual testul."
+                !usb.hasPermission(d) -> "Permisiunea USB lipsește."
+                else -> null
+            }
+        }
+        SdrRateProbe.run(hack, { rate, progress ->
+            tell("Flux USB: ${SdrRateProbe.format(rate)} MS/s", progress)
+            fun failed(reason: String) = SdrRateProbe(rate, 0, 0, null, reason)
+            try {
+                if (progress > 0) Thread.sleep(250)
+                if (stop) throw InterruptedException()
+                val reason = problem()
+                when {
+                    reason != null -> failed(reason)
+                    hack -> hackProbe(usb, d, rate, buffer)
+                    !RtlNativeRx.available -> failed("Driverul RTL nativ lipsește.")
+                    else -> RtlDiag(usb, d, rate).use { it.probe() }
+                }
+            } catch (e: InterruptedException) { throw e }
+            catch (e: SecurityException) { failed("Acces USB refuzat.") }
+            catch (e: Exception) {
+                failed(problem() ?: "Deschidere sau transfer USB nereușit. Verifică dacă receptorul este ocupat, cablul și alimentarea.")
+            }
+        }, save)
+        tell("Test de debit încheiat", 1000)
+    }
+
+    private fun hackProbe(usb: UsbManager, d: UsbDevice, rate: Int, b: ByteArray): SdrRateProbe =
+        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30).use { r ->
+            val input = DataInputStream(r)
+            repeat(4) { input.readFully(b) }
+            val before = r.shortfalls()
+            var bytes = 0L
+            val start = System.nanoTime()
+            while (System.nanoTime() - start < 5_000_000_000L) {
+                if (stop) throw InterruptedException()
+                input.readFully(b)
+                bytes += b.size
+            }
+            val ms = (System.nanoTime() - start) / 1_000_000
+            val after = r.shortfalls()
+            val gaps = if (before != null && after != null && after >= before) after - before else null
+            SdrRateProbe(rate, bytes, ms, gaps, if (r.transferRetries > 0) "Transferuri USB reîncercate: ${r.transferRetries}" else "")
+        }
 
     private val spots = listOf("Aviație" to 124.0, "Radioamatori 2 m" to 145.0, "Nave AIS" to 162.0, "Radiosonde" to 403.0, "Senzori 433" to 434.0, "Senzori 868" to 868.3, "Avioane ADS-B" to 1090.0)
     private fun rtl(usb: UsbManager, d: UsbDevice, start: SdrMeasure, save: (SdrMeasure) -> Unit) { check(RtlNativeRx.available) { "Driverul nativ lipsește din această versiune" }; var x = start
@@ -98,9 +159,8 @@ object SdrDiag {
         // The interface was closed a moment ago; some phones need a short time before it opens again.
         fun again(): HackRfRx { for (n in 1..5) { try { return HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30) } catch (e: Exception) { if (n == 5) throw e; Thread.sleep(350) } }; error("HackRF ocupat") }
         Thread.sleep(200); again().use { r -> val g = HackGain(); val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
-            fun lost() = if (x.usbApi >= 0x0106) r.ask(41, 40)?.takeIf { it.size >= 20 }?.let { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xffffffffL } else null
-            val before = lost(); val t0 = System.nanoTime(); var n = 0L; while (System.nanoTime() - t0 < 4_000_000_000L) { if (stop) throw InterruptedException(); input.readFully(b); n += b.size }
-            val ms = (System.nanoTime() - t0) / 1_000_000; val after = lost(); keep(x.copy(stream = SdrMeasure.Stream(n, 0, ms, rate), shortfalls = if (before != null && after != null) (after - before).coerceAtLeast(0) else null))
+            val before = r.shortfalls(); val t0 = System.nanoTime(); var n = 0L; while (System.nanoTime() - t0 < 4_000_000_000L) { if (stop) throw InterruptedException(); input.readFully(b); n += b.size }
+            val ms = (System.nanoTime() - t0) / 1_000_000; val after = r.shortfalls(); keep(x.copy(stream = SdrMeasure.Stream(n, 0, ms, rate), shortfalls = if (before != null && after != null && after >= before && r.transferRetries == 0L) after - before else null))
             val list = listOf("Unde scurte 41 m" to 7.2, "Radio FM jos" to 91.0, "Radio FM mijloc" to 98.0, "Radio FM sus" to 105.0) + spots + listOf("Wi-Fi 2,4 GHz" to 2440.0); val pts = ArrayList<RadioPoint>()
             list.forEachIndexed { i, (name, f) -> tell("Recepție: $name", 450 + 520 * i / list.size); r.retune(Math.round(f * 1e6)); Thread.sleep(60); repeat(4) { input.readFully(b) }
                 // The same gain is too much beside a transmitter and too little on a quiet band.
@@ -113,7 +173,7 @@ object SdrDiag {
     /** The last tests of each device stay on the phone, so that a slow decline can be seen. */
     private fun remember(c: Context, x: SdrMeasure, f: List<Finding>) { runCatching { val key = x.id + ":" + Integer.toHexString((x.serial + x.product).hashCode()); val old = JSONArray(prefs(c).getString("history", "[]"))
         val list = (0 until old.length()).map { old.getJSONObject(it) }; list.lastOrNull { it.optString("k") == key }?.let { o -> previous = Style.date(o.optLong("t")) + " • " + o.optString("v") + o.optString("s").let { s -> if (s.isEmpty()) "" else " • $s" } }
-        val facts = listOfNotNull(x.points.mapNotNull { it.level?.peak }.maxOrNull()?.let { "cel mai puternic semnal %.0f dB peste zgomot".format(Locale.US, it) }, x.stream?.let { "pierderi USB: ${it.gaps + (x.shortfalls ?: 0)}" }).joinToString(" • ")
+        val facts = listOfNotNull(x.probes.takeIf { it.isNotEmpty() }?.let { SdrRateProbe.summary(it) }, x.points.mapNotNull { it.level?.peak }.maxOrNull()?.let { "cel mai puternic semnal %.0f dB peste zgomot".format(Locale.US, it) }, x.stream?.let { if (x.model.test == SdrTest.HACKRF && x.shortfalls == null) "pierderi USB necunoscute" else "pierderi USB: ${it.gaps + (x.shortfalls ?: 0)}" }).joinToString(" • ")
         prefs(c).edit().putString("history", JSONArray((list + JSONObject().put("k", key).put("t", time).put("v", SdrAdvice.word(SdrAdvice.verdict(f))).put("s", facts)).takeLast(40)).toString()).apply() } }
     /** Asked by the owner: the tag of the newest official HackRF release. */
     fun checkHackRf(c: Context, done: (String) -> Unit) { val app = c.applicationContext

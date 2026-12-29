@@ -50,6 +50,16 @@ class HackRfRx private constructor(
     fun amplifier(on:Boolean){check(!closed){"HackRF închis"};out(17,if(on)1 else 0);amp=on}
     /** Read-only questions for the diagnostics page; null when the firmware does not know the request. */
     fun ask(request:Int,len:Int):ByteArray?{val b=ByteArray(len);val n=connection.controlTransfer(0xc0,request,0,0,b,len,1000);return if(n>0)b.copyOf(n) else null}
+    internal var transferRetries = 0L
+        private set
+    internal fun shortfalls(): Long? {
+        val raw = connection.rawDescriptors ?: return null
+        if (raw.size < 14) return null
+        val api = (raw[12].toInt() and 255) or ((raw[13].toInt() and 255) shl 8)
+        if (api < 0x0106) return null
+        val state = ask(41, 40)?.takeIf { it.size == 40 } ?: return null
+        return ByteBuffer.wrap(state).order(ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xffffffffL
+    }
     override fun read():Int { val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255 }
     override fun read(b:ByteArray,off:Int,len:Int):Int{
         if(len==0)return 0
@@ -59,6 +69,7 @@ class HackRfRx private constructor(
             val at=System.nanoTime();val size=if(android.os.Build.VERSION.SDK_INT>=28)chunk else SMALL;n=connection.bulkTransfer(endpoint,b,off,minOf(len,size),1800)
             // A transfer that fails at once is a hiccup of the USB host, not silence: the stream is started again.
             if(n>0||closed||System.nanoTime()-at>1_000_000_000L||++tries>4)break
+            transferRetries++
             // Some phones have no memory for one large USB transfer; a smaller one passes. The size stays for the next openings.
             if(size>SMALL&&len>SMALL){chunk=size/2;AppLog.note("HACKRF","Transfer USB de $size octeți refuzat; încerc ${size/2}")}
             Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1);if(amp)out(17,1)}
