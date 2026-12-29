@@ -130,6 +130,7 @@ class MainActivity : Activity() {
     private var emPanel:EmPanel?=null
     private var backupPanel:BackupPanel?=null;private var settingsPanel:SettingsPanel?=null
     private val LOG_OUT=7963
+    private val resourcePanel by lazy { ResourcePanel(this, ui) }
     private var txStatus:TextView?=null
     private var audioDecoder:AudioDecoderPanel?=null
     private var meshPanel:MeshCorePanel?=null
@@ -334,9 +335,14 @@ class MainActivity : Activity() {
         return TrDialog(this).setTitle(m.name).setMessage(text).setNegativeButton("Nu acum", null)
             .setPositiveButton(if (m.test == SdrTest.NONE) "Ce pot face cu el" else "Testează") { _, _ -> navigate("Diagnostic SDR"); sdrDiagPanel?.begin(vid, pid) }.show().also { sdrOffer = it }
     }
+    override fun onSaveInstanceState(outState: Bundle) {
+        resourcePanel.pending?.let { outState.putString("resources.export", it) }
+        super.onSaveInstanceState(outState)
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
         runCatching{AppTheme.apply(this)}
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("resources.export")?.let { resourcePanel.pending = it }
         AppLog.deviceHeader(this);AppLog.event(this,"USB","la pornire: ${LogTrail.usb(this)}")
         SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{UsbHistory.rename(this)};runCatching{WeatherUpdates.keep(this)}
         val usbFilter = android.content.IntentFilter().apply {
@@ -849,6 +855,7 @@ class MainActivity : Activity() {
         put(s,text("Parolele, pozițiile, adresele MAC, IP și e-mail sunt mascate. Raportul poate conține indicative, nume de dispozitive și ce scrii tu; citește-l înainte de a-l trimite.",12f,muted),0)
         val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
         Thread{val r=runCatching{SelfCheck.run(applicationContext)};runOnUiThread{if(state.isAttachedToWindow)r.onSuccess{l->check.removeView(state);l.sortedByDescending{it.state}.forEach{i->put(check,text(i.line,14f,when(i.state){SelfCheck.State.OK->muted;SelfCheck.State.NOTE->fg;else->AppTheme.palette.danger}).apply{tag="log:check:"+i.name},4)}}.onFailure{state.text="Verificarea a eșuat: ${it.javaClass.simpleName}"}}}.start()
+        resourcePanel.render(body)
         val events=card(body,"Evenimente")
         put(events,text("Ultimele 120 de linii: pornire, închideri, internet, USB, SDR, MeshCore, pagini web, navigare. „!” înseamnă problemă.",12f,muted))
         put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
@@ -1835,6 +1842,10 @@ class MainActivity : Activity() {
         if(requestCode==CodeScanner.PICTURE){CodeScanner.fileResult(this,resultCode==RESULT_OK,data?.data);return}
         if(requestCode==HardwareReport.OUT){if(resultCode==RESULT_OK)data?.data?.let{HardwareReport.save(this,it)};return}
         if(requestCode==LibraryPanel.SAVE){if(resultCode==RESULT_OK)data?.data?.let{LibraryPanel.fileResult(this,it)};return}
+        if (requestCode == ResourcePanel.OUT) {
+            resourcePanel.complete(if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
         if(requestCode==LOG_OUT){val dest=data?.data;if(resultCode==RESULT_OK&&dest!=null){worker.execute{
             val r=runCatching{val content=diagnosticsText();contentResolver.openOutputStream(dest,"wt")?.use{it.write(content.toByteArray())}?:error("Fișier indisponibil")}
             runOnUiThread{Notice.makeText(this,r.fold({"Jurnal salvat"},{"Jurnal nesalvat: ${it.message}"}),Notice.LENGTH_LONG).show()}}};return}
