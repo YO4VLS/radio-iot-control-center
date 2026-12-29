@@ -4,6 +4,22 @@
 
 **Legendă:** [ ] = lucrare rămasă (inclusiv extindere sau validare). „Parțial” = există cod, dar lipsește o parte din cerință; „experimental” = există implementare, fără validare fizică suficientă; „lipsă” = nu am găsit funcționalitate nativă în codul v0.17; „limitat” = depinde de API Android, documentație/protocol, licențe, hardware sau autorizare. Un link extern nu echivalează cu o implementare. Nu se bifează o restanță doar pentru că apare în interfață, compilează sau trece un test sintetic.
 
+
+## Direcție aprobată — Adaptive Android Edition (27 decembrie 2026)
+
+Specificația activă pentru următoarea etapă: [docs/ADAPTIVE-ANDROID-EDITION.md](docs/ADAPTIVE-ANDROID-EDITION.md). Include cerințele numerotate A01–A08, capabilități, criterii de acceptanță și matrice de verificare. Citește-o înainte de orice task din această direcție. Păstrează toate restanțele și istoricul de mai jos; documentul suplimentează, nu înlocuiește backlogul. La fiecare versiune nouă, păstrează această legătură și actualizează starea etapelor pe baza dovezilor.
+
+- [ ] A01 — Adaptive UI Engine și lifecycle (telefon/tabletă/Fold/DeX auto, fără pierderea stării).
+- [ ] A02 — Performance Manager (Auto/Economic/Echilibrat/Performanță, măsurători).
+- [ ] A03 — Universal Device Manager și transporturi USB/BLE/SPP/serial/TCP/KISS/CAT/audio/SDR.
+- [ ] A04 — DeX Workspace Pro, panouri redimensionabile, tastatură/mouse și spații de lucru.
+- [ ] A05 — RoLink Control Center (API/termeni confirmați înaintea implementării).
+- [ ] A06 — MeshCore Advanced Gateway Android, 433/868 cu două noduri autorizate, HA/MQTT/Telegram opt-in.
+- [ ] A07 — Universal Radio Programmer (drivere per model, backup, diff, readback, scriere autorizată).
+- [ ] A08 — RF Lab NanoVNA/tinySA (măsurători, calibrare, grafice, export).
+
+Opțiune explicit amânată: server separat Raspberry Pi/mini PC sau port Windows/Linux. Aplicația rămâne un singur APK Android nativ, cu suport DeX automat și prioritizarea telefonului. Starea tuturor etapelor este **planificată**; unele componente preexistente sunt parțiale. Nu s-a modificat codul și nu s-a solicitat release.
+
 ## Sinteză audit al versiunii v0.17
 
 | Domeniu | Implementat / prezent în cod | Ce mai rămâne |
