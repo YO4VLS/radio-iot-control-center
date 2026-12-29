@@ -22,7 +22,12 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
     /** Also called when a USB device is plugged in or removed. */
     fun list() { devices.removeAllViews(); val c = ui.card(devices, "Conectat pe USB"); val all = usb.deviceList.values.toList(); val known = all.mapNotNull { d -> SdrCatalog.find(d.vendorId, d.productId, d.productName.orEmpty())?.let { d to it } }
         known.forEach { (d, m) -> look.fact(c, m.name, SdrCatalog.id(d.vendorId, d.productId).uppercase()); look.note(c, m.about); if (m.spans.isNotEmpty()) look.note(c, "Acoperire declarată: " + m.spans.joinToString(" și "))
-            ui.put(c, ui.button(if (m.test == SdrTest.NONE) "Ce pot face cu el" else "Testează", ButtonKind.PRIMARY) { test(d, m) }.apply { tag = "sdrdiag:run" }, 10) }
+            ui.put(c, ui.button(if (m.test == SdrTest.NONE) "Ce pot face cu el" else "Testează", ButtonKind.PRIMARY) { test(d, m) }.apply { tag = "sdrdiag:run" }, 10)
+            if (m.test == SdrTest.RTL || HackRfRx.matches(d)) {
+                ui.put(c, ui.button("Testează progresiv debitul USB") { test(d, m, true) }.apply { tag = "sdrdiag:rates" }, 4)
+                look.note(c, "Doar recepție, circa 5 secunde pe treaptă. Se oprește la prima limită observată.")
+            }
+        }
         val rest = all - known.map { it.first }.toSet(); val gadget = rest.any { it.vendorId == 0x1d50 && it.productId == 0x6018 }
         if (gadget) look.note(c, "Aparatul 1D50:6018 poate fi un PortaPack. Alege „HackRF” în meniul lui, ca să poată fi testat.")
         if (known.isEmpty()) look.note(c, if (all.isEmpty()) "Nu este conectat nimic. Leagă aparatul printr-un adaptor OTG; pentru HackRF folosește un hub alimentat, dacă telefonul nu îl pornește." else "Niciun receptor recunoscut printre cele ${all.size} aparate USB.")
@@ -31,12 +36,12 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
 
     /** Starts from the message shown when the device was plugged in. */
     fun begin(vid: Int, pid: Int) { val d = usb.deviceList.values.firstOrNull { it.vendorId == vid && it.productId == pid } ?: return; SdrCatalog.find(vid, pid, d.productName.orEmpty())?.let { test(d, it) } }
-    private fun test(d: UsbDevice, m: SdrModel) { if (SdrDiag.running) { toast("Un test este deja pornit"); return }
+    private fun test(d: UsbDevice, m: SdrModel, rates: Boolean = false) { if (SdrDiag.running) { toast("Un test este deja pornit"); return }
         if (m.test == SdrTest.NONE) { SdrDiag.result = SdrDiag.plain(d, m); refresh(); return }
-        busy()?.let { toast(it); return }; if (usb.hasPermission(d)) { SdrDiag.start(a, d, m); refresh(); return }
+        busy()?.let { toast(it); return }; if (usb.hasPermission(d)) { SdrDiag.start(a, d, m, rates); refresh(); return }
         val action = a.packageName + ".SDR_DIAG"; waiting?.let { runCatching { a.unregisterReceiver(it) } }
         val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action != action || waiting !== this) return; runCatching { a.unregisterReceiver(this) }; waiting = null
-            if (usb.hasPermission(d)) { busy()?.let { toast(it); return }; SdrDiag.start(a, d, m); refresh() } else toast("Fără permisiunea USB nu pot citi aparatul") } }
+            if (usb.hasPermission(d)) { busy()?.let { toast(it); return }; SdrDiag.start(a, d, m, rates); refresh() } else toast("Fără permisiunea USB nu pot citi aparatul") } }
         waiting = r; if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(r, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(r, IntentFilter(action))
         runCatching { UsbAccess.request(a, usb, d, 7136, action) }.onFailure { toast("Permisiunea USB nu a putut fi cerută") } }
 
@@ -46,7 +51,7 @@ class SdrDiagPanel(private val a: Activity, private val root: LinearLayout, priv
         live = null; val m = SdrDiag.result; if (m == null) { output.removeAllViews(); shown = null; return }; if (m === shown) return; shown = m; output.removeAllViews(); show(m) }
 
     private fun tint(l: Level) = when (l) { Level.GOOD -> AppTheme.palette.good; Level.INFO -> ui.muted; Level.CHECK -> AppTheme.palette.warn; Level.BAD -> AppTheme.palette.danger }
-    private fun show(m: SdrMeasure) { val latest = SdrDiag.latest(a); val f = SdrAdvice.findings(m, latest); val measured = m.tuner >= 0 || m.firmware.isNotEmpty() || m.stream != null || m.error.isNotEmpty()
+    private fun show(m: SdrMeasure) { val latest = SdrDiag.latest(a); val f = SdrAdvice.findings(m, latest); val measured = m.tuner >= 0 || m.firmware.isNotEmpty() || m.stream != null || m.probes.isNotEmpty() || m.error.isNotEmpty()
         val c = ui.card(output, SdrAdvice.name(m)); c.tag = "sdrdiag:result"
         if (measured) { val v = SdrAdvice.verdict(f); ui.put(c, ui.text(when (v) { Level.BAD -> "Problemă"; Level.CHECK -> "De verificat"; else -> "Bun" }, 20f, true).apply { setTextColor(tint(v)) }, 6) } else look.note(c, m.model.about)
         look.fact(c, "Cod USB", m.id.uppercase()); if (m.maker.isNotEmpty() || m.product.isNotEmpty()) look.fact(c, "Se prezintă ca", "${m.maker} ${m.product}".trim()); if (m.tuner >= 0) look.fact(c, "Tuner", Tuners.of(m.tuner).name); if (m.firmware.isNotEmpty()) look.fact(c, "Firmware", m.firmware)

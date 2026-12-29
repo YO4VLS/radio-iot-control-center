@@ -1147,3 +1147,7 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 ## Consolidare 0.71 — KISS și APRS
 - [x] Tracker cu o singură temporizare de reconectare, pauză progresivă după eșec. Evenimente distincte pentru coadă și scriere locală. KissSessionTest trecut pe JVM pentru întârzieri, fragmente și deconectare.
 - [ ] Teste BLE, SPP, USB și TCP cu transport real, inclusiv RT-950 Pro și Ferrite. RSSI și reapariția dispozitivului rămân de implementat. Vezi [procedura de verificare](docs/KISS-071.md).
+
+## 0.71 — probe de debit SDR
+- [x] [Test progresiv USB](docs/SDR-RATES-071.md) cu rezumat în istoric și detalii în raport. SdrRateProbeTest simulează trepte, contor indisponibil, transfer lent sau întrerupt și păstrarea ultimei trepte stabile.
+- [ ] Probe fizice pe RTL-SDR V3/V4, HackRF One și PortaPack H4 în mod HackRF, cu hub alimentat și cabluri diferite. Rămân de evaluat AGC și avertizările RF.
