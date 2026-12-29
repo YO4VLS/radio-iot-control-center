@@ -51,7 +51,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     @Volatile private var closed=false
     private fun windows():PcmWindows{
         val span=when(mode){LiveMode.FT8->720000;LiveMode.FT4->360000;LiveMode.ACARS->480000;LiveMode.CW,LiveMode.RS41->24000;else->48000}
-        val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->4800;else->0}
+        val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->14400 /* a whole voice superframe with its CACH, 260 ms */;else->0}
         val slot=when(mode){LiveMode.FT8->15000L;LiveMode.FT4->7500L;else->0L}
         return PcmWindows(span,overlap,slot){pcm,time->
             submit(Job(pcm,time,generation.get()))
@@ -62,6 +62,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     private var wspr=slots()
     private var assembler=windows()
     private var cw:CwDecoder?=null;private var sonde:SondeDecoder?=null;private val sondes=ArrayList<SondeFrame>()
+    private val aliases=DmrAliases()
     @Volatile private var detail=""
     private fun stream(job:Job):String{
         if(mode==LiveMode.CW){
@@ -76,15 +77,15 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
         var lastEpoch=-1L;var recent=linkedMapOf<String,Long>()
         while(!closed){
             val job=try{queue.take()}catch(_:InterruptedException){break}
-            if(job.epoch!=lastEpoch){recent.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null}
+            if(job.epoch!=lastEpoch){recent.clear();aliases.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null}
             try{
                 val result=when(mode){
                     LiveMode.FT8,LiveMode.FT4->NativeFt8.decode(job.pcm,mode==LiveMode.FT4,0.0){_,_->}.takeUnless{it.startsWith("Niciun mesaj")}.orEmpty()
                         .lineSequence().mapNotNull{l->DigiStore.parse(l,mode.name,job.time,dial)?.let{DigiStore.line(DigiStore.add(it),locator)}}.joinToString("\n")
                     LiveMode.ACARS->NativeAcars.decode(job.pcm).takeUnless{it.startsWith("Niciun cadru")}.orEmpty()
-                    LiveMode.DMR->DmrSlotDecoder.scan(job.pcm).joinToString("\n"){b->
-                        "CC ${b.color} • ${b.label} • Golay ${b.errors}"+(b.call?.let{" • ID ${it.sourceId} → ${if(it.group)"TG" else "ID"} ${it.destinationId}"}?:"")
-                    }
+                    LiveMode.DMR->DmrSlotDecoder.read(job.pcm).let{r->(r.bursts.map{b->
+                        "${DmrText.slot(b.slot)}CC ${b.color} • ${b.label} • Golay ${b.errors}"+(b.call?.let{" • "+DmrText.call(it)}?:"")
+                    }+DmrText.voices(r.voices,job.time,aliases,r.bursts)).joinToString("\n")}
                     LiveMode.WSPR->{val hz=dial;WsprRx.decode(job.re!!,job.im!!).joinToString("\n"){DigiStore.add(DigiSpot(job.time,"WSPR",hz,it.audioHz,it.snr,it.dt,it.message,it.message.substringBefore(' ').trim('<','>'),"",it.grid,it.message.substringAfterLast(' ').toIntOrNull()));WsprRx.line(it,hz,locator)}.ifBlank{"Nicio stație decodată"}}
                     LiveMode.CW,LiveMode.RS41->stream(job)
                     else->""
