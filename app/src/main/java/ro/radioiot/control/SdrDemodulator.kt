@@ -40,7 +40,8 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
     private val center=when(mode){RxMode.USB->1650.0;RxMode.LSB->-1650.0;else->0.0}
     private val chRe=DoubleArray(ch.size){ch[it]*cos(2*PI*center*(it-(ch.size-1)/2.0)/midRate)}
     private val chIm=DoubleArray(ch.size){ch[it]*sin(2*PI*center*(it-(ch.size-1)/2.0)/midRate)}
-    private val ci=DoubleArray(ch.size);private val cq=DoubleArray(ch.size);private var chHead=0
+    // Every sample is kept twice, so that the filter always reads one uninterrupted piece.
+    private val ci=DoubleArray(ch.size*2);private val cq=DoubleArray(ch.size*2);private var chHead=0
     private var prevI=0.0;private var prevQ=0.0;private var previousAudio=0.0;private var dc=0.0
     private var lp1=0.0;private var lp2=0.0;private var deemphasis=0.0;private var clock=0.0
     private var signalPower=0.0;private var gainEnv=0.01
@@ -54,11 +55,15 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
         require(bytes.size%2==0) { "Bloc IQ cu lungime impară: ${bytes.size}" }
         val out=ShortArray(ceil(bytes.size/2.0*AUDIO_RATE/inputRate).toInt()+4);var n=0
         val threshold=if(squelchDb<=-100f)0.0 else 10.0.pow(squelchDb/10.0)
+        // This loop runs millions of times a second: the state lives in local variables and returns to the fields at the end.
+        var i1=i1;var i2=i2;var i3=i3;var q1=q1;var q2=q2;var q3=q3
+        var phase=phase;var count=count;val phaseStep=phaseStep;val decimation=decimation;val mixed=phaseStep!=0||offsetHz!=0.0
+        val cosTable=cosTable;val sinTable=sinTable;val ci=ci;val cq=cq;val chRe=chRe;val chIm=chIm;val taps=ch.size
         for(i in bytes.indices step 2){
             val xr=((bytes[i].toInt() and 255)*2-255)
             val xq=((bytes[i+1].toInt() and 255)*2-255)
             val vi:Long;val vq:Long
-            if(phaseStep==0&&offsetHz==0.0){vi=(xr*128).toLong();vq=(xq*128).toLong()}
+            if(!mixed){vi=(xr*128).toLong();vq=(xq*128).toLong()}
             else{val index=phase ushr 20;val cr=cosTable[index];val si=sinTable[index];phase+=phaseStep
                 vi=((xr*cr-xq*si) shr 1).toLong();vq=((xr*si+xq*cr) shr 1).toLong()}
             i1+=vi;i2+=i1;i3+=i2;q1+=vq;q2+=q1;q3+=q2
@@ -67,12 +72,10 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
             val di1=i3-iz1;iz1=i3;val di2=di1-iz2;iz2=di1;val di3=di2-iz3;iz3=di2
             val dq1=q3-qz1;qz1=q3;val dq2=dq1-qz2;qz2=dq1;val dq3=dq2-qz3;qz3=dq2
             var a=di3/norm;var b=dq3/norm
-            ci[chHead]=a;cq[chHead]=b;chHead=(chHead+1)%ch.size
-            a=0.0;b=0.0;var pos=if(chHead==0)ch.lastIndex else chHead-1
-            for(k in ch.indices){
-                val xr=ci[pos];val xi=cq[pos];val cr=chRe[k];if(sideband){a+=cr*xr-chIm[k]*xi;b+=cr*xi+chIm[k]*xr}else{a+=cr*xr;b+=cr*xi}
-                if(--pos<0)pos=ch.lastIndex
-            }
+            ci[chHead]=a;cq[chHead]=b;ci[chHead+taps]=a;cq[chHead+taps]=b
+            a=0.0;b=0.0;var pos=chHead+taps;if(++chHead==taps)chHead=0
+            if(sideband)for(k in 0 until taps){val xr=ci[pos];val xi=cq[pos];val cr=chRe[k];val si=chIm[k];pos--;a+=cr*xr-si*xi;b+=cr*xi+si*xr}
+            else for(k in 0 until taps){val cr=chRe[k];a+=cr*ci[pos];b+=cr*cq[pos];pos--}
             signalPower+=powerAlpha*(a*a+b*b-signalPower)
             val signal=sqrt(max(signalPower,1e-12))
             var audio=when(mode){
@@ -99,6 +102,7 @@ class SdrDemodulator(val inputRate:Int,val mode:RxMode, val offsetHz:Double=0.0,
             }
             previousAudio=audio
         }
+        this.i1=i1;this.i2=i2;this.i3=i3;this.q1=q1;this.q2=q2;this.q3=q3;this.phase=phase;this.count=count
         powerDbfs=(10*log10(max(signalPower,1e-12))).toFloat()
         return out.copyOf(n)
     }

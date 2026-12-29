@@ -4267,3 +4267,35 @@ Semnal sub rezoluția receptorului. Mărește câștigul la Sunet și verifică 
 Semnal foarte slab la câștigul ales automat. Verifică antena.	Very weak signal at the gain chosen automatically. Check the antenna.
 Nivelul semnalului SDR nu este potrivit	The SDR signal level is not right
 După nivelul semnalului (experimental, numai prin USB)	By signal level (experimental, USB only)
+baterie ≈{}%	battery ≈{}%
+zgomot {} dBm	noise {} dBm
+SNR median {} dB din {}	median SNR {} dB of {}
+canal ocupat {}%	channel busy {}%
+emisie {}% în ultima oră	transmitting {}% in the last hour
+emisie {}% de la pornire	transmitting {}% since start
+primite {}, stricate {}%	received {}, broken {}%
+primite {}	received {}
+emise {}	sent {}
+duble {}	duplicates {}
+repetate pentru alții {}	relayed for others {}
+aruncate {}	dropped {}
+mesaje directe neconfirmate {} din {}	direct messages unconfirmed {} of {}
+ceas decalat cu {}	clock off by {}
+{}: canal foarte ocupat, {}%	{}: very busy channel, {}%
+Peste 40% firmware-ul Meshtastic amână și anunțul numelui, nu numai poziția și telemetria. Folosește o presetare mai rapidă sau rărește pachetele automate.	Above 40% the Meshtastic firmware also delays the name announcement, not only position and telemetry. Use a faster preset or send automatic packets less often.
+{}: canal ocupat {}%	{}: channel busy {}%
+Peste 25% firmware-ul Meshtastic amână de obicei poziția și telemetria automată.	Above 25% the Meshtastic firmware usually delays automatic position and telemetry.
+{}: emite {}% din timp	{}: transmits {}% of the time
+În 869,4–869,65 MHz limita europeană este 10% dintr-o oră; în alte subbenzi este mai mică. Rărește mesajele automate.	In 869.4–869.65 MHz the European limit is 10% of an hour; in other subbands it is lower. Send automatic messages less often.
+{}: {}% dintre pachete sunt stricate	{}: {}% of the packets are broken
+Pot fi coliziuni, perturbații sau noduri cu alte setări radio. Încearcă antena în alt loc.	These may be collisions, interference or nodes with other radio settings. Try the antenna in another place.
+{}: {} pachete aruncate	{}: {} packets dropped
+Coada de emisie a nodului s-a umplut. Rărește mesajele.	The transmit queue of the node was full. Send messages less often.
+{}: {} din {} mesaje directe fără confirmare	{}: {} of {} direct messages without confirmation
+Semnalul auzit este slab. Mută antena mai sus sau caută un repetor mai apropiat.	The signal heard is weak. Move the antenna higher or look for a closer repeater.
+Destinatarul poate fi oprit sau drumul s-a schimbat. Caută din nou drumul până la el.	The recipient may be off or the path has changed. Look for the path to it again.
+{}: zgomot radio mare, {} dBm	{}: high radio noise, {} dBm
+Îndepărtează nodul de surse de perturbații: încărcătoare, calculatoare, alte emițătoare.	Move the node away from sources of interference: chargers, computers, other transmitters.
+{}: ceasul este decalat cu {}	{}: the clock is off by {}
+Mesajele pot apărea cu ora greșită. Potrivește ceasul din setările nodului.	Messages may show the wrong time. Set the clock in the settings of the node.
+Ceasul nodului este înainte, deci mesajele pot apărea cu ora greșită.	The clock of the node is ahead, so messages may show the wrong time.

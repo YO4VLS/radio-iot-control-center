@@ -80,7 +80,10 @@ internal object DiagMonitor {
         rows += "Rețea" to kind + if (n == null) "" else if (online) ", internet confirmat" else ", internet neconfirmat"
         if (s.active && s.config?.source == "tcp") rows += "RTL-TCP" to if (s.flow > 0) "primește flux" else "fără flux"
         if (t.active && t.net) rows += "APRS-IS" to t.status(false); if (t.active && t.rf) rows += "Stație APRS" to t.status(true)
-        MeshHub.slots.filter { it.busy }.forEach { x -> rows += "MeshCore ${x.index + 1}" to x.status + (x.node.batteryMv.takeIf { it > 0 }?.let { ", baterie ≈${MeshFrames.battery(it)}%" } ?: "") }; MeshtasticHub.slots.filter { it.busy }.forEach { rows += "Meshtastic ${it.index + 1}" to it.status }
+        val wall = System.currentTimeMillis(); val mesh = ArrayList<Pair<String, MeshHealth>>()
+        fun mesh(name: String, status: String, h: MeshHealth?) { val more = h?.text().orEmpty(); rows += name to status + if (more.isEmpty()) "" else "\n$more"; if (h != null) mesh += name to h }
+        MeshHub.slots.filter { it.busy }.forEach { x -> x.node.refreshStats(); mesh("MeshCore ${x.index + 1}", x.status, if (x.loaded) MeshHealth.of(x.node, wall) else null) }
+        MeshtasticHub.slots.filter { it.busy }.forEach { x -> mesh("Meshtastic ${x.index + 1}", x.status, if (x.loaded) MeshHealth.of(x.node, wall) else null) }
         return Links(rows, DiagState(s.active, s.rf, s.cause, online, t.active && t.net, t.signal?.substringBefore(" dBm")?.toIntOrNull(), t.active && t.rf && !t.verified(true), ha, faults,
-            MeshHub.slots.count { it.searching } + MeshtasticHub.slots.count { it.searching }, MeshHub.slots.mapNotNull { it.node.batteryMv.takeIf { v -> v > 0 }?.let(MeshFrames::battery) })) }
+            MeshHub.slots.count { it.searching } + MeshtasticHub.slots.count { it.searching }, mesh)) }
 }

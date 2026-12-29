@@ -7,6 +7,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR, HackRF prin USB: recepția continuă și testul de debit țin până la 1 MiB de cereri USB în așteptare, cu revenire la citirea veche dacă telefonul le refuză. Starea arată golurile raportate de placă. Verificat numai pe USB simulat.
 - SDR: APRS, DTMF, ADS-B, OOK și senzorii radio au fire proprii și nu mai întârzie sunetul. Blocurile sărite se numără, iar eroarea unui decodor nu mai oprește recepția. Detectorul ADS-B este de circa trei ori mai rapid pe PC, cu aceleași rezultate în test.
 - SDR: starea arată cât din fluxul cerut a sosit de la receptor și, la underrun, cauza probabilă. Vezi [analiza și probele](docs/SDR-USB-072.md). Neverificat pe un receptor real.
+- Diagnostice: starea radio a nodurilor MeshCore și Meshtastic (zgomot, SNR, canal ocupat, timp de emisie, pachete stricate sau aruncate, mesaje neconfirmate, ceas), cu recomandări. Aplicația întreabă numai nodul propriu, fără emisie radio.
+- SDR: demodularea face aceleași calcule cu mai puțină muncă; sunetul este identic eșantion cu eșantion. Textele de stare se refac de două ori pe secundă, nu de 12 ori.
 - SDR: avertizare când semnalul umple convertorul receptorului sau este sub rezoluția lui, cu sfatul potrivit și durata suprasarcinii. Nu vede distorsiunile apărute mai devreme, în amplificatoare.
 - RTL-SDR USB: reglare opțională a câștigului după nivelul semnalului, experimentală și oprită implicit. Neprobată pe un receptor real.
 - Decodoare: jurnal cu ora UTC, receptorul, frecvența, modul și CRC-ul verificat, după modelul AIS, plus numărul mesajelor pe decodor.
