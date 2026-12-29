@@ -1090,6 +1090,10 @@ Rămas:
 - [x] Izolarea mesajului USB după fereastră, acțiune și dispozitiv. Cinci verificări JVM în UsbPromptTest.
 - [ ] Pe Samsung DeX, verifică aprobare și refuz imediat, detașare, două dispozitive și recrearea ferestrei în timpul dialogului. Arbitrajul sesiunilor rămâne separat.
 
+## Consolidare Meteo pentru 0.71
+- [x] [Cache MET și temporizarea cererilor](docs/MET-CACHE-071.md), nouă verificări JVM în MetTimingTest.
+- [ ] Verificarea traficului la schimbare QTH, la deplasare și după Doze, inclusiv după retragerea acordului.
+
 ## v0.68 — Stocare fără setările Android (cererea proprietarului, 28.12.2026)
 - [x] Capacitatea și spațiul liber ale discului USB, pe card și în Stocare, cât timp îl folosește Android; mărimea exactă după „Deschide”.
 - [x] Deschidere, formatare și ejectare direct din aplicație; ordinea scriere, oprire, eliberare este probată cu un disc simulat.

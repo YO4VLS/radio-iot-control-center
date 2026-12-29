@@ -26,6 +26,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     private fun format(n:Double?,unit:String,decimals:Int=0)=n?.let{String.format(ro,"%.${decimals}f %s",it,unit)}?:"—"
     private lateinit var output:LinearLayout;private lateinit var status:TextView;private lateinit var location:TextView;private lateinit var refresh:Button
     private var loading=false
+    private var displayedUntil = 0L
     private fun external(url:String){runCatching{a.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}}
     fun render(){
         val header=ui.card(root,"Prognoză meteo")
@@ -47,7 +48,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
             if(!root.isAttachedToWindow){follower.close();return}
             val ok=StationLocator.allowed(a);val fresh=ok&&!allowed;allowed=ok
             if(root.windowVisibility==View.VISIBLE){follower.tick(fresh);if(fresh&&at==null){note="";reset()}
-                val now=System.currentTimeMillis();if(now>=next){next=now+60000;showBackground();at?.let{p->if(!loading&&MetPlace.accepted(prefs)&&MetClient.cached(a,p.lat,p.lon)?.expires?.let{it<=now}!=false)load()}}} else follower.pause()
+                val now=System.currentTimeMillis();if(now>=next){next=now+60000;showBackground();at?.let{if(!loading&&MetPlace.accepted(prefs)&&now >= displayedUntil)load()}}} else follower.pause()
             root.postDelayed(this,2000)
         }}
         root.post(auto)
@@ -65,7 +66,7 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         refresh.text=if(p!=null)"Actualizează" else "Folosește poziția mea"
         showBackground()
     }
-    private fun showCache(){val p=at;val saved=if(p!=null&&MetPlace.accepted(prefs))MetClient.cached(a,p.lat,p.lon)else null;reset();if(saved!=null)draw(saved)}
+    private fun showCache(){displayedUntil=0L;val p=at;val saved=if(p!=null&&MetPlace.accepted(prefs))MetClient.cached(a,p.lat,p.lon)else null;reset();if(saved!=null)draw(saved)}
     private fun settings(){
         val content=ui.col();content.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))
         val towns=BaseMap.data?.let(MetPlace::towns).orEmpty();val manual=!MetPlace.auto(prefs)
@@ -120,13 +121,13 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
         showCache();if(at!=null)load()
     }
     private fun load(){
-        val p=at?:return;if(loading)return;loading=true;refresh.isEnabled=false;status.text="Descarc prognoza pentru ${p.name}…"
+        val p=at?:return;if(loading||!MetPlace.accepted(prefs))return;loading=true;refresh.isEnabled=false;status.text="Descarc prognoza pentru ${p.name}…"
         val x=p.lat;val y=p.lon
         Thread{
             val r=runCatching{MetClient.fetch(a.applicationContext,x,y)}
             a.runOnUiThread{
                 loading=false;refresh.isEnabled=true
-                if(!a.isFinishing&&root.isAttachedToWindow)if(at?.lat!=x||at?.lon!=y)load() else r.onSuccess(::draw).onFailure{status.text="Prognoza nu s-a putut descărca: "+(it.message?:"conexiune indisponibilă")}
+                if(!a.isFinishing&&root.isAttachedToWindow&&MetPlace.accepted(prefs))if(at?.lat!=x||at?.lon!=y)load() else r.onSuccess(::draw).onFailure{status.text="Prognoza nu s-a putut descărca: "+(it.message?:"conexiune indisponibilă")}
             }
         }.start()
     }
@@ -141,8 +142,9 @@ class MetForecastPanel(private val a:Activity,private val root:LinearLayout){
     }
     private fun draw(cache:MetClient.Cache){
         output.removeAllViews();location.text=at?.name.orEmpty();refresh.text="Actualizează"
-        val now=System.currentTimeMillis();val stale=now>cache.expires
-        status.text=cache.label+(if(stale)" • expirat" else "")+" · model "+time(cache.data.updated)+" · citit "+time(cache.retrieved)+(if(cache.deprecated)" · API învechit (203)" else "")
+        displayedUntil=cache.expires
+        val now=System.currentTimeMillis();val stale=now>=cache.expires
+        status.text=cache.label+(if(stale)" • expirat" else " • valabil până la "+time(cache.expires))+" · model "+time(cache.data.updated)+" · citit "+time(cache.retrieved)+(if(cache.deprecated)" · API învechit (203)" else "")
         val points=cache.data.points;val p=MetMath.nearest(points,now)
         val current=ui.card(output,if(p!=null&&abs(p.time-now)<=3*3600000L)"Condiții estimate acum" else "Ultima prognoză disponibilă")
         current.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(ui.accentSoft,ui.surface,ui.surface)).apply{cornerRadius=ui.dp(20).toFloat();if(AppTheme.palette.outlines)setStroke(ui.dp(1),ui.stroke)}
