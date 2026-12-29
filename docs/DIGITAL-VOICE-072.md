@@ -16,7 +16,7 @@ Cercetare pentru v0.72.0, 29 decembrie 2026. Nu este consultanță juridică. Ce
 | Mod | Semnal | Ce există acum | Primul pas posibil | Greutate estimată |
 |---|---|---|---|---|
 | DMR | 4FSK, 4800 simboluri/s, 12,5 kHz | sincronizare de date, Color Code, tipul de burst, sursă și grup din antet și final (starea la data cercetării) | sincronizarea de voce și LC-ul repetat în timpul vorbirii | mică |
-| C4FM / YSF | 4FSK, 4800 simboluri/s | nimic | FICH: tip de cadru, mod, grup DG-ID, repetor; apoi indicativele | medie |
+| C4FM / YSF | 4FSK, 4800 simboluri/s | nimic (la data cercetării) | FICH: tip de cadru, mod, grup DG-ID, repetor; apoi indicativele | medie |
 | P25 faza 1 | C4FM, 4800 simboluri/s | nimic | NID: codul rețelei (NAC) și tipul cadrului | medie |
 | P25 faza 2 | TDMA, alt demodulator | nimic | nerecomandat | mare |
 | TETRA | π/4-DQPSK, 25 kHz, 36 kbit/s | nimic | numai burstul de sincronizare | mare |
@@ -31,7 +31,9 @@ Standardul este ETSI TS 102 361-1; ultima ediție găsită este V2.6.1 din mai 2
 ### C4FM / System Fusion
 - Rata de 4800 simboluri/s cu doi biți pe simbol, 9600 bit/s: rezumat, [prezentare CARA](https://cara.wildapricot.org/resources/Documents/Learning%20Conference%202015/Yaesu%20Fusion.pdf) și documentele Yaesu [găzduite la qsl.net](https://qsl.net/kb9mwr/projects/dv/yaesu/).
 - Sincronizarea `D471C9634D`: două surse, [gr-ysf](https://hb9uf.github.io/gr-ysf) și [MMDVMHost](https://github.com/g4klx/MMDVMHost) (cod).
-- FICH cu Golay (24,12), convoluție 1/2 și CRC: o singură sursă, MMDVMHost (cod). Trebuie confirmat în specificația Yaesu înainte de implementare.
+- FICH cu Golay (24,12), convoluție 1/2 și CRC: MMDVMHost și DSD-FME (cod citit, necopiat) coincid. DSD-FME declară că a preluat idei din gr-ysf și OP25, deci nu sunt complet independente. Specificația Yaesu nu s-a putut deschide.
+
+**Completat ulterior în v0.72:** `YsfDecoder.kt` citește FICH și indicativele din antet, final și modurile de voce cu date. Cele două proiecte numesc diferit câmpurile de urcare și coborâre ale repetorului, de aceea aplicația nu afișează direcția. La vocea cu rată întreagă, indicativul apare numai din antet sau final. Conținutul mesajelor și al imaginilor nu este afișat.
 
 ### P25
 - Sincronizarea `5575F5FF77FF` și NID de 64 de biți: [op25-dev](https://lists.osmocom.org/pipermail/op25-dev/2012/000060.html) și MMDVMHost (cod). Standardul TIA-102.BAAA nu a fost consultat.
@@ -79,7 +81,7 @@ Decodoarele noi se scriu de la zero după specificații, cu teste pe cadre sinte
 
 ## Pași propuși, fiecare în PR separat
 1. DMR: sincronizare de voce și LC-ul din vorbire, cu test pe cadre sintetice. Făcut; lipsește proba pe semnal real.
-2. C4FM: FICH, apoi indicative, după confirmarea specificației.
+2. C4FM: FICH și indicative. Făcut pe semnal sintetic; lipsește proba pe semnal real.
 3. P25 faza 1: NAC și tipul cadrului.
 4. TETRA: evaluare separată a demodulatorului IQ, numai pentru burstul de sincronizare.
 

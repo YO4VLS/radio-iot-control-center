@@ -22,6 +22,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Consola TCP: test de latență la cerere, cu 8 conexiuni succesive, fără date trimise.
 - Documentație: [cercetarea pentru DMR, C4FM, P25 și TETRA](docs/DIGITAL-VOICE-072.md). Niciun decodor nou în această etapă.
 - DMR: identitatea și grupul se citesc și în timpul vorbirii, nu numai din antetul sau finalul apelului. Se adaugă slotul transmis de repetor, modul direct TS1/TS2 și numele trimis de stație. Fără voce. Verificat pe semnal sintetic, inclusiv prin demodulatorul FM; neverificat pe o emisiune reală.
+- C4FM / Yaesu System Fusion: decodor nou de metadate, live și din captură. Arată indicativele, destinația, repetorul, DG-ID și felul transmisiei, numai cu CRC corect. Fără voce și fără conținutul mesajelor. Verificat pe semnal sintetic; neverificat pe o emisiune reală.
 
 ## [0.71.0] — build 76
 - Consolidare experimentală a PR-urilor #54–#65. Pachetul Android și preferințele se păstrează. Validarea fizică rămâne deschisă.

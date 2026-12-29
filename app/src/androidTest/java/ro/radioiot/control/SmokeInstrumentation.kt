@@ -551,7 +551,7 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{fun one(tag:String)=find(viewRoot()){it.tag==tag}?:error("Missing $tag")
                 check(!one("dec:sources").isShown);one("dec:source").performClick();val names=(0..20).mapNotNull{i->find(viewRoot()){it.tag=="dec:source:$i"}?.contentDescription?.toString()};check(one("dec:sources").isShown&&names.any{"SDR" in it}&&names.none{"tip " in it}){"Audio sources: $names"}
                 one("dec:source").performClick();check(!one("dec:sources").isShown&&!one("dec:result").isShown)
-                one("dec:kind").performClick();check(one("dec:signals").isShown&&(0..11).all{i->find(viewRoot()){it.tag=="dec:kind:$i"}!=null});one("dec:kind:11").performClick();check(!one("dec:signals").isShown)}
+                one("dec:kind").performClick();check(one("dec:signals").isShown&&(0..12).all{i->find(viewRoot()){it.tag=="dec:kind:$i"}!=null});one("dec:kind:11").performClick();check(!one("dec:signals").isShown)}
             shows("dec:seconds","130");shows("dec:kind:name","WSPR")
             // An imported sound is decoded without another step; silence ends with advice, tones with their digits.
             fun import(kind:Int,pcm:ShortArray){val f=java.io.File(a.cacheDir,"smoke.wav");java.io.DataOutputStream(f.outputStream().buffered()).use{o->fun i4(v:Int){o.writeInt(Integer.reverseBytes(v))};fun i2(v:Int){o.writeShort(java.lang.Short.reverseBytes(v.toShort()).toInt())}

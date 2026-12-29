@@ -5,7 +5,7 @@ import kotlin.math.*
 
 enum class LiveMode(val label:String,val required:RxMode?){
     OFF("Oprit",null), FT8("FT8 • USB • slot UTC",RxMode.USB),FT4("FT4 • USB • slot UTC",RxMode.USB),
-    ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA),
+    ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA),C4FM("C4FM / System Fusion • discriminator (metadate)",RxMode.NFM_DATA),
     WSPR("WSPR • USB • interval de 2 minute",RxMode.USB),
     CW("Telegrafie (CW) • ton și viteză automate",RxMode.USB),RS41("Radiosonde • RS41, M10, M20, DFM",RxMode.NFM_DATA);
     /** Continuous modes are read as a stream instead of separate slots. */
@@ -51,7 +51,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     @Volatile private var closed=false
     private fun windows():PcmWindows{
         val span=when(mode){LiveMode.FT8->720000;LiveMode.FT4->360000;LiveMode.ACARS->480000;LiveMode.CW,LiveMode.RS41->24000;else->48000}
-        val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->14400 /* a whole voice superframe with its CACH, 260 ms */;else->0}
+        val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->14400 /* a whole voice superframe with its CACH, 260 ms */;LiveMode.C4FM->6000 /* a whole frame of 100 ms */;else->0}
         val slot=when(mode){LiveMode.FT8->15000L;LiveMode.FT4->7500L;else->0L}
         return PcmWindows(span,overlap,slot){pcm,time->
             submit(Job(pcm,time,generation.get()))
@@ -62,7 +62,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     private var wspr=slots()
     private var assembler=windows()
     private var cw:CwDecoder?=null;private var sonde:SondeDecoder?=null;private val sondes=ArrayList<SondeFrame>()
-    private val aliases=DmrAliases()
+    private val aliases=DmrAliases();private val fusion=YsfCalls()
     @Volatile private var detail=""
     private fun stream(job:Job):String{
         if(mode==LiveMode.CW){
@@ -77,7 +77,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
         var lastEpoch=-1L;var recent=linkedMapOf<String,Long>()
         while(!closed){
             val job=try{queue.take()}catch(_:InterruptedException){break}
-            if(job.epoch!=lastEpoch){recent.clear();aliases.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null}
+            if(job.epoch!=lastEpoch){recent.clear();aliases.clear();fusion.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null}
             try{
                 val result=when(mode){
                     LiveMode.FT8,LiveMode.FT4->NativeFt8.decode(job.pcm,mode==LiveMode.FT4,0.0){_,_->}.takeUnless{it.startsWith("Niciun mesaj")}.orEmpty()
@@ -86,13 +86,14 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
                     LiveMode.DMR->DmrSlotDecoder.read(job.pcm).let{r->(r.bursts.map{b->
                         "${DmrText.slot(b.slot)}CC ${b.color} • ${b.label} • Golay ${b.errors}"+(b.call?.let{" • "+DmrText.call(it)}?:"")
                     }+DmrText.voices(r.voices,job.time,aliases,r.bursts)).joinToString("\n")}
+                    LiveMode.C4FM->fusion.feed(YsfDecoder.read(job.pcm),job.time).joinToString("\n")
                     LiveMode.WSPR->{val hz=dial;WsprRx.decode(job.re!!,job.im!!).joinToString("\n"){DigiStore.add(DigiSpot(job.time,"WSPR",hz,it.audioHz,it.snr,it.dt,it.message,it.message.substringBefore(' ').trim('<','>'),"",it.grid,it.message.substringAfterLast(' ').toIntOrNull()));WsprRx.line(it,hz,locator)}.ifBlank{"Nicio stație decodată"}}
                     LiveMode.CW,LiveMode.RS41->stream(job)
                     else->""
                 }
                 if(job.epoch!=generation.get()||closed)continue
                 val lines=result.lineSequence().filter{it.isNotBlank()}.distinct().filter{line->
-                    if(mode==LiveMode.DMR||mode==LiveMode.ACARS){
+                    if(mode==LiveMode.DMR||mode==LiveMode.C4FM||mode==LiveMode.ACARS){
                         val old=recent.put(line,job.time);while(recent.size>300)recent.remove(recent.keys.first())
                         old==null||job.time-old>8000
                     }else true
