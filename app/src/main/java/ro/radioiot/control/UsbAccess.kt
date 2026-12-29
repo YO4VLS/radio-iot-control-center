@@ -22,19 +22,38 @@ object UsbAccess {
     private const val PATIENCE = 1200L
     private val main = Handler(Looper.getMainLooper())
     private var note: AlertDialog? = null
-    private var answer: Pair<Activity, BroadcastReceiver>? = null
+    private var answer: Pair<UsbPrompt<Activity>, BroadcastReceiver>? = null
     private var later: Runnable? = null
 
     /** The answer comes as a broadcast with [action], as from Android; the caller keeps its own receiver for it. */
     fun request(a: Activity, m: UsbManager, d: UsbDevice, code: Int, action: String) {
         end()
         val back = PendingIntent.getBroadcast(a, code, Intent(action).setPackage(a.packageName), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
-        m.requestPermission(d, back)
-        if (!AppTheme.desktop) return
-        val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action == action) end() } }
-        if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(r, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(r, IntentFilter(action))
-        answer = a to r
-        later = Runnable { if (!a.isFinishing && !a.isDestroyed && !m.hasPermission(d)) tell(a, m, d, code, action) }.also { main.postDelayed(it, PATIENCE) }
+        if (!AppTheme.desktop) {
+            m.requestPermission(d, back)
+            return
+        }
+        val prompt = UsbPrompt(a, action, d.deviceName)
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                if (answer?.first !== prompt || i == null) return
+                @Suppress("DEPRECATION")
+                val device = if (Build.VERSION.SDK_INT >= 33)
+                    i.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                else i.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                if (prompt.matches(a, i.action, device?.deviceName)) end(a)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(r, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(r, IntentFilter(action))
+        answer = prompt to r
+        later = Runnable {
+            if (answer?.first === prompt && !a.isFinishing && !a.isDestroyed && !m.hasPermission(d))
+                tell(a, m, d, code, action)
+        }.also { main.postDelayed(it, PATIENCE) }
+        // Android may return an immediate result for a previously authorised device.
+        try { m.requestPermission(d, back) }
+        catch (e: Exception) { end(a); throw e }
     }
     private fun tell(a: Activity, m: UsbManager, d: UsbDevice, code: Int, action: String) {
         val name = d.productName?.trim().orEmpty().ifEmpty { SdrCatalog.id(d.vendorId, d.productId).uppercase() }
@@ -52,10 +71,14 @@ object UsbAccess {
         runCatching { request(a, m, d, code, action) }.onFailure { Notice.makeText(a, "Permisiunea USB nu a putut fi cerută", Notice.LENGTH_LONG).show() }
     }
     /** The question was answered or the page was left. */
-    fun end() {
+    fun end(owner: Activity) {
+        if (answer?.first?.owner === owner) end()
+    }
+
+    private fun end() {
         later?.let(main::removeCallbacks); later = null
         runCatching { note?.dismiss() }; note = null
-        answer?.let { (a, r) -> runCatching { a.unregisterReceiver(r) } }; answer = null
+        answer?.let { (prompt, r) -> runCatching { prompt.owner.unregisterReceiver(r) } }; answer = null
     }
 
     private fun part(c: Context) = ComponentName(c, UsbRememberActivity::class.java)

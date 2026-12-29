@@ -396,7 +396,7 @@ class MainActivity : Activity() {
     /** The receiver can serve one task at a time. */
     private fun sdrDiagBusy()=when{LinkTest.running->"Oprește mai întâi testul de legătură USB";txActive->"Oprește mai întâi emisia";SdrPlayback.snapshot.active||sdrIsSweep->"Oprește mai întâi recepția din SDR";else->null}
     private fun closePanels() {
-        UsbAccess.end()
+        UsbAccess.end(this)
         safeClose("Diagnostic SDR"){sdrDiagPanel?.close()};sdrDiagPanel=null
         safeClose("USB Analyzer"){usbPage?.close()};usbPage=null
         safeClose("Baze de date"){identityDbPanel?.close()};identityDbPanel=null

@@ -1086,6 +1086,10 @@ Rămas:
 - [ ] Repetoare din alte țări în lista din portabil.
 - [ ] Numele munților pentru celelalte repetoare de pe înălțimi.
 
+## Consolidare DeX și USB pentru 0.71
+- [x] Izolarea mesajului USB după fereastră, acțiune și dispozitiv. Cinci verificări JVM în UsbPromptTest.
+- [ ] Pe Samsung DeX, verifică aprobare și refuz imediat, detașare, două dispozitive și recrearea ferestrei în timpul dialogului. Arbitrajul sesiunilor rămâne separat.
+
 ## v0.68 — Stocare fără setările Android (cererea proprietarului, 28.12.2026)
 - [x] Capacitatea și spațiul liber ale discului USB, pe card și în Stocare, cât timp îl folosește Android; mărimea exactă după „Deschide”.
 - [x] Deschidere, formatare și ejectare direct din aplicație; ordinea scriere, oprire, eliberare este probată cu un disc simulat.
