@@ -82,7 +82,7 @@ Decodoarele noi se scriu de la zero după specificații, cu teste pe cadre sinte
 ## Pași propuși, fiecare în PR separat
 1. DMR: sincronizare de voce și LC-ul din vorbire, cu test pe cadre sintetice. Făcut; lipsește proba pe semnal real.
 2. C4FM: FICH și indicative. Făcut pe semnal sintetic; lipsește proba pe semnal real.
-3. P25 faza 1: NAC și tipul cadrului.
+3. P25 faza 1: NAC și tipul cadrului. Făcut pe semnal sintetic, în `P25Decoder.kt`; codul corector a fost verificat și după rădăcinile folosite de OP25.
 4. TETRA: evaluare separată a demodulatorului IQ, numai pentru burstul de sincronizare.
 
 Fiecare pas cere și o înregistrare IQ reală, proprie sau publică permisă, înainte să fie numit funcțional.

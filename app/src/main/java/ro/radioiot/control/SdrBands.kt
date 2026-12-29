@@ -69,7 +69,7 @@ object SdrBands {
         RxMode.AM -> "Avioane, unde medii și unde scurte"
         RxMode.USB -> "SSB, banda de sus: radioamatori peste 10 MHz, FT8"
         RxMode.LSB -> "SSB, banda de jos: radioamatori sub 10 MHz"
-        RxMode.NFM_DATA -> "FM nefiltrat, pentru decodoare: DMR, C4FM, radiosonde"
+        RxMode.NFM_DATA -> "FM nefiltrat, pentru decodoare: DMR, C4FM, P25, radiosonde"
     }
     /** Distance between the marks of a frequency scale, from the series 1, 2, 5, so that about [marks] fit in [span]. */
     fun tick(span: Double, marks: Int): Double {

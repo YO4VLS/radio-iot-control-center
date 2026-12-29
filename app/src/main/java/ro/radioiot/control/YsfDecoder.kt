@@ -15,30 +15,13 @@ internal object YsfDecoder {
     enum class Role { TO, FROM, VIA }
     class Part(val role: Role, val text: String)
 
-    private const val SYMBOLS = 480; private const val STEP = 10
-    private val sync = levels(0xD471C9634DL)
-    private fun levels(v: Long) = DoubleArray(20) { doubleArrayOf(1.0, 3.0, -1.0, -3.0)[(v shr (38 - 2 * it) and 3).toInt()] }
-    private val middle = sync.average(); private val spread = sync.sumOf { (it - middle) * (it - middle) }
+    private const val SYMBOLS = 480
+    private val sync = FourLevel.levels(0xD471C9634DL, 20)
 
-    fun read(pcm: ShortArray): List<Frame> {
-        class Hit(val at: Int, val phase: Int, val start: Int, val r: Double, val gain: Double, val zero: Double)
-        if (pcm.size < 121 * STEP) return emptyList()
-        val sums = LongArray(pcm.size + 1); for (i in pcm.indices) sums[i + 1] = sums[i] + pcm[i]
-        fun symbol(phase: Int, i: Int): Double { val p = phase + i * STEP; return (sums[p + 8] - sums[p + 2]) / 6.0 }
-        val hits = ArrayList<Hit>()
-        for (phase in 0 until STEP) { val n = (pcm.size - phase - 8) / STEP + 1
-            val x = DoubleArray(n) { symbol(phase, it) }
-            for (s in 0..n - 120) { var m = 0.0; for (k in 0..19) m += x[s + k]; m /= 20; var c = 0.0; var e = 0.0
-                for (k in 0..19) { val d = x[s + k] - m; c += d * (sync[k] - middle); e += d * d }
-                val g = c / spread; if (abs(g) < 60) continue; val r = abs(c) / sqrt(e * spread); if (r > .85) hits += Hit(phase + s * STEP, phase, s, r, g, m - g * middle) } }
-        val out = ArrayList<Frame>()
-        // The best place first; a frame that passes its checks hides the neighbours.
-        for (h in hits.sortedByDescending { it.r }) { val ms = h.at * 1000L / 48000; if (out.any { abs(it.timeMs - ms) < 50 }) continue
-            fun at(i: Int) = (symbol(h.phase, h.start + i) - h.zero) / h.gain
-            val f = fich { at(20 + it) } ?: continue; val whole = h.at + (SYMBOLS - 1) * STEP + 8 <= pcm.size
-            out += Frame(ms, h.gain < 0, f, if (whole) parts(f) { at(120 + it) } else emptyList()) }
-        return out.sortedBy { it.timeMs }
-    }
+    fun read(pcm: ShortArray): List<Frame> { val out = ArrayList<Frame>()
+        FourLevel.find(pcm, sync, 120, 50) { h, x -> val f = fich { x(20 + it) }
+            if (f != null) out += Frame(h.ms, h.gain < 0, f, if (h.has(SYMBOLS)) parts(f) { x(120 + it) } else emptyList()); f != null }
+        return out.sortedBy { it.timeMs } }
 
     private fun fich(x: (Int) -> Double): IntArray? {
         val b = viterbi(100) { x(it % 5 * 20 + it / 5) }; val v = BooleanArray(48)
@@ -55,12 +38,11 @@ internal object YsfDecoder {
         for (t in 0 until n) { val v = x(t).coerceIn(-5.0, 5.0); val next = DoubleArray(16) { 1e18 }
             // State: the last four bits, the newest one lowest.
             for (s in 0..15) for (d in 0..1) { val a = d xor (s shr 2) xor (s shr 3) and 1; val b = d xor s xor (s shr 1) xor (s shr 3) and 1
-                val e = v - LEVEL[a * 2 + b]; val c = cost[s] + e * e; val to = s shl 1 and 15 or d; if (c < next[to]) { next[to] = c; from[t][to] = s and 8 != 0 } }
+                val e = v - FourLevel.LEVEL[a * 2 + b]; val c = cost[s] + e * e; val to = s shl 1 and 15 or d; if (c < next[to]) { next[to] = c; from[t][to] = s and 8 != 0 } }
             cost = next }
         val out = BooleanArray(n); var s = 0; for (t in n - 1 downTo 0) { out[t] = s and 1 == 1; s = s shr 1 or if (from[t][s]) 8 else 0 }
         return out
     }
-    private val LEVEL = doubleArrayOf(1.0, 3.0, -1.0, -3.0)
     private fun crc(b: BooleanArray, n: Int): Boolean { var r = 0; for (i in 0 until n - 16) { val top = (r shr 15 and 1 == 1) != b[i]; r = r shl 1 and 0xffff; if (top) r = r xor 0x1021 }
         var got = 0; for (i in n - 16 until n) got = got shl 1 or if (b[i]) 1 else 0; return r xor 0xffff == got }
     private fun byte(b: BooleanArray, at: Int): Int { var v = 0; for (i in 0..7) v = v shl 1 or if (b[at + i]) 1 else 0; return v }

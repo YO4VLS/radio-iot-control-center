@@ -4,8 +4,8 @@ Aplicație Android experimentală (Android 8+, API 26), în română și parția
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă — v0.71.0 (build 76)
-Versiunea experimentală include audio SDR adaptiv, spectru separat, diagnostic și protecții USB, reconectare KISS, context AIS, cache meteo, raport de resurse și opțiuni distincte de ieșire. Validarea fizică rămâne deschisă. Vezi [lista actuală](BACKLOG-v0.71.md).
+## Sursa curentă — v0.72.0 (build 77)
+Versiunea experimentală adaugă flux USB continuu pentru RTL-SDR și HackRF, avertizări de suprasarcină RF, reconectare APRS prin Bluetooth, operații pe discuri USB în fundal, Diagnostic Center cu grafice, istoric și stare mesh, latența TCP și datele convorbirilor DMR, C4FM și P25 (fără voce). Noutățile sunt testate numai pe date sintetice sau simulate; validarea fizică rămâne deschisă. Vezi [lista actuală](BACKLOG-v0.72.md).
 
 ### Versiunea anterioară — v0.70.0 (build 75)
 Receptoarele online se opresc și pornesc cu un singur buton, iar comenzile lor sunt sus. QO-100 se poate asculta printr-un receptor public, fără antenă proprie. În Samsung DeX, paginile care au nevoie de USB spun că Android întreabă pe telefon și îl pot lăsa să țină minte aparatul. Neîncercat încă pe un telefon real.
