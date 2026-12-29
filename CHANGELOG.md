@@ -12,6 +12,8 @@ This is the live changelog; archived version notes and files are unchanged.
 
 - SDR: rezervă PCM reutilizabilă, prioritate audio și măsurarea întârzierilor de producție, coadă și scriere.
 
+- AIS: jurnal cu sursă, acord, mod, ora UTC a blocului IQ și CRC. Validare suplimentară pentru mesajele interpretate, marcaj pentru acord nestandard.
+
 ## [0.70.0] — 2026-12-28 (build 75)
 - Online receivers, requested by the owner: one button stops and starts, in the card and above the page, without losing the receiver. The card of the open receiver is now above the list, and the last one is remembered. The controls of the full page moved to the top; reload, size and rotation are under "Pagina ▾". Catalogues and the own address are at the end. The page may start the sound without another touch where the station allows it.
 - QO-100 without an own antenna: "Ascultă online, fără antenă" opens the BATC and AMSAT-UK receiver at Goonhilly on the chosen frequency, and "Alte receptoare" opens the list with the satellite filter. Checked in a browser on 28.12.2026: the page answered and took the frequency from the address. The DL0FHR page opened too; its reception was not checked.
