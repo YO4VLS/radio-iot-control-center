@@ -3,6 +3,9 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.72.0] — build 77
+- Lansare experimentală pentru stabilitate SDR, APRS, USB și diagnostic. Pachetul Android și preferințele se păstrează. Probele pe echipamente reale rămân deschise.
 - SDR, RTL-SDR prin USB: driverul ține 15 transferuri USB în așteptare și un tampon de 2 MiB. Înainte cerea câte un transfer de 4 ms și putea pierde eșantioane între ele, fără să le numere. Datele aruncate din cauza întârzierii aplicației apar acum la „IQ pierdute”.
 - SDR, HackRF prin USB: recepția continuă și testul de debit țin până la 1 MiB de cereri USB în așteptare, cu revenire la citirea veche dacă telefonul le refuză. Starea arată golurile raportate de placă. Verificat numai pe USB simulat.
 - SDR: APRS, DTMF, ADS-B, OOK și senzorii radio au fire proprii și nu mai întârzie sunetul. Blocurile sărite se numără, iar eroarea unui decodor nu mai oprește recepția. Detectorul ADS-B este de circa trei ori mai rapid pe PC, cu aceleași rezultate în test.
@@ -23,6 +26,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Documentație: [cercetarea pentru DMR, C4FM, P25 și TETRA](docs/DIGITAL-VOICE-072.md). Niciun decodor nou în această etapă.
 - DMR: identitatea și grupul se citesc și în timpul vorbirii, nu numai din antetul sau finalul apelului. Se adaugă slotul transmis de repetor, modul direct TS1/TS2 și numele trimis de stație. Fără voce. Verificat pe semnal sintetic, inclusiv prin demodulatorul FM; neverificat pe o emisiune reală.
 - C4FM / Yaesu System Fusion: decodor nou de metadate, live și din captură. Arată indicativele, destinația, repetorul, DG-ID și felul transmisiei, numai cu CRC corect. Fără voce și fără conținutul mesajelor. Verificat pe semnal sintetic; neverificat pe o emisiune reală.
+- P25 faza 1: codul rețelei (NAC) și tipul cadrelor, live și din captură. Fără identități și fără voce. Verificat numai pe semnal sintetic.
 
 ## [0.71.0] — build 76
 - Consolidare experimentală a PR-urilor #54–#65. Pachetul Android și preferințele se păstrează. Validarea fizică rămâne deschisă.

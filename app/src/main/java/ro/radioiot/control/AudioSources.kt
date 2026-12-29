@@ -41,7 +41,7 @@ object AudioInputs {
 /** How long to record for each decoder, in seconds, with a margin before the start. */
 object CaptureTime {
     /** [kind] is the position in the decoder list; [mode] the chosen SSTV mode, null when automatic. */
-    fun seconds(kind: Int, mode: SstvRx.Mode?): Int = when (kind) { 0 -> mode?.let { (transmission(it) * 1.05 + 20).toInt() }?.coerceAtMost(320) ?: 150; 1, 2 -> 60; 3 -> 45; 4 -> 30; 5, 6, 9 -> 60; 7, 12 -> 20; 8 -> 120; 10 -> 320; else -> 130 }
+    fun seconds(kind: Int, mode: SstvRx.Mode?): Int = when (kind) { 0 -> mode?.let { (transmission(it) * 1.05 + 20).toInt() }?.coerceAtMost(320) ?: 150; 1, 2 -> 60; 3 -> 45; 4 -> 30; 5, 6, 9 -> 60; 7, 12, 13 -> 20; 8 -> 120; 10 -> 320; else -> 130 }
     /** Picture plus about one second of start tones. */
     fun transmission(m: SstvRx.Mode) = m.lineMs * (if (m.pair) m.height / 2 else m.height) / 1000 + 1
     fun note(kind: Int, mode: SstvRx.Mode?): String = when (kind) {

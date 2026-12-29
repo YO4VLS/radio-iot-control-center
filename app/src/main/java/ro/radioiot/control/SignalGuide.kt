@@ -26,7 +26,8 @@ object SignalGuide {
             SignalInfo(8, "send", "ACARS", "Mesaje între avioane și companii", "Hârâituri foarte scurte.", listOf(HeardAt("Europa 131,725", 131_725_000, RxMode.AM)), "Receptorul trebuie să fie pe AM. $LEVEL", false),
             SignalInfo(2, "phone", "DTMF", "Tonurile tastelor de telefon", "Tonuri duble, ca la formarea unui număr.", emptyList(), "$LEVEL Fiecare ton trebuie să dureze cel puțin câteva zeci de milisecunde.", false),
             SignalInfo(7, "chip", "DMR", "Cine vorbește într-o rețea digitală; fără voce", "Un bâzâit aspru, continuu.", emptyList(), "Cere sunet nefiltrat, de discriminator. Difuzorul unei stații obișnuite nu este de ajuns; folosește receptorul SDR din aplicație."),
-            SignalInfo(12, "chip", "C4FM", "Indicativele din rețeaua Yaesu System Fusion; fără voce", "Un bâzâit aspru, continuu, asemănător cu DMR.", emptyList(), "Cere sunet nefiltrat, de discriminator. Folosește receptorul SDR din aplicație, pe „NFM date”.", false)))
+            SignalInfo(12, "chip", "C4FM", "Indicativele din rețeaua Yaesu System Fusion; fără voce", "Un bâzâit aspru, continuu, asemănător cu DMR.", emptyList(), "Cere sunet nefiltrat, de discriminator. Folosește receptorul SDR din aplicație, pe „NFM date”.", false),
+            SignalInfo(13, "chip", "P25", "Codul rețelei și tipul cadrelor; fără voce și fără identități", "Un bâzâit aspru, continuu, asemănător cu DMR.", emptyList(), "Cere sunet nefiltrat, de discriminator. Folosește receptorul SDR din aplicație, pe „NFM date”.", false)))
     val all = groups.flatMap { it.second }
     fun of(index: Int) = all.firstOrNull { it.index == index } ?: all.first()
 
