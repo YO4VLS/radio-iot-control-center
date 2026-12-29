@@ -112,8 +112,21 @@ object MetClient{
     }
     private fun present(s:Stored,label:String)=Cache(MetParser.parse(s.raw),s.retrieved,s.expires,label,s.deprecated)
     fun cached(c:Context,lat:String,lon:String):Cache?=load(file(c,lat,lon))?.let{runCatching{present(it,"Cache local")}.getOrNull()}
+    /** Background bookkeeping needs only the expiry of a still-valid file, not the hourly data. */
+    fun validUntil(c: Context, lat: String, lon: String, now: Long): Long? {
+        require(MetMath.coords(lat.toDouble(), lon.toDouble()) == (lat to lon))
+        return load(file(c,lat,lon))?.expires?.takeIf { it > now }
+    }
     @Synchronized fun fetch(c:Context,lat:String,lon:String):Cache{
         require(MetMath.coords(lat.toDouble(),lon.toDouble())==(lat to lon))
+        val prefs = MetPlace.prefs(c)
+        fun checkPlace() {
+            val current = MetPlace.read(prefs)
+            check(MetPlace.accepted(prefs) && current?.lat == lat && current.lon == lon) {
+                "Locul prognozei sau acordul s-a schimbat"
+            }
+        }
+        checkPlace()
         val f=file(c,lat,lon);val previous=load(f);val now=System.currentTimeMillis()
         if(previous!=null&&previous.expires>now)return present(previous,"Cache valabil")
         val throttle=c.getSharedPreferences("met-throttle",Context.MODE_PRIVATE)
@@ -124,6 +137,7 @@ object MetClient{
             var url=URL("$endpoint?lat=$lat&lon=$lon")
             var attempts=0
             while(true){
+                checkPlace()
                 val conn=url.openConnection() as HttpsURLConnection
                 try{
                     conn.connectTimeout=10000;conn.readTimeout=15000;conn.instanceFollowRedirects=false
@@ -137,14 +151,13 @@ object MetClient{
                     }
                     val date=System.currentTimeMillis()
                     val exp=conn.getHeaderFieldDate("Expires",-1)
-                    val cacheControl=conn.getHeaderField("Cache-Control").orEmpty();val maxAge=Regex("max-age=(\\d+)").find(cacheControl)?.groupValues?.get(1)?.toLongOrNull()?.coerceAtMost(86400)
-                    val expires=max(date+15*60_000,if(maxAge!=null)date+maxAge*1000 else if(exp>date)exp else date+15*60_000)
+                    val expires=MetTiming.expires(date,exp,conn.getHeaderField("Cache-Control").orEmpty())
                     if(code==304&&previous!=null){
-                        val s=previous.copy(retrieved=date,expires=expires);save(f,s);AppLog.event(c,"METEO","Prognoză confirmată de server, valabilă până la "+WeatherUpdates.time(expires,date));return present(s,"Cache reconfirmat MET")
+                        val s=previous.copy(retrieved=date,expires=expires);checkPlace();save(f,s);AppLog.event(c,"METEO","Prognoză confirmată de server, valabilă până la "+WeatherUpdates.time(expires,date));return present(s,"Cache reconfirmat MET")
                     }
                     if(code==429||code==503){
-                        val wait=conn.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(600,86400)?:900L
-                        throttle.edit().putLong("retry-at",date+wait*1000).apply()
+                        val retry=MetTiming.retry(date,conn.getHeaderField("Retry-After"))
+                        throttle.edit().putLong("retry-at",retry).apply()
                     }
                     require(code==200||code==203){"MET HTTP $code"}
                     val raw=conn.inputStream.use{input->
@@ -152,11 +165,11 @@ object MetClient{
                         stream.use{ins->val out=ByteArrayOutputStream();val b=ByteArray(8192);while(true){val n=ins.read(b);if(n<0)break;require(out.size()+n<=2_800_000){"Răspuns MET prea mare"};out.write(b,0,n)};out.toString("UTF-8")}
                     }
                     val data=MetParser.parse(raw)
-                    val s=Stored(raw,date,expires,conn.getHeaderField("Last-Modified").orEmpty(),code==203);save(f,s)
+                    val s=Stored(raw,date,expires,conn.getHeaderField("Last-Modified").orEmpty(),code==203);checkPlace();save(f,s)
                     AppLog.event(c,"METEO","Prognoză descărcată: ${data.points.size} momente, valabilă până la "+WeatherUpdates.time(expires,date))
                     return Cache(data,date,expires,"Actualizat online",code==203)
                 }finally{conn.disconnect()}
             }
-        }catch(e:Exception){val why=WeatherUpdates.reason(e);AppLog.problem("METEO","Prognoza nu s-a putut descărca: $why");return previous?.let{present(it,"Cache vechi • $why")}?:throw java.io.IOException(why,e)}
+        }catch(e:Exception){checkPlace();val why=WeatherUpdates.reason(e);AppLog.problem("METEO","Prognoza nu s-a putut descărca: $why");return previous?.let{present(it,"Cache vechi • $why")}?:throw java.io.IOException(why,e)}
     }
 }

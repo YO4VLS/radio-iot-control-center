@@ -11,7 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Forecast refreshed while the application is closed, . The position is read again only if the user allowed it for a closed application. */
+/** Forecast refreshed while the application is closed. The position is read again only if the user allowed it for a closed application. */
 object WeatherUpdates {
     const val JOB = 7993; const val PERIOD = 30 * 60_000L; private const val WINDOW = 10 * 60_000L
     /** A model point farther than this from now does not describe the present weather. */
@@ -33,7 +33,12 @@ object WeatherUpdates {
     private fun step(c: Context) {
         val p = MetPlace.prefs(c); if (!on(c) || !MetPlace.accepted(p)) return
         val at = MetPlace.read(p); val now = System.currentTimeMillis()
-        val said = if (at == null) "niciun loc cunoscut" else runCatching { result(MetClient.fetch(c, at.lat, at.lon), now) }.getOrElse { reason(it) }
+        val said = if (at == null) "niciun loc cunoscut" else runCatching {
+            val until = MetClient.validUntil(c, at.lat, at.lon, now)
+            if (until != null) "datele sunt încă valabile până la " + time(until, now)
+            else result(MetClient.fetch(c, at.lat, at.lon), now)
+        }.getOrElse { reason(it) }
+        if (!forecast(c)) return
         p.edit().putLong("bgAt", now).putString("bgSaid", said).apply(); AppLog.event(c, "METEO", "Din fundal: $said")
     }
     fun result(r: MetClient.Cache, now: Long) = when { r.retrieved >= now -> "date noi"; r.expires > now -> "datele sunt încă valabile până la ${time(r.expires, now)}"; else -> "nu am putut lua date noi; le păstrez pe cele de la ${time(r.retrieved, now)}" }
