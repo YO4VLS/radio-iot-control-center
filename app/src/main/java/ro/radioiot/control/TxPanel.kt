@@ -40,6 +40,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
     private val follow = object : Runnable { override fun run() { if (closed) return; pull(); showDrift(); main.postDelayed(this, 1000) } }
 
     fun close() { stop("Emisie oprită la închiderea ecranului"); closed = true; main.removeCallbacksAndMessages(null); io.shutdown() }
+    val transmitting get() = on
     fun pause() = stop("Emisie oprită la părăsirea aplicației")
     fun notice(s: String) { if (!closed) status.text = s }
 

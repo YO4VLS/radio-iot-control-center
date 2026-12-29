@@ -1109,6 +1109,9 @@ Rămas:
 - [x] Clasificarea contoarelor USB și a mesajelor mixte, verificată local pe JVM cu exemple din BetaLogV361Test și LogTrailV62Test.
 - [ ] Verificarea fluxului complet pe Android, severități explicite și export anonim pe sesiune.
 
+## Consolidare sesiuni pentru 0.71
+- [x] [Două opțiuni de ieșire](docs/EXIT-071.md), fără modificarea alertelor. Test Android extins pentru opțiuni și recepția RTL-TCP simulată.
+- [ ] Verificări pe telefon, Fold și DeX pentru revenire, oprirea procesului și activități protejate.
 ## v0.69 — cererile proprietarului din 28.12.2026, după v0.68
 Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitatea se vede; formatarea a eșuat cu eroare de transfer.
 - [x] Reluarea transferurilor USB deranjate, probată cu un disc simulat care greșește în diferite faze.
