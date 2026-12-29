@@ -122,7 +122,7 @@
 
 ## Restanțe recuperate — toate decodoarele aprobate anterior
 Această secțiune extinde „Recepție universală, SSTV și decodoare SDR”, care rămâne specificația pentru SSTV, APRS, DMR și TETRA. Pentru fiecare mod: audit protocol, licențe DSP/vocoder, tip de sursă IQ/discriminator/audio și resurse; teste cu fișiere/cadre sintetice sau publice permise și recepție autorizată.
-- [ ] **Lipsă:** P25, Yaesu C4FM/System Fusion, D-STAR, NXDN, dPMR și M17 — demodulare/sincronizare, metadate documentate și voce numai necriptată autorizată dacă vocoderul și licențierea permit; păstrează DMR și TETRA din secțiunea anterioară. Nu echivala decodarea digitală cu accesul la rețele protejate.
+- [ ] **Parțial (C4FM metadate din v0.72, neverificat pe semnal real; restul lipsesc):** P25, Yaesu C4FM/System Fusion, D-STAR, NXDN, dPMR și M17 — demodulare/sincronizare, metadate documentate și voce numai necriptată autorizată dacă vocoderul și licențierea permit; păstrează DMR și TETRA din secțiunea anterioară. Nu echivala decodarea digitală cu accesul la rețele protejate.
 - [ ] **Parțial (v0.20–v0.42; lipsește validarea completă pe receptoare reale):** RTTY, PSK31, FT8 și FT4, CW, WSPR — recepție/decodare din audio sau IQ, cerințe de timp/frecvență, rezultate și preseturi; fără TX automat.
 - [ ] **Lipsă:** DAB/DAB+, DRM — recepție digitală, servicii identificate, audio dacă backendul și lățimea de bandă suportă formatul.
 - [ ] **Lipsă:** ACARS, NAVTEX, WEFAX, METEOR LRPT și NOAA APT/HRPT, radiosonde, alte semnale satelitare și LoRa documentate; decodare numai a semnalelor proprii/publice permise, recepție de date și imagini pentru modurile care oferă astfel de informații. Preseturi, stare sateliți și actualizare orbită; existența unui decodor nu confirmă că un anumit satelit încă emite.
@@ -1183,6 +1183,7 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Diagnostic Center: compară consumul estimat cu un wattmetru USB sau cu scăderea bateriei în 30 de minute.
 - [ ] **Experimental (v0.72):** timpii conexiunilor TCP în Diagnostice și testul din Consola TCP; verifică pe Wi-Fi, date mobile și Tailscale, inclusiv pauzele RTL-TCP.
 - [ ] **Experimental (v0.72):** DMR din vorbire: ID, grup, slot din CACH și numele stației; verifică pe un repetor de radioamatori și cu o captură IQ, inclusiv semnal slab.
-- [ ] Moduri digitale, după docs/DIGITAL-VOICE-072.md: C4FM FICH și indicative; P25 NAC și tipul cadrului; TETRA numai evaluarea sincronizării. Fără vocoder AMBE+2 în APK până la clarificarea brevetelor.
+- [ ] **Experimental (v0.72):** C4FM: FICH, indicative, repetor și DG-ID; verifică pe un repetor System Fusion și pe o stație în direct, în modurile DN, VW și DW.
+- [ ] Moduri digitale, după docs/DIGITAL-VOICE-072.md: P25 NAC și tipul cadrului; TETRA numai evaluarea sincronizării. Fără vocoder AMBE+2 în APK până la clarificarea brevetelor.
 - [x] Diagnostic mesh pentru nodul propriu, cu recomandări. Teste JVM cu noduri simulate; neprobat pe noduri reale.
 - [x] Demodulator SDR mai rapid, cu sunet identic. Câștigul de baterie pe telefon nu este măsurat.

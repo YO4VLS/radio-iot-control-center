@@ -458,7 +458,7 @@ AIS 9600: nave (NFM, experimental)	AIS 9600: ships (NFM, experimental)
 Taste DTMF (NFM, WFM, AM) și ton CTCSS (NFM)	DTMF keys (NFM, WFM, AM) and CTCSS tone (NFM)
 ADS-B: numai pe 1090 MHz, cu 2,4 MHz bandă	ADS-B: only on 1090 MHz, with a 2.4 MHz band
 Senzori meteo și telecomenzi (433 și 868 MHz)	Weather sensors and remote controls (433 and 868 MHz)
-FT8, FT4 și WSPR au nevoie de ora exactă a telefonului. WSPR arată stațiile o dată la 2 minute. DMR: numai date despre convorbire, fără voce.	FT8, FT4 and WSPR need the exact phone time. WSPR shows stations once every 2 minutes. DMR: call data only, no voice.
+FT8, FT4 și WSPR au nevoie de ora exactă a telefonului. WSPR arată stațiile o dată la 2 minute. DMR și C4FM: numai date despre convorbire, fără voce.	FT8, FT4 and WSPR need the exact phone time. WSPR shows stations once every 2 minutes. DMR and C4FM: call data only, no voice.
 Unde mergi?	Where do you want to go?
 Scriu eu frecvența	I'll type the frequency
 Memorii	Memories
@@ -541,7 +541,7 @@ Oprire TX solicitată	TX stop requested
 Test neefectuat	Test not performed
 Semnalul este intenționat foarte slab: verifică-l pe un receptor aflat lângă HackRF, în NFM, unde se aude un ton scurt de 1 kHz. PortaPack afișează frecvența oscilatorului, cu 10 kHz sub cea emisă.	The signal is deliberately very weak: check it on a receiver next to the HackRF, in NFM, where a short 1 kHz tone is heard. PortaPack shows the oscillator frequency, 10 kHz below the one transmitted.
 Decodoare externe / stație de recepție	External decoders / receiving station
-APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.	APRS, ADS-B, OOK, DTMF, RDS and experimental AIS are local. FT8/FT4, ACARS and DMR metadata can run live. Other modes have decoders from a capture or need a separate backend.
+APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS, DMR și C4FM (metadate) pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.	APRS, ADS-B, OOK, DTMF, RDS and experimental AIS are local. FT8/FT4, ACARS, DMR and C4FM (metadata) can run live. Other modes have decoders from a capture or need a separate backend.
 Deschide Receptoare / Decodoare • SSTV	Open Receivers / Decoders • SSTV
 Nivelurile sunt relative (dBFS), nu dBm calibrați. WFM este mono. Fără voce digitală DMR, C4FM sau DAB. La HackRF, linia fixă din mijlocul benzii este ascunsă pe grafic.	Levels are relative (dBFS), not calibrated dBm. WFM is mono. No DMR, C4FM or DAB digital voice. With HackRF, the fixed line in the middle of the band is hidden on the graph.
 Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.	Frequency outside the receiver range. For 10 GHz use an LNB.
@@ -4319,3 +4319,7 @@ Măsoară latența	Measure latency
 Măsor…	Measuring…
 Adresă sau port invalid	Invalid address or port
 Adresa nu a fost găsită	The address was not found
+C4FM / System Fusion • discriminator (metadate)	C4FM / System Fusion • discriminator (metadata)
+Indicativele din rețeaua Yaesu System Fusion; fără voce	Callsigns from the Yaesu System Fusion network; no voice
+Un bâzâit aspru, continuu, asemănător cu DMR.	A harsh, continuous buzz, similar to DMR.
+Cere sunet nefiltrat, de discriminator. Folosește receptorul SDR din aplicație, pe „NFM date”.	Needs unfiltered discriminator sound. Use the SDR receiver in the app, on “NFM data”.

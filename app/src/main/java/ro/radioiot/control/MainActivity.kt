@@ -1612,7 +1612,7 @@ class MainActivity : Activity() {
         decoder("APRS AFSK 1200 (NFM)",{decodeAprs}){decodeAprs=it}
         decoder("ADS-B: numai pe 1090 MHz, cu 2,4 MHz bandă",{decodeAdsb}){decodeAdsb=it}
         decoder("Senzori meteo și telecomenzi (433 și 868 MHz)",{decodeOok}){decodeOok=it}
-        put(now,text("FT8, FT4 și WSPR au nevoie de ora exactă a telefonului. WSPR arată stațiile o dată la 2 minute. DMR: numai date despre convorbire, fără voce.",12f,muted))
+        put(now,text("FT8, FT4 și WSPR au nevoie de ora exactă a telefonului. WSPR arată stațiile o dată la 2 minute. DMR și C4FM: numai date despre convorbire, fără voce.",12f,muted))
 
         // 4. Memories
         val go=card(tabs[0],"Unde mergi?")
@@ -1719,7 +1719,7 @@ class MainActivity : Activity() {
         put(tx,button("Oprește test TX"){txToken++;txActive=false;txMessage("Oprire TX solicitată")})
         txStatus=text("Test neefectuat",14f,accent).apply{tag="sdr:tx:status"};put(tx,txStatus!!)
         put(tx,text("Semnalul este intenționat foarte slab: verifică-l pe un receptor aflat lângă HackRF, în NFM, unde se aude un ton scurt de 1 kHz. PortaPack afișează frecvența oscilatorului, cu 10 kHz sub cea emisă.",12f,muted),0)
-        val ext=ui.foldCard(tabs[4],"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS și DMR metadate pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
+        val ext=ui.foldCard(tabs[4],"Decodoare externe / stație de recepție","sdr:ext","APRS, ADS-B, OOK, DTMF, RDS și AIS experimental sunt locale. FT8/FT4, ACARS, DMR și C4FM (metadate) pot rula live. Alte moduri au decodoare din captură sau necesită un backend separat.")
         listOf("SSTV • Robot36 (WAV)" to "https://f-droid.org/packages/xdsopl.robot36/","AIS • AIS-catcher" to "https://github.com/jvde-github/AIS-catcher","ACARS • acarsdec" to "https://github.com/TLeconte/acarsdec","DMR/P25/NXDN • DSD-FME" to "https://github.com/lwvmobile/dsd-fme","FT8/WSPR • WSJT-X" to "https://wsjt.sourceforge.io/","SSTV / NAVTEX / PSK • fldigi" to "https://sourceforge.net/projects/fldigi/").forEach{(n,u)->put(ext,button(n){startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(u)))})}
         put(tabs[4],button("Deschide Receptoare / Decodoare • SSTV"){navigate("Receptoare / Decodoare")})
         put(tabs[4],text("Nivelurile sunt relative (dBFS), nu dBm calibrați. WFM este mono. Fără voce digitală DMR, C4FM sau DAB. La HackRF, linia fixă din mijlocul benzii este ascunsă pe grafic.",12f,muted))
@@ -1939,7 +1939,7 @@ class MainActivity : Activity() {
           "Emisie, sateliți, EmComm" to "HackRF TX, treceri SGP4 cu alerte, transpondere liniare cu acord legat, QO-100, HF, mesaje și client VARA sunt noi și netestate pe echipamente. Rămân: SDP4, ARDOP și Winlink.",
           "Hardware" to "RTL V3/V4, HackRF USB, audio, player în fundal, CAT, GATT, USB serial, microSD și firmware: test fizic obligatoriu înainte de declararea compatibilității.",
           "Scanări noi" to "Bluetooth Classic, drone Remote ID, citire NFC, ocuparea benzii de 2,4 GHz cu HackRF și indiciul de bruiaj GPS sunt noi și netestate pe echipamente. Cititorul de coduri QR și de bare este nou.",
-          "Decodoare rămase" to "TETRA/P25/C4FM/NXDN/D-STAR/M17/dPMR, DMR voce și date (CC, slot, ID, grup și nume decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
+          "Decodoare rămase" to "TETRA/P25/NXDN/D-STAR/M17/dPMR, DMR voce și date (CC, slot, ID, grup și nume decodate), DAB/DRM, sateliți, NAVTEX/rtl_433 nativ. ACARS și FT8/FT4 au decodare live experimentală; CW, RTTY și BPSK31 din captură. WEFAX manual, fără APT automat.",
           "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
