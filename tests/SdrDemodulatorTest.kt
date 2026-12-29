@@ -8,6 +8,7 @@ private fun powerAt(pcm:List<Short>, hz:Int):Double {
     return hypot(re,im)*2/n/32767
 }
 fun main(){
+    checkPcmPipe()
     for(rate in listOf(250000,1024000,2048000,2400000,8000000,10000000,20000000)) for(mode in listOf(RxMode.NFM,RxMode.WFM,RxMode.AM,RxMode.USB,RxMode.LSB)){
         val rx=SdrDemodulator(rate,mode)
         val audio=ArrayList<Short>();var phase=0.0;var j=0
@@ -34,4 +35,33 @@ fun main(){
         println("PASS $mode $rate, tone amplitude=${"%.3f".format(tone)}, other=${"%.3f".format(unwanted)}")
         val silent=rx.process(ByteArray(8192){127.toByte()},volume=0f);check(silent.all{it==0.toShort()})
     }
+}
+
+internal fun checkPcmPipe() {
+    val pipe = PcmPipe()
+    val tone = ShortArray(960) { (it - 480).toShort() }
+    // Thirty minutes of 48 kHz mono samples, virtual time.
+    repeat(90_000) {
+        pipe.push(tone, .5f)
+        val b = checkNotNull(pipe.take(0))
+        check(b.size == 960 && b.samples[0].toInt() == -240 && b.samples[959].toInt() == 239)
+        pipe.recycle(b)
+    }
+    check(pipe.dropped == 0L && pipe.depth == 0)
+    val held = ShortArray(960)
+    pipe.push(held, 1f)
+    val inFlight = checkNotNull(pipe.take(0))
+    repeat(14) { held.fill(it.toShort()); pipe.push(held, 1f) }
+    check(pipe.dropped == 1920L && pipe.depth == 12 && inFlight.samples.all { it.toInt() == 0 })
+    pipe.recycle(inFlight)
+    repeat(12) { i ->
+        val b = checkNotNull(pipe.take(0))
+        check(b.samples.all { it.toInt() == i + 2 })
+        pipe.recycle(b)
+    }
+    pipe.push(shortArrayOf(123), 0f)
+    pipe.finish()
+    val last = checkNotNull(pipe.take(0))
+    check(last.size == 1 && last.samples[0].toInt() == 0)
+    pipe.recycle(last)
 }
