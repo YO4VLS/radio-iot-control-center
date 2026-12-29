@@ -68,20 +68,34 @@ object ModeS {
 /** Experimental 2.4 MS/s preamble detector. No CPR position decoding or correction. */
 class AdsbDecoder(private val emit:(String)->Unit){
     private var tail=FloatArray(0);private var last=mutableMapOf<String,Long>()
+    private var mag=FloatArray(0);private val data=ByteArray(14)
+    /** Mean power between two moments, with the samples at both ends counted by the covered part. */
+    private fun power(start:Double,end:Double):Double{
+        var p=0.0;var w=0.0;var j=start.toInt();val stop=ceil(end).toInt()
+        while(j<stop){val f=min(end,j+1.0)-max(start,j.toDouble());if(f>0){p+=mag[j]*f;w+=f};j++}
+        return p/w
+    }
+    private fun half(start:Double,at:Double)=power(start+at*2.4,start+(at+.5)*2.4)
     fun feed(iq:ByteArray){
-        val mag=FloatArray(tail.size+iq.size/2);tail.copyInto(mag)
+        mag=FloatArray(tail.size+iq.size/2);tail.copyInto(mag)
         for(i in iq.indices step 2){val a=(iq[i].toInt() and 255)-127.5f;val b=(iq[i+1].toInt() and 255)-127.5f;mag[tail.size+i/2]=a*a+b*b}
         var i=0;val needed=290
-        fun power(start:Double,end:Double):Double{var p=0.0;var w=0.0;for(j in floor(start).toInt() until ceil(end).toInt()){val f=min(end,j+1.0)-max(start,j.toDouble());if(f>0){p+=mag[j]*f;w+=f}};return p/w}
         while(i+needed<mag.size){
             val a=mag[i].toDouble()+mag[i+2]+mag[i+8]+mag[i+11];val b=mag[i+4].toDouble()+mag[i+6]+mag[i+14]+mag[i+17]
             if(a>max(1200.0,b*2.7)){
-                for(offset in listOf(0.0,.4,.8)){
-                    val start=i+offset
-                    val hi=listOf(0.0,1.0,3.5,4.5).sumOf{power(start+it*2.4,start+(it+.5)*2.4)}
-                    val lo=listOf(2.0,2.5,5.5,6.5).sumOf{power(start+it*2.4,start+(it+.5)*2.4)}
+                for(k in 0..2){
+                    val start=i+k*.4
+                    val hi=half(start,0.0)+half(start,1.0)+half(start,3.5)+half(start,4.5)
+                    val lo=half(start,2.0)+half(start,2.5)+half(start,5.5)+half(start,6.5)
                     if(hi<lo*2.5)continue
-                    val data=ByteArray(14);for(bit in 0 until 112){val t=start+(8+bit)*2.4;val one=power(t,t+1.2)>power(t+1.2,t+2.4);if(one)data[bit/8]=(data[bit/8].toInt() or (1 shl (7-bit%8))).toByte()}
+                    data.fill(0)
+                    for(bit in 0 until 112){
+                        val t=start+(8+bit)*2.4
+                        if(power(t,t+1.2)>power(t+1.2,t+2.4))data[bit/8]=(data[bit/8].toInt() or (1 shl (7-bit%8))).toByte()
+                        // Only DF17 and DF18 are decoded; the first five bits already tell.
+                        if(bit==4&&(data[0].toInt() and 255) shr 3 !in 17..18)break
+                    }
+                    if((data[0].toInt() and 255) shr 3 !in 17..18)continue
                     val text=ModeS.decode(data)?:continue;val now=System.nanoTime();if(last.size>200)last.clear();if(now-(last[text]?:0)>2_000_000_000){last[text]=now;emit(text)};i+=270;break
                 }
             };i++

@@ -6,6 +6,7 @@ This is a separate build of Radio & IoT Control Center 0.22.0 with native RTL-SD
 - libusb 1.0.27: https://github.com/libusb/libusb/tree/v1.0.27 — LGPL 2.1 or later; dynamically linked, original source, AUTHORS and COPYING in native/driver/libusb. Source archive SHA-256: e8f18a7a36ecbb11fb820bd71540350d8f61bcd9db0d2e8c18a6fb80b214a3de.
 - All source, build scripts and the corresponding native libraries are included. No warranty. You may modify and rebuild, and redistribute under the applicable license terms. The private preview signing key is not included; use your own key. Android installation of a differently signed APK may require uninstalling the previous build. 
 - Since 0.45.0 the adapter opens every tuner known to librtlsdr and has a read-only diagnostics part (class RtlDiag); it never writes the EEPROM and keeps the bias tee off.
+- For 0.72 (2026-12-29) native/driver/rtl_android.c receives through rtlsdr_read_async and native/driver/iq_ring.h, and librtlsdr.c always marks the end of rtlsdr_read_async as inactive. Only libradio_rtl.so was rebuilt, with NDK r27c; the previous source gives byte-identical previous libraries. Host tests: native/driver/test/run.sh.
 - Native driver and JNI adapter are receive-only; TX bench test is separate HackRF code. Physical hardware tests remain pending.
 
 ## Build the native libraries (Linux x86_64 host)

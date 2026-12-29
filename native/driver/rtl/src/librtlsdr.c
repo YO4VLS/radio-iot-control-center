@@ -2250,7 +2250,9 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 
 	_rtlsdr_free_async_buffers(dev);
 
-	dev->async_status = next_status;
+	/* Android RX adapter: nothing is pending any more; another value would
+	 * make rtlsdr_close() wait forever after a USB event error. */
+	dev->async_status = RTLSDR_INACTIVE;
 
 	return r;
 }

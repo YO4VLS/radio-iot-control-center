@@ -39,6 +39,9 @@ class SdrAudio : AutoCloseable {
     @Volatile private var failure:String?=null
     @Volatile var writtenFrames=0L;private set
     val droppedFrames get() = pipe.dropped
+    /** Null when Android does not tell. */
+    val underruns get() = runCatching { track.underrunCount }.getOrNull()
+    val maxGapMs get() = pipe.maxGapMs
     @Volatile var levelDbfs=-120f;private set
     private val thread:Thread
     init {

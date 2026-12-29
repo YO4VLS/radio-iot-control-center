@@ -216,11 +216,14 @@ class SmokeInstrumentation : Instrumentation() {
                 find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()
                 find(a.window.decorView){it.tag=="module:SDR"}?.performClick()
                 check((find(a.window.decorView){it.tag=="sdr:play"} as? TextView)?.text?.contains("Pornește")==true){"Start button near spectrum absent"}
-                SdrPlayback.start(a,SdrConfig("tcp",null,"127.0.0.1",server.localPort,98500000,98500000,250000,RxMode.NFM,null,0,null,0,0,false,false,false,false,false,.35f,-100f))
+                SdrPlayback.start(a,SdrConfig("tcp",null,"127.0.0.1",server.localPort,98500000,98500000,250000,RxMode.NFM,null,0,null,0,0,true,true,true,true,false,.35f,-100f))
             }
             fun until(condition:()->Boolean){repeat(60){if(condition())return;Thread.sleep(100)};error("SDR condition timed out: "+SdrPlayback.snapshot.status)}
             until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.frame!=null}
             val first=SdrPlayback.snapshot.id
+            // Every decoder runs on its own thread and the flow from the receiver is measured.
+            check("Flux de la receptor" in SdrPlayback.snapshot.status){"Receiver flow missing: "+SdrPlayback.snapshot.status}
+            check(Thread.getAllStackTraces().keys.map{it.name}.containsAll(listOf("RadioIoT-decode-IQ","RadioIoT-decode-PCM"))){"Decoder threads missing"}
             runOnMainSync{repeat(2){find(a.window.decorView){it.tag=="sdr:band:+10"}!!.performClick()}}
             until{SdrPlayback.snapshot.let{it.active&&it.frame!=null&&it.config?.center==118500000L&&it.frameCenter==118500000L}}
             check(SdrPlayback.snapshot.id==first&&clients.get()==1&&moved.get()==118500000L){"Reception was interrupted by the move: clients ${clients.get()}, command ${moved.get()}"}

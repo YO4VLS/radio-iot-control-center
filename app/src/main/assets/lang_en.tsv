@@ -4186,3 +4186,17 @@ Oprește toate activitățile	Stop all activities
 Fereastra trece în fundal. Serviciile active pot continua, inclusiv recepția SDR și trackerul APRS cu publicarea deja autorizată.	The window moves to the background. Active services may continue, including SDR reception and the APRS tracker with previously authorized publishing.
 Așteaptă terminarea operației de stocare sau firmware.	Wait for the storage or firmware operation to finish.
 Android nu a putut muta fereastra în fundal.	Android could not move the window to the background.
+Flux de la receptor: {}	Stream from the receiver: {}
+se măsoară	being measured
+lipsesc {}%	{}% missing
+complet ({} ppm)	complete ({} ppm)
+cu {}% peste rata cerută	{}% above the requested rate
+telefonul permite un singur transfer USB odată	the phone allows a single USB transfer at a time
+blocuri nedecodate {} (telefon prea lent)	blocks not decoded {} (phone too slow)
+Cauză probabilă a întreruperilor: {}	Probable cause of the interruptions: {}
+procesare prea lentă: coada IQ s-a umplut	processing too slow: the IQ queue is full
+încă nu se poate stabili (sunt necesare 30 s de flux)	cannot be told yet (30 s of samples are needed)
+receptorul trimite prea puține eșantioane; verifică USB, cablul, hubul sau rețeaua	the receiver sends too few samples; check USB, the cable, the hub or the network
+pauză de {} ms în producerea sunetului	pause of {} ms in making the sound
+fluxul radio este complet; de căutat în redarea Android sau în ruta audio	the radio stream is complete; look at Android playback or the audio route
+Decodor oprit: {}	Decoder stopped: {}

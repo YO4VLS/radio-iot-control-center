@@ -11,16 +11,52 @@
 #include <errno.h>
 #include <pthread.h>
 #include <time.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include "rtl-sdr.h"
 #include "libusb.h"
+#include "iq_ring.h"
 
 int rtlsdr_open_fd(rtlsdr_dev_t **out_dev, int fd);
 int rtlsdr_read_sync_timeout(rtlsdr_dev_t *dev, void *buf, int len, int *n_read, unsigned timeout_ms);
 typedef struct {
     rtlsdr_dev_t *dev;
     int fd;
+    /* 0 not started, 1 several transfers wait in the USB host, 2 one read after another. */
+    int mode;
+    pthread_t worker;
+    iq_ring ring;
     unsigned char buffer[131072];
 } receiver;
+
+/* 15 transfers of 16 KiB are about 120 ms at 2.048 MS/s; the ring holds about half a second more. */
+#define TRANSFERS 15
+#define TRANSFER_BYTES 16384
+#define RING_BYTES (2*1024*1024)
+static void on_samples(unsigned char *b,uint32_t n,void *ctx){iq_ring_push(&((receiver*)ctx)->ring,b,n);}
+static void *serve(void *ctx){
+    receiver *r=ctx;
+    /* The value of THREAD_PRIORITY_URGENT_AUDIO; a refusal changes nothing else. */
+    setpriority(PRIO_PROCESS,(id_t)syscall(SYS_gettid),-19);
+    iq_ring_end(&r->ring,rtlsdr_read_async(r->dev,on_samples,r,TRANSFERS,TRANSFER_BYTES));return NULL;
+}
+static void stop_stream(receiver *r){
+    if(r->mode==1){
+        /* A cancel sent before the first transfer has no effect, so it is repeated until the thread is done. */
+        for(;;){
+            pthread_mutex_lock(&r->ring.lock);int ended=r->ring.ended;pthread_mutex_unlock(&r->ring.lock);
+            if(ended)break;
+            rtlsdr_cancel_async(r->dev);usleep(5000);
+        }
+        pthread_join(r->worker,NULL);
+    }
+    iq_ring_free(&r->ring);r->mode=2;
+}
+static void start_stream(receiver *r){
+    r->mode=2;
+    if(iq_ring_init(&r->ring,RING_BYTES)<0)return;
+    if(pthread_create(&r->worker,NULL,serve,r)==0)r->mode=1;else iq_ring_free(&r->ring);
+}
 
 static void error(JNIEnv *env, const char *stage, int code){
     char msg[180];snprintf(msg,sizeof(msg),"RTL-SDR %s: %d",stage,code);
@@ -41,6 +77,7 @@ static int nearest_gain(rtlsdr_dev_t *dev,int gain){
 }
 static void release(receiver *r){
     if (!r) return;
+    stop_stream(r);
     if(r->dev){rtlsdr_set_bias_tee(r->dev,0);rtlsdr_close(r->dev);}
     if(r->fd>=0)close(r->fd);
     free(r);
@@ -76,12 +113,33 @@ JNIEXPORT jlong JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeOpen(JNIEnv *
 failed:
     error(env,stage,rc);release(r);return 0;
 }
-JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeRead(JNIEnv *env,jobject thiz,jlong handle,jbyteArray data,jint off,jint len){
-    (void)thiz;receiver *r=(receiver*)(intptr_t)handle;
+/* One transfer at a time: between two calls the stick has nowhere to put its samples. Only for tests and as a fallback. */
+static jint read_single(JNIEnv *env,receiver *r,jbyteArray data,jint off,jint len){
     if(!r||!data||off<0||len<1||len>sizeof(r->buffer)||off>(*env)->GetArrayLength(env,data)-len){error(env,"read bounds",EINVAL);return -1;}
     int actual=0;int rc=rtlsdr_read_sync_timeout(r->dev,r->buffer,len,&actual,1500);
     if(actual>0){(*env)->SetByteArrayRegion(env,data,off,actual,(jbyte*)r->buffer);return actual;}
     error(env,"read USB",rc==0?LIBUSB_ERROR_TIMEOUT:rc);return -1;
+}
+JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeRead(JNIEnv *env,jobject thiz,jlong handle,jbyteArray data,jint off,jint len){
+    (void)thiz;receiver *r=(receiver*)(intptr_t)handle;
+    if(!r||!data||off<0||len<1||len>sizeof(r->buffer)||off>(*env)->GetArrayLength(env,data)-len){error(env,"read bounds",EINVAL);return -1;}
+    if(!r->mode)start_stream(r);
+    if(r->mode==1){
+        int n=iq_ring_pop(&r->ring,r->buffer,(size_t)len,1500);
+        if(n>0){(*env)->SetByteArrayRegion(env,data,off,n,(jbyte*)r->buffer);return n;}
+        if(n==0){error(env,"read USB",LIBUSB_ERROR_TIMEOUT);return -1;}
+        int code=r->ring.code;
+        /* Some USB hosts refuse several transfers. When not even one sample came, read as before. */
+        if(r->ring.total>0){error(env,"read USB",code?code:LIBUSB_ERROR_NO_DEVICE);return -1;}
+        stop_stream(r);rtlsdr_reset_buffer(r->dev);
+    }
+    return read_single(env,r,data,off,len);
+}
+/* {bytes lost because the application was late, 1 when several transfers wait in the USB host}. Called by the reading thread. */
+JNIEXPORT jlongArray JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeStats(JNIEnv *env,jobject thiz,jlong handle){
+    (void)thiz;receiver *r=(receiver*)(intptr_t)handle;if(!r)return NULL;
+    jlong v[2]={r->mode==1?iq_ring_lost(&r->ring):0,r->mode==1};
+    jlongArray out=(*env)->NewLongArray(env,2);if(out)(*env)->SetLongArrayRegion(env,out,0,2,v);return out;
 }
 /* Both are called by the thread that reads, between two reads: the stream stays open. */
 JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeTune(JNIEnv *env,jobject thiz,jlong handle,jlong hz){
@@ -89,7 +147,7 @@ JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeTune(JNIEnv *e
     int direct=rtlsdr_get_direct_sampling(r->dev);if(direct&&hz>=24000000)return -EINVAL;
     enum rtlsdr_tuner type=rtlsdr_get_tuner_type(r->dev);
     if((type==RTLSDR_TUNER_R820T||type==RTLSDR_TUNER_R828D)&&hz>1766000000LL)return -EINVAL;
-    int rc=rtlsdr_set_center_freq(r->dev,(uint32_t)hz);if(rc<0)return rc;
+    int rc=rtlsdr_set_center_freq(r->dev,(uint32_t)hz);if(r->mode==1)iq_ring_clear(&r->ring);if(rc<0)return rc;
     return !direct&&rtlsdr_get_pll_locked(r->dev)==0?-EIO:0;
 }
 JNIEXPORT jint JNICALL Java_ro_radioiot_control_RtlNativeRx_nativeGain(JNIEnv *env,jobject thiz,jlong handle,jint gain){
@@ -165,7 +223,7 @@ JNIEXPORT jint JNICALL DIAG(nativeGain)(JNIEnv *env,jobject thiz,jlong h,jint te
     int rc=rtlsdr_set_tuner_gain_mode(r->dev,1);return rc<0?rc:rtlsdr_set_tuner_gain(r->dev,tenths);
 }
 JNIEXPORT jint JNICALL DIAG(nativeReset)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;receiver *r=(receiver*)(intptr_t)h;return r?rtlsdr_reset_buffer(r->dev):-EINVAL;}
-JNIEXPORT jint JNICALL DIAG(nativeRead)(JNIEnv *env,jobject thiz,jlong h,jbyteArray data,jint off,jint len){return Java_ro_radioiot_control_RtlNativeRx_nativeRead(env,thiz,h,data,off,len);}
+JNIEXPORT jint JNICALL DIAG(nativeRead)(JNIEnv *env,jobject thiz,jlong h,jbyteArray data,jint off,jint len){(void)thiz;return read_single(env,(receiver*)(intptr_t)h,data,off,len);}
 JNIEXPORT void JNICALL DIAG(nativeClose)(JNIEnv *env,jobject thiz,jlong h){(void)env;(void)thiz;release((receiver*)(intptr_t)h);}
 
 /* The chip sends a counter instead of samples, so every break in the sequence is a place where data was lost. */
@@ -184,7 +242,7 @@ static void *stop_later(void *ctx){
     pthread_mutex_lock(&s->lock);while(!s->finished&&pthread_cond_timedwait(&s->end,&s->lock,&t)==0){}
     int cancel=!s->finished;pthread_mutex_unlock(&s->lock);if(cancel)rtlsdr_cancel_async(s->dev);return NULL;
 }
-/* queued: several transfers wait in the USB host, as in rtl_test. Otherwise one read after another, as the application receives. */
+/* queued: several transfers wait in the USB host, as in rtl_test and in reception since 0.72. Otherwise one read after another, as before. */
 JNIEXPORT jlongArray JNICALL DIAG(nativeStream)(JNIEnv *env,jobject thiz,jlong h,jint secs,jboolean queued){
     (void)thiz;receiver *r=(receiver*)(intptr_t)h;if(!r||secs<1||secs>30)return NULL;
     stream s;memset(&s,0,sizeof(s));s.dev=r->dev;s.until=secs;pthread_mutex_init(&s.lock,NULL);pthread_cond_init(&s.end,NULL);
