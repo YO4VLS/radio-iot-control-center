@@ -11,9 +11,17 @@ import java.nio.ByteOrder
  */
 class HackRfRx private constructor(
     private val connection: UsbDeviceConnection, private val iface: UsbInterface,
-    private val endpoint: UsbEndpoint
+    private val endpoint: UsbEndpoint, private val rate: Int, queued: Boolean
 ): InputStream() {
     @Volatile private var closed = false
+    /** Only for continuous reception, where a single thread reads, moves and closes the receiver. */
+    private var pump = if (queued) UsbPump(AndroidUsbQueue(connection, endpoint)) else null
+    private var pumping = false
+    /** False when each transfer is asked for only after the previous one, so that samples can be lost between them. */
+    val continuous get() = pump != null
+    /** Grows at every place where the stream was started again. */
+    var breaks = 0L
+        private set
     private fun out(request: Int, value: Int = 0, index: Int = 0, bytes: ByteArray? = null) {
         val n = bytes?.size ?: 0
         check(connection.controlTransfer(0x40, request, value, index, bytes, n, 1500) == n) {
@@ -42,7 +50,7 @@ class HackRfRx private constructor(
         out(1,1) // receive only
     }
     /** Moves the receiver without stopping it; samples already on the way belong to the old frequency. */
-    fun retune(hz:Long){require(hz in 1_000_000L..6_000_000_000L);check(!closed){"HackRF închis"};out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()))}
+    fun retune(hz:Long){require(hz in 1_000_000L..6_000_000_000L);check(!closed){"HackRF închis"};out(16,bytes=le((hz/1_000_000).toInt(),(hz%1_000_000).toInt()));if(pumping)pump?.flush()}
     /** Changes both receive gains while the samples keep coming. */
     fun gains(lna:Int,vga:Int){require(lna in 0..40&&lna%8==0&&vga in 0..62&&vga%2==0);check(!closed){"HackRF închis"};gain(19,lna);gain(20,vga)}
     @Volatile private var amp=false
@@ -64,6 +72,31 @@ class HackRfRx private constructor(
     override fun read(b:ByteArray,off:Int,len:Int):Int{
         if(len==0)return 0
         if(closed)return -1
+        val n=if(pump!=null)readQueued(b,off,len) else readSingle(b,off,len)
+        for(i in off until off+maxOf(n,0))b[i]=(b[i].toInt() xor 0x80).toByte()
+        return n
+    }
+    private fun restart(){out(1,0);out(1,1);if(amp)out(17,1)}
+    private fun readQueued(b:ByteArray,off:Int,len:Int):Int{
+        val p=pump!!;var tries=0
+        while(true){
+            if(!pumping){
+                if(!p.start(UsbPump.sizeFor(rate,if(android.os.Build.VERSION.SDK_INT>=28)chunk else SMALL))){
+                    AppLog.note("HACKRF","Telefonul nu acceptă mai multe transferuri USB; citesc câte unul");p.close();pump=null;return readSingle(b,off,len)
+                }
+                pumping=true
+            }
+            val n=p.read(b,off,len,1800)
+            if(n>0){if(tries>0)AppLog.note("HACKRF","Flux reluat după $tries încercări");return n}
+            if(closed)return -1
+            if(n==0)error("HackRF: flux IQ absent (USB timeout)")
+            // A transfer that fails at once is a hiccup of the USB host, not silence: the stream is started again.
+            p.stop();pumping=false;breaks++;transferRetries++
+            if(++tries>4)error("HackRF: transferul USB este respins")
+            Thread.sleep(25L*tries);runCatching{restart()}
+        }
+    }
+    private fun readSingle(b:ByteArray,off:Int,len:Int):Int{
         var n=0;var tries=0
         while(true){
             val at=System.nanoTime();val size=if(android.os.Build.VERSION.SDK_INT>=28)chunk else SMALL;n=connection.bulkTransfer(endpoint,b,off,minOf(len,size),1800)
@@ -72,16 +105,16 @@ class HackRfRx private constructor(
             transferRetries++
             // Some phones have no memory for one large USB transfer; a smaller one passes. The size stays for the next openings.
             if(size>SMALL&&len>SMALL){chunk=size/2;AppLog.note("HACKRF","Transfer USB de $size octeți refuzat; încerc ${size/2}")}
-            Thread.sleep(25L*tries);if(tries>1)runCatching{out(1,0);out(1,1);if(amp)out(17,1)}
+            Thread.sleep(25L*tries);if(tries>1)runCatching{restart()}
         }
         if(tries in 1..4&&n>0)AppLog.note("HACKRF","Flux reluat după $tries încercări")
         if(n<=0) { if(closed)return -1; error(if(tries>4)"HackRF: transferul USB este respins" else "HackRF: flux IQ absent (USB timeout)") }
-        for(i in off until off+n)b[i]=(b[i].toInt() xor 0x80).toByte()
         return n
     }
     @Synchronized override fun close(){
         if(closed)return
         closed=true
+        pump?.let{runCatching{it.close()}};pump=null;pumping=false
         if(amp)runCatching{out(17,0)}
         runCatching{out(1,0)}
         runCatching{connection.releaseInterface(iface)}
@@ -92,7 +125,7 @@ class HackRfRx private constructor(
         @Volatile private var chunk=131072
         fun matches(d:UsbDevice)=d.vendorId==0x1d50&&d.productId==0x6089
         fun le(vararg ints:Int):ByteArray=ByteBuffer.allocate(4*ints.size).order(ByteOrder.LITTLE_ENDIAN).apply{ints.forEach{putInt(it)}}.array()
-        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0):HackRfRx{
+        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0,queued:Boolean=false):HackRfRx{
             require(matches(d)){"Doar HackRF One (1D50:6089)"}
             require(manager.hasPermission(d)){"Acordă acces USB"}
             val iface=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{f->
@@ -102,7 +135,7 @@ class HackRfRx private constructor(
             val conn=manager.openDevice(d)?:error("Nu pot deschide HackRF")
             try{
                 check(conn.claimInterface(iface,true)){"HackRF este ocupat de altă aplicație"}
-                return HackRfRx(conn,iface,ep).apply{setup(hz,rate,lna,vga,ppm)}
+                return HackRfRx(conn,iface,ep,rate,queued).apply{setup(hz,rate,lna,vga,ppm)}
             }catch(e:Exception){runCatching{conn.controlTransfer(0x40,1,0,0,null,0,1000)};conn.close();throw e}
         }
     }

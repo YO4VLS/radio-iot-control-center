@@ -1170,5 +1170,6 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] APRS, DTMF, ADS-B, OOK și senzorii separate de firul audio. AIS, RDS și CTCSS rămân pe firul DSP. Teste JVM.
 - [x] Indicatorul fluxului de la receptor și cauza probabilă a underrun-urilor.
 - [ ] Confirmarea pe RTL-SDR V4 a cauzei underrun-urilor: [probe comparate 0.71 / 0.72](docs/SDR-USB-072.md) de 30, 60 și 120 de minute.
-- [ ] HackRF: aceeași citire cu un singur transfer; trebuie cereri USB asincrone și probă pe placă.
+- [x] HackRF: până la 1 MiB de cereri USB în așteptare și contorul de goluri al plăcii în starea SDR. Teste JVM pe o gazdă USB simulată.
+- [ ] HackRF: probă pe PortaPack H4 la 8–20 MS/s, cu ecranul stins și cu scoaterea cablului.
 - [ ] Restul etapei 0.72: APRS și Bluetooth (RSSI, reapariția dispozitivului, codurile 8 și 147), operații USB lungi în fundal, Diagnostic Center Pro cu istoric și grafice.
