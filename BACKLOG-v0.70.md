@@ -1117,3 +1117,7 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Repornirea revine la frecvența de la deschidere, nu la cea schimbată în pagină.
 - [ ] Receptorul online continuă când aplicația trece în fundal; de ales împreună cu proprietarul dacă se oprește singur sau primește notificare cu buton.
 - [ ] De verificat de pe telefon receptoarele QO-100 YO9HZN (Săcueni) și IS0GRB; din browserul de test accesul a fost refuzat.
+
+## Consolidare 0.71 — USB
+- [x] Politică separată pentru scriere, ștergere și anulare, cu 24 de verificări JVM locale.
+- [ ] Regresii Android și validare fizică. Vezi [planul și inventarul](docs/CONSOLIDARE-071.md).

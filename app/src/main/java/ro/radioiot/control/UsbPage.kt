@@ -92,7 +92,19 @@ class UsbPage(private val a: Activity, private val root: LinearLayout, private v
     // Storage ------------------------------------------------------------------------------------------------
     private fun disk() { if (closed || tab != 1) return; val j = DiskJob; if (j.running) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val now = listOf(j.running, j.title, j.error, j.note, System.identityHashCode(j.disk), j.slot, System.identityHashCode(j.map), System.identityHashCode(j.volumes), System.identityHashCode(j.tests), j.smartAsked, j.slots.size, j.ejected).joinToString("|"); if (now == drawn) { stepText?.text = j.step; bar?.progress = j.part; return }; drawn = now; body.removeAllViews(); stepText = null; bar = null
-        if (j.running) { val c = ui.card(body, j.title); c.tag = "disk:running"; stepText = ui.text(j.step, 14f).also { ui.put(c, it, 6) }; bar = look.progress().apply { visibility = View.VISIBLE; progress = j.part }.also { ui.put(c, it, 8) }; if (j.writing) look.note(c, "Se scrie pe disc. Nu scoate cablul, nu închide aplicația și nu trece în altă aplicație.", pal.warn) else { look.note(c, "Lasă aplicația pe ecran până la final."); ui.put(c, ui.button("Oprește") { DiskJob.cancel() }, 0) }; return }
+        j.operation?.let { op ->
+            val c = ui.card(body, j.title)
+            c.tag = "disk:running"
+            stepText = ui.text(j.step, 14f).also { ui.put(c, it, 6) }
+            bar = look.progress().apply { visibility = View.VISIBLE; progress = j.part }.also { ui.put(c, it, 8) }
+            when {
+                op.destructive -> look.note(c, "Se șterg date de pe disc. Oprirea nu recuperează datele. Nu scoate cablul.", pal.warn)
+                op.writes -> look.note(c, "Se scrie pe disc. Nu scoate cablul și nu închide aplicația.", pal.warn)
+                else -> look.note(c, "Lasă aplicația pe ecran până la final.")
+            }
+            if (op.cancellable) ui.put(c, ui.button("Oprește") { DiskJob.cancel() }, 0)
+            return
+        }
         if (j.error.isNotEmpty() || j.note.isNotEmpty()) { val c = ui.card(body, if (j.error.isNotEmpty()) "Nu a reușit" else "Rezultat"); c.tag = "disk:result"; look.note(c, listOf(j.error, j.note).filter { it.isNotEmpty() }.joinToString("\n"), if (j.error.isNotEmpty()) pal.danger else null) }
         if (j.slots.isEmpty()) choose() else opened() }
     /** Opens or ejects a disk. When Android uses it, the owner is told first what that means. */

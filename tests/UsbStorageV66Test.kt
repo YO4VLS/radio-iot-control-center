@@ -120,5 +120,13 @@ object UsbStorageV66Test {
         val h = Reader(); val g = fresh(h); h.hangAlways = true; val err = runCatching { g.write(1, ByteArray(512)) }.exceptionOrNull() as DiskError; ok("gives up", "2A" in err.message!! && "Răspuns USB" in err.message!! && h.resets <= 8, err.message); h.hangAlways = false; ok("usable afterwards", g.read(1, 1).size == 512)
         val s = Reader(); val k = fresh(s); ok("sticks are not asked for SMART", k.smart() == null && 0x85 !in s.log); s.dead = true; val t = System.nanoTime(); ok("dead", "nu mai răspunde" in runCatching { k.read(1, 1) }.exceptionOrNull()!!.message!! && System.nanoTime() - t < 2_000_000_000 && s.resets == 0) }
 
-    @JvmStatic fun main(args: Array<String>) { descriptors(); formats(); fat(); exfat(); tests(); reader(); eject(); recovery(); println("UsbStorageV66Test: $n checks PASSED") }
+    private fun diskPolicy() {
+        for (op in DiskOperation.values()) {
+            ok("exit $op", op.blocksExit == (op != DiskOperation.READ))
+            ok("cancel $op", op in setOf(DiskOperation.READ, DiskOperation.CAPACITY) == op.cancellable)
+            ok("erase $op", op.destructive == (op in setOf(DiskOperation.CAPACITY, DiskOperation.FORMAT)))
+            ok("write $op", op.writes == (op !in setOf(DiskOperation.READ, DiskOperation.EJECT)))
+        }
+    }
+    @JvmStatic fun main(args: Array<String>) { diskPolicy(); descriptors(); formats(); fat(); exfat(); tests(); reader(); eject(); recovery(); println("UsbStorageV66Test: $n checks PASSED") }
 }

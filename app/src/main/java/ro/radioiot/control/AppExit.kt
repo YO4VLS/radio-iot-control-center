@@ -36,6 +36,11 @@ object AppExit {
     }
 
     private fun close(a: Activity) {
+        // Recheck at confirmation and prevent new disk jobs during the delayed process exit.
+        if (!DiskJob.beginExit()) {
+            android.widget.Toast.makeText(a, "Așteaptă terminarea operației pe disc înainte de închidere.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         val app = a.applicationContext; AppLog.event(app, "APP", "închidere completă cerută din aplicație")
         app.getSharedPreferences("beta_log", Context.MODE_PRIVATE).edit().putLong("userExit", System.currentTimeMillis()).commit()
         runCatching { SdrPlayback.stop(app) }; runCatching { AprsTrackerState.stop(app) }; runCatching { MeshHub.closeAll() }; runCatching { MeshtasticHub.closeAll() }; AprsStore.flush()
