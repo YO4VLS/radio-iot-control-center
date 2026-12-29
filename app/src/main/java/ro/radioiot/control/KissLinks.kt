@@ -50,24 +50,35 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
     private val cccd=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private fun uuid(s:String)=UUID.fromString(s)
     private var target:BluetoothDevice?=null;private var attempt=0
-    private val timeout=Runnable{if(ready)fail("Stația nu mai răspunde la scriere") else retry("Stația nu a răspuns în 15 secunde. Verifică Bluetooth-ul stației și apropie telefonul.")}
-    fun connect(device:BluetoothDevice, managedByTracker:Boolean=false){trackerManaged=managedByTracker;closed=false;target=device;attempt=0;open()}
-    private fun open(){
+    private val comeback=BleReturn();private var waiting=false;private var began=0L
+    private val signal=BleSignal()
+    /** Signal of a working connection, for the screen; null before the first measurement. */
+    val signalText get()=if(ready)signal.text() else null
+    private val measure=object:Runnable{override fun run(){if(closed||!ready)return;if(!writing)runCatching{gatt?.readRemoteRssi()};handler.postDelayed(this,SIGNAL_MS)}}
+    private val timeout=Runnable{if(ready)fail("Stația nu mai răspunde la scriere") else if(waiting)retry("Stația nu a reapărut încă") else retry("Stația nu a răspuns în 15 secunde. Verifică Bluetooth-ul stației și apropie telefonul.")}
+    fun connect(device:BluetoothDevice, managedByTracker:Boolean=false){trackerManaged=managedByTracker;closed=false;target=device;attempt=0;comeback.reset();if(managedByTracker)search() else open()}
+    /** Only for the tracker: it goes on until the station is back or the tracker stops. */
+    private fun search(){
+        val spent=if(began==0L)0L else SystemClock.elapsedRealtime()-began;val step=comeback.next(spent)
+        handler.postDelayed({waiting=step.waiting;began=SystemClock.elapsedRealtime();open(step.limitMs)},step.pauseMs)
+    }
+    private fun open(limitMs:Long=BleReturn.DIRECT_MS){
         if(closed)return;val device=target?:return
-        attempt++;status(if(attempt==1)"Mă conectez la stație…" else "Mă conectez la stație, încercarea $attempt din $TRIES…")
-        try{gatt=device.connectGatt(context,false,callback,BluetoothDevice.TRANSPORT_LE);handler.postDelayed(timeout,15000)}catch(e:Exception){fail(e.message?:"Bluetooth indisponibil")}
+        attempt++;status(if(waiting)"Aștept să reapară stația. Mă conectez singur când este în apropiere." else if(trackerManaged&&attempt>1)"Caut din nou stația…" else if(attempt==1)"Mă conectez la stație…" else "Mă conectez la stație, încercarea $attempt din $TRIES…")
+        try{gatt=device.connectGatt(context,waiting,callback,BluetoothDevice.TRANSPORT_LE);if(gatt==null){fail("Bluetooth indisponibil");return};handler.postDelayed(timeout,limitMs)}catch(e:Exception){fail(e.message?:"Bluetooth indisponibil")}
     }
     /** Android often loses the first connection (code 133); a new one on a clean client usually succeeds. */
     private fun retry(why:String){
         if(closed)return;handler.removeCallbacks(timeout);runCatching{gatt?.disconnect()};runCatching{gatt?.close()};gatt=null
-        if(trackerManaged||attempt>=TRIES){fail(why);return};AppLog.note("KISS","Încercarea $attempt: $why");handler.postDelayed({open()},900L*attempt)
+        if(trackerManaged){status(why);search();return}
+        if(attempt>=TRIES){fail(why);return};AppLog.note("KISS","Încercarea $attempt: $why");handler.postDelayed({open()},900L*attempt)
     }
     private fun fail(msg:String){if(!closed){status(msg);close()}}
     private val callback=object:BluetoothGattCallback(){
         override fun onConnectionStateChange(g:BluetoothGatt,code:Int,newState:Int){handler.post{
             if(closed||g!==gatt)return@post
-            if(code==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED){status("Conectat. Caut serviciul KISS…");if(!g.discoverServices())retry("Stația nu își arată serviciile")}
-            else if(newState==BluetoothProfile.STATE_DISCONNECTED||code!=0)if(ready)fail("Legătura s-a întrerupt. "+KissText.gatt(code)) else retry(KissText.gatt(code))
+            if(code==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED){waiting=false;handler.removeCallbacks(timeout);handler.postDelayed(timeout,BleReturn.DIRECT_MS);status("Conectat. Caut serviciul KISS…");if(!g.discoverServices())retry("Stația nu își arată serviciile")}
+            else if(newState==BluetoothProfile.STATE_DISCONNECTED||code!=0)if(ready)fail(listOfNotNull("Legătura s-a întrerupt. "+KissText.gatt(code),BleSignal.hint(code,signal.last)).joinToString(" ")) else retry(KissText.gatt(code))
         }}
         override fun onServicesDiscovered(g:BluetoothGatt,code:Int){handler.post{
             if(closed||g!==gatt)return@post;if(code!=0){retry("Serviciile stației nu au putut fi citite (cod $code)");return@post}
@@ -86,7 +97,12 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
             if(!ok)fail("Scriere CCCD eșuată")
         }}
         override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,code:Int){handler.post{
-            if(closed||g!==gatt)return@post;if(code!=0){retry("Stația a refuzat abonarea (cod $code)");return@post};handler.removeCallbacks(timeout);ready=true;status(if(tx!=null)"Stație conectată" else "Stație conectată, doar recepție")
+            if(closed||g!==gatt)return@post;if(code!=0){retry("Stația a refuzat abonarea (cod $code)");return@post};handler.removeCallbacks(timeout);ready=true;status(if(tx!=null)"Stație conectată" else "Stație conectată, doar recepție");handler.postDelayed(measure,1000)
+        }}
+        override fun onReadRemoteRssi(g:BluetoothGatt,rssi:Int,code:Int){handler.post{
+            if(closed||g!==gatt||code!=BluetoothGatt.GATT_SUCCESS)return@post
+            // The log keeps the first value and each new minimum that is clearly lower, not every measurement.
+            val before=signal.weakest;if(signal.add(rssi)&&(before==null||rssi<=before-5))AppLog.note("KISS","Semnal Bluetooth ${signal.text()}")
         }}
         override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic,value:ByteArray){if(g===gatt&&c.uuid==rx?.uuid&&!closed)onData(value.copyOf())}
         override fun onCharacteristicChanged(g:BluetoothGatt,c:BluetoothGattCharacteristic){if(g===gatt&&Build.VERSION.SDK_INT<33&&c.uuid==rx?.uuid&&!closed)onData(c.value?.copyOf()?:byteArrayOf())}
@@ -116,7 +132,7 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
         handler.postDelayed(timeout,5000)
     }
     override fun close(){closed=true;ready=false;handler.removeCallbacksAndMessages(null);queue.clear();runCatching{gatt?.disconnect()};runCatching{gatt?.close()};gatt=null}
-    private companion object{const val TRIES=3;const val PACE_MS=25L}
+    private companion object{const val TRIES=3;const val PACE_MS=25L;const val SIGNAL_MS=15_000L}
 }
 class UsbKissLink(private val onData:(ByteArray)->Unit,private val report:(String)->Unit):KissLink{
     private fun status(s:String){AppLog.note("KISS",s);report(s)}

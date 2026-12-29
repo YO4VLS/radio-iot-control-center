@@ -7,6 +7,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR, HackRF prin USB: recepția continuă și testul de debit țin până la 1 MiB de cereri USB în așteptare, cu revenire la citirea veche dacă telefonul le refuză. Starea arată golurile raportate de placă. Verificat numai pe USB simulat.
 - SDR: APRS, DTMF, ADS-B, OOK și senzorii radio au fire proprii și nu mai întârzie sunetul. Blocurile sărite se numără, iar eroarea unui decodor nu mai oprește recepția. Detectorul ADS-B este de circa trei ori mai rapid pe PC, cu aceleași rezultate în test.
 - SDR: starea arată cât din fluxul cerut a sosit de la receptor și, la underrun, cauza probabilă. Vezi [analiza și probele](docs/SDR-USB-072.md). Neverificat pe un receptor real.
+- APRS prin Bluetooth LE: trackerul așteaptă reapariția stației și se reconectează singur, alternând așteptarea Android cu încercări directe. Pagina APRS arată semnalul stației în dBm. Neverificat pe o stație reală.
+- Bluetooth: explicații separate pentru codurile 8, 34, 62 și 147. Corectat codul 22: legătura a fost închisă de telefon, nu de stație. Vezi [analiza](docs/APRS-BLUETOOTH-072.md).
 
 ## [0.71.0] — build 76
 - Consolidare experimentală a PR-urilor #54–#65. Pachetul Android și preferințele se păstrează. Validarea fizică rămâne deschisă.

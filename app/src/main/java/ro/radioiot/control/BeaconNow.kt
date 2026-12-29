@@ -47,8 +47,14 @@ object KissText {
     /** Only an indication used for the order of the list; the owner chooses. */
     fun likely(name: String?, services: List<String>): Boolean = services.any { it.lowercase().let { s -> s.startsWith("0000ffe0-") || s.startsWith("6e400001-") } } || name?.lowercase()?.let { n -> names.any { it in n } } == true
     fun gatt(code: Int) = when (code) {
-        8 -> "Stația a ieșit din raza Bluetooth (cod 8)."
-        19, 22 -> "Stația a închis legătura Bluetooth (cod $code)."
+        // Reasons of the Bluetooth standard: 8 supervision timeout, 19 ended by the other side, 22 ended by this side, 34 no answer, 62 not established.
+        8 -> "Legătura radio Bluetooth s-a pierdut: stația a ieșit din raza telefonului sau s-a oprit (cod 8)."
+        19 -> "Stația a închis legătura Bluetooth (cod 19)."
+        22 -> "Telefonul a închis legătura Bluetooth (cod 22)."
+        34 -> "Stația nu a mai răspuns prin Bluetooth (cod 34)."
+        62 -> "Stația a fost auzită, dar legătura nu s-a stabilit (cod 62). Apropie telefonul și încearcă din nou."
+        // BluetoothGatt.GATT_CONNECTION_TIMEOUT, reported by Android 15 and newer.
+        147 -> "Telefonul nu a găsit stația în timpul permis (cod 147). Verifică dacă stația este pornită, are Bluetooth activ și nu este legată de alt telefon."
         else -> "Stația nu răspunde prin Bluetooth" + (if (code == 0) "." else " (cod $code).") + " Verifică: Bluetooth pornit în stație, telefonul aproape și nicio altă aplicație legată de ea."
     }
     fun tcp(host: String, port: Int, error: String?): String { val local = host.startsWith("127.") || host.equals("localhost", true); val e = error.orEmpty()

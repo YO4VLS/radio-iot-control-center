@@ -53,6 +53,8 @@ object AprsTrackerState {
     var fix:Location?=null;internal set
     var lastQueuedAt=0L;internal set
     var receivedMessages=0;internal set
+    /** Bluetooth signal of the radio, when it is connected that way. */
+    val signal get()=if(active)service?.signal() else null
     /** The session uses a radio TNC. */
     var rf=false;internal set
     /** The session uses the internet; it may use both. */
@@ -160,6 +162,8 @@ class AprsTrackerService:Service(){
             if(!ready&&r.ready){AppLog.event(this,"APRS","TNC deconectat: ${AprsTrackerState.status(true)}")}
             r.ready=ready
             if(c.rf.tnc.kind==TncKind.USB&&ready&&trackerUsb(this,c.rf.tnc)==null)kiss?.close()
+            // Android forgets a waiting connection when Bluetooth is switched off, without a word to the application.
+            if(c.rf.tnc.kind==TncKind.BLE&&kiss?.isClosed==false&&getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled!=true){kiss?.close();AprsTrackerState.status(true,"Bluetooth oprit")}
             if(r.kissRetry.startIfDue(now,kiss?.isClosed!=false,ready))connectRf(c.rf,r)
             AprsTrackerState.verified(true,ready&&kiss?.canSend==true)
         }
@@ -245,6 +249,7 @@ class AprsTrackerService:Service(){
             }
         }catch(e:Exception){kiss=null;AprsTrackerState.status(true,e.message?:"TNC indisponibil")}
     }
+    internal fun signal():String?=(kiss as? BleKissLink)?.signalText
     internal fun send(p:AprsPacket):Boolean {
         val c=config?:return false
         if(p.source!=c.call)return false

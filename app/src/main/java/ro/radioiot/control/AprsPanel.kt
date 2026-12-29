@@ -818,7 +818,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             isLink!=null->set("Internet",isStatus.text.toString())
             else->set("Internet","Deconectat")
         }
-        if(t.active&&t.rf)set("RF",if(t.heardAt>0)"Repetat de ${t.heardVia}" else t.status(true),if(t.heardAt>0)true else null) else set("RF",if(link==null)"Deconectat" else status.text.toString())
+        if(t.active&&t.rf)set("RF",(if(t.heardAt>0)"Repetat de ${t.heardVia}" else t.status(true))+(t.signal?.let{" • semnal $it"}?:""),if(t.heardAt>0)true else null) else set("RF",if(link==null)"Deconectat" else status.text.toString())
         set("GPS",when{t.active->t.gpsStatus;liveLocation!=null->if(System.currentTimeMillis()-lastGps<120000)"Activ în modul" else "Aștept poziția";ownMapPoint()!=null->"Poziție manuală";else->"Oprit"},if(t.freshFix()!=null)true else null)
         (t.active&&t.rf&&t.publish).let{auto->set("Emisie RF",if(auto)"Automată, prin tracker" else if(tx.isChecked)"Permisă" else "Blocată",if(auto||tx.isChecked)false else null)}
     }
