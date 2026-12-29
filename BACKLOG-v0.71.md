@@ -1169,6 +1169,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] RTL-SDR: transferuri USB multiple, tampon propriu, pierderi numărate, revenire la citirea simplă. Testat numai pe PC, cu USB simulat (ThreadSanitizer, AddressSanitizer).
 - [x] APRS, DTMF, ADS-B, OOK și senzorii separate de firul audio. AIS, RDS și CTCSS rămân pe firul DSP. Teste JVM.
 - [x] Indicatorul fluxului de la receptor și cauza probabilă a underrun-urilor.
+- [x] APRS prin Bluetooth LE: semnal în dBm, așteptarea reapariției stației, codurile 8, 22, 34, 62 și 147. Teste JVM.
+- [ ] Bluetooth: probă pe RT-950 Pro și Ferrite, după [pașii notați](docs/APRS-BLUETOOTH-072.md); SPP, USB și TCP nu au încă revenire la reapariție în afara trackerului.
 - [ ] Confirmarea pe RTL-SDR V4 a cauzei underrun-urilor: [probe comparate 0.71 / 0.72](docs/SDR-USB-072.md) de 30, 60 și 120 de minute.
 - [ ] HackRF: aceeași citire cu un singur transfer; trebuie cereri USB asincrone și probă pe placă.
 - [ ] Restul etapei 0.72: APRS și Bluetooth (RSSI, reapariția dispozitivului, codurile 8 și 147), operații USB lungi în fundal, Diagnostic Center Pro cu istoric și grafice.

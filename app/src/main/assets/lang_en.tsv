@@ -3836,7 +3836,20 @@ Până la trei repetări. Numai unde sunt puține repetoare; aglomerează frecve
 Direct, fără repetare	Direct, no repeating
 Te aud numai stațiile care te recepționează direct. Bun pentru probe.	Only stations that receive you directly hear you. Good for tests.
 Numai pentru repetorul de pe ISS, pe frecvența lui.	Only for the repeater on the ISS, on its frequency.
-Stația a ieșit din raza Bluetooth (cod 8).	The radio went out of Bluetooth range (code 8).
+Legătura radio Bluetooth s-a pierdut: stația a ieșit din raza telefonului sau s-a oprit (cod 8).	The Bluetooth radio link was lost: the radio went out of range of the phone or switched off (code 8).
+Telefonul a închis legătura Bluetooth (cod 22).	The phone closed the Bluetooth link (code 22).
+Stația nu a mai răspuns prin Bluetooth (cod 34).	The radio stopped answering over Bluetooth (code 34).
+Stația a fost auzită, dar legătura nu s-a stabilit (cod 62). Apropie telefonul și încearcă din nou.	The radio was heard, but the link was not established (code 62). Move the phone closer and try again.
+Telefonul nu a găsit stația în timpul permis (cod 147). Verifică dacă stația este pornită, are Bluetooth activ și nu este legată de alt telefon.	The phone did not find the radio in the time allowed (code 147). Check that the radio is on, has Bluetooth enabled and is not linked to another phone.
+Aștept să reapară stația. Mă conectez singur când este în apropiere.	Waiting for the radio to come back. The app connects by itself when it is near.
+Caut din nou stația…	Looking for the radio again…
+Stația nu a reapărut încă	The radio has not come back yet
+Ultimul semnal: {} dBm, slab. Apropie telefonul de stație.	Last signal: {} dBm, weak. Move the phone closer to the radio.
+Ultimul semnal: {} dBm, suficient. Verifică dacă stația s-a oprit sau dacă bateria ei este descărcată.	Last signal: {} dBm, sufficient. Check whether the radio switched off or its battery is empty.
+semnal {} dBm, puternic	signal {} dBm, strong
+semnal {} dBm, bun	signal {} dBm, good
+semnal {} dBm, slab	signal {} dBm, weak
+semnal {} dBm, foarte slab	signal {} dBm, very weak
 Stația a închis legătura Bluetooth (cod {}).	The radio closed the Bluetooth link (code {}).
 Stația nu răspunde prin Bluetooth	The radio does not answer over Bluetooth
  Verifică: Bluetooth pornit în stație, telefonul aproape și nicio altă aplicație legată de ea.	 Check: Bluetooth on in the radio, the phone nearby and no other app connected to it.
