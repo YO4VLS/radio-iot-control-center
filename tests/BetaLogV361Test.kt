@@ -10,8 +10,8 @@ object BetaLogV361Test {
         // Values needed to understand a problem stay as they are.
         listOf("v0.36.1 pornit 09:12:33.123", "145.6500 MHz, tentativa 3", "vid=0bda pid=2838", "MTU 247, cod 133", "2026-12-24 08:50:18.045 | APP | pe ecran").forEach { check(a(it) == it) { "Altered: ${a(it)}" } }
 
-        listOf("Conectare eșuată", "Nodul nu a răspuns", "Eroare pagină: net::ERR", "Server indisponibil • reîncerc", "Certificat HTTPS invalid").forEach { check(AppLog.soundsLikeFailure(it)) { "Missed: $it" } }
-        listOf("Conectat", "Nicio eroare înregistrată.", "Fără erori", "12 receptoare", "Caut…").forEach { check(!AppLog.soundsLikeFailure(it)) { "False alarm: $it" } }
+        listOf("10 eșuate", "10 erori", "0 eșuate • timeout USB", "0 erori, acces refuzat", "Fără erori • server indisponibil", "Conectare eșuată", "Nodul nu a răspuns", "Eroare pagină: net::ERR", "Server indisponibil • reîncerc", "Certificat HTTPS invalid").forEach { check(AppLog.soundsLikeFailure(it)) { "Missed: $it" } }
+        listOf("Istoric erori", "240 citiri bune, 0 eșuate, 0 deconectări", "0 failed", "0 erori", "Conectat", "Nicio eroare înregistrată.", "Fără erori", "12 receptoare", "Caut…").forEach { check(!AppLog.soundsLikeFailure(it)) { "False alarm: $it" } }
 
         val g = AppLog.group(listOf("2026-12-24 08:00:00.000 | WEB | cod 5 după 10 ms", "2026-12-24 08:01:00.000 | SDR | oprit", "2026-12-24 08:02:00.000 | WEB | cod 5 după 99 ms", "linie ruptă"))
         check(g.size == 2 && g[0].area == "WEB" && g[0].times == 2 && g[0].text.endsWith("99 ms") && g[1].times == 1) { "Grouping" }

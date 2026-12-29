@@ -55,7 +55,13 @@ object AppLog {
     /** Received packets carry the callsigns and places of other people; only the messages of the application stay. */
     private val packet = Regex("""\b[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,2})?>[A-Z0-9]""")
     fun withoutPackets(s: String) = if ('>' in s) s.lines().filterNot { packet.containsMatchIn(it) }.joinToString("\n") else s
-    fun soundsLikeFailure(s: String): Boolean { val t = s.lowercase(Locale.ROOT).replace("poziție indisponibilă", ""); return t.trim() !in emptyValues && failure.any { it in t } && listOf("fără eror", "nicio eroare", "0 eror", "nu există eror").none { it in t } }
+    // Remove only the successful counter, so an unrelated failure on the same line survives.
+    private val errorCount = Regex("""\b[1-9][0-9]*\s+erori\b""")
+    private val noFailure = Regex("""\b(?:0\s+(?:eșuate|failed|erori)|fără erori|nicio eroare|nu există erori|poziție indisponibilă)\b""")
+    fun soundsLikeFailure(s: String): Boolean {
+        val t = noFailure.replace(s.lowercase(Locale.ROOT), " ").trim()
+        return t !in emptyValues && (failure.any { it in t } || errorCount.containsMatchIn(t))
+    }
     fun time(at: Long): String = synchronized(this) { stamp.format(Date(at)).substring(0, 19) }
 
     /** Message seen by the user. MeshCore reports its own states, and its texts may be private conversations. */
