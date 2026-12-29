@@ -30,21 +30,22 @@ object AppExit {
         val ui = PanelUi(a)
         val options = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(12)) }
         val alerts = WeatherAlerts.enabled(a) || WeatherUpdates.on(a) || SatAlerts.rules(a).ids.isNotEmpty()
-        val busy = writing() || DiskJob.writing || transmitting() ||
+        val busy = writing() || DiskJob.running || transmitting() ||
             a.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         val dialog = TrDialog(a).setTitle("Închizi aplicația complet?")
             .setView(android.widget.ScrollView(a).apply { addView(options) })
             .setNegativeButton("Renunță", null).create()
 
-        fun blocked(): Boolean {
-            if (!writing() && DiskJob.operation?.blocksExit != true) return false
+        // A disk task with its own service goes on in the background; only a complete stop has to wait for it.
+        fun blocked(leave: Boolean): Boolean {
+            if (!writing() && (DiskJob.operation?.blocksExit != true || leave && DiskJob.background)) return false
             Notice.makeText(a, "Așteaptă terminarea operației de stocare sau firmware.", Notice.LENGTH_LONG).show()
             return true
         }
 
         ui.put(options, ui.text("Fereastra trece în fundal. Serviciile active pot continua, inclusiv recepția SDR și trackerul APRS cu publicarea deja autorizată.", 14f))
         ui.put(options, ui.button("Închide interfața") {
-            if (blocked()) return@button
+            if (blocked(true)) return@button
             if (transmitting()) {
                 Notice.makeText(a, "Oprește mai întâi emisia.", Notice.LENGTH_LONG).show()
                 return@button
@@ -57,7 +58,7 @@ object AppExit {
         ui.put(options, ui.text(message(SdrPlayback.snapshot.active, AprsTrackerState.active, busy, alerts,
             MeshHub.slots.any { it.busy } || MeshtasticHub.slots.any { it.busy }), 14f))
         ui.put(options, ui.button("Oprește toate activitățile", ButtonKind.DANGER) {
-            if (!blocked()) {
+            if (!blocked(false)) {
                 dialog.dismiss()
                 close(a)
             }

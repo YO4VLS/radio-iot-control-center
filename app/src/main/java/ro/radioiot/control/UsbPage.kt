@@ -90,8 +90,8 @@ class UsbPage(private val a: Activity, private val root: LinearLayout, private v
         if (l.isNotEmpty() || k.isNotEmpty()) ui.put(body, ui.button("Șterge istoricul") { UsbHistory.clear(a); show(2) }, 8) }
 
     // Storage ------------------------------------------------------------------------------------------------
-    private fun disk() { if (closed || tab != 1) return; val j = DiskJob; if (j.running) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val now = listOf(j.running, j.title, j.error, j.note, System.identityHashCode(j.disk), j.slot, System.identityHashCode(j.map), System.identityHashCode(j.volumes), System.identityHashCode(j.tests), j.smartAsked, j.slots.size, j.ejected).joinToString("|"); if (now == drawn) { stepText?.text = j.step; bar?.progress = j.part; return }; drawn = now; body.removeAllViews(); stepText = null; bar = null
+    private fun disk() { if (closed || tab != 1) return; val j = DiskJob; if (j.running && !j.background) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val now = listOf(j.running, j.title, j.error, j.note, System.identityHashCode(j.disk), j.slot, System.identityHashCode(j.map), System.identityHashCode(j.volumes), System.identityHashCode(j.tests), j.smartAsked, j.slots.size, j.ejected, j.background, System.identityHashCode(j.kept)).joinToString("|"); if (now == drawn) { stepText?.text = j.step; bar?.progress = j.part; return }; drawn = now; body.removeAllViews(); stepText = null; bar = null
         j.operation?.let { op ->
             val c = ui.card(body, j.title)
             c.tag = "disk:running"
@@ -99,13 +99,15 @@ class UsbPage(private val a: Activity, private val root: LinearLayout, private v
             bar = look.progress().apply { visibility = View.VISIBLE; progress = j.part }.also { ui.put(c, it, 8) }
             when {
                 op.destructive -> look.note(c, "Se șterg date de pe disc. Oprirea nu recuperează datele. Nu scoate cablul.", pal.warn)
-                op.writes -> look.note(c, "Se scrie pe disc. Nu scoate cablul și nu închide aplicația.", pal.warn)
-                else -> look.note(c, "Lasă aplicația pe ecran până la final.")
+                op.writes -> look.note(c, "Se scrie pe disc. Nu scoate cablul și nu opri aplicația.", pal.warn)
+                !j.background -> look.note(c, "Lasă aplicația pe ecran până la final.")
             }
+            if (j.background) look.note(c, "Continuă și cu ecranul stins sau din altă pagină. Rezultatul rămâne aici până la următoarea operație.")
             if (op.cancellable) ui.put(c, ui.button("Oprește") { DiskJob.cancel() }, 0)
             return
         }
         if (j.error.isNotEmpty() || j.note.isNotEmpty()) { val c = ui.card(body, if (j.error.isNotEmpty()) "Nu a reușit" else "Rezultat"); c.tag = "disk:result"; look.note(c, listOf(j.error, j.note).filter { it.isNotEmpty() }.joinToString("\n"), if (j.error.isNotEmpty()) pal.danger else null) }
+        j.kept?.let { k -> val c = ui.card(body, k.title); c.tag = "disk:kept"; findings(c, k.findings) }
         if (j.slots.isEmpty()) choose() else opened() }
     /** Opens or ejects a disk. When Android uses it, the owner is told first what that means. */
     private fun take(title: String, yes: String, d: UsbDevice, run: () -> Unit) = allow(d) { if (!DiskJob.mounted(a)) run() else ask(title, "Android folosește acum un disc extern. Oprește copierile și închide fișierele deschise de pe acest disc.\n\nAplicația așteaptă ca Android să termine de scris, apoi preia discul. Android poate anunța că a fost scos pe neașteptate, iar un calculator poate propune o verificare. Este normal.", yes, run) }

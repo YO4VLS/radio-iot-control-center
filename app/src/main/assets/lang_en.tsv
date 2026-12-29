@@ -1491,6 +1491,9 @@ Teste de legătură	Link tests
 Pornește un test din Dispozitive, apoi schimbă cablul și repetă. Aici le compari.	Start a test under Devices, then change the cable and repeat. Compare them here.
 Șterge istoricul	Delete the history
 Se scrie pe disc. Nu scoate cablul, nu închide aplicația și nu trece în altă aplicație.	Writing to the disk. Do not unplug the cable, close the app or switch to another app.
+Continuă și cu ecranul stins sau din altă pagină. Rezultatul rămâne aici până la următoarea operație.	It goes on with the screen off or from another page. The result stays here until the next task.
+Operații pe disc	Disk tasks
+Se scrie pe disc. Nu scoate cablul și nu opri aplicația.	Writing to the disk. Do not unplug the cable or stop the app.
 Lasă aplicația pe ecran până la final.	Keep the app on screen until the end.
 Nu a reușit	It did not work
 Rezultat	Result
