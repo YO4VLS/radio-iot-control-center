@@ -1100,6 +1100,8 @@ Rămas:
 - [ ] Aceeași preluare directă în scrierea imaginilor pe card; acum cere încă Eject din setări.
 
 ## Consolidare diagnostice pentru 0.71
+- [x] [Resursele aplicației](docs/RESURSE-071.md) cu 12 indicatori și export separat. ResourceSnapshotTest local pe JVM, probă de afișare adăugată în SmokeInstrumentation.
+- [ ] Probe fizice pentru senzori și selectorul de fișiere. Istoric pe sesiuni, energie și monitorizare extinsă a conexiunilor rămân deschise.
 - [x] Clasificarea contoarelor USB și a mesajelor mixte, verificată local pe JVM cu exemple din BetaLogV361Test și LogTrailV62Test.
 - [ ] Verificarea fluxului complet pe Android, severități explicite și export anonim pe sesiune.
 
