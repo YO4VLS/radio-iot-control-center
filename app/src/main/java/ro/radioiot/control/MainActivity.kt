@@ -379,7 +379,7 @@ class MainActivity : Activity() {
         }
     }
     /** Only screens that alerts really use may be opened from a notification. */
-    private fun alertTarget(i:android.content.Intent?):String?{val t=i?.getStringExtra("open_module")?:return null;i.removeExtra("open_module");return t.takeIf{n->AlertKind.entries.any{it.open==n}}}
+    private fun alertTarget(i:android.content.Intent?):String?{val t=i?.getStringExtra("open_module")?:return null;i.removeExtra("open_module");return t.takeIf{n->n=="USB Analyzer"||AlertKind.entries.any{it.open==n}}}
     private fun openSat(i:android.content.Intent){val id=i.getIntExtra("open_sat",0);if(id>0)prefs.edit().putInt("satId",id).putBoolean("satGeo",false).apply();i.removeExtra("open_sat")}
     override fun onNewIntent(intent:android.content.Intent){
         super.onNewIntent(intent);setIntent(intent)

@@ -1171,7 +1171,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Indicatorul fluxului de la receptor și cauza probabilă a underrun-urilor.
 - [x] APRS prin Bluetooth LE: semnal în dBm, așteptarea reapariției stației, codurile 8, 22, 34, 62 și 147. Teste JVM.
 - [ ] Bluetooth: probă pe RT-950 Pro și Ferrite, după [pașii notați](docs/APRS-BLUETOOTH-072.md); SPP, USB și TCP nu au încă revenire la reapariție în afara trackerului.
+- [x] USB Analyzer: operații lungi într-un serviciu de fundal, rezultat păstrat, blocuri adaptive în ambele sensuri. Reluarea transferurilor exista din 0.66–0.71.
+- [ ] USB Analyzer: probă pe un stick fără date importante, cu ecranul stins: citire completă, formatare și test complet de capacitate. Scoate cablul numai în timpul citirii.
 - [ ] Confirmarea pe RTL-SDR V4 a cauzei underrun-urilor: [probe comparate 0.71 / 0.72](docs/SDR-USB-072.md) de 30, 60 și 120 de minute.
 - [x] HackRF: până la 1 MiB de cereri USB în așteptare și contorul de goluri al plăcii în starea SDR. Teste JVM pe o gazdă USB simulată.
 - [ ] HackRF: probă pe PortaPack H4 la 8–20 MS/s, cu ecranul stins și cu scoaterea cablului.
-- [ ] Restul etapei 0.72: APRS și Bluetooth (RSSI, reapariția dispozitivului, codurile 8 și 147), operații USB lungi în fundal, Diagnostic Center Pro cu istoric și grafice.
+- [ ] Restul etapei 0.72: AGC și avertizări de suprasarcină RF, jurnale pentru decodoare, Diagnostic Center Pro cu istoric și grafice.

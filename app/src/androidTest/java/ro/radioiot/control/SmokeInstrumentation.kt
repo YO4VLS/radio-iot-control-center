@@ -671,6 +671,10 @@ class SmokeInstrumentation : Instrumentation() {
             waitForIdleSync();runOnMainSync{for(t in listOf("disk:open","disk:part","disk:erase","disk:quick","disk:eject","disk:release"))check(find(viewRoot()){it.tag==t}!=null){t}};click("disk:format");waitFor("Typed confirmation before formatting"){windows().any{w->find(w){it.tag=="disk:confirm"}!=null}}
             runOnMainSync{val w=windows().first{w->find(w){it.tag=="disk:confirm"}!=null};find(w){it.id==android.R.id.button2}!!.performClick();check(!DiskJob.running)};waitForIdleSync()
             click("disk:release");runOnMainSync{check(find(viewRoot()){it.tag=="disk:list"}!=null){"Disk given back"};assertHealthy()}
+            // A long reading goes on from another page, in its own service, and its result waits on the page. No disk is used.
+            val reading=java.util.concurrent.atomic.AtomicBoolean(true);runOnMainSync{DiskJob.rehearse(a){reading.get()}}
+            waitFor("Disk task in the background"){DiskJob.background};click("nav:Acasă");Thread.sleep(500);check(DiskJob.background&&DiskJob.leaving){"Disk task stopped with its page"}
+            reading.set(false);waitFor("Disk task ended"){!DiskJob.running&&DiskService.instance==null};click("module:USB Analyzer");click("usb:tab1");runOnMainSync{check(find(viewRoot()){it.tag=="disk:kept"}!=null){"Kept disk result"};assertHealthy()}
             // Board check: every family opens, a stored network report is shown and the SSH algorithms used on Android exist. Nothing is contacted.
             click("usb:tab3");for(f in listOf("ORANGE","ESP","PICO","OTHER","RASPBERRY")){click("board:family:$f");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it.tag=="board:wait"}!=null){"Waiting for a board: $f"};assertHealthy()}}
             runOnMainSync{check(find(viewRoot()){it.tag=="board:password"}!=null&&find(viewRoot()){it.tag=="board:check"}!=null){"Network test"}}
