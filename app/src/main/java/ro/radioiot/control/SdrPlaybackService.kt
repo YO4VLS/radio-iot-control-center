@@ -347,7 +347,11 @@ class SdrPlaybackService:Service(){
                 var tuned=config.hz;var lastSeq=0L;var lastDraw=0L;var nextStats=0L;var journal="";var rdsText="";var rateAt=started;var rateCount=0L;var ms=0.0
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(16000)}
                 var rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
-                var ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null
+                var blockEndMs = 0L
+                fun newAis() = if(config.ais && mode == RxMode.NFM) AisDecoder { message ->
+                    emit(aisJournal(message, tuned, config.source, blockEndMs))
+                } else null
+                var ais = newAis()
                 fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais)
                 var demod=newDemod()
                 var aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null
@@ -365,6 +369,7 @@ class SdrPlaybackService:Service(){
                     if(block==null){if(ended!=null)break
                         publish(this){it.copy(status=readerStatus)};continue}
                     try{
+                        blockEndMs = block.endMs
                         val bytes=block.data
                         // A frequency outside this block waits for the receiver, which is on its way there.
                         val newTune=SdrPlayback.tuned.let{if(abs(it-block.center)<config.rate*.45)it else if(block.center!=center)block.center else tuned};val newMode=SdrPlayback.mode;val wanted=this.config
@@ -373,7 +378,7 @@ class SdrPlaybackService:Service(){
                             tuned=newTune;mode=newMode;
                             if(other){live?.close();live=null};if(live==null)live=newLive()
                             rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
-                            ais=if(config.ais&&mode==RxMode.NFM)AisDecoder(emit)else null;demod=newDemod();aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
+                            ais=newAis();demod=newDemod();aprs=if(config.aprs)AfskAprs(SdrAprs::add,emit)else null;dtmf=if(config.dtmf&&demod!=null)DtmfDecoder(emit)else null;ctcss=newCtcss()
                             adsb=if(config.adsb)AdsbDecoder(emit)else null;ook=if(config.ook)OokDecoder(config.rate,.01,emit)else null;sensors=newSensors()
                             live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity();SstvAuto.cut()
                         }
