@@ -47,6 +47,12 @@ object AppThemeV23Test {
 
         check(!DesktopLayout.wide(759) && DesktopLayout.wide(760))
         check(listOf(600, 900, 1100, 1600).map { DesktopLayout.columns(it) } == listOf(1, 2, 2, 3))
+        // An opened Fold (about 690 dp) and a tablet held upright (800 dp, icons at the side) get two columns.
+        check(!DesktopLayout.multi(599) && DesktopLayout.multi(600) && DesktopLayout.columns(690 - 28) == 2 && DesktopLayout.columns(800 - 28 - 34 - 66) == 2 && DesktopLayout.columns(639) == 1)
+        check(DesktopLayout.menuKey(999) != DesktopLayout.menuKey(1000) && HomePlan.columns(383, false) == 2 && HomePlan.columns(662, false) == 3)
+        check(DesktopLayout.choice("tablet") == LayoutChoice.TABLET && DesktopLayout.choice("x") == LayoutChoice.AUTO)
+        fun shape(w: Int, c: LayoutChoice) = Triple(DesktopLayout.wide(w, c), DesktopLayout.multi(w, c), DesktopLayout.columns(w, c))
+        check(shape(1280, LayoutChoice.PHONE) == Triple(false, false, 1) && shape(1280, LayoutChoice.TABLET) == Triple(false, true, 2) && shape(700, LayoutChoice.DESKTOP) == Triple(true, true, 2) && !DesktopLayout.wide(411, LayoutChoice.DESKTOP))
         check(DesktopLayout.tiles(300, false) == 1 && DesktopLayout.tiles(332, false) == 2)
         for (w in 400..4000 step 40) check(12 % DesktopLayout.tiles(w, true) == 0)
         println("PASS v0.23: theme contrast (AA), settings fallback, DeX selection, button emphasis, responsive columns")

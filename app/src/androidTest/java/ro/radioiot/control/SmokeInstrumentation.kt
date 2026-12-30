@@ -727,6 +727,17 @@ class SmokeInstrumentation : Instrumentation() {
                     runOnMainSync{assertHealthy();check(host()===field&&field.text.toString()=="broker.proba"){"The page was lost when the screen turned"};check(find(viewRoot()){it.tag=="nav:Acasă"}!=null){"Menu missing after the turn"}}}
                 }finally{uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);runOnMainSync{LinkBook.drop(me)}}
                 waitForIdleSync();click("nav:Acasă");click("module:Diagnostice")}
+            // The window of an opened Fold: menu at the bottom, cards side by side, every page opens; then the owner's own choice.
+            if(a.resources.configuration.screenWidthDp==1280){
+                fun size(w:Int,h:Int){uiAutomation.executeShellCommand("wm size ${w}x$h").use{android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()};waitFor("Window did not become $w dp"){a.resources.configuration.screenWidthDp==w};waitForIdleSync()}
+                fun columns()=run{var n=0;runOnMainSync{val x=HashSet<Int>();fun walk(v:android.view.View){if(v is CardLayout&&v.isShown){val p=IntArray(2);v.getLocationOnScreen(p);x+=p[0]} else if(v is android.view.ViewGroup)for(i in 0 until v.childCount)walk(v.getChildAt(i))};walk(viewRoot());n=x.size};n}
+                try{size(690,829);runOnMainSync{check(find(viewRoot()){it.tag=="action:sidebar"}==null){"Side menu on a Fold"}}
+                    for(m in modules){click("nav:Acasă");click("module:$m")}
+                    click("nav:Acasă");click("module:MQTT");check(columns()==2){"Columns on a Fold: ${columns()}"}
+                    click("nav:Setări");click("layout:phone");click("nav:Acasă");click("module:MQTT");check(columns()==1){"Phone layout not applied"}
+                    click("nav:Setări");click("layout:desktop");runOnMainSync{check(find(viewRoot()){it.tag=="action:sidebar"}!=null){"Desktop layout not applied"}};click("layout:auto")
+                }finally{homePrefs.edit().remove("layoutChoice").remove("layoutChoiceDesktop").commit();size(1280,800)}
+                click("nav:Acasă");click("module:Diagnostice")}
             // The TCP console stays connected on another page and shows there what came meanwhile.
             run{val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"));val peer=java.util.concurrent.atomic.AtomicReference<java.net.Socket?>()
                 Thread{runCatching{peer.set(server.accept())}}.apply{isDaemon=true}.start()

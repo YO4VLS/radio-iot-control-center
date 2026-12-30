@@ -44,7 +44,7 @@ open class ResponsiveColumn(context: Context) : LinearLayout(context) {
         val inner = total - paddingLeft - paddingRight
         val views = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         arranged = orientation == VERTICAL && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && inner >= dp(520) &&
-            DesktopLayout.wide(resources.configuration.screenWidthDp * 100 / AppTheme.scale) && views.none { margins(it).weight > 0f }
+            DesktopLayout.multi(resources.configuration.screenWidthDp * 100 / AppTheme.scale) && views.none { margins(it).weight > 0f }
         if (!arranged) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
         places.clear()
         val gap = dp(14)

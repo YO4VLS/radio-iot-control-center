@@ -34,7 +34,7 @@ object HomePlan {
         val rest = modules - known.flatMap { it.second }.toSet()
         return if (rest.isEmpty()) known else known + ((if (known.isEmpty()) "" else "Altele") to rest)
     }
-    fun columns(contentDp: Int, wide: Boolean) = if (wide) DesktopLayout.tiles(contentDp, true) else if (contentDp >= 280) 2 else 1
+    fun columns(contentDp: Int, wide: Boolean) = if (wide) DesktopLayout.tiles(contentDp, true) else if (contentDp >= 560) 3 else if (contentDp >= 280) 2 else 1
     /** Large cards on the home page; always full rows. */
     fun large(columns: Int) = if (columns == 3) 9 else maxOf(8, columns * 2)
     fun rows(contentDp: Int) = (contentDp / 300).coerceIn(1, 3)
