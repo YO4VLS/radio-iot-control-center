@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.73.0 (build 79)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.74.0 (build 80)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.73.0 (build 79)
+## Current source — v0.74.0 (build 80)
+This experimental preview adds a workspace for Samsung DeX and other wide windows: up to four modules in tabs beside the open page, five workspaces, full screen, files dragged in from another window and Ctrl shortcuts chosen by the owner. APRS, the radio map and mesh nodes can stand beside any page; APRS there only shows and never transmits. Tested with JVM suites, rendered images and emulators only; [hardware checks](docs/PROBE-074.md) remain open. See the [current backlog](BACKLOG-v0.74.md).
+
+### Previous version — v0.73.0 (build 79)
 This experimental preview arranges pages for opened foldables, tablets and desktop windows, keeps the open page when the window turns or changes size, and lists every connection in one place. USB and Bluetooth devices are used by one module at a time; MQTT, DX Cluster, the serial terminal, audio playback and the SDR player stay at hand on every page. Tested with JVM suites, local servers and emulators only; [hardware checks](docs/PROBE-073.md) remain open. See the [current backlog](BACKLOG-v0.73.md).
 
 ### Previous version — v0.72.1 (build 78)

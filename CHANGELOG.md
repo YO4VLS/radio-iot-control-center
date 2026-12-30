@@ -3,6 +3,9 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.74.0] — build 80
+- Lansare experimentală pentru spațiul de lucru DeX și ferestre late. Pe telefon, aranjarea paginilor nu se schimbă. Pachetul Android și preferințele se păstrează. Al treilea panou și selecția multiplă nu sunt incluse. [Probele pe aparate reale](docs/PROBE-074.md) rămân deschise.
 - Fișiere trase din altă fereastră (DeX, ecran împărțit): aplicația întreabă unde le deschide, apoi le citește ca și cum le-ai fi ales din pagina respectivă. Sunete pentru decodoare, locuri pentru hartă, ADIF, liste de sateliți, canale CHIRP, backup și firmware numai pentru verificare, copia aplicației. Tragerea nu scrie nimic într-un aparat și este refuzată în timpul unei scrieri sau emisii. Neverificat pe DeX real.
 - Taste schimbabile: F1 arată comenzile cu Ctrl; atinge una ca să îi pui altă tastă sau adaugă o scurtătură pentru orice modul sau spațiu de lucru. Combinațiile folosite la scris rămân ale câmpurilor de text.
 - Panou alăturat pe ferestre late (DeX, tabletă orizontală): deschide un al doilea modul lângă pagina curentă și îl păstrează când schimbi pagina. Disponibile: Stare (conexiuni și stații APRS auzite), Home Assistant, MQTT, terminal serial, consola TCP și căutarea unui indicativ. Lățimea se schimbă trăgând bara dintre ele sau cu săgețile.
