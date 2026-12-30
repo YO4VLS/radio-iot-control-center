@@ -20,12 +20,14 @@ class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,pri
     override fun close(){conn.close();held.close()}
     companion object{
         fun supported(d:UsbDevice)=d.vendorId in listOf(0x10c4,0x0403,0x1a86)||(0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}
-        fun open(manager:UsbManager,d:UsbDevice,baud:Int,stopBits:Int=1,user:String="portul serial USB"):UsbBinaryPort{
+        /** Some stations have two serial ports on one cable. */
+        fun ports(d:UsbDevice)=(0 until d.interfaceCount).count{d.getInterface(it).interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}.coerceAtLeast(1)
+        fun open(manager:UsbManager,d:UsbDevice,baud:Int,stopBits:Int=1,user:String="portul serial USB",port:Int=0):UsbBinaryPort{
             require(baud in 1200..2000000&&stopBits in 1..2)
             val all=(0 until d.interfaceCount).map{d.getInterface(it)}
-            val data=all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}?:all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_VENDOR_SPEC&&d.vendorId in listOf(0x10c4,0x0403,0x1a86)}
+            val data=all.filter{it.interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}.let{it.getOrNull(port)?:it.firstOrNull()}?:all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_VENDOR_SPEC&&d.vendorId in listOf(0x10c4,0x0403,0x1a86)}
                 ?:error("USB: CDC ACM, CP210x, FT232R sau CH340 (experimental)")
-            val ctrl=all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_COMM}
+            val ctrl=all.filter{it.interfaceClass==UsbConstants.USB_CLASS_COMM}.let{it.getOrNull(port)?:it.firstOrNull()}
             val eps=(0 until data.endpointCount).map{data.getEndpoint(it)}
             val input=eps.firstOrNull{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK&&it.direction==UsbConstants.USB_DIR_IN}?:error("Endpoint IN absent")
             val output=eps.firstOrNull{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK&&it.direction==UsbConstants.USB_DIR_OUT}?:error("Endpoint OUT absent")

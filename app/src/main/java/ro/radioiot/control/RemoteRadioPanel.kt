@@ -1,6 +1,14 @@
 package ro.radioiot.control
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.view.View
 import android.widget.*
 import java.net.Socket
 import java.net.InetSocketAddress
@@ -16,13 +24,18 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
     private fun mine()=SoundSession.now?.let{it.stream&&it.title==title}==true
     private var sock:Socket?=null
     private var slot=fixedSlot?:0
-    fun close(){active=false;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
+    private val watch get()=RigWatch.slots[slot]
+    private var pending:(()->Unit)?=null
+    private val action get()=a.packageName+".RIG_USB$slot"
+    private var receiver:BroadcastReceiver?=null
+    fun close(){active=false;watch.changed=null;pending=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
     private fun stopAudio(){if(mine()&&SoundSession.active)SoundSession.stop()}
     fun render(){
         ui.put(root,ui.text(if(fixedSlot==null)"Stații la distanță" else if(slot==0)"Yaesu FT-857" else "Xiegu X6100",24f,true))
         val selector=if(fixedSlot==null)ui.card(root,"Selectează stația") else ui.col()
         val radio=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Yaesu FT-857","Xiegu X6100"))}
         ui.put(selector,radio)
+        val look=ui.card(root,"Starea stației • numai citire")
         val c=ui.card(root,"Control CAT prin Hamlib")
         val host=EditText(a).apply{hint="IP / hostname Tailscale sau LAN";setSingleLine()}
         val port=EditText(a).apply{hint="Port rigctld";inputType=2;setSingleLine()}
@@ -32,12 +45,12 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         val status=ui.text("Neconectat");ui.put(c,status)
         fun save(){prefs.edit().putString("rigHost$slot",host.text.toString()).putString("rigPort$slot",port.text.toString()).putString("rigAudio$slot",audioUrl.text.toString()).apply()}
         fun load(){host.setText(prefs.getString("rigHost$slot",""));port.setText(prefs.getString("rigPort$slot","4532"));audioUrl.setText(prefs.getString("rigAudio$slot",""))}
-        load()
+        load();val showWatch=stateCard(look,host,port){save()}
         if(fixedSlot==null)radio.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,v:android.view.View?,p:Int,id:Long){if(p!=slot){save();stopAudio();slot=p;load();status.text="Neconectat"}}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,v:android.view.View?,p:Int,id:Long){if(p!=slot){save();stopAudio();watch.changed=null;slot=p;load();status.text="Neconectat";showWatch()}}
         }
-        listOf(host,port,freq,mode).forEach{ui.put(c,it)}
+        listOf(freq,mode).forEach{ui.put(c,it)}
         fun request(command:String, lines:Int=1, onResult:(List<String>)->Unit){
             val h=host.text.toString().trim();val p=port.text.toString().toIntOrNull()
             if(h.isBlank()){status.text="Scrie adresa stației: IP-ul sau numele calculatorului cu rigctld.";return}
@@ -76,5 +89,43 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         })
         ui.put(audio,ui.button("Oprește audio"){stopAudio()})
         ui.put(audio,ui.text("Necesită un server audio separat; stația și rigctld nu furnizează automat sunet prin TCP.",12f))
+    }
+    /** What the station reports, about twice a second. Returns the redraw for a changed slot. */
+    private fun stateCard(card:LinearLayout,host:EditText,port:EditText,save:()->Unit):()->Unit{
+        val hz=ui.text("",30f,true,raw=true).apply{tag="rig:hz:$slot"};val mode=ui.text("",16f,true).apply{tag="rig:mode:$slot"}
+        val meter=ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal).apply{max=100};val signal=ui.text("",14f)
+        val state=ui.text("",14f).apply{tag="rig:state:$slot"}
+        listOf(hz,mode,meter,signal,state).forEach{ui.put(card,it)}
+        ui.put(card,ui.text("Legătura cu stația",12f));val link=Spinner(a).apply{tag="rig:link:$slot"};ui.put(card,link);ui.put(card,host);ui.put(card,port)
+        val baudText=ui.text("Viteza CAT, ca în meniul stației",12f);val baud=Spinner(a);val portText=ui.text("Portul serial al stației",12f);val which=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Automat","Primul port","Al doilea port"))}
+        listOf(baudText,baud,portText,which).forEach{ui.put(card,it)}
+        var links=RigLink.of(slot);fun chosen()=links[link.selectedItemPosition.coerceIn(links.indices)]
+        fun fit(){val k=chosen();val net=if(k.usb)View.GONE else View.VISIBLE;host.visibility=net;port.visibility=net
+            val speed=if(k.usb&&k.bauds.size>1)View.VISIBLE else View.GONE;baudText.visibility=speed;baud.visibility=speed
+            baud.adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,k.bauds);baud.setSelection(k.bauds.indexOf(prefs.getInt("rigBaud${k.name}",k.bauds[0])).coerceAtLeast(0))
+            val two=if(k.lastPort)View.VISIBLE else View.GONE;portText.visibility=two;which.visibility=two}
+        link.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:AdapterView<*>?){};override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){prefs.edit().putString("rigLink$slot",chosen().name).apply();fit()}}
+        fun start(){val k=chosen()
+            if(!k.usb){val h=host.text.toString().trim();val n=port.text.toString().toIntOrNull()
+                if(h.isBlank()){state.text="Scrie adresa stației: IP-ul sau numele calculatorului cu rigctld.";return}
+                if(n==null||n !in 1..65535){state.text="Portul trebuie să fie un număr între 1 și 65535; de obicei 4532.";return}
+                save();watch.start(k,RigWatch.net(h,n));return}
+            val b=k.bauds[baud.selectedItemPosition.coerceIn(k.bauds.indices)];prefs.edit().putInt("rigBaud${k.name}",b).apply();val p=if(k.lastPort)which.selectedItemPosition else 0
+            val m=a.getSystemService(UsbManager::class.java);val all=m.deviceList.values.filter{UsbBinaryPort.supported(it)}
+            if(all.isEmpty()){state.text="Telefonul nu vede nicio stație pe USB. Folosește un adaptor OTG și pornește stația.";return}
+            fun go(d:UsbDevice)=watch.start(k,RigWatch.usb(a,d,k,b,p))
+            fun take(d:UsbDevice){if(m.hasPermission(d)){go(d);return};pending={if(m.hasPermission(d))go(d) else state.text="Accesul la USB nu a fost permis."}
+                if(receiver==null){val r=object:BroadcastReceiver(){override fun onReceive(x:Context?,i:Intent?){if(i?.action!=action||!active)return;val f=pending;pending=null;f?.invoke()}};receiver=r
+                    if(Build.VERSION.SDK_INT>=33)a.registerReceiver(r,IntentFilter(action),Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(r,IntentFilter(action))}
+                UsbAccess.request(a,m,d,7940+slot,action)}
+            if(all.size==1)take(all[0]) else TrDialog(a).setTitle("Care este stația?").setItems(all.map{"${it.productName?:"USB"} (%04X:%04X)".format(it.vendorId,it.productId)}.toTypedArray()){_,i->if(active)take(all[i])}.show()}
+        val go=ui.button("Urmărește starea",ButtonKind.PRIMARY){start()}.apply{tag="rig:start:$slot"};val stop=ui.button("Oprește urmărirea"){watch.stop()}.apply{tag="rig:stop:$slot"};ui.put(card,go);ui.put(card,stop)
+        ui.put(card,ui.text("Aplicația numai întreabă: nu schimbă frecvența sau modul și nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.",12f))
+        fun draw(){val w=watch;val s=w.now;hz.text=s?.let{RigState.mhz(it.hz)}?:"—";mode.text=s?.let{it.mode+when(it.sending){true->" • EMISIE";false->" • recepție";else->""}}.orEmpty()
+            meter.progress=s?.bar?:0;meter.visibility=if(s?.bar!=null)View.VISIBLE else View.GONE
+            signal.text=when{s==null->"";s.swr!=null->"SWR %.1f".format(java.util.Locale.ROOT,s.swr);s.swrNeedle!=null->"SWR: acul la ${s.swrNeedle}% din scală";s.db!=null->"Semnal ${s.signal}";s.needle!=null->"Semnal: acul la ${s.needle}% din scală";else->"Stația nu raportează semnalul"}
+            state.text=w.state;go.visibility=if(w.live)View.GONE else View.VISIBLE;stop.visibility=if(w.live)View.VISIBLE else View.GONE}
+        fun bind(){links=RigLink.of(slot);link.adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,links.map{it.title});link.setSelection(links.indexOfFirst{it.name==prefs.getString("rigLink$slot",null)}.coerceAtLeast(0));fit();watch.changed={if(active)draw()};draw()}
+        bind();return ::bind
     }
 }

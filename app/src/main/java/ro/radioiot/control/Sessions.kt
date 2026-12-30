@@ -19,7 +19,7 @@ object Sessions {
     internal var note: (String, String) -> Unit = { area, s -> AppLog.note(area, s) }
     private val main by lazy { Handler(Looper.getMainLooper()) }
     internal val pool = Executors.newCachedThreadPool { Thread(it, "RadioIoT-session").apply { isDaemon = true } }
-    fun closeAll() { TcpSession.close(); MqttSession.close(); DxSession.close(); SerialSession.close(); if (SoundSession.active) SoundSession.stop() }
+    fun closeAll() { TcpSession.close(); MqttSession.close(); DxSession.close(); SerialSession.close(); RigWatch.closeAll(); if (SoundSession.active) SoundSession.stop() }
 }
 
 /** Text kept for the page, without its oldest part once it is long. */

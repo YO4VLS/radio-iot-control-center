@@ -4464,3 +4464,29 @@ Nicio pagină nu deschide „{}”. Se primesc: {}.	No page opens "{}". Accepted
 Deschizi „{}”?	Open "{}"?
 Se deschide numai primul fișier.	Only the first file is opened.
 O scriere sau o emisie este în curs. Trage fișierul după ce se termină.	A write or a transmission is in progress. Drag the file after it ends.
+Starea stației • numai citire	Station state • read only
+Legătura cu stația	Link to the station
+Viteza CAT, ca în meniul stației	CAT speed, as in the station menu
+Portul serial al stației	Serial port of the station
+Primul port	First port
+Al doilea port	Second port
+Prin rețea, cu rigctld	Over the network, with rigctld
+Cablu USB • {}	USB cable • {}
+Urmărește starea	Follow the state
+Oprește urmărirea	Stop following
+Aplicația numai întreabă: nu schimbă frecvența sau modul și nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.	The application only asks: it does not change the frequency or mode and does not transmit. The level is the one shown by the station, not a measurement. Not checked on real stations.
+{} • EMISIE	{} • TRANSMITTING
+{} • recepție	{} • receiving
+Semnal {}	Signal {}
+Semnal: acul la {}% din scală	Signal: needle at {}% of the scale
+SWR: acul la {}% din scală	SWR: needle at {}% of the scale
+Stația nu raportează semnalul	The station does not report the signal
+Stare • {}	State • {}
+Legătura s-a întrerupt: {}. Încerc din nou în {} s	The link was lost: {}. Trying again in {} s
+Stația nu este pe USB	The station is not on USB
+Android cere din nou acordul pentru USB: apasă „Urmărește starea”	Android asks again for the USB permission: press “Follow the state”
+Stația nu răspunde. Verifică viteza CAT din meniul stației.	The station does not answer. Check the CAT speed in the station menu.
+Răspuns de neînțeles. Verifică viteza CAT din meniul stației.	Unclear answer. Check the CAT speed in the station menu.
+Stația nu răspunde. Verifică viteza, portul și adresa CI-V.	The station does not answer. Check the speed, the port and the CI-V address.
+Stația nu spune frecvența	The station does not report the frequency
+Comandă oprită: urmărirea stării numai citește	Command stopped: following the state only reads
