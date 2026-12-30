@@ -28,8 +28,6 @@ import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URL
 import java.util.concurrent.Executors
 
@@ -167,7 +165,7 @@ class MainActivity : Activity() {
     private data class ScanSummary(val count:Int,val scope:String,val at:Long)
     private var lanSummary:ScanSummary?=null
     private var bleSummary:ScanSummary?=null
-    private var meshcoreMessageAt=0L
+    private val meshcoreMessageAt get()=MqttSession.meshcoreAt
     private var rfInitialTab=0
     private data class MetricViews(val container:LinearLayout,val label:String,val value:TextView,val detail:TextView)
     private val dashboardMetrics=mutableMapOf<String,MetricViews>()
@@ -183,17 +181,7 @@ class MainActivity : Activity() {
     }
     private val goodStatus get()=AppTheme.palette.good
     private val attentionStatus get()=AppTheme.palette.warn
-    @Volatile private var socket: Socket? = null
-    private var generation = 0
-    private var tcpStatus = "Neconectat"
-    private val logs = StringBuilder()
-    private var console: TextView? = null
-    private var tcpCaption: TextView? = null
-    private var consoleScroll: ScrollView? = null
-    private var tcpHost = ""
-    private var tcpPort = "5001"
-    private var command = ""
-    private var lineEnding = 0
+    private var tcpPanel:TcpPanel?=null
     @Volatile private var sdrGeneration = 0
     @Volatile private var hackRx:HackRfRx?=null
     @Volatile private var sdrIsSweep=false
@@ -355,8 +343,6 @@ class MainActivity : Activity() {
         try {
             WeatherData.initialize(this)
             records = runCatching { JSONArray(prefString("devices","[]")) }.getOrDefault(JSONArray())
-            tcpHost = prefString("tcpHost","")
-            tcpPort = prefString("tcpPort","5001")
             sdrHost = prefString("sdrHost","")
             sdrPort = prefString("sdrPort","1234")
             sdrFrequency = prefString("sdrFrequency","439.075")
@@ -455,7 +441,7 @@ class MainActivity : Activity() {
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
         safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
         safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
-        console=null;tcpCaption=null;consoleScroll=null
+        safeClose("Consolă TCP"){tcpPanel?.close()};tcpPanel=null
     }
     override fun onResume() {
         super.onResume()
@@ -484,7 +470,10 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         runCatching{unregisterReceiver(usbEvents)}
-        LinkList.close();LinkBook.clear();closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
+        LinkList.close();closePanels()
+        // Turning into another theme or language makes the window again; the connections go on.
+        if(!isChangingConfigurations){Sessions.closeAll();LinkBook.clear()}
+        worker.shutdownNow()
         super.onDestroy()
     }
     @Deprecated("Back navigation")
@@ -755,7 +744,7 @@ class MainActivity : Activity() {
                 "Echipamente" -> devices()
                 "Coduri QR" -> CodesPanel(this,body,ownInventory).render()
                 "Diagnostic SDR" -> sdrDiagPanel=SdrDiagPanel(this,body,{sdrDiagBusy()},{navigate(it)}).also{it.render()}
-                "Consolă TCP" -> tcp()
+                "Consolă TCP" -> tcpPanel=TcpPanel(this,body).also{it.render()}
                 "Home Assistant" -> ha()
                 "USB Analyzer" -> usbPage=UsbPage(this,body,{sdrDiagBusy()},{navigate(it)},::keepUsb).also{it.render()}
                 "SDR" -> sdr()
@@ -791,7 +780,7 @@ class MainActivity : Activity() {
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,footer,::listenOn,::decodeOn,::prepareTx,::navigate);hfPanel?.render()}
                 "EmComm și VARA" -> {emPanel=EmPanel(this,body,::prepareTx);emPanel?.render()}
                 "Instrumente RF" -> {instrumentsPanel=RfInstrumentsPanel(this,body);instrumentsPanel?.render()}
-                "MQTT" -> {mqttPanel=MqttPanel(this,body){meshcoreMessageAt=System.currentTimeMillis()};mqttPanel?.render()}
+                "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
                 "Meteo" -> WeatherPanel(this,body,{
                     var n=0
@@ -1091,7 +1080,7 @@ class MainActivity : Activity() {
                 tracker.gpsStatus+" · "+(if(tracker.heardAt>0)"Repetat de ${tracker.heardVia}" else if(tracker.publish&&tracker.verified)(if(tracker.rf)"Emisie permisă" else "Beacon permis") else if(tracker.publish)(if(tracker.rf)"Aștept TNC-ul" else "Beacon: aștept verificare") else "Fără beacon"),if(tracker.verified||tracker.status=="APRS-IS RX-only")goodStatus else attentionStatus)
         }else metric("aprs","Oprit","Tracker / TNC")
         val ss=SdrPlayback.snapshot;metric("sdr",if(ss.active)if(ss.playing)"Player activ" else "RX activ" else "Oprit",if(ss.active)"%.4f MHz • ${ss.config?.title}".format(ss.tuned/1e6) else "Recepție SDR")
-        val tcpConnected=socket?.let{it.isConnected&&!it.isClosed}==true
+        val tcpConnected=TcpSession.connected;val tcpStatus=TcpSession.status
         metric("tcp",if(tcpConnected)"Conectat" else if(tcpStatus.startsWith("Conectare"))"Conectare…" else "Neconectat",
             if(tcpConnected)tcpStatus.removePrefix("Conectat la ") else "Terminal text",if(tcpConnected)goodStatus else fg)
         val mesh=MeshHub.slots.filter{it.loaded}
@@ -1215,60 +1204,6 @@ class MainActivity : Activity() {
         override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){f(s.toString())}
         override fun afterTextChanged(s:android.text.Editable?){}
     })}
-    private fun appendLog(value:String) {
-        logs.append(value);if(logs.length>24000)logs.delete(0,logs.length-24000)
-        console?.text=logs.toString()
-        consoleScroll?.post{consoleScroll?.fullScroll(View.FOCUS_DOWN)}
-    }
-    private fun updateTcp(value:String){tcpStatus=value;tcpCaption?.text=value;refreshDashboard()}
-    private fun disconnect(){generation++;val old=socket;socket=null;runCatching{old?.close()};updateTcp("Neconectat");appendLog("\n[Deconectat]\n")}
-    private fun tcp(){
-        title("Consolă TCP","Pentru servicii TCP text; nu este client SSH, Telnet sau protocol binar.")
-        val c=card(body,"Conexiune","Folosește IP local ori Tailscale. Portul 5001 este doar un exemplu.")
-        val host=edit("IP sau hostname",tcpHost);val port=edit("Port",tcpPort).apply{inputType=InputType.TYPE_CLASS_NUMBER}
-        watch(host){tcpHost=it};watch(port){tcpPort=it};put(c,host);put(c,port)
-        tcpCaption=text(tcpStatus,14f,accent);put(c,tcpCaption!!)
-        val r=row();r.addView(button("Conectează"){connect()},LinearLayout.LayoutParams(0,-2,1f));r.addView(button("Deconectează"){disconnect()},LinearLayout.LayoutParams(0,-2,1f));put(c,r,0)
-        val delay=text("Deschide și închide 8 conexiuni, fără să trimită nimic. Nu folosi testul pe un server rtl_tcp: primește un singur client.",12f,muted)
-        put(c,button("Măsoară latența"){val h=tcpHost.trim();val p=tcpPort.toIntOrNull()
-            if(h.isBlank()||p==null||p !in 1..65535){delay.text="Adresă sau port invalid";return@button};if(measuring)return@button;measuring=true;delay.text="Măsor…"
-            Thread({val r=runCatching{NetDelay.probe(h,p){!isDestroyed}.text()}.getOrElse{"Adresa nu a fost găsită"};runOnUiThread{measuring=false;delay.text=r}},"RadioIoT-latency").apply{isDaemon=true}.start()}.apply{tag="tcp:latency"},0);put(c,delay,0)
-        val terminal=card(body,"Jurnal")
-        console=text(logs.toString(),13f,accent).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true);setPadding(dp(9),dp(8),dp(9),dp(8))}
-        consoleScroll=ScrollView(this).apply{setBackgroundColor(bg);addView(console)}
-        terminal.addView(consoleScroll,LinearLayout.LayoutParams(-1,dp(210)))
-        put(terminal,button("Golește jurnalul"){logs.setLength(0);console?.text=""})
-        val cmd=edit("Comandă (ex. get wifi.status)",command);watch(cmd){command=it};put(terminal,cmd)
-        val ending=Spinner(this).apply{adapter=TrAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("LF","CRLF","Fără terminator"));setSelection(lineEnding);onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(p:AdapterView<*>?,v:View?,pos:Int,id:Long){lineEnding=pos}
-            override fun onNothingSelected(p:AdapterView<*>?){}
-        }};put(terminal,ending)
-        put(terminal,button("Trimite comanda"){
-            val s=socket;val value=command
-            if(s==null||s.isClosed||!s.isConnected){appendLog("\n[Nu există conexiune]\n");return@button}
-            if(value.isBlank())return@button
-            val suffix=listOf("\n","\r\n","")[lineEnding]
-            appendLog("> "+value+"\n")
-            worker.execute{try{synchronized(s){s.getOutputStream().write((value+suffix).toByteArray(Charsets.UTF_8));s.getOutputStream().flush()}}catch(e:Exception){runOnUiThread{appendLog("[Eroare trimitere: ${e.message}]\n")}}}
-        },0)
-    }
-    private var measuring=false
-    private fun connect(){
-        val host=tcpHost.trim();val port=tcpPort.toIntOrNull()
-        if(host.isBlank()||port==null||port !in 1..65535){appendLog("[Adresă sau port invalid]\n");return}
-        disconnect();prefs.edit().putString("tcpHost",host).putString("tcpPort",port.toString()).apply()
-        val current=++generation;val s=Socket();socket=s;updateTcp("Conectare…")
-        LinkBook.put(this,Link("tcp","Consolă TCP • $host:$port","Consolă TCP",{tcpStatus},{socket!=null},{disconnect()},{connect()}))
-        worker.execute{
-            try{
-                s.connect(InetSocketAddress(host,port),5000)
-                runOnUiThread{if(current==generation){updateTcp("Conectat la $host:$port");appendLog("[Conectat]\n")}}
-                val reader=s.getInputStream().reader(Charsets.UTF_8);val buf=CharArray(1024)
-                while(!s.isClosed){val n=reader.read(buf);if(n<0)break;val received=String(buf,0,n);runOnUiThread{if(current==generation)appendLog(received)}}
-            }catch(e:Exception){runOnUiThread{if(current==generation)appendLog("\n[Eroare: ${e.message}]\n")}}
-            finally{runCatching{s.close()};runOnUiThread{if(current==generation){socket=null;updateTcp("Neconectat")}}}
-        }
-    }
     private fun haInventory():List<ServiceEvidence>{
         val out=mutableListOf<ServiceEvidence>()
         for(slot in 0..1){

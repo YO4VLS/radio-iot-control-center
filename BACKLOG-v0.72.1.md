@@ -1175,7 +1175,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Păstrarea formularelor, selecțiilor și conexiunilor la rotire, pliere și redimensionare. Teste JVM și rotire pe emulator.
 - [ ] Păstrarea conexiunilor din pagină la trecerea în DeX, când se schimbă densitatea, și a conexiunilor proprii din pagina APRS la rotire.
 - [ ] Probă fizică: Fold deschis și închis, tabletă, DeX cu cablu și wireless.
-- [ ] Separarea sesiunilor hardware de interfață și micșorarea MainActivity.kt.
+- [x] MQTT, DX Cluster și consola TCP separate de pagini: conexiunea continuă în alte pagini și la rotire. Teste JVM cu servere locale.
+- [ ] Separarea celorlalte sesiuni de interfață (APRS din pagină, CAT, VARA, terminalul serial) și micșorarea MainActivity.kt.
 
 ### Versiunea 0.72.1, build 78 — schimbarea căii APRS
 - [x] Urmărirea trece singură între internet și stație; cardul arată calea reală; texte clare pentru trimitere. Teste JVM și probe în emulator cu servere locale.

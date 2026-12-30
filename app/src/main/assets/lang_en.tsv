@@ -4376,7 +4376,7 @@ Poziția este folosită de alt nod	The slot is used by another node
 Conexiunea nu a putut fi schimbată	The connection could not be changed
 Reconectarea nu pornește nicio emisie.	Reconnecting starts no transmission.
 Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor.	APRS tracking, APRS radios and the VARA modem are started again only from their page.
-Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh și consola TCP.	Connections made on a page close when you leave it; exceptions: SDR, APRS tracking, mesh nodes and the TCP console.
+Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh, MQTT, DX Cluster și consola TCP.	Connections made on a page close when you leave it; exceptions: SDR, APRS tracking, mesh nodes, MQTT, DX Cluster and the TCP console.
 Semnal prea puternic pentru receptor	Signal too strong for the receiver
 Numai spectru, fără sunet	Spectrum only, no sound
 Recepție activă, sunet oprit	Receiving, sound off
@@ -4385,3 +4385,5 @@ Se aude	Playing
 Oprește sunetul	Turn the sound off
 Pornește sunetul	Turn the sound on
 Oprește recepția	Stop receiving
+Conexiunea rămâne activă și în alte pagini, cât timp aplicația este deschisă; Android o poate opri când aplicația este în fundal.	The connection stays open on other pages too, while the application is open; Android may stop it when the application is in the background.
+Sfârșit de linie	Line ending

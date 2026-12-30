@@ -723,6 +723,16 @@ class SmokeInstrumentation : Instrumentation() {
                     runOnMainSync{assertHealthy();check(host()===field&&field.text.toString()=="broker.proba"){"The page was lost when the screen turned"};check(find(viewRoot()){it.tag=="nav:Acasă"}!=null){"Menu missing after the turn"}}}
                 }finally{uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);runOnMainSync{LinkBook.drop(me)}}
                 waitForIdleSync();click("nav:Acasă");click("module:Diagnostice")}
+            // The TCP console stays connected on another page and shows there what came meanwhile.
+            run{val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"));val peer=java.util.concurrent.atomic.AtomicReference<java.net.Socket?>()
+                Thread{runCatching{peer.set(server.accept())}}.apply{isDaemon=true}.start()
+                try{click("nav:Acasă");click("module:Consolă TCP")
+                    runOnMainSync{(find(viewRoot()){it.tag=="tcp:host"} as android.widget.EditText).setText("127.0.0.1");(find(viewRoot()){it.tag=="tcp:port"} as android.widget.EditText).setText(server.localPort.toString())};click("tcp:on")
+                    waitFor("TCP console did not connect"){TcpSession.connected&&TcpSession.status.startsWith("Conectat la")&&peer.get()!=null}
+                    click("nav:Acasă");peer.get()!!.getOutputStream().apply{write("intre pagini\n".toByteArray());flush()};waitFor("TCP console closed with its page"){TcpSession.live&&"intre pagini" in TcpSession.log.toString()}
+                    click("module:Consolă TCP");runOnMainSync{check("intre pagini" in (find(viewRoot()){it.tag=="tcp:log"} as TextView).text){"Console text missing on return"};TcpSession.disconnect();check(!TcpSession.live)}
+                }finally{runCatching{peer.get()?.close()};server.close();homePrefs.edit().remove("tcpHost").remove("tcpPort").commit()}
+                click("nav:Acasă");click("module:Diagnostice")}
             // The list of connections opens over the page; one is stopped and opened again from it.
             run{var on=true;val me=Any();runOnMainSync{LinkBook.put(me,Link("smoke","Conexiune de probă","MQTT",{if(on)"Conectat" else "Deconectat"},{on},{on=false},{on=true}))}
                 click("action:links");fun row(t:String)=windows().firstNotNullOfOrNull{w->find(w){it.tag==t}}
