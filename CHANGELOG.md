@@ -4,6 +4,8 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
+- Home Assistant are sesiune și pagină proprii, în afara `MainActivity.kt`. Câmpurile și filtrul rămân pe loc când sosește un răspuns. Autentificarea OAuth2 se încheie și dacă Android a închis fereastra aplicației cât erai în browser, dar aplicația a rămas în memorie.
+- Un răspuns întârziat de la Home Assistant nu mai este folosit după ce schimbi adresa, tokenul sau te deconectezi.
 - Fold deschis, tabletă mică și ferestre de la 600 dp: cardurile stau pe două coloane, iar pe Acasă încap trei module pe rând. Până acum primeau aranjarea de telefon.
 - Tabletă ținută vertical: meniul lateral pornește restrâns la pictograme, iar titlul aplicației nu mai este tăiat. Alegerea ta pentru meniu se ține minte separat pentru ferestre sub și peste 1000 dp.
 - Setări → Aspect → „Aranjarea paginilor”: Automat, Telefon, Tabletă sau Fold, Desktop; separat pentru telefon și pentru monitor.

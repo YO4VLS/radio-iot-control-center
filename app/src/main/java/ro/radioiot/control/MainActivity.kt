@@ -27,8 +27,6 @@ import android.view.WindowInsets
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 /** Stable module IDs and defensive handling of removed/added modules. */
@@ -153,15 +151,7 @@ class MainActivity : Activity() {
     private var decodeOok=false
     private var decoderLog:TextView?=null
     private var records = JSONArray()
-    private var haSlot = 0
-    private val tokens = arrayOf("","")
-    private val oauth = arrayOfNulls<HaOAuth.Session>(2)
-    private var haPending:HaOAuth.Pending?=null
-    private var haDiscovery:HaDiscovery?=null
-    private val haData = arrayOfNulls<JSONArray>(2)
-    private val haStatus = arrayOf("Neverificat","Neverificat")
-    private val haCheckedAt = LongArray(2)
-    private val haRequest = IntArray(2)
+    private var haPanel:HaPanel?=null
     private data class ScanSummary(val count:Int,val scope:String,val at:Long)
     private var lanSummary:ScanSummary?=null
     private var bleSummary:ScanSummary?=null
@@ -358,7 +348,7 @@ class MainActivity : Activity() {
             if(intent?.getBooleanExtra("open_aprs",false)==true)screen="APRS"
             alertTarget(intent)?.let{screen=it}
             if(intent?.hasExtra("open_sat")==true){openSat(intent);screen="Sateliți și QO-100"}
-            if(intent?.data?.host=="ha-auth"){screen="Home Assistant";haStatus[haSlot]="Sesiune OAuth absentă. Reia autentificarea.";intent.data=null}
+            if(intent?.data?.host=="ha-auth"){screen="Home Assistant";val u=intent.data!!;intent.data=null;if(!HaSession.answer(u))HaSession.failed(HaSession.slot,"Sesiune OAuth absentă. Reia autentificarea.")}
             draw()
             window.decorView.post{ui.action("Poziție"){OwnPlace.first(this,ownPlace)}}
         } catch(e:Exception) {
@@ -375,7 +365,8 @@ class MainActivity : Activity() {
         if(intent.getBooleanExtra("open_sdr",false))navigate("SDR")
         alertTarget(intent)?.let{navigate(it)}
         if(intent.hasExtra("open_sat")){openSat(intent);navigate("Sateliți și QO-100")}
-        if(intent.data?.host=="ha-auth")handleHaCallback(intent.data!!)
+        // The callback is taken out of the Intent so that its code is not used again.
+        if(intent.data?.host=="ha-auth"){val u=intent.data!!;intent.data=null;if(HaSession.answer(u)){screen="Home Assistant";draw()}}
     }
     override fun onConfigurationChanged(newConfig:Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -420,7 +411,7 @@ class MainActivity : Activity() {
         dashboardHandler.removeCallbacks(dashboardTicker);dashboardMetrics.clear()
         safeClose("Acasă"){homeLive?.close()};homeLive=null;homePage=null;homeClock=null
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
-        safeClose("HA discovery"){haDiscovery?.close()};haDiscovery=null
+        safeClose("Home Assistant"){haPanel?.close()};haPanel=null
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
         safeClose("Firmware — închidere"){firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
         safeClose("SDR online"){onlinePanel?.close()};onlinePanel=null
@@ -444,13 +435,13 @@ class MainActivity : Activity() {
         safeClose("Consolă TCP"){tcpPanel?.close()};tcpPanel=null
     }
     override fun onResume() {
-        super.onResume()
+        super.onResume();HaSession.overview={refreshDashboard()}
         dashboardHandler.removeCallbacks(linkTicker);dashboardHandler.post(linkTicker)
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();meshPage?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
-        CodeScanner.close()
+        CodeScanner.close();HaSession.overview=null
         BetaWatch.foreground(this,false)
         WeatherData.flush()
         dashboardHandler.removeCallbacks(linkTicker)
@@ -473,6 +464,8 @@ class MainActivity : Activity() {
         LinkList.close();closePanels()
         // Turning into another theme or language makes the window again; the connections go on.
         if(!isChangingConfigurations){Sessions.closeAll();LinkBook.clear()}
+        // Signed out with the application, but not when Android closes the window while the browser asks for the sign-in.
+        if(isFinishing)HaSession.clear()
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -747,7 +740,7 @@ class MainActivity : Activity() {
                 "Coduri QR" -> CodesPanel(this,body,ownInventory).render()
                 "Diagnostic SDR" -> sdrDiagPanel=SdrDiagPanel(this,body,{sdrDiagBusy()},{navigate(it)}).also{it.render()}
                 "Consolă TCP" -> tcpPanel=TcpPanel(this,body).also{it.render()}
-                "Home Assistant" -> ha()
+                "Home Assistant" -> haPanel=HaPanel(this,body){draw()}.also{it.render()}
                 "USB Analyzer" -> usbPage=UsbPage(this,body,{sdrDiagBusy()},{navigate(it)},::keepUsb).also{it.render()}
                 "SDR" -> sdr()
                 "Receptoare / Decodoare" -> {audioDecoder=AudioDecoderPanel(this,body,footer,::listenOn);audioDecoder?.render()}
@@ -756,7 +749,7 @@ class MainActivity : Activity() {
                     rfPanel?.render(rfInitialTab);rfInitialTab=0
                 }
                 "Rețea" -> {
-                    networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{haInventory()})
+                    networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{HaSession.inventory()})
                     networkPanel?.render()
                 }
                 "Mesh" -> {meshPage=MeshPage(this,body,::navigate);meshPage?.render()}
@@ -785,10 +778,7 @@ class MainActivity : Activity() {
                 "MQTT" -> {mqttPanel=MqttPanel(this,body);mqttPanel?.render()}
                 "USB Serial" -> {serialPanel=UsbSerialPanel(this,body);serialPanel?.render()}
                 "Meteo" -> WeatherPanel(this,body,{
-                    var n=0
-                    for(i in 0..1){val base=runCatching{HaOAuth.origin(prefString("haUrl$i",""))}.getOrNull()?:continue
-                        val session=oauth[i]?.takeIf{it.base==base}
-                        if(tokens[i].isNotBlank()||session!=null){fetchHa(i,base,tokens[i],session);n++}}
+                    val n=HaSession.readAll{prefString("haUrl$it","")}
                     Notice.makeText(this,if(n>0)"Citire HA solicitată. Apasă Actualizează afișarea după câteva secunde." else "Configurează mai întâi Home Assistant L1/L2.",Notice.LENGTH_LONG).show()
                 },{hz->sensorPreset(hz)}).render()
                 "IoT utilitare" -> {toolsPanel=LocalToolsPanel(this,body);toolsPanel?.render()}
@@ -895,7 +885,7 @@ class MainActivity : Activity() {
         val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
         Thread{val r=runCatching{SelfCheck.run(applicationContext)};runOnUiThread{if(state.isAttachedToWindow)r.onSuccess{l->check.removeView(state);l.sortedByDescending{it.state}.forEach{i->put(check,text(i.line,14f,when(i.state){SelfCheck.State.OK->muted;SelfCheck.State.NOTE->fg;else->AppTheme.palette.danger}).apply{tag="log:check:"+i.name},4)}}.onFailure{state.text="Verificarea a eșuat: ${it.javaClass.simpleName}"}}}.start()
         ui.put(body,ui.button("Toate conexiunile"){LinkList.show(this,screen,::navigate)}.apply{tag="diag:links:open"},8)
-        DiagCenter(this,ui,{(0..1).filter{prefString("haUrl$it","").isNotBlank()}.map{i->Triple("Home Assistant ${i+1}",haData[i]?.let{HaReport.of(it)},if(haCheckedAt[i]>0&&haData[i]==null)haStatus[i] else null)}}){text,kind->resourcePanel.save(text,"istoric-radio-iot.$kind","application/json")}.render(body)
+        DiagCenter(this,ui,{(0..1).filter{prefString("haUrl$it","").isNotBlank()}.map{i->Triple("Home Assistant ${i+1}",HaSession.sites[i].data?.let{HaReport.of(it)},if(HaSession.sites[i].checkedAt>0&&HaSession.sites[i].data==null)HaSession.sites[i].status else null)}}){text,kind->resourcePanel.save(text,"istoric-radio-iot.$kind","application/json")}.render(body)
         resourcePanel.render(body)
         val events=card(body,"Evenimente")
         put(events,text("Ultimele 120 de linii: pornire, închideri, internet, USB, SDR, MeshCore, pagini web, navigare. „!” înseamnă problemă.",12f,muted))
@@ -1065,11 +1055,11 @@ class MainActivity : Activity() {
         scan("lan",lanSummary);scan("ble",bleSummary)
         metric("inventory","${records.length()} disp.","Inventar salvat")
         for(i in 0..1){
-            val result=haStatus[i]
+            val site=HaSession.sites[i];val result=site.status
             val id="ha${i+1}"
             when{
                 result.startsWith("Se citesc")->metric(id,"Se verifică…","Citire REST",attentionStatus)
-                haCheckedAt[i]>0L->metric(id,if(haData[i]!=null)"${haData[i]!!.length()} entități" else "Citire eșuată","Ultima verificare · ${checkedTime(haCheckedAt[i])}",if(haData[i]==null)attentionStatus else fg)
+                site.checkedAt>0L->metric(id,if(site.data!=null)"${site.data!!.length()} entități" else "Citire eșuată","Ultima verificare · ${checkedTime(site.checkedAt)}",if(site.data==null)attentionStatus else fg)
                 prefString("haUrl$i","").isBlank()->metric(id,"Neconfigurat","Apasă pentru configurare")
                 else->metric(id,"Neverificat","Apasă pentru citire REST")
             }
@@ -1108,7 +1098,7 @@ class MainActivity : Activity() {
         val aprs=AprsTrackerState.active;live.show("APRS",if(aprs)v("aprs")+" • "+AprsTrackerState.gpsStatus else "Oprit",if(aprs)goodStatus else muted)
         live.show("RF Analyzer",listOf(v("wifi"),d("wifi").takeIf{"dBm" in it}.orEmpty(),bleSummary?.let{"${it.count} Bluetooth"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" • "))
         val ph=phoneAddress;live.show("Rețea",listOfNotNull(if(ph?.ip==null)"Fără rețea" else "IP telefon: ${ph.ip}"+(if(ph.kind=="date mobile")" (date mobile)" else ""),ph?.vpn?.let{"VPN: $it"},lanSummary?.let{"${it.count} dispozitive"}).joinToString("\n"),if(ph?.ip==null)muted else fg)
-        val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(haData[i]?.let{"${it.length()} entități"}?:if(haCheckedAt[i]>0)"citire eșuată" else "neverificat")}
+        val ha=(0..1).mapNotNull{i->if(prefString("haUrl$i","").isBlank())null else "L${i+1}: "+(HaSession.sites[i].data?.let{"${it.length()} entități"}?:if(HaSession.sites[i].checkedAt>0)"citire eșuată" else "neverificat")}
         live.show("Home Assistant",ha.joinToString(" • ").ifBlank{"Neconfigurat"},if(ha.isEmpty())muted else fg)
         live.show("Consolă TCP",v("tcp"),if(v("tcp")=="Conectat")goodStatus else muted)
         live.show("MeshCore Companion",if(meshcoreMessageAt>0)"Ultimul mesaj ${checkedTime(meshcoreMessageAt)}" else "")
@@ -1117,7 +1107,7 @@ class MainActivity : Activity() {
         live.show("Emisie HackRF",if(hack)"HackRF conectat" else "HackRF neconectat",if(hack)goodStatus else muted)
     }
     private fun openRf(tab:Int){rfInitialTab=tab;navigate("RF Analyzer")}
-    private fun openHa(slot:Int){haSlot=slot;navigate("Home Assistant")}
+    private fun openHa(slot:Int){HaSession.slot=slot;navigate("Home Assistant")}
     /** Closing asks first; firmware and card writing are named, because stopping them can leave a device unusable. */
     private fun exitApp() = AppExit.ask(this,
         writing = { firmwarePanel?.working == true || sdImagePanel?.working == true },
@@ -1206,132 +1196,6 @@ class MainActivity : Activity() {
         override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){f(s.toString())}
         override fun afterTextChanged(s:android.text.Editable?){}
     })}
-    private fun haInventory():List<ServiceEvidence>{
-        val out=mutableListOf<ServiceEvidence>()
-        for(slot in 0..1){
-            val data=haData[slot]?:continue
-            for(i in 0 until data.length()){
-                val j=data.optJSONObject(i)?:continue;val id=j.optString("entity_id")
-                val at=j.optJSONObject("attributes")?:continue
-                val ip=at.optString("ip").ifBlank{at.optString("ip_address")}
-                if(LanDiscovery.ipValue(ip)==null)continue
-                val domain=id.substringBefore('.')
-                val name=at.optString("host_name").ifBlank{at.optString("friendly_name",id)}
-                val mac=at.optString("mac").ifBlank{at.optString("mac_address")}
-                val unit=at.optString("unit_of_measurement")
-                val value=j.optString("state")
-                val metric=when(at.optString("device_class")){
-                    "power"->"Putere";"energy"->"Energie";"voltage"->"Tensiune";"current"->"Curent";"temperature"->"Temperatură";"humidity"->"Umiditate";"pressure"->"Presiune";else->""
-                }
-                val metrics=if(metric.isNotBlank()&&value.toDoubleOrNull()?.isFinite()==true&&unit.isNotBlank()) mapOf("HA L${slot+1} • $metric • $name" to "$value $unit") else emptyMap()
-                if(domain!="device_tracker"&&metrics.isEmpty())continue
-                out.add(ServiceEvidence(ip,"Router inventory",name,"Date HA L${slot+1} cache • ${j.optString("last_updated")} • $value",manufacturer=at.optString("manufacturer"),model=at.optString("model"),hostName=if(domain=="device_tracker")name else "",mac=mac,metrics=metrics))
-            }
-        }
-        // Identical subnets at two sites: conflicting names/MACs not merged blindly.
-        return out.groupBy{it.ip}.values.filter{rows->rows.map{it.detail.substringBefore(" cache")}.distinct().size==1&&rows.mapNotNull{NetworkIdentity.mac(it.mac)}.distinct().size<=1}.flatten()
-    }
-    private fun controlHa(slot:Int,base:String,id:String,on:Boolean){
-        val domain=id.substringBefore('.')
-        if(domain !in setOf("light","switch","fan","input_boolean")||!id.matches(Regex("[a-z_]+\\.[a-z0-9_]+")))return
-        val session=oauth[slot]?.takeIf{it.base==base};val manual=tokens[slot]
-        if(session==null&&manual.isBlank()){Notice.makeText(this,"Autentifică Home Assistant.",Notice.LENGTH_LONG).show();return}
-        TrDialog(this).setTitle(if(on)"Pornești dispozitivul?" else "Oprești dispozitivul?").setMessage("Locația ${slot+1}: $id. Verifică dacă acțiunea este sigură.").setNegativeButton("Renunță",null).setPositiveButton("Confirmă"){_,_->
-            worker.execute{
-                val result=runCatching{
-                    val current=session?.let{if(it.expiresAt-System.currentTimeMillis()<30000)HaOAuth.refresh(it)else it}
-                    val token=current?.access?:manual
-                    val c=URL(base+"/api/services/"+domain+"/"+if(on)"turn_on" else "turn_off").openConnection() as HttpURLConnection
-                    try{c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=6000;c.readTimeout=8000;c.doOutput=true;c.setRequestProperty("Authorization","Bearer $token");c.setRequestProperty("Content-Type","application/json")
-                        c.outputStream.use{it.write(org.json.JSONObject().put("entity_id",id).toString().toByteArray())};require(c.responseCode in 200..299){"HTTP ${c.responseCode}"};current
-                    }finally{c.disconnect()}
-                }
-                runOnUiThread{
-                    if(result.isSuccess&&screen=="Home Assistant"&&haSlot==slot&&prefString("haUrl$slot","").trimEnd('/')==base){val current=result.getOrNull();if(current!=null)oauth[slot]=current;fetchHa(slot,base,manual,current)}
-                    else Notice.makeText(this,if(result.isSuccess)"Comandă acceptată de HA; verifică starea." else "Comanda HA a eșuat.",Notice.LENGTH_LONG).show()
-                }
-            }
-        }.show()
-    }
-    private fun ha(){
-        title("Home Assistant","Două locații • OAuth sau token manual • citire REST la cerere.")
-        val r=row();(0..1).forEach{i->r.addView(button(if(haSlot==i)"● Locația ${i+1}" else "Locația ${i+1}"){haSlot=i;draw()},LinearLayout.LayoutParams(0,-2,1f))};put(body,r)
-        val slot=haSlot
-        val c=card(body,"Locația ${slot+1}",haStatus[slot])
-        val url=edit("URL LAN sau Tailscale (HTTP/HTTPS)",prefString("haUrl$slot",""))
-        val token=edit("Token manual alternativ (doar în memorie)",tokens[slot],true)
-        fun invalidateHa(){haRequest[slot]++;haStatus[slot]="Neverificat";haCheckedAt[slot]=0;haData[slot]=null;oauth[slot]=null;if(haPending?.slot==slot)haPending=null}
-        watch(url){prefs.edit().putString("haUrl$slot",it).apply();tokens[slot]="";if(token.text.isNotEmpty())token.setText("");invalidateHa()}
-        watch(token){tokens[slot]=it;invalidateHa()}
-        put(c,url)
-        val discovered=col();put(c,discovered)
-        val discoveryStatus=text("Descoperire mDNS numai pe LAN; pentru Tailscale introdu adresa manual.",12f,muted);put(c,discoveryStatus)
-        put(c,button("Descoperă Home Assistant în LAN"){
-            haDiscovery?.close();discovered.removeAllViews();discoveryStatus.text="Caut servicii mDNS…"
-            haDiscovery=HaDiscovery(this,{name,address->put(discovered,button("$name • $address"){url.setText(address)})},{discoveryStatus.text="Descoperire încheiată. Verifică adresa și HTTPS înainte de conectare."}).also{it.start()}
-        })
-        fun withOrigin(action:(String)->Unit){
-            val u=runCatching{HaOAuth.origin(url.text.toString())}.getOrElse{url.error="Adresă HTTP(S) invalidă";return}
-            if(u.startsWith("http://"))TrDialog(this).setTitle("Conexiune HTTP").setMessage("Datele de autentificare nu sunt criptate la nivel HTTP. Folosește doar o rețea privată de încredere sau Tailscale.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->action(u)}.show()else action(u)
-        }
-        put(c,text(if(oauth[slot]!=null)"Autorizat OAuth în sesiunea curentă" else "Autentificare OAuth2 în browser",15f,accent,true))
-        put(c,button("Conectează prin OAuth2") {withOrigin{u->
-            val p=HaOAuth.pending(slot,u,packageName);haPending=p
-            try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,HaOAuth.authorize(p)))}catch(e:Exception){haPending=null;haStatus[slot]="Browser indisponibil";draw()}
-        }})
-        put(c,button("Deconectează local OAuth / token") {tokens[slot]="";invalidateHa();draw()})
-        put(c,token);put(c,text("OAuth folosește browserul, state și PKCE S256. Tokenurile sunt ținute în memorie, iar refresh-ul se face la citire. Deconectarea locală nu revocă sesiunea din HA; revocă accesul din profilul HA dacă este necesar.",12f,muted))
-        put(c,button("Citește entitățile"){withOrigin{u->
-            val t=token.text.toString().trim();val session=oauth[slot]?.takeIf{it.base==u}
-            if(t.isEmpty()&&session==null){token.error="Conectează OAuth sau introdu tokenul"}else fetchHa(slot,u,t,session)
-        }})
-        val data=haData[slot] ?: return
-        val search=edit("Filtrează entități");put(body,search)
-        val list=col();put(body,list,0)
-        fun filter(q:String){list.removeAllViews();var shown=0;var matches=0
-            for(i in 0 until data.length()){val d=data.optJSONObject(i)?:continue;val id=d.optString("entity_id");val n=d.optJSONObject("attributes")?.optString("friendly_name",id)?:id;val state=d.optString("state");val unit=d.optJSONObject("attributes")?.optString("unit_of_measurement")?:""
-                if(!(n+" "+id+" "+state).contains(q,ignoreCase=true))continue;matches++;if(shown>=120)continue;shown++
-                val item=card(list,n,id);put(item,text("$state $unit",20f,accent,true),0)
-                if(id.substringBefore('.') in setOf("switch","light","fan","input_boolean")&&state in setOf("on","off")){
-                    put(item,button(if(state=="on")"Oprește" else "Pornește"){withOrigin{base->controlHa(slot,base,id,state=="off")}})
-                }
-            };put(list,text("$shown din $matches rezultate • filtrează pentru a vedea altele",12f,muted))}
-        filter("");watch(search){filter(it)}
-    }
-    private fun handleHaCallback(uri:android.net.Uri){
-        // Clear the callback Intent so its authorization code is not reused.
-        intent.data=null
-        val p=haPending?:return
-        val code=runCatching{HaOAuth.callback(p,uri)}.getOrElse{return}
-        haPending=null;val slot=p.slot;haSlot=slot;screen="Home Assistant"
-        val request=++haRequest[slot];haStatus[slot]="Autorizare OAuth…";draw()
-        worker.execute{
-            try{val session=HaOAuth.exchange(p,code)
-                runOnUiThread{if(request==haRequest[slot]){tokens[slot]="";oauth[slot]=session;haStatus[slot]="OAuth conectat";fetchHa(slot,p.base,"",session)}}
-            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haStatus[slot]="Autorizare eșuată. Verifică serverul și clientul OAuth.";if(screen=="Home Assistant"&&haSlot==slot)draw()}}}
-        }
-    }
-    private fun fetchHa(slot:Int,base:String,token:String,session:HaOAuth.Session?=null){
-        val u=URL(HaOAuth.origin(base)+"/api/states")
-        val request=++haRequest[slot];haStatus[slot]="Se citesc entitățile…";haData[slot]=null;if(screen=="Home Assistant"&&haSlot==slot)draw()
-        worker.execute{
-            try{
-                var current=session
-                if(current!=null&&current.expiresAt-System.currentTimeMillis()<30000)current=HaOAuth.refresh(current)
-                fun read(t:String):Pair<Int,JSONArray?>{
-                    val c=u.openConnection() as HttpURLConnection
-                    try{c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=8000;c.readTimeout=12000;c.setRequestProperty("Authorization","Bearer $t");c.setRequestProperty("Accept","application/json")
-                        val status=c.responseCode;return status to if(status==200)JSONArray(c.inputStream.bufferedReader().use{it.readText()})else null
-                    }finally{c.disconnect()}
-                }
-                var result=read(current?.access?:token)
-                if(result.first==401&&current!=null){current=HaOAuth.refresh(current);result=read(current.access)}
-                val data=result.second?:error("HTTP ${result.first}")
-                val updated=current
-                runOnUiThread{if(request==haRequest[slot]){if(updated!=null)oauth[slot]=updated;haData[slot]=data;WeatherData.ha(slot,data);haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="${data.length()} entități citite";if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}
-            }catch(e:Exception){runOnUiThread{if(request==haRequest[slot]){haData[slot]=null;haCheckedAt[slot]=System.currentTimeMillis();haStatus[slot]="Citirea a eșuat. "+HaReport.fault(e);if(screen=="Home Assistant"&&haSlot==slot)draw()else refreshDashboard()}}}
-        }
-    }
     private fun keepUsb(d:android.hardware.usb.UsbDevice){val id="%04X:%04X".format(d.vendorId,d.productId);offerInventory(d.productName?:"USB $id","USB","USB $id",d.manufacturerName?:"")}
     private fun stopLocalSdr(){
         sdrGeneration++;txToken++;txActive=false;sdrDemo=false;sdrIsSweep=false;sdrHandler.removeCallbacksAndMessages(null)
