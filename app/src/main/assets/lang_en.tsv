@@ -4437,3 +4437,30 @@ Urmărire: {}	Tracking: {}
 Pachetele sosesc prin receptorul SDR.	Packets arrive through the SDR receiver.
 Nu ascultă nimic acum. Pornește urmărirea din pagina APRS sau decodarea APRS din SDR.	Nothing is listening now. Start tracking on the APRS page or APRS decoding in SDR.
 Locația nu este permisă.	Location is not allowed.
+Cardurile se așază pe 2–3 coloane când au loc, iar meniul lateral se poate restrânge.\n\nF1 arată tastele și le poți schimba. Un fișier tras din altă fereastră se deschide după ce confirmi.	The cards are arranged in 2–3 columns when they fit, and the side menu can be collapsed.\n\nF1 shows the keys and you can change them. A file dragged from another window opens after you confirm.
+Atinge o comandă ca să îi schimbi tasta.	Tap a command to change its key.
+Spațiu: {}	Workspace: {}
+Grupul {}	Group {}
+fără tastă	no key
+Adaugă o scurtătură	Add a shortcut
+Tastele inițiale	Original keys
+Ce deschide scurtătura?	What does the shortcut open?
+Apasă Ctrl și o literă sau o cifră. Poți adăuga Shift.	Press Ctrl and a letter or a digit. You can add Shift.
+Fără tastă	No key
+Tasta aceasta este folosită la scris sau nu se poate alege. Încearcă alta.	This key is used for typing or cannot be chosen. Try another.
+{} nu mai deschide „{}”.	{} no longer opens "{}".
+Sunet pentru decodoare	Sound for the decoders
+Locuri pentru harta radio	Places for the radio map
+Legături în jurnalul QSO (ADIF)	Contacts for the QSO log (ADIF)
+Lista de sateliți; o înlocuiește pe cea de acum	Satellite list; it replaces the current one
+Canale CHIRP; înlocuiesc planul de acum	CHIRP channels; they replace the current plan
+Backup de canale pentru UV-K5	Channel backup for UV-K5
+Firmware RAW pentru UV-K5, numai verificare	RAW firmware for UV-K5, check only
+Firmware ESP, numai verificare	ESP firmware, check only
+Imagine pentru card, numai verificare	Card image, check only
+Copie de siguranță a aplicației	Backup of the application
+Fișier nerecunoscut	Unknown file
+Nicio pagină nu deschide „{}”. Se primesc: {}.	No page opens "{}". Accepted: {}.
+Deschizi „{}”?	Open "{}"?
+Se deschide numai primul fișier.	Only the first file is opened.
+O scriere sau o emisie este în curs. Trage fișierul după ce se termină.	A write or a transmission is in progress. Drag the file after it ends.

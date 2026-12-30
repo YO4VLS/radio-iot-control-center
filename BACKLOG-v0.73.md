@@ -1172,7 +1172,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă fizică a panoului: nod MeshCore prin Bluetooth și USB, APRS prin SDR cu pagina APRS închisă, hartă cu locația telefonului.
 - [ ] Conexiunile proprii ale paginii APRS și Meshtastic ca pagină completă în panoul alăturat.
 - [x] File în panoul alăturat, până la patru module, și ecran complet. Teste JVM și probă pe emulator.
-- [ ] Al treilea panou, tragere de fișiere, selecție multiplă și scurtături personalizabile.
+- [x] Fișiere trase din altă fereastră, cu întrebare înainte de deschidere, și scurtături Ctrl personalizabile. Teste JVM; probă pe emulator numai pentru scurtături.
+- [ ] Probă fizică: fișier tras din My Files în DeX și în ecran împărțit; scurtături cu tastatură reală.
+- [ ] Al treilea panou și selecție multiplă; imagini sau WAV trase în pagina de emisie.
 - [ ] Probă fizică: DeX cu cablu și wireless, 1920×1080 și 2560×1440, mouse, tastatură și touch; un Android care nu este Samsung.
 
 ### Versiunea 0.73.0, build 79 — interfață adaptivă și manager de conexiuni
