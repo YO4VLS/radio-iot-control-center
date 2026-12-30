@@ -3,6 +3,9 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.75.0] — build 81
+- Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.
 - Stații la distanță: starea stației Yaesu și a stației Xiegu, actualizată continuu — frecvență, mod, nivelul semnalului, recepție sau emisie, plus SWR în emisie când stația îl raportează. Merge prin rigctld sau direct prin cablu USB (FT-817/818/857/897, FT-991/991A și alte Yaesu cu comenzi text, X6100, X6200, G90). Numai citire: orice altă comandă este oprită înainte de cablu. Cele două stații se urmăresc simultan, rămân în lista conexiunilor când pleci din pagină și se reconectează singure. Neverificat pe stații reale. [Detalii și surse](docs/RIG-STATE-075.md)
 - Stații la distanță: poți schimba frecvența și modul stației urmărite, după ce bifezi acordul pentru legătura respectivă. Comanda se trimite o singură dată, apoi aplicația recitește stația și spune dacă a preluat setarea. Nimic nu se schimbă cât timp stația emite, iar emisia nu poate fi pornită de aici. Neverificat pe stații reale.
 - Stații la distanță: sunetul recepționat de stație se aude prin cablul USB, în difuzor sau căști, cu pauză și oprire din bara playerului. Aplicația verifică traseul înainte de primul sunet și îl oprește dacă Android l-ar trimite înapoi în stație. Neverificat pe stații reale.
