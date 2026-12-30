@@ -762,6 +762,15 @@ class SmokeInstrumentation : Instrumentation() {
                 click("module:Meteo");val whole=run{var v:android.view.View?=null;runOnMainSync{v=find(viewRoot()){it is CardLayout}};v!!};click("action:full");runOnMainSync{check(part("nav:Setări")==null&&part("action:sidebar")==null&&whole.isAttachedToWindow&&name()=="Consolă TCP"){"Full screen"}}
                 runOnMainSync{@Suppress("DEPRECATION")a.onBackPressed()};waitForIdleSync();runOnMainSync{check(part("nav:Setări")!=null&&whole.isAttachedToWindow){"Back did not leave full screen in the same page"}};click("nav:Acasă")
                 for(w in SideLayout.workspaces){menu("side:space:${w.id}");runOnMainSync{assertHealthy();check(name()==w.side&&w.sides.drop(1).all{part("side:tab:$it")!=null}){"Workspace ${w.id}: ${name()}"}}}
+                // A key chosen by the owner opens a module; the usual one that lost its key no longer answers. The list is shown and closes.
+                fun ctrl(code:Int,shift:Int=0)=run{var r=false;runOnMainSync{r=a.onKeyShortcut(code,android.view.KeyEvent(0,0,0,code,0,android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON or shift))};waitForIdleSync();r}
+                try{runOnMainSync{a.onKeyDown(android.view.KeyEvent.KEYCODE_F1,android.view.KeyEvent(0,android.view.KeyEvent.KEYCODE_F1))};waitFor("Key list"){windows().any{w->find(w){it.tag=="keys:search"}!=null}}
+                    runOnMainSync{windows().firstNotNullOf{w->find(w){it.tag=="keys:side"}}.performClick()};waitFor("Key question"){windows().any{w->find(w){it.tag=="keys:note"}!=null}}
+                    val t=android.os.SystemClock.uptimeMillis();runOnMainSync{windows().first{w->find(w){it.tag=="keys:note"}!=null}.dispatchKeyEvent(android.view.KeyEvent(t,t,0,android.view.KeyEvent.KEYCODE_K,0,android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON))}
+                    waitFor("New key not kept"){homePrefs.getString(Shortcuts.PREF,null)=="side=${android.view.KeyEvent.KEYCODE_K}"}
+                    val shown=part("side:pane")!=null;check(ctrl(android.view.KeyEvent.KEYCODE_K)){"New key not used"};runOnMainSync{check((part("side:pane")!=null)!=shown){"New key did nothing"}};check(!ctrl(android.view.KeyEvent.KEYCODE_D)){"Old key still used"};ctrl(android.view.KeyEvent.KEYCODE_K)
+                    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitFor("Key list not closed"){windows().none{w->find(w){it.tag=="keys:list"}!=null}}
+                }finally{homePrefs.edit().remove(Shortcuts.PREF).commit()}
                 // APRS beside a page shows what the receiver heard while the APRS page is closed, and opens that page at the station.
                 click("side:close");click("nav:Acasă");click("module:Meteo");menu("side:pick:APRS")
                 val heard=AprsPacket("N0CALL-11","APRS",emptyList(),"!4430.00N/02606.00E>proba")

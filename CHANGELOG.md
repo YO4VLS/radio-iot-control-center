@@ -3,6 +3,8 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- Fișiere trase din altă fereastră (DeX, ecran împărțit): aplicația întreabă unde le deschide, apoi le citește ca și cum le-ai fi ales din pagina respectivă. Sunete pentru decodoare, locuri pentru hartă, ADIF, liste de sateliți, canale CHIRP, backup și firmware numai pentru verificare, copia aplicației. Tragerea nu scrie nimic într-un aparat și este refuzată în timpul unei scrieri sau emisii. Neverificat pe DeX real.
+- Taste schimbabile: F1 arată comenzile cu Ctrl; atinge una ca să îi pui altă tastă sau adaugă o scurtătură pentru orice modul sau spațiu de lucru. Combinațiile folosite la scris rămân ale câmpurilor de text.
 - Panou alăturat pe ferestre late (DeX, tabletă orizontală): deschide un al doilea modul lângă pagina curentă și îl păstrează când schimbi pagina. Disponibile: Stare (conexiuni și stații APRS auzite), Home Assistant, MQTT, terminal serial, consola TCP și căutarea unui indicativ. Lățimea se schimbă trăgând bara dintre ele sau cu săgețile.
 - Panou alăturat: APRS, Hartă radio, Mesh și MeshCore Companion. APRS arată harta, stațiile și mesajele primite, fără să se conecteze și fără să emită; o atingere deschide pagina APRS. În panou nodurile mesh nu se conectează singure. Trimiterea unui mesaj MeshCore rămâne la apăsarea ta. Neverificat cu noduri sau stații reale.
 - Pachetele APRS decodate de receptorul SDR intră în istoric și cu pagina APRS închisă. Confirmările automate nu s-au schimbat.

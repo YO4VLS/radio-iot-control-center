@@ -379,7 +379,7 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig:Configuration) {
         super.onConfigurationChanged(newConfig)
         val was=drawnFor;val now=windowFacts()
-        val work=firmwarePanel?.working==true||sdImagePanel?.working==true||radioManagerPanel?.working==true||DiskJob.writing||txPanel?.transmitting==true
+        val work=busyWriting
         val step=if(was==null)PageKeep.Step.ALL else PageKeep.step(screen,!module(screen),was.style!=now.style,was.shape!=now.shape,was.size!=now.size,work)
         if(step!=PageKeep.Step.NOTHING)AppLog.event(this,"FEREASTRĂ","$screen: ${now.size} • ${if(step==PageKeep.Step.ALL)"pagină refăcută" else "pagină păstrată"}")
         when(step){
@@ -510,8 +510,32 @@ class MainActivity : Activity() {
         }
         return true
     }
-    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + D" to "Deschide sau închide panoul alăturat","F11" to "Ecran complet","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
-    private fun showKeys(){TrDialog(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
+    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","F11" to "Ecran complet","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
+    private var shortcuts:Map<String,Shortcuts.Press>?=null
+    private fun shortcutKnown(id:String)=if(id.startsWith(Shortcuts.MODULE))module(id.removePrefix(Shortcuts.MODULE)) else id.startsWith(Shortcuts.SPACE)&&SideLayout.workspaces.any{it.id==id.removePrefix(Shortcuts.SPACE)}
+    private fun shortcutMap()=shortcuts?:Shortcuts.read(prefs.getString(Shortcuts.PREF,null),::shortcutKnown).also{shortcuts=it}
+    private fun showKeys(){ShortcutList(this,keys,groups.map{it.name},groups.flatMap{it.modules}.map{it.name},::shortcutMap){m->prefs.edit().apply{if(m==null)remove(Shortcuts.PREF) else putString(Shortcuts.PREF,Shortcuts.store(m))}.apply();shortcuts=null}.show()}
+    /** False when the command has no meaning in this window. */
+    private fun shortcut(id:String):Boolean{
+        when{
+            id=="search"->searchModules();id=="home"->navigate("Acasă");id=="settings"->navigate("Setări")
+            id=="menu"->if(wide)toggleSidebar() else return false
+            id=="side"->if(wide&&SideLayout.fits(areaDp)){if(sideShown!=null)setSide(null) else setSide(prefs.getString("sideLast",null)?.takeIf{it!=screen}?:SideLayout.STATE)} else return false
+            id.startsWith("group:")->navigate(groupPage(groups.getOrNull(id.removePrefix("group:").toIntOrNull()?:-1)?:return false))
+            id.startsWith(Shortcuts.MODULE)->navigate(id.removePrefix(Shortcuts.MODULE))
+            id.startsWith(Shortcuts.SPACE)->{val w=SideLayout.workspaces.firstOrNull{it.id==id.removePrefix(Shortcuts.SPACE)};if(w==null||!wide||!SideLayout.fits(areaDp))return false;useWorkspace(w)}
+            else->return false
+        };return true
+    }
+    /** A file or an image is being written, or the application transmits. */
+    private val busyWriting get()=firmwarePanel?.working==true||sdImagePanel?.working==true||radioManagerPanel?.working==true||DiskJob.writing||txPanel?.transmitting==true
+    private fun dropped(u:android.net.Uri){
+        if(busyWriting){Notice.makeText(this,"O scriere sau o emisie este în curs. Trage fișierul după ce se termină.",Notice.LENGTH_LONG).show();return}
+        FileDrop.ask(this,FileDrop.name(this,u),listOfNotNull(screen,sideShown)){g->
+            if(busyWriting)return@ask
+            AppLog.event(this,"FIȘIER","tras în ${g.module}");if(screen!=g.module&&sideShown!=g.module)navigate(g.module)
+            onActivityResult(g.code,RESULT_OK,android.content.Intent().setData(u))}
+    }
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun shape(color:Int, radius:Int=16) = ui.shape(color,radius)
@@ -640,14 +664,7 @@ class MainActivity : Activity() {
     /** Ctrl shortcuts for DeX and tablets with a keyboard; focused text fields keep their own shortcuts. */
     override fun onKeyShortcut(keyCode:Int,event:KeyEvent):Boolean {
         if(event.isCtrlPressed&&!event.isAltPressed){
-            when(keyCode){
-                KeyEvent.KEYCODE_F->{searchModules();return true}
-                KeyEvent.KEYCODE_H->{navigate("Acasă");return true}
-                KeyEvent.KEYCODE_COMMA->{navigate("Setări");return true}
-                KeyEvent.KEYCODE_D->if(wide&&SideLayout.fits(areaDp)){if(sideShown!=null)setSide(null) else setSide(prefs.getString("sideLast",null)?.takeIf{it!=screen}?:SideLayout.STATE);return true}
-                KeyEvent.KEYCODE_B->if(wide){toggleSidebar();return true}
-                in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4->{navigate(groupPage(groups[keyCode-KeyEvent.KEYCODE_1]));return true}
-            }
+            Shortcuts.find(shortcutMap(),keyCode,event.isShiftPressed)?.let{if(shortcut(it))return true}
         }
         return super.onKeyShortcut(keyCode,event)
     }
@@ -735,7 +752,7 @@ class MainActivity : Activity() {
         drawnFor=windowFacts();placeSide()
         // The title of the window and of its entry in the task bar.
         title=if(screen=="Acasă")"Radio & IoT" else "$screen · Radio & IoT"
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
+        val root=DropRoot(this,accent,::dropped).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
         if(android.os.Build.VERSION.SDK_INT>=30) {
             window.setDecorFitsSystemWindows(false)
             root.setOnApplyWindowInsetsListener { v,i ->
