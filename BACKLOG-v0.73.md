@@ -1165,6 +1165,13 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
 
+### În lucru pentru 0.74 — spațiu de lucru DeX
+- [x] Panou alăturat cu lățime reglabilă, păstrat la schimbarea paginii: Stare, Home Assistant, MQTT, USB Serial, Consolă TCP, Caută indicativ. Teste JVM și probă pe emulator.
+- [x] Spații de lucru Radio, Programare, Laborator RF, Casă inteligentă, Diagnostic, cu aranjare păstrată și revenire la cea inițială.
+- [ ] Module cu hardware propriu în panoul alăturat (APRS, hartă, MeshCore), după separarea sesiunilor lor de pagină.
+- [ ] Taburi, ecran complet, al treilea panou, tragere de fișiere, selecție multiplă și scurtături personalizabile.
+- [ ] Probă fizică: DeX cu cablu și wireless, 1920×1080 și 2560×1440, mouse, tastatură și touch; un Android care nu este Samsung.
+
 ### Versiunea 0.73.0, build 79 — interfață adaptivă și manager de conexiuni
 - [ ] Instalare semnată peste 0.72.1 și toate [probele fizice](docs/PROBE-073.md).
 - [x] Evidență comună a aparatelor USB și Bluetooth deschise, cu refuz explicat în locul preluării forțate. Teste JVM.

@@ -3,6 +3,10 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- Panou alăturat pe ferestre late (DeX, tabletă orizontală): deschide un al doilea modul lângă pagina curentă și îl păstrează când schimbi pagina. Disponibile: Stare (conexiuni și stații APRS auzite), Home Assistant, MQTT, terminal serial, consola TCP și căutarea unui indicativ. Lățimea se schimbă trăgând bara dintre ele sau cu săgețile.
+- SDR și APRS: când panoul lasă paginii mai puțin de 760 dp, graficul sau harta stă deasupra comenzilor, nu lângă ele.
+- Spații de lucru: Radio, Programare, Laborator RF, Casă inteligentă și Diagnostic. Fiecare deschide o pagină și un modul alături; aranjarea ta se poate păstra și reveni la cea inițială. Niciun spațiu nu pornește conexiuni sau emisie. Neverificat pe DeX real.
+- Clic dreapta în meniul lateral → „Deschide alături”; Ctrl + D deschide sau închide panoul.
 
 ## [0.73.0] — build 79
 - Lansare experimentală pentru interfață adaptivă și manager comun de conexiuni. Pachetul Android și preferințele se păstrează. Pagina SDR rămâne organizată ca până acum. [Probele pe aparate reale](docs/PROBE-073.md) rămân deschise.

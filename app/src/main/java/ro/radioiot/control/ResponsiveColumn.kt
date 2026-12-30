@@ -127,7 +127,7 @@ class CardLayout(context: Context) : ResponsiveColumn(context) {
     private val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
     private fun unit(n: Int) = n * resources.displayMetrics.density * AppTheme.scale / 100f
     private val store get() = context.getSharedPreferences("card_fold", Context.MODE_PRIVATE)
-    private val key get() = AppLog.screen + "|" + title?.text
+    private val key get() = (generateSequence(parent) { it.parent }.filterIsInstance<PaneBody>().firstOrNull()?.page ?: AppLog.screen) + "|" + title?.text
     fun foldBy(t: TextView) { title = t; t.minHeight = unit(36).toInt(); t.gravity = android.view.Gravity.CENTER_VERTICAL; t.setPadding(t.paddingLeft, t.paddingTop, unit(36).toInt(), t.paddingBottom); t.isClickable = true; t.isFocusable = true
         t.setOnClickListener { if (foldable) fold(!folded) } }
     /** Remembered for this page and title; an open card leaves nothing behind. */

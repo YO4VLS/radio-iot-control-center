@@ -21,10 +21,9 @@ object LinkList {
     fun count(c: Context) = LinkBook.rows(standing(c)).count { it.on }
     fun caption(n: Int) = if (n == 1) "o conexiune" else "$n conexiuni"
 
-    fun show(a: Activity, page: String, navigate: (String) -> Unit) { if (window?.isShowing == true) return
-        val ui = PanelUi(a); val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8)); tag = "links:list" }
-        val d = TrDialog(a).setTitle("Conexiuni").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); window = d
-        var drawn = ""
+    /** The connections with their buttons, for the window and for the panel beside a page. */
+    class Rows(private val a: Activity, private val box: android.widget.LinearLayout, private val page: String, private val open: (String) -> Unit) {
+        private val ui = PanelUi(a); private var drawn = ""
         fun draw() { val rows = LinkBook.rows(standing(a)); val used = DeviceUse.all(); val texts = rows.map { it.link.state() }
             // Built again only when something differs, so that a button is not replaced under the finger.
             val key = rows.mapIndexed { i, r -> "${r.link.id}${r.link.name}${r.on}${texts[i]}" }.toString() + used.map { it.key + it.owner }; if (key == drawn) return; drawn = key
@@ -34,11 +33,18 @@ object LinkList {
                 val buttons = ArrayList<android.view.View>()
                 if (r.on) buttons += ui.button("Oprește") { act("oprire") { LinkBook.stop(standing(a), l) } }.apply { tag = "links:stop:${l.id}" }
                 else buttons += ui.button("Reconectează", ButtonKind.PRIMARY) { act("reconectare") { LinkBook.again(standing(a), l) } }.apply { tag = "links:again:${l.id}" }
-                if (l.page != page) buttons += ui.button("Deschide pagina") { d.dismiss(); navigate(l.page) }
+                if (l.page != page) buttons += ui.button("Deschide pagina") { open(l.page) }
                 ui.rows(box, buttons, 2) }
-            if (used.isNotEmpty()) { ui.put(box, ui.text("Aparate deschise", 14f, true), 2); used.forEach { ui.put(box, ui.text((if (it.key.startsWith("usb:")) "USB" else "Bluetooth") + " • " + it.owner, 13.5f), 2) } }
-            ui.put(box, ui.text("Reconectarea nu pornește nicio emisie. Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor. Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh, MQTT, DX Cluster, redarea audio, terminalul serial și consola TCP.", 12f), 4) }
-        val tick = object : Runnable { override fun run() { draw(); main.postDelayed(this, 1000) } }
+            if (used.isNotEmpty()) { ui.put(box, ui.text("Aparate deschise", 14f, true), 2); used.forEach { ui.put(box, ui.text((if (it.key.startsWith("usb:")) "USB" else "Bluetooth") + " • " + it.owner, 13.5f), 2) } } }
+    }
+
+    fun show(a: Activity, page: String, navigate: (String) -> Unit) { if (window?.isShowing == true) return
+        val ui = PanelUi(a); val box = ui.col().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8)); tag = "links:list" }
+        val d = TrDialog(a).setTitle("Conexiuni").setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Închide", null).create(); window = d
+        val list = ui.col(); ui.put(box, list, 0)
+        ui.put(box, ui.text("Reconectarea nu pornește nicio emisie. Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor. Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh, MQTT, DX Cluster, redarea audio, terminalul serial și consola TCP.", 12f), 4)
+        val rows = Rows(a, list, page) { d.dismiss(); navigate(it) }
+        val tick = object : Runnable { override fun run() { rows.draw(); main.postDelayed(this, 1000) } }
         d.setOnDismissListener { main.removeCallbacks(tick); if (window === d) window = null }; tick.run(); d.show() }
     fun close() { window?.dismiss(); window = null }
 }

@@ -42,6 +42,7 @@ class ModuleIcon(context: Context, kind: String, color: Int) : View(context) {
             "send" -> { path(3f,11f,21f,3f,14f,21f,11f,13.5f,3f,11f); line(11f,13.5f,21f,3f) }
             "layers" -> { path(12f,3.5f,21f,8.5f,12f,13.5f,3f,8.5f,12f,3.5f); path(3f,12.5f,12f,17.5f,21f,12.5f); path(3f,16.5f,12f,21.5f,21f,16.5f) }
             "full" -> { path(4f,9f,4f,4f,9f,4f); path(15f,4f,20f,4f,20f,9f); path(20f,15f,20f,20f,15f,20f); path(9f,20f,4f,20f,4f,15f) }
+            "split" -> { rect(3f,4.5f,21f,19.5f); line(14f,4.5f,14f,19.5f) }
             "close" -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }
             "back" -> path(14.5f,5f,8f,12f,14.5f,19f)
             "next" -> path(9.5f,5f,16f,12f,9.5f,19f)

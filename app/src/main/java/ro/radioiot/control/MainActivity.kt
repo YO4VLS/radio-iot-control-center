@@ -107,7 +107,12 @@ class MainActivity : Activity() {
     /** A window with a mouse and usually without the system Back button. */
     private val desk get() = wide||AppTheme.desktop
     private val sidebarCollapsed get() = DesktopLayout.menuKey(widthDp).let{k->runCatching{prefs.getBoolean(k,widthDp<DesktopLayout.ROOMY)}.getOrDefault(false)}
-    private val contentDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
+    /** Room beside the menu, for the page and for the module that may stand next to it. */
+    private val areaDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
+    private val sideShare get()=runCatching{prefs.getInt("sideShare",SideLayout.SHARE)}.getOrDefault(SideLayout.SHARE)
+    private val sideShown get()=SideLayout.shown(prefs.getString("side",null),screen,wide,areaDp)
+    private val contentDp get() = areaDp - (if(sideShown!=null)SideLayout.width(areaDp,sideShare)+SideLayout.GRIP else 0)
+    private var side:SidePane?=null
     private fun groupPage(group:Group) = "group:" + group.name
     private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
     private var identityDbPanel:IdentityDatabasePanel?=null
@@ -385,7 +390,7 @@ class MainActivity : Activity() {
     }
     private class WindowFacts(val style:String,val shape:String,val size:String)
     private var drawnFor:WindowFacts?=null
-    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk ${wide&&sidebarCollapsed}","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
+    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk ${wide&&sidebarCollapsed} ${wide&&SideLayout.fits(areaDp)} ${sideShown?.let{"$it $areaDp"}}","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
     private var pageContent:LinearLayout?=null
     /** New header and menu for the new window, around the page as it is: its connections, fields and work go on. */
     private fun reframe(){
@@ -461,7 +466,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         runCatching{unregisterReceiver(usbEvents)}
-        LinkList.close();closePanels()
+        LinkList.close();closePanels();side?.close();side=null
         // Turning into another theme or language makes the window again; the connections go on.
         if(!isChangingConfigurations){Sessions.closeAll();LinkBook.clear()}
         // Signed out with the application, but not when Android closes the window while the browser asks for the sign-in.
@@ -499,7 +504,7 @@ class MainActivity : Activity() {
         }
         return true
     }
-    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
+    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + D" to "Deschide sau închide panoul alăturat","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
     private fun showKeys(){TrDialog(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -590,6 +595,7 @@ class MainActivity : Activity() {
             fun item(s:String,f:()->Unit)=m.menu.add(Tr.of(s)).setOnMenuItemClickListener{ui.action("Meniu",f);true}
             fun go(by:Int){val all=MenuOrder.read(this,key);val mine=MenuOrder.step(order(),name,by);MenuOrder.write(this,key,all.filter{it !in mine}+mine);draw()}
             if(key=="menuOrder")item("Deschide"){navigate(name)}
+            if(key=="menuOrder"&&name in SideLayout.modules&&name!=screen&&SideLayout.fits(areaDp))item("Deschide alături"){setSide(name)}
             item("Mută mai sus"){go(-1)};item("Mută mai jos"){go(1)};item("Mută primul"){go(-1000)};item("Mută ultimul"){go(1000)}
             item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
             item(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul"){toggleSidebar()}
@@ -630,6 +636,7 @@ class MainActivity : Activity() {
                 KeyEvent.KEYCODE_F->{searchModules();return true}
                 KeyEvent.KEYCODE_H->{navigate("Acasă");return true}
                 KeyEvent.KEYCODE_COMMA->{navigate("Setări");return true}
+                KeyEvent.KEYCODE_D->if(wide&&SideLayout.fits(areaDp)){if(sideShown!=null)setSide(null) else setSide(prefs.getString("sideLast",null)?.takeIf{it!=screen}?:SideLayout.STATE);return true}
                 KeyEvent.KEYCODE_B->if(wide){toggleSidebar();return true}
                 in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4->{navigate(groupPage(groups[keyCode-KeyEvent.KEYCODE_1]));return true}
             }
@@ -648,6 +655,36 @@ class MainActivity : Activity() {
             showRecovery()
         }
     }
+    /** Closes the side module that is no longer wanted, before the page is drawn, and makes the new one. */
+    private fun placeSide(){
+        val name=sideShown;val face="${AppTheme.palette.hashCode()} ${AppTheme.scale} ${AppTheme.bold} ${Tr.english} ${resources.displayMetrics.density}"
+        side?.let{if(it.name!=name||it.face!=face){it.close();side=null} else it.detach()}
+        SideLayout.room=if(name==null)null else contentDp
+        if(name!=null&&side==null)side=SidePane(this,name,face,::navigate,::sideMenu){setSide(null)}
+    }
+    private fun addSide(frame:LinearLayout){
+        val pane=side?:return;val unit=resources.displayMetrics.density*AppTheme.scale/100f;val area=areaDp
+        frame.addView(SideGrip(this,unit,area,pane.view,sideShare,accent){p->prefs.edit().putInt("sideShare",p).apply();val was=SideLayout.split(true);SideLayout.room=contentDp;if(!module(screen)||screen=="SDR"&&SideLayout.split(true)!=was)draw()},LinearLayout.LayoutParams(dp(SideLayout.GRIP),-1))
+        frame.addView(pane.view,LinearLayout.LayoutParams(dp(SideLayout.width(area,sideShare)),-1))
+    }
+    /** The open page stays as it is; only pages made of tiles are drawn again for their new width. */
+    private fun setSide(name:String?,share:Int?=null){
+        prefs.edit().apply{if(name==null)remove("side") else {putString("side",name);putString("sideLast",name)};share?.let{putInt("sideShare",it)}}.apply()
+        AppLog.event(this,"PANOU",name?:"închis");// The receiver belongs to a service and goes on while its page is arranged again.
+        if(module(screen)&&screen!="SDR")reframe() else draw()
+    }
+    private fun workspace():Workspace?=SideLayout.workspaces.firstOrNull{it.id==prefs.getString("workspace",null)}
+    private fun sideMenu(){
+        val now=workspace()
+        SideMenu.show(this,sideShown,now,now!=null&&prefs.contains("workspace:${now.id}"),::useWorkspace,{setSide(it)},
+            {now?.let{w->sideShown?.let{s->prefs.edit().putString("workspace:${w.id}",w.copy(main=screen.takeIf(::module)?:w.main,side=s,share=sideShare).takeIf{it.main!=it.side}?.store()).apply()}};Notice.makeText(this,"Aranjarea a fost păstrată",Notice.LENGTH_SHORT).show()},
+            {now?.let{w->prefs.edit().remove("workspace:${w.id}").apply();useWorkspace(w)}})
+    }
+    private fun useWorkspace(w:Workspace){
+        val x=SideLayout.read(w,prefs.getString("workspace:${w.id}",null),::module)
+        prefs.edit().putString("workspace",w.id).putString("side",x.side).putString("sideLast",x.side).putInt("sideShare",x.share).apply()
+        if(screen==x.main)setSide(x.side,x.share) else navigate(x.main)
+    }
     private fun finishShell(root:LinearLayout,frame:LinearLayout,menuBar:Pair<View,LinearLayout.LayoutParams>?){
         if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         if(!wide) {
@@ -658,7 +695,7 @@ class MainActivity : Activity() {
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
     }
     private fun drawShell(keep:Boolean=false) {
-        drawnFor=windowFacts()
+        drawnFor=windowFacts();placeSide()
         // The title of the window and of its entry in the task bar.
         title=if(screen=="Acasă")"Radio & IoT" else "$screen · Radio & IoT"
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
@@ -693,6 +730,7 @@ class MainActivity : Activity() {
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
             header.addView(iconButton(label,icon,tag,active,named,tap),LinearLayout.LayoutParams(if(named)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
         }
+        if(wide&&SideLayout.fits(areaDp))tool("Panou alăturat","split","action:side",sideShown!=null){sideMenu()}
         tool("Caută","search","action:search",false){searchModules()}
         tool("Notează","note","action:note",false){reportProblem()}
         tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
@@ -720,7 +758,7 @@ class MainActivity : Activity() {
         val kept=pageContent.takeIf{keep}
         if(kept!=null){
             (kept.parent as? android.view.ViewGroup)?.removeView(kept);body.setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))
-            frame.addView(kept,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f));finishShell(root,frame,menuBar);return
+            frame.addView(kept,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f));addSide(frame);finishShell(root,frame,menuBar);return
         }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=desk;isScrollbarFadingEnabled=true;scrollBarStyle=View.SCROLLBARS_OUTSIDE_OVERLAY}
@@ -730,7 +768,7 @@ class MainActivity : Activity() {
         // The SDR page has its own controls. Everywhere else the running receiver stays at hand.
         pageContent=content
         playerBar=if(screen=="SDR")null else PlayerBar(this,ui,::navigate).also{content.addView(it.view,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(6)});it.refresh()}
-        frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
+        frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f));addSide(frame)
         finishShell(root,frame,menuBar)
         try {
             when(screen) {
@@ -829,7 +867,7 @@ class MainActivity : Activity() {
         b.post{label()};label();return b
     }
     private fun showRecovery() {
-        closePanels()
+        closePanels();side?.close();side=null
         val r=col().apply{setBackgroundColor(bg);setPadding(dp(24),dp(60),dp(24),dp(24))}
         put(r,text("Radio & IoT • recuperare",24f,fg,true))
         put(r,text("Interfața nu a putut fi inițializată. Jurnalul se păstrează local.",15f,muted))
@@ -1274,7 +1312,7 @@ class MainActivity : Activity() {
         }.show()
     }
     private fun sdr(){
-        val side=wide||resources.configuration.screenWidthDp>resources.configuration.screenHeightDp
+        val side=SideLayout.split(wide||resources.configuration.screenWidthDp>resources.configuration.screenHeightDp)
         // A receiver that already runs, also one started from another page, decides what the controls show.
         SdrPlayback.snapshot.takeIf{it.active}?.config?.let{c->rxMode=c.mode;liveMode=c.live;decodeAprs=c.aprs;decodeAdsb=c.adsb;decodeOok=c.ook;decodeAis=c.ais;decodeDtmf=c.dtmf;sdrFrequency=SdrTuning.mhz(SdrPlayback.tuned);rates.indexOf(c.rate).takeIf{it>=0}?.let{sdrRate=it}}
         val here=if(SdrPlayback.snapshot.active)SdrPlayback.tuned else SdrTuning.parse(sdrFrequency)?:439075000L
