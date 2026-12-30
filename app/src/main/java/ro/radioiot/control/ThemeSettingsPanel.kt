@@ -53,7 +53,11 @@ class ThemeSettingsPanel(private val a: Activity, private val root: LinearLayout
         })
         ui.put(dex, ui.text((if (AppTheme.desktop) "Monitor sau DeX detectat." else "Rulează pe ecranul telefonului.") +
             " Fereastră ${a.resources.configuration.screenWidthDp} × ${a.resources.configuration.screenHeightDp} dp.", 13f))
-        ui.put(dex, ui.text("Pe ferestre late, cardurile se așază pe 2–3 coloane, iar meniul lateral se poate restrânge.\n\nTastatură: Ctrl+F caută module · Ctrl+H Acasă · Ctrl+B meniu lateral · Ctrl+1…4 categorii · Ctrl+, Setări", 13f))
+        ui.put(dex, ui.text("Cardurile se așază pe 2–3 coloane când au loc, iar meniul lateral se poate restrânge.\n\nTastatură: Ctrl+F caută module · Ctrl+H Acasă · Ctrl+B meniu lateral · Ctrl+1…4 categorii · Ctrl+, Setări", 13f))
+
+        val shape = ui.card(root, "Aranjarea paginilor")
+        ui.put(shape, ui.text(if (AppTheme.desktop) "Se aplică pe monitor. Telefonul are propria alegere." else "Se aplică pe telefon și pe tabletă. Monitorul are propria alegere, reglabilă din DeX.", 13f))
+        LayoutChoice.entries.forEach { x -> option(shape, "layout:${x.id}", x.label, x.detail, x == AppTheme.layout, emptyList()) { save { putString(AppTheme.layoutKey(AppTheme.desktop), x.id) } } }
 
         val size = ui.card(root, "Mărimea interfeței")
         ui.put(size, ui.text(if (AppTheme.desktop) "Se aplică pe monitor. Telefonul își păstrează propria mărime." else "Se aplică pe telefon. Monitorul are propria mărime, reglabilă din DeX.", 13f))

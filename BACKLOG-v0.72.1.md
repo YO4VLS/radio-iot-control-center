@@ -1175,6 +1175,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Redare audio cu serviciu propriu, ca să nu fie oprită de Android în fundal.
 - [x] Păstrarea formularelor, selecțiilor și conexiunilor la rotire, pliere și redimensionare. Teste JVM și rotire pe emulator.
 - [ ] Păstrarea conexiunilor din pagină la trecerea în DeX, când se schimbă densitatea, și a conexiunilor proprii din pagina APRS la rotire.
+- [x] Aranjare pentru ferestre de 600–839 dp și alegere manuală telefon / tabletă / desktop. Verificată pe imagini randate la 411, 690, 800 și 1280 dp.
+- [ ] Listă și detaliu alături pe Fold; paginile SDR și APRS au aranjare proprie și nu folosesc încă lățimea medie. Balamaua și poziția pe jumătate pliată nu sunt detectate.
 - [ ] Probă fizică: Fold deschis și închis, tabletă, DeX cu cablu și wireless.
 - [x] MQTT, DX Cluster și consola TCP separate de pagini: conexiunea continuă în alte pagini și la rotire. Teste JVM cu servere locale.
 - [x] Terminalul serial separat de pagină.

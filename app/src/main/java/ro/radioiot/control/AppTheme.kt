@@ -46,15 +46,33 @@ enum class ButtonKind { PRIMARY, NORMAL, DANGER;
 }
 
 /** Width rules in dp, after the interface scale is applied. */
+/** How the pages are arranged: after the window, or as the owner chose. */
+enum class LayoutChoice(val id: String, val label: String, val detail: String) {
+    AUTO("auto", "Automat", "După lățimea ferestrei: telefon, tabletă sau desktop"),
+    PHONE("phone", "Telefon", "Meniu jos, o singură coloană"),
+    TABLET("tablet", "Tabletă sau Fold", "Meniu jos, două coloane unde încap"),
+    DESKTOP("desktop", "Desktop", "Meniu lateral, de la 600 dp lățime")
+}
+
 object DesktopLayout {
     const val WIDE = 760
-    fun wide(widthDp: Int) = widthDp >= WIDE
-    /** Columns of module cards for a content area. */
-    fun columns(contentDp: Int) = when { contentDp < 860 -> 1; contentDp < 1500 -> 2; else -> 3 }
+    /** From here a window has room for cards side by side: an opened Fold, a small tablet, half of a monitor. */
+    const val MEDIUM = 600
+    /** Narrower windows start with the side menu reduced to icons, so that the page keeps two columns. */
+    const val ROOMY = 1000
+    fun choice(id: String?) = LayoutChoice.entries.firstOrNull { it.id == id } ?: LayoutChoice.AUTO
+    /** With the menu at the side. */
+    fun wide(widthDp: Int, choice: LayoutChoice = AppTheme.layout) = when (choice) { LayoutChoice.AUTO -> widthDp >= WIDE; LayoutChoice.DESKTOP -> widthDp >= MEDIUM; else -> false }
+    /** With cards and buttons side by side. */
+    fun multi(widthDp: Int, choice: LayoutChoice = AppTheme.layout) = choice != LayoutChoice.PHONE && widthDp >= MEDIUM
+    /** Columns of module cards for a content area; a column is never narrower than on a small phone. */
+    fun columns(contentDp: Int, choice: LayoutChoice = AppTheme.layout) = when { choice == LayoutChoice.PHONE || contentDp < 640 -> 1; contentDp < 1500 -> 2; else -> 3 }
+    /** The owner's choice is kept separately for narrow and for roomy windows. */
+    fun menuKey(widthDp: Int) = if (widthDp < ROOMY) "sidebarCollapsedNarrow" else "sidebarCollapsed"
     /** Tiles per row on the dashboard; five is skipped so that twelve tiles always fill their rows. */
     fun tiles(contentDp: Int, wide: Boolean) = when {
         !wide -> if (contentDp >= 320) 2 else 1
-        contentDp < 720 -> 2
+        contentDp < 600 -> 2
         contentDp < 960 -> 3
         contentDp < 1400 -> 4
         else -> 6
@@ -76,10 +94,13 @@ object AppTheme {
         private set
     @Volatile var desktop = false
         private set
+    @Volatile var layout = LayoutChoice.AUTO
+        private set
 
     fun mode(id: String?) = ThemeMode.entries.firstOrNull { it.id == id } ?: ThemeMode.DARK
     fun accent(id: String?) = ThemeAccent.entries.firstOrNull { it.id == id } ?: ThemeAccent.MINT
     fun scale(value: Int) = if (value in scales) value else 100
+    fun layoutKey(desktop: Boolean) = if (desktop) "layoutChoiceDesktop" else "layoutChoice"
     fun scaleKey(desktop: Boolean) = if (desktop) "uiScaleDesktop" else "uiScale"
 
     fun resolve(mode: ThemeMode, accent: ThemeAccent, dexAuto: Boolean, desktop: Boolean, night: Boolean): Palette {
@@ -134,6 +155,7 @@ object AppTheme {
         val mode = mode(text("themeMode"))
         desktop = isDesktop(a)
         scale = scale(runCatching { prefs.getInt(scaleKey(desktop), 100) }.getOrDefault(100))
+        layout = DesktopLayout.choice(text(layoutKey(desktop)))
         val night = (a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK).let {
             if (it == Configuration.UI_MODE_NIGHT_UNDEFINED) a.getSystemService(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO
             else it == Configuration.UI_MODE_NIGHT_YES

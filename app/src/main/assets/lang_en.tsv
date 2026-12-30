@@ -4393,3 +4393,15 @@ Oprește redarea	Stop playing
 Conectare…	Connecting…
 Dispozitivul a fost deconectat	The device was disconnected
 Terminalul rămâne conectat și în alte pagini; deconectează-l înainte de a folosi portul în alt modul.	The terminal stays connected on other pages; disconnect it before using the port in another module.
+Aranjarea paginilor	Page layout
+Telefon	Phone
+Tabletă sau Fold	Tablet or Fold
+Desktop	Desktop
+După lățimea ferestrei: telefon, tabletă sau desktop	By window width: phone, tablet or desktop
+Meniu jos, o singură coloană	Menu at the bottom, one column
+Meniu jos, două coloane unde încap	Menu at the bottom, two columns where they fit
+Meniu lateral, de la 600 dp lățime	Side menu, from 600 dp wide
+Se aplică pe telefon și pe tabletă.	Applies to the phone and the tablet.
+Monitorul are propria alegere, reglabilă din DeX.	The monitor has its own choice, set from DeX.
+Telefonul are propria alegere.	The phone has its own choice.
+Cardurile se așază pe 2–3 coloane când au loc, iar meniul lateral se poate restrânge.	Cards take 2–3 columns when there is room, and the side menu can be reduced.

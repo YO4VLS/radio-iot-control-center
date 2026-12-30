@@ -108,7 +108,7 @@ class MainActivity : Activity() {
     private val wide get() = DesktopLayout.wide(widthDp)
     /** A window with a mouse and usually without the system Back button. */
     private val desk get() = wide||AppTheme.desktop
-    private val sidebarCollapsed get() = runCatching{prefs.getBoolean("sidebarCollapsed",false)}.getOrDefault(false)
+    private val sidebarCollapsed get() = DesktopLayout.menuKey(widthDp).let{k->runCatching{prefs.getBoolean(k,widthDp<DesktopLayout.ROOMY)}.getOrDefault(false)}
     private val contentDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
     private fun groupPage(group:Group) = "group:" + group.name
     private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
@@ -394,7 +394,7 @@ class MainActivity : Activity() {
     }
     private class WindowFacts(val style:String,val shape:String,val size:String)
     private var drawnFor:WindowFacts?=null
-    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
+    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk ${wide&&sidebarCollapsed}","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
     private var pageContent:LinearLayout?=null
     /** New header and menu for the new window, around the page as it is: its connections, fields and work go on. */
     private fun reframe(){
@@ -615,7 +615,7 @@ class MainActivity : Activity() {
         item("Taste și mouse"){showKeys()};item("Accesibilitate și setări"){navigate("Setări")}
         m.setOnDismissListener{top.removeView(spot)};spot.post{runCatching{m.show()}.onFailure{top.removeView(spot)}};return true
     }
-    private fun toggleSidebar(){prefs.edit().putBoolean("sidebarCollapsed",!sidebarCollapsed).apply();draw()}
+    private fun toggleSidebar(){prefs.edit().putBoolean(DesktopLayout.menuKey(widthDp),!sidebarCollapsed).apply();draw()}
     private fun searchModules(){
         val all=groups.flatMap{g->g.modules.map{it to g.name}}.map{(m,g)->m.name to "$g ${m.description}"+if(m.name=="Sateliți și QO-100")" q100 qo100 es'hail" else ""}+("Setări" to "temă culoare aspect accesibilitate contrast stângaci baterie performanță consum DeX mărime indicativ locator stația mea ppm alerte permisiuni copie")
         fun plain(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
@@ -695,8 +695,10 @@ class MainActivity : Activity() {
         logo.contentDescription="Conexiuni";logo.tag="action:links";logo.isFocusable=true;brand.gravity=Gravity.CENTER_VERTICAL;brand.minimumHeight=dp(48)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
+        // Names beside the icons only where they leave room for the title.
+        val named=wide&&widthDp>=DesktopLayout.ROOMY
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
-            header.addView(iconButton(label,icon,tag,active,wide,tap),LinearLayout.LayoutParams(if(wide)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
+            header.addView(iconButton(label,icon,tag,active,named,tap),LinearLayout.LayoutParams(if(named)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
         }
         tool("Caută","search","action:search",false){searchModules()}
         tool("Notează","note","action:note",false){reportProblem()}
@@ -709,7 +711,7 @@ class MainActivity : Activity() {
         var menuBar:Pair<View,LinearLayout.LayoutParams>?=null
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(wide) {
-            val collapsed=sidebarCollapsed||(screen=="SDR"||screen=="APRS")&&resources.configuration.screenWidthDp<1000
+            val collapsed=sidebarCollapsed
             fun side(label:String,icon:String,active:Boolean,destination:String)=navItem(if(collapsed)"" else label,icon,active,true,destination).apply{contentDescription=label;tooltipText=label;minimumHeight=dp(44)}
             val nav=col().apply{background=ui.shape(panel,20,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
             put(nav,side("Acasă","home",screen=="Acasă","Acasă"),4)
