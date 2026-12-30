@@ -29,6 +29,11 @@ object SideLayout {
     val workspaces = listOf(
         Workspace("radio", "Radio", "SDR", STATE), Workspace("prog", "Programare", "Radio Manager", "USB Serial"), Workspace("rf", "Laborator RF", "Instrumente RF", STATE),
         Workspace("home", "Casă inteligentă", "Home Assistant", "MQTT"), Workspace("diag", "Diagnostic", "Rețea", STATE))
+    /** Below this width a graph or a map stands above its controls, not beside them. */
+    const val SPLIT = 760
+    /** Width left for the page while a module stands beside it; null without one. */
+    @Volatile var room: Int? = null
+    fun split(usual: Boolean) = usual && (room ?: SPLIT) >= SPLIT
     fun fits(area: Int) = area >= MAIN + GRIP + SIDE
     /** Null when nothing is chosen, when there is no room or when that module is already the open page. */
     fun shown(chosen: String?, page: String, wide: Boolean, area: Int) = chosen?.takeIf { wide && fits(area) && it in modules && it != page }

@@ -659,17 +659,19 @@ class MainActivity : Activity() {
     private fun placeSide(){
         val name=sideShown;val face="${AppTheme.palette.hashCode()} ${AppTheme.scale} ${AppTheme.bold} ${Tr.english} ${resources.displayMetrics.density}"
         side?.let{if(it.name!=name||it.face!=face){it.close();side=null} else it.detach()}
+        SideLayout.room=if(name==null)null else contentDp
         if(name!=null&&side==null)side=SidePane(this,name,face,::navigate,::sideMenu){setSide(null)}
     }
     private fun addSide(frame:LinearLayout){
         val pane=side?:return;val unit=resources.displayMetrics.density*AppTheme.scale/100f;val area=areaDp
-        frame.addView(SideGrip(this,unit,area,pane.view,sideShare,accent){p->prefs.edit().putInt("sideShare",p).apply();if(!module(screen))draw()},LinearLayout.LayoutParams(dp(SideLayout.GRIP),-1))
+        frame.addView(SideGrip(this,unit,area,pane.view,sideShare,accent){p->prefs.edit().putInt("sideShare",p).apply();val was=SideLayout.split(true);SideLayout.room=contentDp;if(!module(screen)||screen=="SDR"&&SideLayout.split(true)!=was)draw()},LinearLayout.LayoutParams(dp(SideLayout.GRIP),-1))
         frame.addView(pane.view,LinearLayout.LayoutParams(dp(SideLayout.width(area,sideShare)),-1))
     }
     /** The open page stays as it is; only pages made of tiles are drawn again for their new width. */
     private fun setSide(name:String?,share:Int?=null){
         prefs.edit().apply{if(name==null)remove("side") else {putString("side",name);putString("sideLast",name)};share?.let{putInt("sideShare",it)}}.apply()
-        AppLog.event(this,"PANOU",name?:"închis");if(module(screen))reframe() else draw()
+        AppLog.event(this,"PANOU",name?:"închis");// The receiver belongs to a service and goes on while its page is arranged again.
+        if(module(screen)&&screen!="SDR")reframe() else draw()
     }
     private fun workspace():Workspace?=SideLayout.workspaces.firstOrNull{it.id==prefs.getString("workspace",null)}
     private fun sideMenu(){
@@ -1310,7 +1312,7 @@ class MainActivity : Activity() {
         }.show()
     }
     private fun sdr(){
-        val side=wide||resources.configuration.screenWidthDp>resources.configuration.screenHeightDp
+        val side=SideLayout.split(wide||resources.configuration.screenWidthDp>resources.configuration.screenHeightDp)
         // A receiver that already runs, also one started from another page, decides what the controls show.
         SdrPlayback.snapshot.takeIf{it.active}?.config?.let{c->rxMode=c.mode;liveMode=c.live;decodeAprs=c.aprs;decodeAdsb=c.adsb;decodeOok=c.ook;decodeAis=c.ais;decodeDtmf=c.dtmf;sdrFrequency=SdrTuning.mhz(SdrPlayback.tuned);rates.indexOf(c.rate).takeIf{it>=0}?.let{sdrRate=it}}
         val here=if(SdrPlayback.snapshot.active)SdrPlayback.tuned else SdrTuning.parse(sdrFrequency)?:439075000L

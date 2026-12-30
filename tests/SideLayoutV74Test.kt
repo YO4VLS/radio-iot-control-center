@@ -12,6 +12,8 @@ object SideLayoutV74Test {
         val own = r.copy(main = "APRS", side = "MQTT", share = 455); check(SideLayout.read(r, own.store(), known::contains) == own)
         for (bad in listOf(null, "", "APRS|MQTT", "APRS|MQTT|x", "APRS|MQTT|950", "Altceva|MQTT|400", "APRS|SDR|400", "MQTT|MQTT|400")) check(SideLayout.read(r, bad, known::contains) == r) { "$bad" }
         check(SideLayout.workspaces.map { it.id }.toSet().size == 5 && SideLayout.workspaces.all { it.side in SideLayout.modules && it.main != it.side })
+        // A graph stays beside its controls without a side module, and on a phone nothing changes.
+        SideLayout.room = null; check(SideLayout.split(true) && !SideLayout.split(false)); SideLayout.room = 595; check(!SideLayout.split(true)); SideLayout.room = 1000; check(SideLayout.split(true) && !SideLayout.split(false)); SideLayout.room = null
         println("PASS: side module and workspaces")
     }
 }

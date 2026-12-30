@@ -96,7 +96,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun rfPath()=AprsPath.parse(path.text.toString()).also{require(it.size<=8&&it.all{p->AprsProtocol.validCall(p)}){"Path RF invalid"}}
     fun render(){
         AprsStore.open(a);if(!prefs.contains("talkSince"))prefs.edit().putLong("talkSince",System.currentTimeMillis()).apply()
-        val config=a.resources.configuration;side=wide||config.screenWidthDp>config.screenHeightDp
+        val config=a.resources.configuration;side=SideLayout.split(wide||config.screenWidthDp>config.screenHeightDp)
         // The page fills the screen: tabs stay in place, the map takes the rest, only the lists scroll.
         scroll=root.parent as ScrollView;val content=scroll.parent as LinearLayout;content.removeAllViews()
         val stage=FrameLayout(a);val px=a.resources.displayMetrics;val panel=minOf(ui.dp(400),(px.widthPixels*.42f).toInt());bubbleWidth=((if(side)panel else px.widthPixels)*.72f).toInt()-ui.dp(28)
