@@ -1181,7 +1181,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] MQTT, DX Cluster și consola TCP separate de pagini: conexiunea continuă în alte pagini și la rotire. Teste JVM cu servere locale.
 - [x] Terminalul serial separat de pagină.
 - [x] Hotărât: stația cu PTT din „Ascultă trecerea”, modemul VARA și conexiunile proprii ale paginii APRS se închid la ieșirea din pagină, pentru că pot emite. Pentru APRS continuu există urmărirea.
-- [ ] Micșorarea MainActivity.kt: pagina SDR și Home Assistant.
+- [x] Home Assistant mutat din MainActivity.kt: sesiune testată JVM cu server local, pagină separată.
+- [ ] Home Assistant: probă pe serverele reale L1 și L2, cu OAuth2, token manual și o comandă.
+- [ ] Micșorarea MainActivity.kt: pagina SDR, după proba RTL-SDR V4.
 
 ### Versiunea 0.72.1, build 78 — schimbarea căii APRS
 - [x] Urmărirea trece singură între internet și stație; cardul arată calea reală; texte clare pentru trimitere. Teste JVM și probe în emulator cu servere locale.

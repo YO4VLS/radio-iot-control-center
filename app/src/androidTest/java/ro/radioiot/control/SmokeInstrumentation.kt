@@ -738,6 +738,19 @@ class SmokeInstrumentation : Instrumentation() {
                     click("nav:Setări");click("layout:desktop");runOnMainSync{check(find(viewRoot()){it.tag=="action:sidebar"}!=null){"Desktop layout not applied"}};click("layout:auto")
                 }finally{homePrefs.edit().remove("layoutChoice").remove("layoutChoiceDesktop").commit();size(1280,800)}
                 click("nav:Acasă");click("module:Diagnostice")}
+            // Home Assistant reads from a server on the phone; the answer arrives on another page and the filter stays.
+            run{val server=java.net.ServerSocket(0,4,java.net.InetAddress.getByName("127.0.0.1"));val old=homePrefs.getString("haUrl0",null);val gate=java.util.concurrent.CountDownLatch(1)
+                Thread{runCatching{while(true)server.accept().use{x->val r=x.getInputStream().bufferedReader();while(!r.readLine().isNullOrEmpty())Unit;gate.await(10,java.util.concurrent.TimeUnit.SECONDS)
+                    val b="""[{"entity_id":"sensor.proba","state":"21","attributes":{"friendly_name":"Senzor probă","unit_of_measurement":"°C"}},{"entity_id":"sun.sun","state":"up","attributes":{}}]""".toByteArray()
+                    x.getOutputStream().apply{write("HTTP/1.1 200 OK\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray());write(b);flush()}}}}.apply{isDaemon=true}.start()
+                try{click("nav:Acasă");click("module:Home Assistant");val base="http://127.0.0.1:${server.localPort}"
+                    runOnMainSync{(find(viewRoot()){it.tag=="ha:url"} as android.widget.EditText).setText(base);(find(viewRoot()){it.tag=="ha:token"} as android.widget.EditText).setText("proba");check(HaSession.read(0,base))}
+                    click("nav:Acasă");gate.countDown();waitFor("Home Assistant did not answer on another page"){HaSession.sites[0].data?.length()==2}
+                    click("module:Home Assistant");fun count()=run{var n=0;runOnMainSync{n=(find(viewRoot()){it.tag=="ha:list"} as android.view.ViewGroup).let{l->(0 until l.childCount).count{l.getChildAt(it) is CardLayout}}};n}
+                    check(count()==2){"Entities: ${count()}"};runOnMainSync{(find(viewRoot()){it.tag=="ha:filter"} as android.widget.EditText).setText("proba")};check(count()==1){"Filter: ${count()}"}
+                    runOnMainSync{(find(viewRoot()){it.tag=="ha:url"} as android.widget.EditText).setText("");check(HaSession.sites[0].token.isEmpty()&&HaSession.sites[0].data==null){"Token kept for another address"}}
+                }finally{gate.countDown();server.close();runOnMainSync{HaSession.clear()};homePrefs.edit().apply{if(old==null)remove("haUrl0")else putString("haUrl0",old)}.commit()}
+                click("nav:Acasă");click("module:Diagnostice")}
             // The TCP console stays connected on another page and shows there what came meanwhile.
             run{val server=java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"));val peer=java.util.concurrent.atomic.AtomicReference<java.net.Socket?>()
                 Thread{runCatching{peer.set(server.accept())}}.apply{isDaemon=true}.start()
