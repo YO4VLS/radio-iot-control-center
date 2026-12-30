@@ -53,8 +53,8 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
         ui.put(root, content, 0); MeshHub.open(a); MeshHub.attach(screen); MeshHub.notice = { s, t -> if (active && s === slot) form.toast(t) }; if (slot.loaded) page = Page.MAIN; MeshHub.goto?.let { (i, t) -> MeshHub.goto = null; slots.getOrNull(i)?.takeIf { it.node.ready }?.let { slot = it; page = if (t == null) Page.MAIN else if (t.length == 64) Page.CONTACT else Page.CHAT; target = t.orEmpty() } }; show()
     }
     /** The link stays up while the screen is not in front; the automatic position does not. */
-    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); MeshHub.visible = false; slots.forEach { it.node.open = null }; MeshHub.storeAll() }
-    fun resume() { if (!active) return; MeshHub.visible = true; if (page == Page.CHAT && node.ready) { node.open = target; refresh() }; MeshHub.refreshService(); if (slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) } }
+    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); MeshHub.see(screen, false); slots.forEach { it.node.open = null }; MeshHub.storeAll() }
+    fun resume() { if (!active) return; MeshHub.see(screen, true); if (page == Page.CHAT && node.ready) { node.open = target; refresh() }; MeshHub.refreshService(); if (slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) } }
     fun close() { if (!active) return; stopScan(); locator?.stop(); active = false; password = ""; MeshHub.notice = null; MeshHub.detach(screen); map?.close(); map = null; usbPending = null; runCatching { a.unregisterReceiver(usbReceiver) }; main.removeCallbacksAndMessages(null) }
     /** One step back inside the companion; false when there is none. */
     fun back(): Boolean = when (page) { Page.CONNECT -> if (node.ready) { page = Page.MAIN; show(); true } else false; Page.MAIN -> false; Page.FAR, Page.WAY -> { page = Page.CONTACT; show(); true }; Page.MORE -> { page = Page.SETTINGS; show(); true }; else -> { page = Page.MAIN; show(); true } }

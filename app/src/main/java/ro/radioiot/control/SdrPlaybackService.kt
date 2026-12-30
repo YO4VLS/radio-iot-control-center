@@ -403,7 +403,7 @@ class SdrPlaybackService:Service(){
                     val offset=(tuned-center).toDouble()
                     val aprs=c.aprs&&m==RxMode.NFM;val dtmf=c.dtmf&&m!=RxMode.SPECTRUM;val sondes=c.live==LiveMode.RS41&&c.live.required==m
                     pcmDecoders.use(if(!aprs&&!dtmf&&!sondes)null else{{buildList<(ShortArray)->Unit>{
-                        if(aprs)add(AfskAprs({SdrAprs.add(it)},texts("APRS","CRC valid"))::feed)
+                        if(aprs)add(AfskAprs({f->SdrAprs.add(f)?.let{h->main.post{SdrAprs.store(this@SdrPlaybackService,h)}}},texts("APRS","CRC valid"))::feed)
                         if(dtmf)add(DtmfDecoder(texts("DTMF"))::feed)
                         // Writes at most every 20 seconds; the list can be long.
                         if(sondes)add{SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}

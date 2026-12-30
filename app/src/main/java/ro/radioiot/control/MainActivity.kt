@@ -446,7 +446,7 @@ class MainActivity : Activity() {
         super.onResume();HaSession.overview={refreshDashboard()}
         dashboardHandler.removeCallbacks(linkTicker);dashboardHandler.post(linkTicker)
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
-        startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();meshPage?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
+        sideShown?.let{panes[it]?.awake(true)};startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();meshPage?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
     override fun onStop() {
         CodeScanner.close();HaSession.overview=null
@@ -455,6 +455,7 @@ class MainActivity : Activity() {
         dashboardHandler.removeCallbacks(linkTicker)
         dashboardResumed=false;ownPlace.pause();homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
+        panes.values.forEach{it.awake(false)}
         safeClose("MeshCore — pauză"){meshPanel?.pause()};safeClose("Meshtastic — pauză"){meshtasticPanel?.pause()};safeClose("Mesh — pauză"){meshPage?.pause()}
         dashboardHandler.removeCallbacks(dashboardTicker)
         safeClose("APRS — pauză"){aprsPanel?.pause()}
@@ -549,6 +550,7 @@ class MainActivity : Activity() {
         ui.action("Permisiuni audio decoder"){audioDecoder?.permissionResult(requestCode)}
         ui.action("Permisiune cameră"){CodeScanner.permissionResult(this,requestCode)}
         ui.action("Permisiuni Meshtastic"){meshtasticPanel?.permissionResult(requestCode);meshPage?.permissionResult(requestCode)}
+        panes.values.toList().forEach{it.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
@@ -667,8 +669,11 @@ class MainActivity : Activity() {
         val face="${AppTheme.palette.hashCode()} ${AppTheme.scale} ${AppTheme.bold} ${Tr.english} ${resources.displayMetrics.density}"
         panes.values.toList().forEach{if(it.name !in open||it.name==screen||it.face!=face){panes.remove(it.name);it.close()} else it.detach()}
         SideLayout.room=if(name==null)null else contentDp
-        if(name!=null&&name !in panes)panes[name]=SidePane(this,name,face,::navigate)
+        if(name!=null&&name !in panes)panes[name]=SidePane(this,name,face,paneHost)
+        panes.values.forEach{it.awake(it.name==name)}
     }
+    /** A page that is already open is drawn again, so that it shows the conversation chosen in the side module. */
+    private val paneHost by lazy{PaneHost({if(it==screen)draw() else navigate(it)},::lookup,{key->navigate("APRS");aprsPanel?.showOnMap(key)},{to->navigate("APRS");aprsPanel?.write(to)},::listenOn,ownInventory)}
     private fun fillSide(box:LinearLayout){
         val name=sideShown?:return;box.removeAllViews()
         box.addView(SideHead(this,sideTabs.filter{it!=screen},name,{setSide(it)},::closeTab,::navigate,::sideMenu){setSide(null)}.view,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
@@ -823,7 +828,7 @@ class MainActivity : Activity() {
                     networkPanel=NetworkPanel(this,body,{count,scope->lanSummary=ScanSummary(count,scope,System.currentTimeMillis())},{name,kind,address,notes->offerInventory(name,kind,address,notes)},{HaSession.inventory()})
                     networkPanel?.render()
                 }
-                "Mesh" -> {meshPage=MeshPage(this,body,::navigate);meshPage?.render()}
+                "Mesh" -> {meshPage=MeshPage(this,body,go=::navigate);meshPage?.render()}
                 "Meshtastic" -> {meshtasticPanel=MeshtasticPanel(this,body,footer);meshtasticPanel?.render()}
                 "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")},::aprsReceiver,::prepareTx);aprsPanel?.render()}
@@ -1783,7 +1788,7 @@ class MainActivity : Activity() {
         if(requestCode==HamToolsPanel.ADIF_IN||requestCode==HamToolsPanel.ADIF_OUT){ui.action("Fișier ADIF"){hamPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==TxPanel.IMAGE||requestCode==TxPanel.WAV){ui.action("Fișier emisie"){txPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==SignalSurvey.PDF||requestCode==SignalSurvey.CSV){ui.action("Raport semnal"){rfPanel?.fileResult(resultCode,data)};return}
-        if(requestCode==RadioMapPanel.IN||requestCode==RadioMapPanel.OUT){ui.action("Fișier hartă radio"){mapPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode==RadioMapPanel.IN||requestCode==RadioMapPanel.OUT){ui.action("Fișier hartă radio"){mapPanel?.fileResult(requestCode,resultCode,data)};panes.values.toList().forEach{it.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==LabPanel.CSV){ui.action("Diagrama antenei"){labPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SondeExport.GPX){if(resultCode==RESULT_OK)data?.data?.let{SondeExport.save(this,it)};return}

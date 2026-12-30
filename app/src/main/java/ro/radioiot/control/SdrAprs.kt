@@ -2,7 +2,7 @@ package ro.radioiot.control
 
 import android.content.Context
 
-/** Packets decoded by the receiver of the application, kept until the APRS page reads them. */
+/** Packets decoded by the receiver of the application, kept until the APRS page reads them for its journal and answers. */
 object SdrAprs {
     /** The European APRS frequency. */
     const val HZ = 144_800_000L
@@ -12,7 +12,9 @@ object SdrAprs {
     @Volatile var lastAt = 0L; private set
     val count get() = seq
     /** [frame] is an AX.25 frame whose checksum was already verified and removed. */
-    @Synchronized fun add(frame: ByteArray, time: Long = System.currentTimeMillis()) { val p = AprsProtocol.decode(frame) ?: return; list.addLast(Heard(++seq, p, time)); while (list.size > LIMIT) list.removeFirst(); lastAt = time }
+    @Synchronized fun add(frame: ByteArray, time: Long = System.currentTimeMillis()): Heard? { val p = AprsProtocol.decode(frame) ?: return null; val h = Heard(++seq, p, time); list.addLast(h); while (list.size > LIMIT) list.removeFirst(); lastAt = time; return h }
+    /** Into the common history at once, also while the APRS page is closed. The page reads the packet again with the same time, which changes nothing. Main thread only. */
+    fun store(c: Context, h: Heard) { AprsStore.open(c); val me = AprsProtocol.normalize(c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getString("call", "").orEmpty()); AprsStore.book.add(h.packet, true, h.time, me.takeIf { it.isNotBlank() }); AprsStore.changed() }
     @Synchronized fun after(cursor: Long): List<Heard> = list.filter { it.seq > cursor }
     /** The receiver runs and looks for packets. */
     val listening get() = SdrPlayback.snapshot.let { it.active && it.config?.aprs == true }

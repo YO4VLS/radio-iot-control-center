@@ -762,7 +762,16 @@ class SmokeInstrumentation : Instrumentation() {
                 click("module:Meteo");val whole=run{var v:android.view.View?=null;runOnMainSync{v=find(viewRoot()){it is CardLayout}};v!!};click("action:full");runOnMainSync{check(part("nav:Setări")==null&&part("action:sidebar")==null&&whole.isAttachedToWindow&&name()=="Consolă TCP"){"Full screen"}}
                 runOnMainSync{@Suppress("DEPRECATION")a.onBackPressed()};waitForIdleSync();runOnMainSync{check(part("nav:Setări")!=null&&whole.isAttachedToWindow){"Back did not leave full screen in the same page"}};click("nav:Acasă")
                 for(w in SideLayout.workspaces){menu("side:space:${w.id}");runOnMainSync{assertHealthy();check(name()==w.side&&w.sides.drop(1).all{part("side:tab:$it")!=null}){"Workspace ${w.id}: ${name()}"}}}
-                click("side:close");runOnMainSync{check(part("side:pane")==null){"Side module not closed"}}
+                // APRS beside a page shows what the receiver heard while the APRS page is closed, and opens that page at the station.
+                click("side:close");click("nav:Acasă");click("module:Meteo");menu("side:pick:APRS")
+                val heard=AprsPacket("N0CALL-11","APRS",emptyList(),"!4430.00N/02606.00E>proba")
+                try{runOnMainSync{SdrAprs.store(a,SdrAprs.add(AprsProtocol.encode(heard))!!)};waitFor("Station from the receiver missing beside the page"){part("watch:heard:N0CALL-11")!=null}
+                    for(m in listOf("Hartă radio","Mesh","MeshCore Companion")){menu("side:pick:$m");runOnMainSync{assertHealthy();check(name()==m&&part("side:pane").let{v->find(v!!){it is TextView&&it.text.toString().contains("nu a putut fi afișat")}==null}){"Side module $m: ${name()}"}}}
+                    runOnMainSync{check(MeshHub.visible&&MeshHub.slots.none{it.busy}&&!SdrPlayback.snapshot.active){"A side module started something by itself"}}
+                    click("side:tab:APRS");runOnMainSync{check(!MeshHub.visible){"Hidden nodes counted as visible"}};click("watch:heard:N0CALL-11")
+                    runOnMainSync{assertHealthy();check(name()!="APRS"&&find(viewRoot()){it.tag=="watch:state"}==null){"APRS both as page and beside it"}}
+                }finally{runOnMainSync{AprsStore.book.stations.remove("N0CALL-11");AprsStore.book.trails.remove("N0CALL-11")}}
+                click("nav:Acasă");click("side:close");runOnMainSync{check(part("side:pane")==null){"Side module not closed"}}
             }finally{homePrefs.edit().remove("side").remove("sideTabs").remove("sideLast").remove("sideShare").remove("workspace").commit();click("nav:Acasă");click("module:Diagnostice")}
             // Home Assistant reads from a server on the phone; the answer arrives on another page and the filter stays.
             run{val server=java.net.ServerSocket(0,4,java.net.InetAddress.getByName("127.0.0.1"));val old=homePrefs.getString("haUrl0",null);val gate=java.util.concurrent.CountDownLatch(1)

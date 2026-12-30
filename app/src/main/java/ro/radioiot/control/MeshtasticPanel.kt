@@ -36,13 +36,13 @@ class MeshtasticPanel(private val a: Activity, private val root: LinearLayout, p
 
     fun render() {
         if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(usbReceiver, IntentFilter(usbAction), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(usbReceiver, IntentFilter(usbAction))
-        ui.put(root, content, 0); MeshtasticHub.open(a); MeshtasticHub.visible = true; MeshtasticHub.notice = { s, t -> if (active && s === hub) form.toast(t) }; MeshtasticHub.goto?.let { (i, c, p) -> hub = MeshtasticHub.slots[i]; chat = c; peer = p; MeshtasticHub.goto = null }
+        ui.put(root, content, 0); MeshtasticHub.open(a); MeshtasticHub.see(this, true); MeshtasticHub.notice = { s, t -> if (active && s === hub) form.toast(t) }; MeshtasticHub.goto?.let { (i, c, p) -> hub = MeshtasticHub.slots[i]; chat = c; peer = p; MeshtasticHub.goto = null }
         MeshtasticHub.screen = { s -> if (active && s === hub && !dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) { if (node.ready != shownReady) { if (!node.ready) { chat = null; peer = null; deep.clear() }; show() } else refresh() } }, 250) } }
         show()
     }
-    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); MeshtasticHub.visible = false; node.open = null; MeshtasticHub.storeAll() }
-    fun resume() { if (!active) return; MeshtasticHub.visible = true; if (MeshtasticHub.slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) }; if (node.ready) { node.open = chat; refresh() } }
-    fun close() { if (!active) return; active = false; stopScan(); locator?.stop(); MeshtasticHub.slots.forEach { it.node.open = null; it.every = 0 }; MeshtasticHub.visible = false; MeshtasticHub.screen = null; MeshtasticHub.notice = null; MeshtasticHub.storeAll(); map?.close(); map = null; usbPending = null; runCatching { a.unregisterReceiver(usbReceiver) }; main.removeCallbacksAndMessages(null) }
+    fun pause() { stopScan(); locator?.stop(); main.removeCallbacks(walker); MeshtasticHub.see(this, false); node.open = null; MeshtasticHub.storeAll() }
+    fun resume() { if (!active) return; MeshtasticHub.see(this, true); if (MeshtasticHub.slots.any { it.every > 0 }) { main.removeCallbacks(walker); main.post(walker) }; if (node.ready) { node.open = chat; refresh() } }
+    fun close() { if (!active) return; active = false; stopScan(); locator?.stop(); MeshtasticHub.slots.forEach { it.node.open = null; it.every = 0 }; MeshtasticHub.see(this, false); MeshtasticHub.screen = null; MeshtasticHub.notice = null; MeshtasticHub.storeAll(); map?.close(); map = null; usbPending = null; runCatching { a.unregisterReceiver(usbReceiver) }; main.removeCallbacksAndMessages(null) }
     fun back(): Boolean { if (deep.isNotEmpty()) { deep.removeAt(deep.size - 1); show(); return true }; if (chat == null && peer == null) return false; if (chat != null) chat = null else peer = null; show(); return true }
     private fun granted(p: String) = a.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private val blePermissions get() = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
