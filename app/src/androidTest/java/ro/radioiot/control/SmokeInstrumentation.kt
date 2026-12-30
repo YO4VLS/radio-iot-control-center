@@ -513,8 +513,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("rig:start:0");waitFor("station state"){(find(viewRoot()){it.tag=="rig:hz:0"} as? TextView)?.text?.toString()=="145.500.000"};click("nav:Acasă");Thread.sleep(600);runOnMainSync{check(RigWatch.slots[0].now?.db==0&&!RigWatch.slots[1].live){"State lost with the page"};RigWatch.slots[0].stop();check(!RigWatch.slots[0].live)}
                 check(asked.toSet()==setOf("f","m","t","l STRENGTH")){"Station was asked $asked"}
                 // The frequency changes only after the agreement, and the station is read again.
-<<<<<<< HEAD
-                click("module:Stații la distanță");click("rig:start:0");waitFor("station again"){RigWatch.slots[0].now!=null};runOnMainSync{check(find(viewRoot()){it.tag=="rig:up:0"}?.isEnabled==false){"Setting without agreement"}};click("rig:allow:0");click("rig:up:0")
+                click("module:Stații la distanță");click("rig:start:0");waitFor("station again"){RigWatch.slots[0].now!=null};runOnMainSync{check(find(viewRoot()){it.tag=="rig:up:0"}?.isEnabled==false){"Setting without agreement"}};tick("rig:allow:0");click("rig:up:0")
                 waitFor("frequency confirmed"){(find(viewRoot()){it.tag=="rig:hz:0"} as? TextView)?.text?.toString()=="145.501.000"&&RigWatch.slots[0].answer.startsWith("Confirmat")};check(asked.toSet()==setOf("f","m","t","l STRENGTH","F 145501000")){"Station was asked $asked"}
                 // The simulated station is keyed only after the question, only while the button is held, and also released when the page is left.
                 fun finger(action:Int)=runOnMainSync{val v=find(viewRoot()){it.tag=="rig:ptt:0"}!!;val t=android.os.SystemClock.uptimeMillis();android.view.MotionEvent.obtain(t,t,action,5f,5f,0).let{e->v.dispatchTouchEvent(e);e.recycle()}}
@@ -522,10 +521,6 @@ class SmokeInstrumentation : Instrumentation() {
                 runOnMainSync{find(viewRoot()){it.tag=="rig:allowair:0"}!!.performClick()};waitFor("transmit question"){windows().any{w->find(w){(it as? TextView)?.text?.toString()=="Permit emisia"&&it.id==android.R.id.button1}!=null}};check(!RigWatch.slots[0].airAllowed);runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
                 waitFor("button after the question"){find(viewRoot()){it.tag=="rig:ptt:0"}!!.let{it.isEnabled&&it.hasWindowFocus()}};finger(0);waitFor("on the air"){keyed.get()&&RigWatch.slots[0].onAir};finger(1);waitFor("released"){!keyed.get()&&!RigWatch.slots[0].onAir}
                 finger(0);waitFor("on the air again"){RigWatch.slots[0].onAir};click("nav:Acasă");waitFor("released with the page"){!keyed.get()};click("module:Stații la distanță");runOnMainSync{RigWatch.slots[0].stop()};click("nav:Acasă")
-=======
-                click("module:Stații la distanță");click("rig:start:0");waitFor("station again"){RigWatch.slots[0].now!=null};runOnMainSync{check(find(viewRoot()){it.tag=="rig:up:0"}?.isEnabled==false){"Setting without agreement"}};tick("rig:allow:0");click("rig:up:0")
-                waitFor("frequency confirmed"){(find(viewRoot()){it.tag=="rig:hz:0"} as? TextView)?.text?.toString()=="145.501.000"&&RigWatch.slots[0].answer.startsWith("Confirmat")};check(asked.toSet()==setOf("f","m","t","l STRENGTH","F 145501000")){"Station was asked $asked"};runOnMainSync{RigWatch.slots[0].stop()};click("nav:Acasă")
->>>>>>> claude/v075-rig-sound
                 runCatching{server.close()};homePrefs.edit().apply{old.forEach{(k,v)->if(v==null)remove(k) else putString(k,v)}}.commit()}
             // Without a USB sound card the phone's own microphone is not used instead.
             runOnMainSync{SoundSession.play(targetContext,SoundSession.Sound(SoundSession.CABLE,"Proba smoke","Stații la distanță",true))};waitFor("cable sound refused"){SoundSession.stage==SoundSession.Stage.FAILED};runOnMainSync{check("placa de sunet" in SoundSession.why){SoundSession.why};SoundSession.stop();LinkBook.drop(SoundSession)}
