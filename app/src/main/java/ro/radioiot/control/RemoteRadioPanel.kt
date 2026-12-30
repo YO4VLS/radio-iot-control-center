@@ -1,7 +1,6 @@
 package ro.radioiot.control
 
 import android.app.Activity
-import android.media.MediaPlayer
 import android.widget.*
 import java.net.Socket
 import java.net.InetSocketAddress
@@ -13,11 +12,12 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
     private val ui=PanelUi(a);private val pool=Executors.newSingleThreadExecutor()
     private val prefs=a.getSharedPreferences("radio_iot",0)
     @Volatile private var active=true
-    private var media:MediaPlayer?=null
+    private val title get()=if(slot==0)"Yaesu FT-857" else "Xiegu X6100"
+    private fun mine()=SoundSession.now?.let{it.stream&&it.title==title}==true
     private var sock:Socket?=null
     private var slot=fixedSlot?:0
-    fun close(){active=false;runCatching{sock?.close()};pool.shutdownNow();stopAudio()}
-    private fun stopAudio(){media?.let{runCatching{it.release()}};media=null}
+    fun close(){active=false;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
+    private fun stopAudio(){if(mine()&&SoundSession.active)SoundSession.stop()}
     fun render(){
         ui.put(root,ui.text(if(fixedSlot==null)"Stații la distanță" else if(slot==0)"Yaesu FT-857" else "Xiegu X6100",24f,true))
         val selector=if(fixedSlot==null)ui.card(root,"Selectează stația") else ui.col()
@@ -66,13 +66,15 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(c,ui.button("Citește SWR (dacă rigctld suportă)"){request("l SWR"){}})
         ui.put(c,ui.text("Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. TX/PTT neactivat în această versiune.",12f))
         val audio=ui.card(root,"Audio RX")
-        ui.put(audio,audioUrl)
+        ui.put(audio,audioUrl);val heard=ui.text("",14f,true);ui.put(audio,heard)
+        fun show(){heard.text=if(mine())SoundSession.stage.text else "Oprit"}
+        SoundSession.watch(this){if(active)show()};show()
         ui.put(audio,ui.button("Ascultă fluxul RX"){
-            stopAudio();val u=audioUrl.text.toString().trim();if(!u.startsWith("http://")&&!u.startsWith("https://")){status.text="URL audio HTTP(S) necesar";return@button}
+            val u=audioUrl.text.toString().trim();if(!u.startsWith("http://")&&!u.startsWith("https://")){status.text="URL audio HTTP(S) necesar";return@button}
             save()
-            try{media=MediaPlayer().apply{setDataSource(u);setOnPreparedListener{if(active){it.start();status.text="Audio RX activ"}};setOnErrorListener{_,_,_->status.text="Flux audio indisponibil";true};prepareAsync()};status.text="Conectare audio…"}catch(e:Exception){status.text="Audio: "+e.message;stopAudio()}
+            SoundSession.play(a,SoundSession.Sound(u,title,"Stații la distanță",true))
         })
-        ui.put(audio,ui.button("Oprește audio"){stopAudio();status.text="Audio oprit"})
+        ui.put(audio,ui.button("Oprește audio"){stopAudio()})
         ui.put(audio,ui.text("Necesită un server audio separat; stația și rigctld nu furnizează automat sunet prin TCP.",12f))
     }
 }

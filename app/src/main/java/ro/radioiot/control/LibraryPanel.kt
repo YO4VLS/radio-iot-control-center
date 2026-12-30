@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -43,12 +42,12 @@ class LibraryPanel(private val a: Activity, private val root: LinearLayout) {
     companion object { const val SAVE = 7981; private var pending: File? = null
         fun fileResult(a: Activity, to: Uri) { val f = pending ?: return; pending = null; val app = a.applicationContext; Thread { val r = runCatching { app.contentResolver.openOutputStream(to)?.use { o -> f.inputStream().use { it.copyTo(o) } } ?: error("Fișier indisponibil") }; a.runOnUiThread { Notice.makeText(a, r.fold({ "Salvat" }, { "Nesalvat: ${it.message}" }), Notice.LENGTH_LONG).show() } }.start() } }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val page = AprsPage(a, ui); private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); @Volatile private var closed = false
-    private var player: MediaPlayer? = null; private var playing: File? = null; private var shown = 30; private var picked: Library.Kind? = null; private var open: File? = null
+    private var again: List<Library.Item>? = null; private var shown = 30; private var picked: Library.Kind? = null; private var open: File? = null
     private lateinit var total: TextView; private lateinit var list: LinearLayout; private lateinit var space: LinearLayout; private lateinit var chips: LinearLayout
-    fun close() { closed = true; hush(); io.shutdownNow(); main.removeCallbacksAndMessages(null) }
-    private fun hush() { runCatching { player?.release() }; player = null; playing = null }
+    fun close() { closed = true; SoundSession.leave(this); io.shutdownNow(); main.removeCallbacksAndMessages(null) }
 
     fun render() {
+        SoundSession.watch(this) { if (!closed) { if (SoundSession.stage == SoundSession.Stage.FAILED) form.toast("Nu se poate reda"); again?.let(::fill) } }
         ui.put(root, ui.text("Înregistrări și spațiu", 24f, true), 6)
         val c = ui.card(root, "Spațiu folosit"); total = ui.text("Se calculează…", 15f).apply { tag = "lib:total" }; ui.put(c, total, 6)
         ui.labeled(c, "Înregistrările pot ocupa cel mult", form.spinner(Library.limits.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, Library.limits.indexOf(Library.limit(a)).coerceAtLeast(0)) { Library.setLimit(a, Library.limits[it]); show() }, "La limită, înregistrarea se oprește și te anunț. Nu se șterge nimic singur. O oră de sunet ocupă aproape 350 MB.")
@@ -63,9 +62,10 @@ class LibraryPanel(private val a: Activity, private val root: LinearLayout) {
         val items = Library.items(a); val sizes = Stored.all.map { it to it.size(a) }; val free = a.filesDir.usableSpace
         main.post { if (!closed) { fill(items); kept(sizes); val mine = items.sumOf { it.size }; total.text = "Înregistrări: ${Stored.words(mine)} din ${Stored.words(Library.limit(a).toLong() shl 20)}\nRestul datelor: ${Stored.words(sizes.sumOf { it.second })}\nLiber pe telefon: ${Stored.words(free)}" } } } }
     private fun ask(title: String, text: String, go: () -> Unit) = TrDialog(a).setTitle(title).setMessage(text).setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> if (!closed) go() }.show()
-    private fun wipe(l: List<File>) { val busy = RxRecorder.file; if (playing in l) hush(); io.execute { val left = l.count { it != busy && !it.delete() }; main.post { if (!closed) { if (left > 0) form.toast("$left fișiere nu au putut fi șterse"); show() } } } }
+    private fun wipe(l: List<File>) { val busy = RxRecorder.file; if (l.any { SoundSession.plays(it.path) }) SoundSession.stop(); io.execute { val left = l.count { it != busy && !it.delete() }; main.post { if (!closed) { if (left > 0) form.toast("$left fișiere nu au putut fi șterse"); show() } } } }
 
     private fun fill(items: List<Library.Item>) {
+        again = items
         chips.removeAllViews(); list.removeAllViews(); if (items.isEmpty()) { ui.put(list, ui.text("Încă nimic. Aici apar trecerile înregistrate, imaginile SSTV și textele decodate.", 14f).apply { tag = "lib:empty" }); return }
         ui.rows(chips, (listOf<Library.Kind?>(null) + Library.Kind.entries).map { k -> ui.chip((k?.title ?: "Toate") + " (${items.count { k == null || it.kind == k }})", k == picked) { picked = k; fill(items) }.apply { tag = "lib:kind:${k?.ext ?: "all"}" } }, 2, 4)
         val l = items.filter { picked == null || it.kind == picked }; val day = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.ROOT)
@@ -80,7 +80,7 @@ class LibraryPanel(private val a: Activity, private val root: LinearLayout) {
         when (i.kind!!) {
             Library.Kind.PICTURE -> { val o = BitmapFactory.Options().apply { inSampleSize = 1 }; ui.put(box, ImageView(a).apply { adjustViewBounds = true; setImageBitmap(BitmapFactory.decodeFile(i.file.path, o)); contentDescription = i.title; tag = "lib:picture" }, 6) }
             Library.Kind.TEXT -> ui.put(box, ui.text(runCatching { i.file.readText().take(20000) }.getOrDefault("Fișierul nu poate fi citit"), 13f).apply { setTextIsSelectable(true) }, 6)
-            Library.Kind.SOUND -> { act += ui.button(if (playing == i.file) "■ Oprește" else "▶ Ascultă", ButtonKind.NORMAL) { val same = playing == i.file; hush(); if (!same) try { player = MediaPlayer().apply { setDataSource(i.file.path); setOnCompletionListener { hush(); if (!closed) fill(items) }; prepare(); start() }; playing = i.file } catch (e: Exception) { hush(); form.toast("Nu se poate reda: ${e.message}") }; fill(items) }.apply { tag = "lib:play" }
+            Library.Kind.SOUND -> { act += ui.button(if (SoundSession.plays(i.file.path)) "■ Oprește" else "▶ Ascultă", ButtonKind.NORMAL) { if (SoundSession.plays(i.file.path)) SoundSession.stop() else SoundSession.play(a, SoundSession.Sound(i.file.path, i.title, "Înregistrări și spațiu", false)) }.apply { tag = "lib:play" }
                 act += ui.button("Caută imagini SSTV", ButtonKind.NORMAL) { hunt(i) }.apply { tag = "lib:sstv" } }
         }
         act += ui.button("Salvează în telefon", ButtonKind.NORMAL) { keep(i) }.apply { tag = "lib:export" }; act += ui.button("Șterge", ButtonKind.DANGER) { ask("Ștergi „${i.title}”?", "Fișierul nu se poate recupera.") { wipe(listOf(i.file)) } }.apply { tag = "lib:delete" }; ui.rows(box, act, 2, 4)
