@@ -508,7 +508,11 @@ class SmokeInstrumentation : Instrumentation() {
             waitFor("station restored"){rigSeen.contains("F 145500000")};check(rigSeen.none{it=="T 1"}){"Transmission without the talk button"};runCatching{rigServer.close()};homePrefs.edit().remove("satRig").remove("satRigHost").remove("satRigPort").commit()
             // A long recording is written to disk, listed, and deleted only after the question is confirmed.
             Library.items(targetContext).forEach{it.file.delete()};RxRecorder.start(targetContext,"Proba smoke");repeat(4){RxRecorder.feed(ShortArray(48000){i->(i%200*50).toShort()})};Thread.sleep(500);RxRecorder.stop();waitFor("recording closed"){RxRecorder.last.startsWith("Înregistrare oprită")}
-            check(Library.items(targetContext).single().size==44L+4*96000){"Recording size"};click("nav:Setări");click("set:library");waitFor("recordings"){find(viewRoot()){it.tag=="lib:item:0"}!=null};click("lib:item:0");shows("lib:play","Ascultă");click("lib:delete")
+            check(Library.items(targetContext).single().size==44L+4*96000){"Recording size"};click("nav:Setări");click("set:library");waitFor("recordings"){find(viewRoot()){it.tag=="lib:item:0"}!=null};click("lib:item:0");shows("lib:play","Ascultă")
+            // A recording stays at hand on another page, where it can be stopped.
+            click("lib:play");waitFor("Recording does not play"){SoundSession.stage==SoundSession.Stage.PLAY};runOnMainSync{SoundSession.pause()}
+            click("nav:Acasă");waitFor("Audio bar missing on another page"){find(viewRoot()){it.tag=="audio:bar"}?.isShown==true};click("audio:stop");runOnMainSync{check(!SoundSession.active){"Recording not stopped from the bar"}}
+            click("nav:Setări");click("set:library");waitFor("recordings again"){find(viewRoot()){it.tag=="lib:item:0"}!=null};click("lib:item:0");shows("lib:play","Ascultă");click("lib:delete")
             waitFor("delete question"){windows().any{w->find(w){(it as? TextView)?.text?.toString()=="Șterge"&&it.id==android.R.id.button1}!=null}};check(Library.items(targetContext).size==1){"Deleted without agreement"};runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
             waitFor("recording deleted"){Library.items(targetContext).isEmpty()};waitFor("empty list"){find(viewRoot()){it.tag=="lib:empty"}!=null};click("nav:Acasă")
             // A simulated Meshtastic node: connecting reads it and transmits nothing.

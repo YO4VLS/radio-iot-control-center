@@ -1171,12 +1171,15 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Manager comun: o singură listă pentru SDR, APRS, mesh, MQTT, DX Cluster, CAT, VARA, SSH, serial și TCP, cu oprire și, unde nu poate porni emisia, reconectare din același loc. Teste JVM.
 - [ ] Probă fizică a listei: oprire și reconectare pentru SDR, nod mesh prin Bluetooth, MQTT și stație CAT.
 - [x] Player SDR accesibil din toate modulele: bară cu sunet, oprire și revenire la receptor. Teste JVM.
-- [ ] Player comun și pentru fluxul audio din „Radio la distanță” și pentru înregistrări; acum se opresc la ieșirea din pagină.
+- [x] Player comun și pentru fluxul audio din „Stații la distanță” și pentru înregistrări.
+- [ ] Redare audio cu serviciu propriu, ca să nu fie oprită de Android în fundal.
 - [x] Păstrarea formularelor, selecțiilor și conexiunilor la rotire, pliere și redimensionare. Teste JVM și rotire pe emulator.
 - [ ] Păstrarea conexiunilor din pagină la trecerea în DeX, când se schimbă densitatea, și a conexiunilor proprii din pagina APRS la rotire.
 - [ ] Probă fizică: Fold deschis și închis, tabletă, DeX cu cablu și wireless.
 - [x] MQTT, DX Cluster și consola TCP separate de pagini: conexiunea continuă în alte pagini și la rotire. Teste JVM cu servere locale.
-- [ ] Separarea celorlalte sesiuni de interfață (APRS din pagină, CAT, VARA, terminalul serial) și micșorarea MainActivity.kt.
+- [x] Terminalul serial separat de pagină.
+- [x] Hotărât: stația cu PTT din „Ascultă trecerea”, modemul VARA și conexiunile proprii ale paginii APRS se închid la ieșirea din pagină, pentru că pot emite. Pentru APRS continuu există urmărirea.
+- [ ] Micșorarea MainActivity.kt: pagina SDR și Home Assistant.
 
 ### Versiunea 0.72.1, build 78 — schimbarea căii APRS
 - [x] Urmărirea trece singură între internet și stație; cardul arată calea reală; texte clare pentru trimitere. Teste JVM și probe în emulator cu servere locale.

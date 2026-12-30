@@ -1,6 +1,8 @@
 package ro.radioiot.control
 
 import android.content.Context
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.Looper
 import java.net.InetSocketAddress
@@ -17,7 +19,7 @@ object Sessions {
     internal var note: (String, String) -> Unit = { area, s -> AppLog.note(area, s) }
     private val main by lazy { Handler(Looper.getMainLooper()) }
     internal val pool = Executors.newCachedThreadPool { Thread(it, "RadioIoT-session").apply { isDaemon = true } }
-    fun closeAll() { TcpSession.close(); MqttSession.close(); DxSession.close() }
+    fun closeAll() { TcpSession.close(); MqttSession.close(); DxSession.close(); SerialSession.close(); if (SoundSession.active) SoundSession.stop() }
 }
 
 /** Text kept for the page, without its oldest part once it is long. */
@@ -94,4 +96,23 @@ object DxSession {
         link = me; changed?.invoke(true); me.open(n, call, if (robots) true else if (was) false else null) }
     fun disconnect() { close(); state = "Deconectat."; changed?.invoke(true) }
     internal fun close() { val l = link; link = null; online = false; l?.close() }
+}
+
+/** Text console of a board on the cable. Opening the port may move DTR and RTS, so it is opened only from its page. */
+object SerialSession {
+    val log = SessionLog(30000); var state = "Neconectat"; private set; var baud = 115200; private set; var changed: (() -> Unit)? = null
+    private class Port(@Volatile var wire: UsbBinaryPort? = null, @Volatile var over: Boolean = false)
+    private var port: Port? = null; val live get() = port != null
+    private fun say(s: String) { state = s; changed?.invoke() }
+    fun connect(m: UsbManager, d: UsbDevice, rate: Int) { close(); val p = Port(); port = p; baud = rate; say("Conectare…"); fun later(f: () -> Unit) = Sessions.post { if (port === p) f() }
+        LinkBook.put(this, Link("serial", "Terminal serial USB", "USB Serial", { state }, { live }, { disconnect() }, null))
+        Sessions.pool.execute { var why = "Dispozitivul a fost deconectat"
+            try { UsbBinaryPort.open(m, d, rate, user = "terminalul serial").use { w -> p.wire = w; later { say("Conectat $rate baud") }
+                while (!p.over) { val b = w.read(250); if (b.isNotEmpty()) { val t = String(b, Charsets.UTF_8); later { log.add(t); changed?.invoke() } } else if (!m.deviceList.containsKey(d.deviceName)) break } } }
+            catch (e: Exception) { why = "USB: ${e.message}" }
+            finally { p.wire = null; later { port = null; say(why) } } } }
+    fun send(text: String) { val w = port?.wire; if (w == null) { say("Neconectat"); return }; val b = (text + "\n").toByteArray()
+        Sessions.pool.execute { val r = runCatching { w.write(b) }; Sessions.post { say(if (r.isSuccess) "Trimis ${b.size} octeți" else "Eroare USB: ${r.exceptionOrNull()?.message}") } } }
+    fun disconnect() { close(); say("Deconectat") }
+    internal fun close() { val p = port ?: return; port = null; p.over = true; runCatching { p.wire?.close() } }
 }

@@ -37,7 +37,7 @@ object LinkList {
                 if (l.page != page) buttons += ui.button("Deschide pagina") { d.dismiss(); navigate(l.page) }
                 ui.rows(box, buttons, 2) }
             if (used.isNotEmpty()) { ui.put(box, ui.text("Aparate deschise", 14f, true), 2); used.forEach { ui.put(box, ui.text((if (it.key.startsWith("usb:")) "USB" else "Bluetooth") + " • " + it.owner, 13.5f), 2) } }
-            ui.put(box, ui.text("Reconectarea nu pornește nicio emisie. Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor. Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh, MQTT, DX Cluster și consola TCP.", 12f), 4) }
+            ui.put(box, ui.text("Reconectarea nu pornește nicio emisie. Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor. Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh, MQTT, DX Cluster, redarea audio, terminalul serial și consola TCP.", 12f), 4) }
         val tick = object : Runnable { override fun run() { draw(); main.postDelayed(this, 1000) } }
         d.setOnDismissListener { main.removeCallbacks(tick); if (window === d) window = null }; tick.run(); d.show() }
     fun close() { window?.dismiss(); window = null }
