@@ -4361,3 +4361,19 @@ controlul stației	radio control
 instrumentele RF	the RF instruments
 nodul mesh	the mesh node
 citirea modelului Bluetooth	reading the Bluetooth model
+Toate conexiunile	All connections
+o conexiune	one connection
+{} conexiuni	{} connections
+Nicio conexiune deschisă.	No open connection.
+Reconectează	Reconnect
+Deschide pagina	Open the page
+Urmărire APRS	APRS tracking
+APRS prin internet	APRS over the internet
+Modem VARA	VARA modem
+Terminal serial USB	USB serial terminal
+Stație	Radio
+Poziția este folosită de alt nod	The slot is used by another node
+Conexiunea nu a putut fi schimbată	The connection could not be changed
+Reconectarea nu pornește nicio emisie.	Reconnecting starts no transmission.
+Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor.	APRS tracking, APRS radios and the VARA modem are started again only from their page.
+Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh și consola TCP.	Connections made on a page close when you leave it; exceptions: SDR, APRS tracking, mesh nodes and the TCP console.

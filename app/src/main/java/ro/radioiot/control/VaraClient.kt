@@ -35,6 +35,7 @@ class VaraClient(private val event: (String) -> Unit, private val data: (String)
             p[0] == "SN" -> "Raport semnal/zgomot ${p.getOrElse(1) { "" }} dB"; p[0] == "CQFRAME" -> "CQ recepționat: ${p.drop(1).joinToString(" ")}"; else -> line } }
     }
     @Volatile private var closed = false
+    val alive get() = !closed
     @Volatile var linked = false; private set
     @Volatile var ready = false; private set
     @Volatile var buffer = 0; private set

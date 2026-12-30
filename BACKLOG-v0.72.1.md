@@ -1168,7 +1168,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 ### În lucru pentru 0.73 — interfață adaptivă și manager de conexiuni
 - [x] Evidență comună a aparatelor USB și Bluetooth deschise, cu refuz explicat în locul preluării forțate. Teste JVM.
 - [ ] Probă fizică: SDR și emisie pe același HackRF, APRS și MeshCore, disc USB în timpul unei verificări.
-- [ ] Manager comun: SSH, MQTT, TCP într-o singură listă, cu oprire și reconectare din același loc.
+- [x] Manager comun: o singură listă pentru SDR, APRS, mesh, MQTT, DX Cluster, CAT, VARA, SSH, serial și TCP, cu oprire și, unde nu poate porni emisia, reconectare din același loc. Teste JVM.
+- [ ] Probă fizică a listei: oprire și reconectare pentru SDR, nod mesh prin Bluetooth, MQTT și stație CAT.
 - [ ] Player persistent accesibil din toate modulele.
 - [ ] Păstrarea formularelor și selecțiilor la rotire; tranziție telefon, tabletă, Fold, DeX.
 - [ ] Separarea sesiunilor hardware de interfață și micșorarea MainActivity.kt.

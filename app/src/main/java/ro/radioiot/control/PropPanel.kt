@@ -22,7 +22,7 @@ class PropPanel(private val a: Activity, private val root: LinearLayout, private
     private val finder = StationLocator(a, { l, _ -> if (!closed) runCatching { OwnPlace.square(a, l.latitude, l.longitude) }.onSuccess { a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).edit().putString("hamLocator", it).apply(); note = ""; refit = true; load() } }) { s -> if (!closed) { note = s; draw() } }
     private val again = Runnable { if (!closed) load() }
 
-    fun close() { closed = true; finder.stop(); link?.close(); link = null; if (::map.isInitialized) map.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
+    fun close() { LinkBook.drop(this); closed = true; finder.stop(); link?.close(); link = null; if (::map.isInitialized) map.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
     private fun later(f: () -> Unit) { main.post { if (!closed) ui.action("Propagare live", f) } }
     private fun square() = HfLive.locator(a)
     private fun own(): Pair<Double, Double>? = Station.locator(a).takeIf { HamMath.validLocator(it) }?.let(HamMath::center)
@@ -91,6 +91,7 @@ class PropPanel(private val a: Activity, private val root: LinearLayout, private
     }
     private fun connect(n: DxCluster.Node, c: String, robots: Boolean) { val was = prefs.getString("robotsAt", "") == n.toString(); prefs.edit().putString("node", n.toString()).putBoolean("robots", robots).putString("robotsAt", if (robots) n.toString() else if (was) "" else prefs.getString("robotsAt", "")).apply(); spots = emptyList(); online = false; dxState = "Mă conectez la $n…"
         lateinit var me: DxLink; me = DxLink({ s -> later { if (link === me) { spots = DxCluster.add(spots, s); PropWatch.spot(a, s); if (!drawing) { drawing = true; main.postDelayed({ drawing = false; if (!closed && tab == DX) { feed() } }, 700) } } } }) { s, ok -> later { if (link === me) { dxState = s; online = ok; if (!ok) link = null; draw() } } }
+        LinkBook.put(this, Link("dx", "DX Cluster • $n", "Propagare live", { dxState }, { link != null }, { stop("Deconectat.") }, { connect(n, c, robots) }))
         link = me; draw(); me.open(n, c, if (robots) true else if (was) false else null) }
     private fun stop(s: String) { link?.close(); link = null; online = false; dxState = s; draw() }
     private fun feed() { if (tab != DX) return; filters.removeAllViews(); list.removeAllViews(); if (spots.isEmpty()) { if (online) ui.put(list, ui.text("Aștept anunțuri…", 14f).apply { tag = "prop:total" }, 4); return }

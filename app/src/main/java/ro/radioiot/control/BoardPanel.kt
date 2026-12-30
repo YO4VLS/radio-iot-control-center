@@ -23,7 +23,7 @@ class BoardPanel(private val a: Activity, private val usb: UsbManager, private v
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
     private fun findings(p: LinearLayout, l: List<Finding>) = l.forEach { ui.put(p, ui.text(it.title, 15f, true).apply { setTextColor(when (it.level) { Level.GOOD -> pal.good; Level.INFO -> ui.fg; Level.CHECK -> pal.warn; Level.BAD -> pal.danger }) }, 2); if (it.detail.isNotEmpty()) look.note(p, it.detail) }
     fun hide() { root = null; live = null; remote = null; stepText = null }
-    fun close() { closed = true; hide(); ssh?.stop(); work?.interrupt(); a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    fun close() { LinkBook.drop(this); closed = true; hide(); ssh?.stop(); work?.interrupt(); a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     fun changed() { val on = usb.deviceList.keys; soc.keys.retainAll(on); drawUsb() }
     val running get() = work?.isAlive == true
 
@@ -90,7 +90,7 @@ class BoardPanel(private val a: Activity, private val usb: UsbManager, private v
     fun preview(text: String) { info = BoardRemote.parse(text); drawRemote() }
     private fun connect(password: String, hard: Boolean) { val t = BoardSsh.target(host); val name = user.trim(); if (t == null) { toast("Scrie adresa plăcii, de exemplu raspberrypi.local"); return }; if (name.isEmpty() || password.isEmpty()) { toast("Scrie utilizatorul și parola plăcii"); return }
         prefs.edit().putString("host", host.trim()).putString("user", name).apply(); val slot = "key:${t.first.lowercase()}:${t.second}"; val known = prefs.getString(slot, null); val secret = password.toByteArray(); val link = BoardSsh(t.first, t.second, name, secret, known)
-        if (running || busy()) { toast("Așteaptă terminarea testului pornit"); return }; ssh = link; if (hard) effort = emptyList() else info = null
+        if (running || busy()) { toast("Așteaptă terminarea testului pornit"); return }; ssh = link; LinkBook.put(this, Link("ssh", "SSH • ${t.first}", "USB Analyzer", { step }, { ssh === link && running }, { link.stop() }, null)); if (hard) effort = emptyList() else info = null
         start("Mă conectez…") { var got = ""; try { if (hard) { link.run(BoardRemote.effort, 100) { got = it; val k = BoardRemote.parse(it)["heat"].orEmpty().size - 1; say(if (k < 0) "Pornesc proba…" else if (k == 0) "Verific memoria…" else "Procesor la maximum: ${k * 5} din ${BoardRemote.SECONDS} s") }; effort = BoardRemote.effortFindings(BoardRemote.parse(got)) } else { info = BoardRemote.parse(link.run(BoardRemote.look, 30) { say("Citesc starea plăcii…") }) }; AppLog.note("PLACĂ", if (hard) "Probă de efort: ${effort.joinToString("; ") { it.title }}" else "Verificată prin rețea") }
             catch (e: BoardKeyException) { a.runOnUiThread { if (!closed) trust(e, slot, password, hard) } }
             catch (e: Throwable) { if (hard && "@@heat" in got) effort = BoardRemote.effortFindings(BoardRemote.parse(got)) else fault = BoardSsh.explain(e); AppLog.note("PLACĂ", "Rețea: ${e.javaClass.simpleName}") } finally { secret.fill(0) } } }
