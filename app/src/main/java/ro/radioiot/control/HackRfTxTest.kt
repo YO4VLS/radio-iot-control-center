@@ -25,7 +25,7 @@ object HackRfTxTest{
         require(frequencyOk(hz)&&HackRfRx.matches(d)&&manager.hasPermission(d)){"Selectează frecvența autorizată și un HackRF USB"}
         val f=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{iface->(0 until iface.endpointCount).any{iface.getEndpoint(it).address==0x02&&iface.getEndpoint(it).type==UsbConstants.USB_ENDPOINT_XFER_BULK}}?:error("Endpoint TX HackRF absent")
         val ep=(0 until f.endpointCount).map{f.getEndpoint(it)}.first{it.address==0x02}
-        val c=manager.openDevice(d)?:error("USB indisponibil")
+        val held=DeviceUse.take(d,"emisia cu HackRF");val c=try{manager.openDevice(d)?:error("USB indisponibil")}catch(e:Exception){held.close();throw e}
         var claimed=false
         fun out(req:Int,v:Int=0,i:Int=0,bytes:ByteArray?=null){val n=bytes?.size?:0;check(c.controlTransfer(0x40,req,v,i,bytes,n,700)==n){"HackRF TX: control $req"}}
         try{
@@ -46,7 +46,7 @@ object HackRfTxTest{
         }finally{
             var idleError:Throwable?=null
             if(claimed){idleError=runCatching{out(1,0)}.exceptionOrNull();runCatching{out(17,0)};runCatching{out(23,0)};runCatching{c.releaseInterface(f)}}
-            c.close();if(idleError!=null)error("Comanda IDLE neconfirmată. Oprește și deconectează HackRF.")
+            c.close();held.close();if(idleError!=null)error("Comanda IDLE neconfirmată. Oprește și deconectează HackRF.")
         }
     }
 }

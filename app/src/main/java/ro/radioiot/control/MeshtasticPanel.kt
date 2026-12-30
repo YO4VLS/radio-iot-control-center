@@ -76,7 +76,7 @@ class MeshtasticPanel(private val a: Activity, private val root: LinearLayout, p
         ui.put(content, ui.text("Verificat numai cu un nod simulat. Notează din Diagnostice dacă ceva nu merge cu nodul tău.\n\nMeshtastic® este marca Meshtastic LLC; acest modul este independent de ea.", 12.5f), 8)
     }
     private fun ble(d: BluetoothDevice) { stopScan(); val c = a.applicationContext; hub.connect(d.address, MeshBook.BLE) { MtBleLink(c, d, it) } }
-    private fun usb(m: UsbManager, d: UsbDevice) { fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else hub.connect(d.deviceName, MeshBook.USB) { ev -> MtWireLink(true, { CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }, ev) } }
+    private fun usb(m: UsbManager, d: UsbDevice) { fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else hub.connect(d.deviceName, MeshBook.USB) { ev -> MtWireLink(true, { CompanionUsb(UsbBinaryPort.open(m, d, 115200, user = "Meshtastic")) }, ev) } }
         if (m.hasPermission(d)) open() else { usbPending = ::open; UsbAccess.request(a, m, d, USB, usbAction) } }
     private fun stopScan() { scan?.let { runCatching { scanner?.stopScan(it) } }; scan = null; scanner = null }
     private fun startScan() {

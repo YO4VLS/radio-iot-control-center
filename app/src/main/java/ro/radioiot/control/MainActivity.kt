@@ -323,7 +323,7 @@ class MainActivity : Activity() {
             AppLog.event(this@MainActivity, "USB", "$kind vid=%04x pid=%04x clasă=%d interfețe=%d nume=%s".format(
                 dev.vendorId, dev.productId, dev.deviceClass, dev.interfaceCount, dev.deviceName))
             sdrDiagPanel?.list()
-            val on=intent.action==UsbManager.ACTION_USB_DEVICE_ATTACHED;UsbHistory.note(this@MainActivity,on,dev);if(!on)DiskJob.gone(dev.deviceName);usbPage?.event(on,dev)
+            val on=intent.action==UsbManager.ACTION_USB_DEVICE_ATTACHED;UsbHistory.note(this@MainActivity,on,dev);if(!on){DeviceUse.gone(dev);DiskJob.gone(dev.deviceName)};usbPage?.event(on,dev)
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) offerDiagnostic(dev.vendorId, dev.productId, dev.productName.orEmpty()) else { sdrOffer?.dismiss(); sdrOffer = null }
         }
     }
@@ -1828,7 +1828,7 @@ class MainActivity : Activity() {
         sdrView?.reset((low+high)/2,(high-low).toInt(),"HackRF SWEEP · dBFS relativ");refreshSdr()
         worker.execute{var rx:HackRfRx?=null;try{
             val manager=getSystemService(USB_SERVICE) as UsbManager;val bytes=ByteArray(32768);val fft=SdrFft();var passes=0
-            val hr=synchronized(usbLock){hackRx?.close();HackRfRx.open(manager,device,plan[0],rate,lna,vga).also{hackRx=it;rx=it}};val input=java.io.DataInputStream(hr)
+            val hr=synchronized(usbLock){hackRx?.close();HackRfRx.open(manager,device,plan[0],rate,lna,vga,user="scanarea SDR").also{hackRx=it;rx=it}};val input=java.io.DataInputStream(hr)
             // Passes repeat until the owner stops them. Only a complete pass becomes a line of the waterfall.
             while(current==sdrGeneration){
                 val data=RfSweep(low,high,rate)

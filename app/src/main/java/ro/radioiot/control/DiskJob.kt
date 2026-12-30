@@ -159,9 +159,9 @@ object LinkTest { @Volatile var running = false; private set
     fun back(d: UsbDevice) { if (running && SdrCatalog.id(d.vendorId, d.productId).uppercase() == id) next = d }
     fun lost(d: UsbDevice) { if (running && SdrCatalog.id(d.vendorId, d.productId).uppercase() == id) stats.drops++ }
     fun start(c: Context, d: UsbDevice, secs: Int) { if (running) return; running = true; stop = false; next = d; id = SdrCatalog.id(d.vendorId, d.productId).uppercase(); stats = LinkStats(); seconds = secs; val m = c.applicationContext.getSystemService(UsbManager::class.java); val app = c.applicationContext
-        Thread({ val end = System.nanoTime() + secs * 1_000_000_000L; var conn: android.hardware.usb.UsbDeviceConnection? = null; var row = 0; var shown = 0L; val b = ByteArray(18)
-            while (!stop && System.nanoTime() < end) { next?.let { n -> next = null; runCatching { conn?.close() }; conn = runCatching { m.openDevice(n) }.getOrNull(); row = 0 }; val x = conn
+        Thread({ val end = System.nanoTime() + secs * 1_000_000_000L; var conn: android.hardware.usb.UsbDeviceConnection? = null; var held: DeviceUse.Hold? = null; var row = 0; var shown = 0L; val b = ByteArray(18)
+            while (!stop && System.nanoTime() < end) { next?.let { n -> next = null; runCatching { conn?.close() }; held?.close(); held = runCatching { DeviceUse.take(n, "testul de legătură USB") }.onFailure { AppLog.note("USB", "test legătură: ${it.message}"); stop = true }.getOrNull(); conn = if (held == null) null else runCatching { m.openDevice(n) }.getOrNull(); row = 0 }; val x = conn
                 if (x == null) Thread.sleep(100) else { val t = System.nanoTime(); val k = x.controlTransfer(0x80, 6, 0x100, 0, b, 18, 500); val ok = k == 18 && b[1].toInt() == 1; stats.add(if (ok) ((System.nanoTime() - t) / 1000).toInt() else null); if (ok) { row = 0; Thread.sleep(2) } else { row++; Thread.sleep(20); if (row >= 20) { runCatching { x.close() }; conn = null } } }
                 val now = System.nanoTime(); if (now - shown > 300_000_000) { shown = now; main.post { changed?.invoke() } } }
-            runCatching { conn?.close() }; AppLog.event(app, "USB", "test legătură $id • ${stats.title()} • ${stats.text()}"); running = false; main.post { changed?.invoke() } }, "RadioIoT-usb-link").start() }
+            runCatching { conn?.close() }; held?.close(); AppLog.event(app, "USB", "test legătură $id • ${stats.title()} • ${stats.text()}"); running = false; main.post { changed?.invoke() } }, "RadioIoT-usb-link").start() }
 }

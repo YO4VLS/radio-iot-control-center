@@ -4341,3 +4341,23 @@ Urmărirea trece pe {} fără oprire.	Tracking moves to {} without stopping.
 Pentru aceleași setări nu te mai întreb până oprești urmărirea.	For the same settings you are not asked again until you stop tracking.
 „Doar ascultă” oprește și trimiterea prin internet.	“Listen only” also stops sending over the internet.
 Calea nu a putut fi schimbată	The way could not be changed
+Dispozitivul este folosit acum de: {}. Închide-l acolo, apoi încearcă din nou.	The device is now used by: {}. Close it there, then try again.
+Folosit acum de	Now used by
+Aparate deschise	Open devices
+receptorul SDR	the SDR receiver
+emisia cu HackRF	HackRF transmission
+diagnosticul SDR	the SDR diagnosis
+scanarea SDR	the SDR sweep
+analizorul de 2,4 GHz	the 2.4 GHz analyzer
+lucrul cu discul	the disk tools
+testul de legătură USB	the USB link test
+analiza USB	the USB analysis
+verificarea plăcii	the board check
+scrierea imaginii pe card	writing the card image
+pagina de firmware	the firmware page
+ascultarea portului serial	listening to the serial port
+terminalul serial	the serial terminal
+controlul stației	radio control
+instrumentele RF	the RF instruments
+nodul mesh	the mesh node
+citirea modelului Bluetooth	reading the Bluetooth model

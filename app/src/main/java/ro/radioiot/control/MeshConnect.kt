@@ -41,13 +41,13 @@ object MeshConnect {
         (core() ?: return FULL).connect(d.address, "Bluetooth", true) { MeshBleLink(app, d, it) }; return null }
     fun network(host: String, port: Int, k: MeshKind): String? { if (taken("$host:$port")) return "Nodul este deja conectat"; if (k == MeshKind.TASTIC) { (tastic() ?: return FULL).connect("$host:$port", MeshBook.TCP) { MtWireLink(false, { tcp(host, port) }, it) }; return null }
         (core() ?: return FULL).connect("$host:$port", "TCP", true) { MeshWireLink(setOf(0x3c, 0x3e), { tcp(host, port) }, it) }; return null }
-    fun usb(m: UsbManager, d: UsbDevice, k: MeshKind): String? { fun wire(): CompanionWire { return CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }
+    fun usb(m: UsbManager, d: UsbDevice, k: MeshKind): String? { fun wire(): CompanionWire { return CompanionUsb(UsbBinaryPort.open(m, d, 115200, user = "nodul mesh")) }
         if (k == MeshKind.TASTIC) { (tastic() ?: return FULL).connect(d.deviceName, MeshBook.USB) { MtWireLink(true, ::wire, it) }; return null }
         (core() ?: return FULL).connect(d.deviceName, "USB", false) { MeshWireLink(setOf(0x3e), ::wire, it) }; return null }
     /** Asks the board on the cable what it is, then connects to it. */
     fun usbAuto(m: UsbManager, d: UsbDevice, changed: () -> Unit) { if (taken(d.deviceName)) { status = "Nodul este deja conectat"; changed(); return }
         val g = ++probe; status = "Aflu ce fel de nod este…"; changed()
-        Thread({ var why = ""; val k = try { val w = CompanionUsb(UsbBinaryPort.open(m, d, 115200)); try { MeshProbe.which(w, 14_000, SystemClock::elapsedRealtime) { g != probe } } finally { runCatching { w.close() } } } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName; null }
+        Thread({ var why = ""; val k = try { val w = CompanionUsb(UsbBinaryPort.open(m, d, 115200, user = "nodul mesh")); try { MeshProbe.which(w, 14_000, SystemClock::elapsedRealtime) { g != probe } } finally { runCatching { w.close() } } } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName; null }
             main.post { if (g == probe) { AppLog.note("MESH", "recunoaștere pe USB: ${k?.title ?: "nimic"} $why"); status = if (k != null) usb(m, d, k) ?: "" else if (why.isNotEmpty()) "Portul USB nu a putut fi deschis: $why" else "Placa nu a răspuns nici ca MeshCore, nici ca Meshtastic. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio."; changed() } } }, "RadioIoT-meshprobe").start() }
     fun cancel() { probe++; status = "" }
 }

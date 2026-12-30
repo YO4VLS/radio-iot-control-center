@@ -39,7 +39,7 @@ class RigSession(private val c: Context, val model: RigModel, private val plan: 
         try {
             val rig = when (p) {
                 is Place.Usb -> { var found: SatRig? = null; var last: Exception? = null
-                    for (b in model.bauds) { if (!open) return; tell("Caut stația la $b baud…"); val port = UsbBinaryPort.open(c.getSystemService(UsbManager::class.java), p.d, b, model.stopBits); val r = SatRig.of(model, object : RadioWire { override fun write(data: ByteArray) = port.write(data); override fun read(timeout: Int) = port.read(timeout) })
+                    for (b in model.bauds) { if (!open) return; tell("Caut stația la $b baud…"); val port = UsbBinaryPort.open(c.getSystemService(UsbManager::class.java), p.d, b, model.stopBits, "controlul stației"); val r = SatRig.of(model, object : RadioWire { override fun write(data: ByteArray) = port.write(data); override fun read(timeout: Int) = port.read(timeout) })
                         try { name = r.identify(); found = r; shut = { port.close() }; AppLog.note("STAȚIE", "$name la $b baud"); break } catch (e: Exception) { last = e; port.close() } }
                     found ?: throw last!! }
                 is Place.Ble -> { val inbox = LinkedBlockingQueue<ByteArray>(); val link = BleKissLink(c, { inbox.offer(it) }) { s -> if (open && name.isEmpty()) tell(s) }; shut = { main.post { link.close() } }; main.post { link.connect(p.d) }

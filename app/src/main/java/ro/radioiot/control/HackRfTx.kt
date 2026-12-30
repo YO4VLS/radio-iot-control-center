@@ -31,7 +31,7 @@ object HackRfTx {
         require(HackRfRx.matches(d) && manager.hasPermission(d)) { "HackRF USB indisponibil" }
         val f = (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { i -> (0 until i.endpointCount).any { i.getEndpoint(it).address == 0x02 && i.getEndpoint(it).type == UsbConstants.USB_ENDPOINT_XFER_BULK } } ?: error("Endpoint TX HackRF absent")
         val ep = (0 until f.endpointCount).map { f.getEndpoint(it) }.first { it.address == 0x02 }
-        val c = manager.openDevice(d) ?: error("USB indisponibil")
+        val held = DeviceUse.take(d, "emisia cu HackRF"); val c = try { manager.openDevice(d) ?: error("USB indisponibil") } catch (e: Exception) { held.close(); throw e }
         val queue = ArrayBlockingQueue<ByteArray>(12); val end = ByteArray(0)
         var claimed = false; var producer: Thread? = null; var failure: Throwable? = null; var stopped = false
         fun out(req: Int, v: Int = 0, i: Int = 0, bytes: ByteArray? = null) { val n = bytes?.size ?: 0; check(c.controlTransfer(0x40, req, v, i, bytes, n, 700) == n) { "HackRF TX: control $req" } }
@@ -76,7 +76,7 @@ object HackRfTx {
         } finally {
             stopped = true; var idle: Throwable? = null
             if (claimed) { idle = runCatching { out(1, 0) }.exceptionOrNull(); runCatching { out(17, 0) }; runCatching { c.releaseInterface(f) } }
-            c.close(); queue.clear(); producer?.let { it.interrupt(); runCatching { it.join(500) } }
+            c.close(); held.close(); queue.clear(); producer?.let { it.interrupt(); runCatching { it.join(500) } }
             if (idle != null) error("Comanda IDLE neconfirmată. Deconectează HackRF acum.")
         }
     }

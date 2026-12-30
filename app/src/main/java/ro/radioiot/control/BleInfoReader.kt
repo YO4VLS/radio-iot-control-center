@@ -10,12 +10,12 @@ import java.util.UUID
 /** Connects once, reads the standard name, manufacturer and model characteristics, then disconnects. Nothing is written or paired. */
 @SuppressLint("MissingPermission")
 class BleInfoReader(private val context: Context, private val device: BluetoothDevice, private val done: (Map<String, String>, String?) -> Unit) {
-    private val main = Handler(Looper.getMainLooper()); private var gatt: BluetoothGatt? = null; private var finished = false
+    private val main = Handler(Looper.getMainLooper()); private var gatt: BluetoothGatt? = null; private var finished = false; private var held: DeviceUse.Hold? = null
     private val out = linkedMapOf<String, String>(); private val queue = ArrayDeque<BluetoothGattCharacteristic>()
     private val timeout = Runnable { end("Fără răspuns în 15 s") }
-    fun start() { main.postDelayed(timeout, 15000); try { gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) { end(e.message ?: "BLE indisponibil") } }
+    fun start() { main.postDelayed(timeout, 15000); try { held = DeviceUse.take(device, "citirea modelului Bluetooth"); gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) { end(e.message ?: "BLE indisponibil") } }
     fun close() { if (!finished) { finished = true; main.removeCallbacksAndMessages(null); release() } }
-    private fun release() { runCatching { gatt?.disconnect(); gatt?.close() }; gatt = null }
+    private fun release() { runCatching { gatt?.disconnect(); gatt?.close() }; gatt = null; held?.close(); held = null }
     private fun end(error: String?) { if (finished) return; finished = true; main.removeCallbacks(timeout); release(); done(out, if (out.isEmpty()) error ?: "Dispozitivul nu publică informații standard" else null) }
     private fun next() { while (true) { val c = queue.removeFirstOrNull() ?: return end(null); @Suppress("DEPRECATION") if (gatt?.readCharacteristic(c) == true) return } }
     private val callback = object : BluetoothGattCallback() {

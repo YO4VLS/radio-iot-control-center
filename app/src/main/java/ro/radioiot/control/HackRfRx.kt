@@ -11,7 +11,7 @@ import java.nio.ByteOrder
  */
 class HackRfRx private constructor(
     private val connection: UsbDeviceConnection, private val iface: UsbInterface,
-    private val endpoint: UsbEndpoint, private val rate: Int, queued: Boolean
+    private val endpoint: UsbEndpoint, private val rate: Int, queued: Boolean, private val held: DeviceUse.Hold
 ): InputStream() {
     @Volatile private var closed = false
     /** Only for continuous reception, where a single thread reads, moves and closes the receiver. */
@@ -118,25 +118,25 @@ class HackRfRx private constructor(
         if(amp)runCatching{out(17,0)}
         runCatching{out(1,0)}
         runCatching{connection.releaseInterface(iface)}
-        connection.close()
+        connection.close();held.close()
     }
     companion object {
         private const val SMALL=16384
         @Volatile private var chunk=131072
         fun matches(d:UsbDevice)=d.vendorId==0x1d50&&d.productId==0x6089
         fun le(vararg ints:Int):ByteArray=ByteBuffer.allocate(4*ints.size).order(ByteOrder.LITTLE_ENDIAN).apply{ints.forEach{putInt(it)}}.array()
-        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0,queued:Boolean=false):HackRfRx{
+        fun open(manager:UsbManager,d:UsbDevice,hz:Long,rate:Int,lna:Int,vga:Int,ppm:Double=0.0,queued:Boolean=false,user:String="receptorul SDR"):HackRfRx{
             require(matches(d)){"Doar HackRF One (1D50:6089)"}
             require(manager.hasPermission(d)){"Acordă acces USB"}
             val iface=(0 until d.interfaceCount).map{d.getInterface(it)}.firstOrNull{f->
                 (0 until f.endpointCount).any{val e=f.getEndpoint(it);e.address==0x81&&e.type==UsbConstants.USB_ENDPOINT_XFER_BULK}
             }?:error("Endpoint HackRF 0x81 absent")
             val ep=(0 until iface.endpointCount).map{iface.getEndpoint(it)}.first{it.address==0x81}
-            val conn=manager.openDevice(d)?:error("Nu pot deschide HackRF")
+            val held=DeviceUse.take(d,user);val conn=try{manager.openDevice(d)?:error("Nu pot deschide HackRF")}catch(e:Exception){held.close();throw e}
             try{
                 check(conn.claimInterface(iface,true)){"HackRF este ocupat de altă aplicație"}
-                return HackRfRx(conn,iface,ep,rate,queued).apply{setup(hz,rate,lna,vga,ppm)}
-            }catch(e:Exception){runCatching{conn.controlTransfer(0x40,1,0,0,null,0,1000)};conn.close();throw e}
+                return HackRfRx(conn,iface,ep,rate,queued,held).apply{setup(hz,rate,lna,vga,ppm)}
+            }catch(e:Exception){runCatching{conn.controlTransfer(0x40,1,0,0,null,0,1000)};conn.close();held.close();throw e}
         }
     }
 }

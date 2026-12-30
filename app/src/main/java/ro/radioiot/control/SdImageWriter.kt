@@ -26,7 +26,7 @@ object MassStorageBot {
     }
 }
 /** SCSI direct-access removable, one LUN, BOT only. The caller has checked that Android uses no removable volume; its idle kernel driver is detached here and comes back at close. */
-class UsbSdWriter private constructor(private val conn:UsbDeviceConnection,private val iface:UsbInterface,private val epIn:UsbEndpoint,private val epOut:UsbEndpoint):Closeable{
+class UsbSdWriter private constructor(private val conn:UsbDeviceConnection,private val iface:UsbInterface,private val epIn:UsbEndpoint,private val epOut:UsbEndpoint,private val held:DeviceUse.Hold):Closeable{
     data class Medium(val name:String,val block:Int,val blocks:Long){val bytes get()=blocks*block}
     private var seq=1;@Volatile private var closed=false
     private fun transfer(ep:UsbEndpoint,bytes:ByteArray){var off=0;while(off<bytes.size){check(!closed){"USB închis"};val n=conn.bulkTransfer(ep,bytes,off,minOf(bytes.size-off,16384),5000);check(n>0){"USB BOT transfer eșuat"};off+=n}}
@@ -52,15 +52,15 @@ class UsbSdWriter private constructor(private val conn:UsbDeviceConnection,priva
         while(lba<count){check(active()){"Verificare anulată"};val n=minOf(batch.toLong(),count-lba).toInt();val data=command(MassStorageBot.rw(0x28,lba,n),n*medium.block);verify.update(data);lba+=n;progress("Verificare",lba*medium.block,img.bytes)}
         require(MassStorageBot.hex(verify.digest())==img.sha){"Verificare SHA-256 eșuată; nu folosi cardul"}
     }
-    override fun close(){if(closed)return;closed=true;runCatching{conn.releaseInterface(iface)};conn.close()}
+    override fun close(){if(closed)return;closed=true;runCatching{conn.releaseInterface(iface)};conn.close();held.close()}
     companion object{
         fun candidates(d:UsbDevice)=(0 until d.interfaceCount).map{d.getInterface(it)}.filter{it.interfaceClass==8&&it.interfaceSubclass==6&&it.interfaceProtocol==0x50}
         fun open(manager:UsbManager,d:UsbDevice):UsbSdWriter{
             val f=candidates(d).singleOrNull()?:error("Necesită exact o interfață USB Mass Storage SCSI BOT (nu UASP)")
             val eps=(0 until f.endpointCount).map{f.getEndpoint(it)}.filter{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK}
             val input=eps.singleOrNull{it.direction==UsbConstants.USB_DIR_IN}?:error("Bulk IN absent");val output=eps.singleOrNull{it.direction==UsbConstants.USB_DIR_OUT}?:error("Bulk OUT absent")
-            val c=manager.openDevice(d)?:error("Permisiune USB absentă")
-            try{check(c.claimInterface(f,true)){"Unitate ocupată de altă aplicație"};val lun=ByteArray(1);val r=c.controlTransfer(0xa1,0xfe,0,f.id,lun,1,1000);require(r<0||r==1&&lun[0].toInt()==0){"Numai un singur LUN"};return UsbSdWriter(c,f,input,output)}catch(e:Exception){c.close();throw e}
+            val held=DeviceUse.take(d,"scrierea imaginii pe card");val c=try{manager.openDevice(d)?:error("Permisiune USB absentă")}catch(e:Exception){held.close();throw e}
+            try{check(c.claimInterface(f,true)){"Unitate ocupată de altă aplicație"};val lun=ByteArray(1);val r=c.controlTransfer(0xa1,0xfe,0,f.id,lun,1,1000);require(r<0||r==1&&lun[0].toInt()==0){"Numai un singur LUN"};return UsbSdWriter(c,f,input,output,held)}catch(e:Exception){c.close();held.close();throw e}
         }
     }
 }
