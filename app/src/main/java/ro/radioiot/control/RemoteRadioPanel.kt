@@ -29,6 +29,8 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
     private val action get()=a.packageName+".RIG_USB$slot"
     private var receiver:BroadcastReceiver?=null
     fun close(){active=false;watch.changed=null;pending=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
+    private fun cable()=SoundSession.play(a,SoundSession.Sound(SoundSession.CABLE,title,"Stații la distanță",true))
+    fun permissionResult(code:Int){if(active&&code==7950+slot){if(RigVoice.allowed(a))cable() else Notice.makeText(a,"Fără permisiunea pentru microfon nu pot asculta placa de sunet a stației",Notice.LENGTH_LONG).show()}}
     private fun stopAudio(){if(mine()&&SoundSession.active)SoundSession.stop()}
     fun render(){
         ui.put(root,ui.text(if(fixedSlot==null)"Stații la distanță" else if(slot==0)"Yaesu FT-857" else "Xiegu X6100",24f,true))
@@ -81,15 +83,17 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(c,ui.text("Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. TX/PTT neactivat în această versiune.",12f))
         val audio=ui.card(root,"Audio RX")
         ui.put(audio,audioUrl);val heard=ui.text("",14f,true);ui.put(audio,heard)
-        fun show(){heard.text=if(mine())SoundSession.stage.text else "Oprit"}
+        fun show(){heard.text=if(mine())SoundSession.why.ifEmpty{SoundSession.stage.text} else "Oprit"}
         SoundSession.watch(this){if(active)show()};show()
         ui.put(audio,ui.button("Ascultă fluxul RX"){
             val u=audioUrl.text.toString().trim();if(!u.startsWith("http://")&&!u.startsWith("https://")){status.text="URL audio HTTP(S) necesar";return@button}
             save()
             SoundSession.play(a,SoundSession.Sound(u,title,"Stații la distanță",true))
         })
+        ui.put(audio,ui.button("Ascultă prin cablul USB"){if(RigVoice.allowed(a))cable() else a.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),7950+slot)}.apply{tag="rig:cable:$slot"})
         ui.put(audio,ui.button("Oprește audio"){stopAudio()})
-        ui.put(audio,ui.text("Necesită un server audio separat; stația și rigctld nu furnizează automat sunet prin TCP.",12f))
+        ui.put(audio,ui.text("Prin rețea, necesită un server audio separat; stația și rigctld nu furnizează automat sunet prin TCP.",12f))
+        ui.put(audio,ui.text("Prin cablu, stația sau interfața ei trebuie să aibă placă de sunet USB. Android tratează placa drept microfon, de aceea cere permisiunea; sunetul nu este înregistrat. Oprește VOX pe stație: alte sunete ale telefonului pot ajunge în ea.",12f))
     }
     /** What the station reports, about twice a second. Returns the redraw for a changed slot. */
     private fun stateCard(card:LinearLayout,change:LinearLayout,host:EditText,port:EditText,save:()->Unit):()->Unit{

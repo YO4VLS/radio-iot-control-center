@@ -577,6 +577,7 @@ class MainActivity : Activity() {
         panes.values.toList().forEach{it.permissionResult(requestCode)}
         ui.action("Permisiuni MeshCore"){meshPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni diagnostic"){diagnosticPhone?.permissionResult(requestCode)}
+        ui.action("Permisiuni stație"){remotePanel?.permissionResult(requestCode);remotePanel2?.permissionResult(requestCode)}
         ui.action("Permisiuni emisie"){txPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni RF"){rfPanel?.permissionResult(requestCode)}
         ui.action("Permisiuni setări"){settingsPanel?.permissionResult(requestCode)}
