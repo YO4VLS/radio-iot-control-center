@@ -60,6 +60,8 @@ object DesktopLayout {
     const val MEDIUM = 600
     /** Narrower windows start with the side menu reduced to icons, so that the page keeps two columns. */
     const val ROOMY = 1000
+    /** From here the tools of the header show their names; below it the title would be cut. */
+    const val NAMED = 1240
     fun choice(id: String?) = LayoutChoice.entries.firstOrNull { it.id == id } ?: LayoutChoice.AUTO
     /** With the menu at the side. */
     fun wide(widthDp: Int, choice: LayoutChoice = AppTheme.layout) = when (choice) { LayoutChoice.AUTO -> widthDp >= WIDE; LayoutChoice.DESKTOP -> widthDp >= MEDIUM; else -> false }

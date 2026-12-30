@@ -108,11 +108,14 @@ class MainActivity : Activity() {
     private val desk get() = wide||AppTheme.desktop
     private val sidebarCollapsed get() = DesktopLayout.menuKey(widthDp).let{k->runCatching{prefs.getBoolean(k,widthDp<DesktopLayout.ROOMY)}.getOrDefault(false)}
     /** Room beside the menu, for the page and for the module that may stand next to it. */
-    private val areaDp get() = widthDp - 28 - (if(wide)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
+    private val areaDp get() = widthDp - 28 - (if(wide&&!full)16 + 18 + (if(sidebarCollapsed)66 else 232) else 0)
     private val sideShare get()=runCatching{prefs.getInt("sideShare",SideLayout.SHARE)}.getOrDefault(SideLayout.SHARE)
-    private val sideShown get()=SideLayout.shown(prefs.getString("side",null),screen,wide,areaDp)
+    private val sideShown get()=SideLayout.shown(prefs.getString("side",null),sideTabs,screen,wide,areaDp)
+    private val sideTabs get()=SideLayout.tabs(prefs.getString("sideTabs",null)?:prefs.getString("side",null))
     private val contentDp get() = areaDp - (if(sideShown!=null)SideLayout.width(areaDp,sideShare)+SideLayout.GRIP else 0)
-    private var side:SidePane?=null
+    /** Modules open beside the page, also those behind the one in front. */
+    private val panes=LinkedHashMap<String,SidePane>()
+    private var sideBox:LinearLayout?=null
     private fun groupPage(group:Group) = "group:" + group.name
     private fun currentGroup() = groups.firstOrNull { screen == groupPage(it) || it.modules.any { m -> m.name == screen } }
     private var identityDbPanel:IdentityDatabasePanel?=null
@@ -390,7 +393,7 @@ class MainActivity : Activity() {
     }
     private class WindowFacts(val style:String,val shape:String,val size:String)
     private var drawnFor:WindowFacts?=null
-    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk ${wide&&sidebarCollapsed} ${wide&&SideLayout.fits(areaDp)} ${sideShown?.let{"$it $areaDp"}}","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
+    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk $full ${wide&&sidebarCollapsed} ${wide&&SideLayout.fits(areaDp)} ${sideShown?.let{"$it $areaDp"}}","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
     private var pageContent:LinearLayout?=null
     /** New header and menu for the new window, around the page as it is: its connections, fields and work go on. */
     private fun reframe(){
@@ -466,7 +469,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         runCatching{unregisterReceiver(usbEvents)}
-        LinkList.close();closePanels();side?.close();side=null
+        LinkList.close();closePanels();panes.values.forEach{it.close()};panes.clear()
         // Turning into another theme or language makes the window again; the connections go on.
         if(!isChangingConfigurations){Sessions.closeAll();LinkBook.clear()}
         // Signed out with the application, but not when Android closes the window while the browser asks for the sign-in.
@@ -476,7 +479,8 @@ class MainActivity : Activity() {
     }
     @Deprecated("Back navigation")
     override fun dispatchKeyEvent(e:android.view.KeyEvent):Boolean=passPanel?.key(e)==true||super.dispatchKeyEvent(e)
-    override fun onBackPressed() {
+    override fun onBackPressed() {if(full)setFull(false) else stepBack()}
+    private fun stepBack() {
         // First inside the module, then along the path that led here, and only then out of the application.
         if(aprsPanel?.back()==true||meshPanel?.back()==true||meshtasticPanel?.back()==true||meshPage?.back()==true)return
         val last=path.back(screen,scrolled())
@@ -486,7 +490,7 @@ class MainActivity : Activity() {
     private fun scrolled()=if(::body.isInitialized)(body.parent as? ScrollView)?.scrollY?:0 else 0
     private fun reopen(p:Pair<String,Int>,how:String){screen=p.first;AppLog.event(this,"NAV","$how: "+screen);draw();(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,p.second)}}}
     /** The buttons on the screen and the keyboard never close the application; only the system Back does. */
-    private fun goBack(){if(screen!="Acasă"||path.canBack)@Suppress("DEPRECATION")onBackPressed()}
+    private fun goBack(){if(screen!="Acasă"||path.canBack)stepBack()}
     private fun goForward(){path.forward(screen,scrolled())?.let{reopen(it,"înainte")}}
     /** Keys that no field has used: the usual ones of a desktop. */
     override fun onKeyDown(code:Int,e:KeyEvent):Boolean{
@@ -494,8 +498,9 @@ class MainActivity : Activity() {
         when{
             e.isAltPressed&&code==KeyEvent.KEYCODE_DPAD_LEFT->goBack()
             e.isAltPressed&&code==KeyEvent.KEYCODE_DPAD_RIGHT||code==KeyEvent.KEYCODE_FORWARD->goForward()
-            code==KeyEvent.KEYCODE_ESCAPE->{val f=currentFocus;if(f is EditText){f.clearFocus();getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(f.windowToken,0)} else goBack()}
+            code==KeyEvent.KEYCODE_ESCAPE->{val f=currentFocus;if(f is EditText){f.clearFocus();getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(f.windowToken,0)} else if(full)setFull(false) else goBack()}
             code==KeyEvent.KEYCODE_F1->showKeys()
+            code==KeyEvent.KEYCODE_F11&&wide->setFull(!full)
             code==KeyEvent.KEYCODE_PAGE_DOWN&&page!=null->page.pageScroll(View.FOCUS_DOWN)
             code==KeyEvent.KEYCODE_PAGE_UP&&page!=null->page.pageScroll(View.FOCUS_UP)
             code==KeyEvent.KEYCODE_MOVE_HOME&&page!=null->page.smoothScrollTo(0,0)
@@ -504,7 +509,7 @@ class MainActivity : Activity() {
         }
         return true
     }
-    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + D" to "Deschide sau închide panoul alăturat","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
+    private val keys=listOf("Alt + ←  sau  Esc" to "Înapoi","Alt + →" to "Înainte","Ctrl + F" to "Caută un modul sau un indicativ","Ctrl + H" to "Acasă","Ctrl + 1 … 4" to "Grupurile din meniu","Ctrl + B" to "Restrânge sau extinde meniul","Ctrl + D" to "Deschide sau închide panoul alăturat","F11" to "Ecran complet","Ctrl + ," to "Setări","Page Up, Page Down, Home, End" to "Derulează pagina","Tab, Enter" to "Treci la următorul buton și apasă-l","Clic dreapta" to "Meniu cu Înapoi, Acasă și altele","F1" to "Această listă")
     private fun showKeys(){TrDialog(this).setTitle("Taste și mouse").setMessage(keys.joinToString("\n"){(k,v)->"$k: $v"}).setPositiveButton("Închide",null).show()}
     private fun col() = ui.col()
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -609,6 +614,7 @@ class MainActivity : Activity() {
         val top=window.decorView as? FrameLayout?:return false
         val spot=View(this);top.addView(spot,FrameLayout.LayoutParams(1,1).apply{leftMargin=event.x.toInt();topMargin=event.y.toInt()})
         val m=PopupMenu(this,spot);fun item(s:String,f:()->Unit)=m.menu.add(Tr.of(s)).setOnMenuItemClickListener{ui.action("Meniu",f);true}
+        if(full)item("Ieși din ecranul complet"){setFull(false)} else if(wide)item("Ecran complet"){setFull(true)}
         item("Înapoi"){goBack()};if(path.canForward)item("Înainte"){goForward()};item("Acasă"){navigate("Acasă")};item("Caută un modul sau un indicativ"){searchModules()};item("Notează o problemă"){reportProblem()};item("Copiază tot jurnalul"){copyDiagnostics()}
         if(wide)item(if(menuRight)"Meniul în stânga" else "Meniul în dreapta"){prefs.edit().putBoolean("menuRight",!menuRight).apply();draw()}
         item("Taste și mouse"){showKeys()};item("Accesibilitate și setări"){navigate("Setări")}
@@ -655,35 +661,60 @@ class MainActivity : Activity() {
             showRecovery()
         }
     }
-    /** Closes the side module that is no longer wanted, before the page is drawn, and makes the new one. */
+    /** Closes the side modules that are no longer wanted, before the page is drawn, and makes the one in front. A module never stands both beside the page and as the page. */
     private fun placeSide(){
-        val name=sideShown;val face="${AppTheme.palette.hashCode()} ${AppTheme.scale} ${AppTheme.bold} ${Tr.english} ${resources.displayMetrics.density}"
-        side?.let{if(it.name!=name||it.face!=face){it.close();side=null} else it.detach()}
+        val name=sideShown;val open=if(name==null)emptyList() else sideTabs
+        val face="${AppTheme.palette.hashCode()} ${AppTheme.scale} ${AppTheme.bold} ${Tr.english} ${resources.displayMetrics.density}"
+        panes.values.toList().forEach{if(it.name !in open||it.name==screen||it.face!=face){panes.remove(it.name);it.close()} else it.detach()}
         SideLayout.room=if(name==null)null else contentDp
-        if(name!=null&&side==null)side=SidePane(this,name,face,::navigate,::sideMenu){setSide(null)}
+        if(name!=null&&name !in panes)panes[name]=SidePane(this,name,face,::navigate)
+    }
+    private fun fillSide(box:LinearLayout){
+        val name=sideShown?:return;box.removeAllViews()
+        box.addView(SideHead(this,sideTabs.filter{it!=screen},name,{setSide(it)},::closeTab,::navigate,::sideMenu){setSide(null)}.view,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
+        panes[name]?.let{box.addView(it.view,LinearLayout.LayoutParams(-1,0,1f))}
     }
     private fun addSide(frame:LinearLayout){
-        val pane=side?:return;val unit=resources.displayMetrics.density*AppTheme.scale/100f;val area=areaDp
-        frame.addView(SideGrip(this,unit,area,pane.view,sideShare,accent){p->prefs.edit().putInt("sideShare",p).apply();val was=SideLayout.split(true);SideLayout.room=contentDp;if(!module(screen)||screen=="SDR"&&SideLayout.split(true)!=was)draw()},LinearLayout.LayoutParams(dp(SideLayout.GRIP),-1))
-        frame.addView(pane.view,LinearLayout.LayoutParams(dp(SideLayout.width(area,sideShare)),-1))
+        sideBox=null;if(sideShown==null)return;val unit=resources.displayMetrics.density*AppTheme.scale/100f;val area=areaDp
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="side:box"};fillSide(box);sideBox=box
+        frame.addView(SideGrip(this,unit,area,box,sideShare,accent){p->prefs.edit().putInt("sideShare",p).apply();val was=SideLayout.split(true);SideLayout.room=contentDp;if(!module(screen)||screen=="SDR"&&SideLayout.split(true)!=was)draw()},LinearLayout.LayoutParams(dp(SideLayout.GRIP),-1))
+        frame.addView(box,LinearLayout.LayoutParams(dp(SideLayout.width(area,sideShare)),-1))
     }
-    /** The open page stays as it is; only pages made of tiles are drawn again for their new width. */
-    private fun setSide(name:String?,share:Int?=null){
-        prefs.edit().apply{if(name==null)remove("side") else {putString("side",name);putString("sideLast",name)};share?.let{putInt("sideShare",it)}}.apply()
-        AppLog.event(this,"PANOU",name?:"închis");// The receiver belongs to a service and goes on while its page is arranged again.
+    /** Opens [name] in front, or closes the panel; the list of open modules is kept for the next time. The open page stays as it is. */
+    private fun setSide(name:String?,share:Int?=null,tabs:List<String> =if(name==null)sideTabs else SideLayout.open(sideTabs,name)){
+        val had=sideShown!=null&&sideBox!=null
+        prefs.edit().apply{putString("sideTabs",SideLayout.store(tabs));if(name==null)remove("side") else {putString("side",name);putString("sideLast",name)};share?.let{putInt("sideShare",it)}}.apply()
+        AppLog.event(this,"PANOU",name?:"închis")
+        // Another module in the same place: nothing else is touched.
+        val box=sideBox;if(had&&share==null&&sideShown!=null&&box!=null){placeSide();fillSide(box);drawnFor=windowFacts();return}
+        // The receiver belongs to a service and goes on while its page is arranged again.
         if(module(screen)&&screen!="SDR")reframe() else draw()
     }
+    private fun closeTab(name:String){val next=SideLayout.after(sideTabs.filter{it!=screen},name);setSide(next,tabs=sideTabs-name)}
     private fun workspace():Workspace?=SideLayout.workspaces.firstOrNull{it.id==prefs.getString("workspace",null)}
     private fun sideMenu(){
         val now=workspace()
-        SideMenu.show(this,sideShown,now,now!=null&&prefs.contains("workspace:${now.id}"),::useWorkspace,{setSide(it)},
-            {now?.let{w->sideShown?.let{s->prefs.edit().putString("workspace:${w.id}",w.copy(main=screen.takeIf(::module)?:w.main,side=s,share=sideShare).takeIf{it.main!=it.side}?.store()).apply()}};Notice.makeText(this,"Aranjarea a fost păstrată",Notice.LENGTH_SHORT).show()},
+        SideMenu.show(this,screen,sideShown,now,now!=null&&prefs.contains("workspace:${now.id}"),::useWorkspace,{setSide(it)},
+            {now?.let{w->sideShown?.let{s->val page=screen.takeIf(::module)?:w.main;val all=(listOf(s)+sideTabs).distinct()-page
+                if(all.isNotEmpty())prefs.edit().putString("workspace:${w.id}",w.copy(main=page,sides=all,share=sideShare).store()).apply()}};Notice.makeText(this,"Aranjarea a fost păstrată",Notice.LENGTH_SHORT).show()},
             {now?.let{w->prefs.edit().remove("workspace:${w.id}").apply();useWorkspace(w)}})
     }
     private fun useWorkspace(w:Workspace){
-        val x=SideLayout.read(w,prefs.getString("workspace:${w.id}",null),::module)
-        prefs.edit().putString("workspace",w.id).putString("side",x.side).putString("sideLast",x.side).putInt("sideShare",x.share).apply()
-        if(screen==x.main)setSide(x.side,x.share) else navigate(x.main)
+        val x=SideLayout.read(w,prefs.getString("workspace:${w.id}",null),::module);prefs.edit().putString("workspace",w.id).apply()
+        if(screen==x.main)setSide(x.side,x.share,x.sides) else {
+            prefs.edit().putString("side",x.side).putString("sideLast",x.side).putString("sideTabs",SideLayout.store(x.sides)).putInt("sideShare",x.share).apply();navigate(x.main)}
+    }
+    /** The page and the module beside it take the whole screen. Only for wide windows; it is not remembered. */
+    private var full=false
+    private var barsHidden=false
+    private fun setFull(on:Boolean){
+        if(on==full||on&&!wide)return;full=on;AppLog.event(this,"FEREASTRĂ",if(on)"ecran complet" else "ecran normal")
+        if(module(screen)&&screen!="SDR")reframe() else draw()
+        if(on)Notice.makeText(this,"Ieși din ecranul complet cu Înapoi, Esc sau F11",Notice.LENGTH_LONG).show()
+    }
+    private fun systemBars(hide:Boolean){
+        if(android.os.Build.VERSION.SDK_INT>=30)window.insetsController?.let{c->if(hide){c.systemBarsBehavior=android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;c.hide(WindowInsets.Type.systemBars())} else c.show(WindowInsets.Type.systemBars())}
+        else if(hide)window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
     }
     private fun finishShell(root:LinearLayout,frame:LinearLayout,menuBar:Pair<View,LinearLayout.LayoutParams>?){
         if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
@@ -695,6 +726,7 @@ class MainActivity : Activity() {
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
     }
     private fun drawShell(keep:Boolean=false) {
+        if(!wide)full=false;if(full!=barsHidden){barsHidden=full;systemBars(full)}
         drawnFor=windowFacts();placeSide()
         // The title of the window and of its entry in the task bar.
         title=if(screen=="Acasă")"Radio & IoT" else "$screen · Radio & IoT"
@@ -726,11 +758,12 @@ class MainActivity : Activity() {
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
         // Names beside the icons only where they leave room for the title.
-        val named=wide&&widthDp>=DesktopLayout.ROOMY
+        val named=wide&&widthDp>=DesktopLayout.NAMED
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
             header.addView(iconButton(label,icon,tag,active,named,tap),LinearLayout.LayoutParams(if(named)-2 else dp(46).coerceAtMost((48*resources.displayMetrics.density).toInt()),dp(48)).apply{leftMargin=dp(if(wide)8 else 2)})
         }
         if(wide&&SideLayout.fits(areaDp))tool("Panou alăturat","split","action:side",sideShown!=null){sideMenu()}
+        if(wide)header.addView(iconButton("Ecran complet","full","action:full",false,false){setFull(true)},LinearLayout.LayoutParams(dp(46),dp(48)).apply{leftMargin=dp(8)})
         tool("Caută","search","action:search",false){searchModules()}
         tool("Notează","note","action:note",false){reportProblem()}
         tool("Jurnal","diagnostic","nav:Diagnostice",screen=="Diagnostice"){navigate("Diagnostice")}
@@ -738,10 +771,10 @@ class MainActivity : Activity() {
         if(wide)tool("Închide","power","action:exit",false){exitApp()}
         // For a left hand the tools stand before the name.
         if(AppTheme.leftHand&&!wide){val tools=(0 until header.childCount).map{header.getChildAt(it)}.filter{it.tag!=null};tools.forEachIndexed{i,v->header.removeView(v);header.addView(v,i)}}
-        put(root,header,12)
+        if(!full)put(root,header,12)
         var menuBar:Pair<View,LinearLayout.LayoutParams>?=null
         val frame=if(wide)row() else LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        if(wide) {
+        if(wide&&!full) {
             val collapsed=sidebarCollapsed
             fun side(label:String,icon:String,active:Boolean,destination:String)=navItem(if(collapsed)"" else label,icon,active,true,destination).apply{contentDescription=label;tooltipText=label;minimumHeight=dp(44)}
             val nav=col().apply{background=ui.shape(panel,20,ui.stroke);setPadding(dp(8),dp(10),dp(8),dp(10))}
@@ -867,7 +900,7 @@ class MainActivity : Activity() {
         b.post{label()};label();return b
     }
     private fun showRecovery() {
-        closePanels();side?.close();side=null
+        closePanels();panes.values.forEach{it.close()};panes.clear()
         val r=col().apply{setBackgroundColor(bg);setPadding(dp(24),dp(60),dp(24),dp(24))}
         put(r,text("Radio & IoT • recuperare",24f,fg,true))
         put(r,text("Interfața nu a putut fi inițializată. Jurnalul se păstrează local.",15f,muted))

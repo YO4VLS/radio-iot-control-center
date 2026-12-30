@@ -747,16 +747,23 @@ class SmokeInstrumentation : Instrumentation() {
                 val page=run{var v:android.view.View?=null;runOnMainSync{v=find(viewRoot()){it is CardLayout}};v!!}
                 menu("side:pick:MQTT");runOnMainSync{check(name()=="MQTT"&&page.isAttachedToWindow){"Side module or page lost"}}
                 val pane=run{var v:android.view.View?=null;runOnMainSync{v=part("side:pane")};v!!}
+                fun box()=part("side:box")!!.layoutParams.width
                 click("nav:Acasă");click("module:Consolă TCP");runOnMainSync{check(part("side:pane")===pane){"Side module made again"}}
                 // The module follows the pointer, and stops where the page or the module itself would become too narrow.
-                fun drag(by:Float)=run{var w=0;runOnMainSync{val g=part("side:grip")!!;val t=android.os.SystemClock.uptimeMillis();fun move(act:Int,x:Float){val e=android.view.MotionEvent.obtain(t,t,act,x,300f,0);g.dispatchTouchEvent(e);e.recycle()};move(0,600f);move(2,600f+by);move(1,600f+by);w=pane.layoutParams.width};w}
-                val first=pane.layoutParams.width;val less=drag(40f);check(less==first-40){"Width $first -> $less"}
-                val least=drag(500f);check(least==SideLayout.SIDE){"Narrowest module: $least"};val most=drag(-500f);val whole=(pane.parent as android.view.View).width
-                check(most>first&&most==SideLayout.limit(986,2000)){"Widest module: $most of $whole"}
+                fun drag(by:Float)=run{var w=0;runOnMainSync{val g=part("side:grip")!!;val t=android.os.SystemClock.uptimeMillis();fun move(act:Int,x:Float){val e=android.view.MotionEvent.obtain(t,t,act,x,300f,0);g.dispatchTouchEvent(e);e.recycle()};move(0,600f);move(2,600f+by);move(1,600f+by);w=box()};w}
+                val first=run{var w=0;runOnMainSync{w=box()};w};val less=drag(40f);check(less==first-40){"Width $first -> $less"}
+                val least=drag(500f);check(least==SideLayout.SIDE){"Narrowest module: $least"};val most=drag(-500f)
+                check(most>first&&most==SideLayout.limit(986,2000)){"Widest module: $most"}
                 click("nav:Acasă");click("module:MQTT");runOnMainSync{check(part("side:pane")==null){"The same module twice"}};click("nav:Acasă");runOnMainSync{check(name()=="MQTT"){"Side module does not come back"}}
-                for(w in SideLayout.workspaces){menu("side:space:${w.id}");runOnMainSync{assertHealthy();check(name()==w.side){"Workspace ${w.id}: ${name()}"}}}
+                // Tabs: another module comes in front, the first one waits as it was; closing the front one brings its neighbour.
+                menu("side:pick:Consolă TCP");runOnMainSync{check(name()=="Consolă TCP"&&part("side:tab:MQTT")!=null){"Tabs: ${name()}"}};val behind=run{var v:android.view.View?=null;click("side:tab:MQTT");runOnMainSync{v=part("side:pane")};v!!}
+                click("side:tab:Consolă TCP");click("side:tab:MQTT");runOnMainSync{check(name()=="MQTT"&&part("side:pane")===behind){"A waiting module was made again"}};click("side:shut");runOnMainSync{check(name()=="Consolă TCP"&&part("side:tab:MQTT")==null){"Tab not closed: ${name()}"}}
+                // Full screen keeps the page and the module; Back returns to the usual window first.
+                click("module:Meteo");val whole=run{var v:android.view.View?=null;runOnMainSync{v=find(viewRoot()){it is CardLayout}};v!!};click("action:full");runOnMainSync{check(part("nav:Setări")==null&&part("action:sidebar")==null&&whole.isAttachedToWindow&&name()=="Consolă TCP"){"Full screen"}}
+                runOnMainSync{@Suppress("DEPRECATION")a.onBackPressed()};waitForIdleSync();runOnMainSync{check(part("nav:Setări")!=null&&whole.isAttachedToWindow){"Back did not leave full screen in the same page"}};click("nav:Acasă")
+                for(w in SideLayout.workspaces){menu("side:space:${w.id}");runOnMainSync{assertHealthy();check(name()==w.side&&w.sides.drop(1).all{part("side:tab:$it")!=null}){"Workspace ${w.id}: ${name()}"}}}
                 click("side:close");runOnMainSync{check(part("side:pane")==null){"Side module not closed"}}
-            }finally{homePrefs.edit().remove("side").remove("sideLast").remove("sideShare").remove("workspace").commit();click("nav:Acasă");click("module:Diagnostice")}
+            }finally{homePrefs.edit().remove("side").remove("sideTabs").remove("sideLast").remove("sideShare").remove("workspace").commit();click("nav:Acasă");click("module:Diagnostice")}
             // Home Assistant reads from a server on the phone; the answer arrives on another page and the filter stays.
             run{val server=java.net.ServerSocket(0,4,java.net.InetAddress.getByName("127.0.0.1"));val old=homePrefs.getString("haUrl0",null);val gate=java.util.concurrent.CountDownLatch(1)
                 Thread{runCatching{while(true)server.accept().use{x->val r=x.getInputStream().bufferedReader();while(!r.readLine().isNullOrEmpty())Unit;gate.await(10,java.util.concurrent.TimeUnit.SECONDS)
