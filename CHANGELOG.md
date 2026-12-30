@@ -3,10 +3,13 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.73.0] — build 79
+- Lansare experimentală pentru interfață adaptivă și manager comun de conexiuni. Pachetul Android și preferințele se păstrează. Pagina SDR rămâne organizată ca până acum. [Probele pe aparate reale](docs/PROBE-073.md) rămân deschise.
 - Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
-- Home Assistant are sesiune și pagină proprii, în afara `MainActivity.kt`. Câmpurile și filtrul rămân pe loc când sosește un răspuns. Autentificarea OAuth2 se încheie și dacă Android a închis fereastra aplicației cât erai în browser, dar aplicația a rămas în memorie.
+- Home Assistant are sesiune și pagină proprii, în afara `MainActivity.kt`. Câmpurile și filtrul rămân pe loc când sosește un răspuns. Autentificarea OAuth2 se încheie și dacă Android a închis fereastra aplicației cât erai în browser, dar aplicația a rămas în memorie. Neverificat pe un server real.
 - Un răspuns întârziat de la Home Assistant nu mai este folosit după ce schimbi adresa, tokenul sau te deconectezi.
-- Fold deschis, tabletă mică și ferestre de la 600 dp: cardurile stau pe două coloane, iar pe Acasă încap trei module pe rând. Până acum primeau aranjarea de telefon.
+- Fold deschis, tabletă mică și ferestre de la 600 dp: cardurile stau pe două coloane, iar pe Acasă încap trei module pe rând. Până acum primeau aranjarea de telefon. Neverificat pe un Fold sau o tabletă reale.
 - Tabletă ținută vertical: meniul lateral pornește restrâns la pictograme, iar titlul aplicației nu mai este tăiat. Alegerea ta pentru meniu se ține minte separat pentru ferestre sub și peste 1000 dp.
 - Setări → Aspect → „Aranjarea paginilor”: Automat, Telefon, Tabletă sau Fold, Desktop; separat pentru telefon și pentru monitor.
 - MQTT și DX Cluster rămân conectate când pleci din pagina lor, ca până acum consola TCP: mesajele, datele meteo și alertele DX vin în continuare cât timp aplicația este deschisă. În fundal, Android le poate opri. Parola MQTT rămâne numai în memorie.

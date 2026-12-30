@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.72.1 (build 78)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.73.0 (build 79)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.72.1 (build 78)
+## Current source — v0.73.0 (build 79)
+This experimental preview arranges pages for opened foldables, tablets and desktop windows, keeps the open page when the window turns or changes size, and lists every connection in one place. USB and Bluetooth devices are used by one module at a time; MQTT, DX Cluster, the serial terminal, audio playback and the SDR player stay at hand on every page. Tested with JVM suites, local servers and emulators only; [hardware checks](docs/PROBE-073.md) remain open. See the [current backlog](BACKLOG-v0.73.md).
+
+### Previous version — v0.72.1 (build 78)
 This experimental preview adds continuous USB streaming for RTL-SDR and HackRF, RF overload warnings, APRS Bluetooth reconnection, background USB disk operations, a Diagnostic Center with charts, history and mesh status, TCP latency, and call metadata for DMR, C4FM and P25 (no speech). These changes are tested on synthetic or simulated data only; hardware validation remains open. See the [current backlog](BACKLOG-v0.72.1.md).
 
 ### Previous version — v0.70.0 (build 75)
