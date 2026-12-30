@@ -81,7 +81,10 @@ object MeshHub {
     var watcher: (() -> Unit)? = null
     var screen: Screen? = null; private set
     /** The conversation screen is in front of the owner, so a message needs no notification. */
-    var visible = false
+    val visible get() = viewers.isNotEmpty()
+    /** Pages and side panels that show the nodes; closing one does not hide the others. */
+    private val viewers = HashSet<Any>()
+    fun see(who: Any, on: Boolean) { if (on) viewers += who else viewers -= who }
     private var app: Context? = null; private var wake: PowerManager.WakeLock? = null; internal var service: MeshService? = null
     private val prefs get() = app!!.getSharedPreferences("meshcore", Context.MODE_PRIVATE)
     var background: Boolean get() = app != null && prefs.getBoolean("background", false)
@@ -90,9 +93,9 @@ object MeshHub {
     private val saver = Runnable { slots.forEach(::store) }
 
     fun open(c: Context) { if (app == null) app = c.applicationContext }
-    fun attach(s: Screen) { screen = s; visible = true }
+    fun attach(s: Screen) { screen = s; see(s, true) }
     /** The page closes. The connections stay while the application lives, so the owner can go between the nodes; the automatic position stops. */
-    fun detach(s: Screen) { if (screen !== s) return; screen = null; visible = false
+    fun detach(s: Screen) { see(s, false); if (screen !== s) return; screen = null
         slots.forEach { it.node.open = null; it.every = 0; store(it) }; refreshService() }
     fun closeAll() { slots.forEach { if (it.busy) it.drop() }; refreshService() }
     internal fun tick() { main.removeCallbacks(ticker); main.post(ticker) }

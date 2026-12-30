@@ -62,7 +62,11 @@ object MeshtasticHub {
     internal var app: Context? = null; private set
     val slots = listOf(MtSlot(0), MtSlot(1))
     /** Called at every change of a connection. */
-    var screen: ((MtSlot) -> Unit)? = null; var notice: ((MtSlot, String) -> Unit)? = null; var visible = false
+    var screen: ((MtSlot) -> Unit)? = null; var notice: ((MtSlot, String) -> Unit)? = null
+    val visible get() = viewers.isNotEmpty()
+    /** Pages and side panels that show the nodes; closing one does not hide the others. */
+    private val viewers = HashSet<Any>()
+    fun see(who: Any, on: Boolean) { if (on) viewers += who else viewers -= who }
     /** What to open when the page appears: connection, conversation, node. */
     var goto: Triple<Int, String?, Int?>? = null
     fun open(c: Context) { if (app == null) app = c.applicationContext; MeshHub.open(c) }

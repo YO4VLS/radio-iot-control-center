@@ -4429,3 +4429,11 @@ Modulul alăturat • până la 4 file	Module beside • up to 4 tabs
 Ecran complet	Full screen
 Ieși din ecranul complet	Leave full screen
 Ieși din ecranul complet cu Înapoi, Esc sau F11	Leave full screen with Back, Esc or F11
+În panoul alăturat nodurile nu se conectează singure. Atinge nodul sau caută din nou.	In the side panel nodes do not connect by themselves. Tap the node or search again.
+Mesaje primite	Messages received
+Stații auzite în ultima oră	Stations heard in the last hour
+Aici doar privești. Conectarea, mesajele noi și emisia se fac din pagina APRS.\n© OpenStreetMap contributors	Here you only watch. Connecting, new messages and transmitting are done on the APRS page.\n© OpenStreetMap contributors
+Urmărire: {}	Tracking: {}
+Pachetele sosesc prin receptorul SDR.	Packets arrive through the SDR receiver.
+Nu ascultă nimic acum. Pornește urmărirea din pagina APRS sau decodarea APRS din SDR.	Nothing is listening now. Start tracking on the APRS page or APRS decoding in SDR.
+Locația nu este permisă.	Location is not allowed.

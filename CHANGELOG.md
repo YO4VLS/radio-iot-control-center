@@ -4,6 +4,9 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Panou alăturat pe ferestre late (DeX, tabletă orizontală): deschide un al doilea modul lângă pagina curentă și îl păstrează când schimbi pagina. Disponibile: Stare (conexiuni și stații APRS auzite), Home Assistant, MQTT, terminal serial, consola TCP și căutarea unui indicativ. Lățimea se schimbă trăgând bara dintre ele sau cu săgețile.
+- Panou alăturat: APRS, Hartă radio, Mesh și MeshCore Companion. APRS arată harta, stațiile și mesajele primite, fără să se conecteze și fără să emită; o atingere deschide pagina APRS. În panou nodurile mesh nu se conectează singure. Trimiterea unui mesaj MeshCore rămâne la apăsarea ta. Neverificat cu noduri sau stații reale.
+- Pachetele APRS decodate de receptorul SDR intră în istoric și cu pagina APRS închisă. Confirmările automate nu s-au schimbat.
+- Spațiul de lucru Radio pornește cu APRS lângă SDR; aranjarea păstrată de tine nu se schimbă.
 - Panoul alăturat are file: până la patru module rămân deschise, iar cel din spate își păstrează câmpurile și mesajele. O filă se închide cu × și nu oprește conexiunea.
 - Ecran complet pe ferestre late: butonul din antet sau F11 ascund meniul, antetul și barele Android. Înapoi, Esc sau F11 revin, cu pagina neschimbată.
 - SDR și APRS: când panoul lasă paginii mai puțin de 760 dp, graficul sau harta stă deasupra comenzilor, nu lângă ele.

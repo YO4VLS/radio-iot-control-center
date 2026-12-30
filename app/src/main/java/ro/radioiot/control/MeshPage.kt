@@ -39,7 +39,7 @@ object MeshAll {
 
 /** The common page: finds a node of either network, then shows all messages and all nodes together. */
 @SuppressLint("MissingPermission")
-class MeshPage(private val a: Activity, private val root: LinearLayout, private val go: (String) -> Unit) {
+class MeshPage(private val a: Activity, private val root: LinearLayout, /** False beside another page: there remembered nodes wait for a touch. */ private val alone: Boolean = true, private val go: (String) -> Unit) {
     companion object { const val PERMISSION = 7994; private const val USB = 7995 }
     private val ui = PanelUi(a); private val views = ScanViews(a, ui); private val form = PanelForm(a, ui); private val main = Handler(Looper.getMainLooper()); private var active = true; private var dirty = false; private var refresh: () -> Unit = {}
     private val prefs = a.getSharedPreferences("mesh_all", 0); private val mapPrefs = a.getSharedPreferences("aprs_settings", 0); private val content = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -56,7 +56,7 @@ class MeshPage(private val a: Activity, private val root: LinearLayout, private 
 
     fun render() { if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(usbReceiver, IntentFilter(usbAction), Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") a.registerReceiver(usbReceiver, IntentFilter(usbAction))
         ui.put(root, content, 0); MeshtasticHub.open(a); see(true); MeshHub.watcher = ::changed; show(); rejoin() }
-    private fun see(on: Boolean) { MeshHub.visible = on; MeshtasticHub.visible = on }
+    private fun see(on: Boolean) { MeshHub.see(this, on); MeshtasticHub.see(this, on) }
     private fun changed() { main.removeCallbacks(joiner); main.post(joiner); if (active && !dirty) { dirty = true; main.postDelayed({ dirty = false; if (active) { if (form() != shape) show() else refresh() } }, 300) } }
     fun pause() { stopScan(); see(false); MeshHub.storeAll(); MeshtasticHub.storeAll() }
     fun resume() { if (active) { see(true); MeshHub.refreshService(); show(); rejoin() } }
@@ -74,7 +74,7 @@ class MeshPage(private val a: Activity, private val root: LinearLayout, private 
     // ---- remembered nodes ----
     private var lastJoin = 0L; private val waiting = ArrayDeque<Pair<MeshKnown, () -> String?>>()
     /** Looks for the remembered nodes when the page appears; nothing is transmitted by radio and nothing is asked. */
-    private fun rejoin() { val w = MeshBook.wanted(a); if (w.isEmpty() || SystemClock.elapsedRealtime() - lastJoin < 30_000 && lastJoin != 0L) return; lastJoin = SystemClock.elapsedRealtime()
+    private fun rejoin() { if (!alone) return; val w = MeshBook.wanted(a); if (w.isEmpty() || SystemClock.elapsedRealtime() - lastJoin < 30_000 && lastJoin != 0L) return; lastJoin = SystemClock.elapsedRealtime()
         w.filter { it.by == MeshBook.TCP }.forEach(::later); if (w.any { it.by == MeshBook.BLE } && need.all(::granted)) startScan(); join() }
     private fun later(k: MeshKnown) { if (waiting.any { it.first.id == k.id }) return; if (k.by == MeshBook.TCP) waiting += k to { MeshConnect.network(k.place.substringBeforeLast(':'), k.place.substringAfterLast(':').toInt(), k.kind) } else found[k.place]?.let { h -> waiting += k to { MeshConnect.ble(a, h.device, k.kind) } } }
     /** Never inside a change of state: a slot being emptied for one node would be taken by the next. */
@@ -84,7 +84,7 @@ class MeshPage(private val a: Activity, private val root: LinearLayout, private 
         val next = (if (scan != null) waiting.firstOrNull { it.first.by == MeshBook.TCP } else waiting.firstOrNull()) ?: return; waiting.remove(next); if (MeshBook.busy(next.first)) { join(); return }; val why = runCatching { next.second() }.getOrElse { it.message ?: "eroare" }; if (why != null) { AppLog.note("MESH", "reconectare: $why"); join() } }
     private fun remembered() { val l = MeshBook.all(a).filter { !MeshBook.busy(it) }; if (l.isEmpty()) return; val c = ui.card(content, "Nodurile mele"); val now = System.currentTimeMillis()
         l.forEach { k -> row(c, "mesh", k.name.ifBlank { "Nod ${k.kind.title}" }, listOf(k.kind.title, k.band).filter { it.isNotBlank() }.joinToString(" • "), "${k.by} • acum ${AprsGeo.age(k.at, now)}".replace("acum acum", "chiar acum") + if (k.auto) "" else " • numai la cerere", "Conectează", true, "mx:known:${k.id}") { choose(k) } }
-        ui.put(c, ui.text("Cele legate prin Bluetooth sau rețea se conectează singure când deschizi pagina sau cauți din nou.", 13f), 0) }
+        ui.put(c, ui.text(if (alone) "Cele legate prin Bluetooth sau rețea se conectează singure când deschizi pagina sau cauți din nou." else "În panoul alăturat nodurile nu se conectează singure. Atinge nodul sau caută din nou.", 13f), 0) }
     private fun choose(k: MeshKnown) = TrDialog(a).setTitle(k.name.ifBlank { k.kind.title }).setItems(arrayOf("Conectează acum", if (k.auto) "Nu îl mai conecta singur" else "Conectează-l singur", "Uită nodul")) { _, i -> if (active) when (i) {
         0 -> { MeshBook.release(); when (k.by) { MeshBook.TCP -> { val h = k.place; start(MeshConnect.network(h.substringBeforeLast(':'), h.substringAfterLast(':').toIntOrNull() ?: 0, k.kind)) }; MeshBook.BLE -> withBluetooth { val d = runCatching { a.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(k.place) }.getOrNull(); if (d == null) form.toast("Caută nodul din nou") else start(MeshConnect.ble(a, d, k.kind)) }; else -> { way = 1; connecting = true; show(); form.toast("Leagă nodul prin cablu și alege-l din listă") } } }
         1 -> { MeshBook.auto(a, k, !k.auto); show() }

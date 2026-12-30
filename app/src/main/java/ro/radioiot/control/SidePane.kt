@@ -25,10 +25,10 @@ object SideLayout {
     const val STATE = "Stare"
     /** Narrowest page and narrowest side module; GRIP is the bar between them. */
     const val MAIN = 560; const val SIDE = 320; const val GRIP = 16; const val SHARE = 380
-    /** Only modules whose connection lives apart from the page, and which cannot transmit by radio, write a firmware or use the SDR. */
-    val modules = listOf(STATE, "Home Assistant", "MQTT", "USB Serial", "Consolă TCP", "Caută indicativ")
+    /** Only modules whose connection lives apart from the page and which do not write a firmware. APRS is a view without transmission; MeshCore sends only what the owner sends. */
+    val modules = listOf(STATE, "APRS", "Hartă radio", "Mesh", "MeshCore Companion", "Home Assistant", "MQTT", "USB Serial", "Consolă TCP", "Caută indicativ")
     val workspaces = listOf(
-        Workspace("radio", "Radio", "SDR", listOf(STATE, "Caută indicativ")), Workspace("prog", "Programare", "Radio Manager", listOf("USB Serial", STATE)), Workspace("rf", "Laborator RF", "Instrumente RF", listOf(STATE)),
+        Workspace("radio", "Radio", "SDR", listOf("APRS", STATE, "Caută indicativ")), Workspace("prog", "Programare", "Radio Manager", listOf("USB Serial", STATE)), Workspace("rf", "Laborator RF", "Instrumente RF", listOf(STATE)),
         Workspace("home", "Casă inteligentă", "Home Assistant", listOf("MQTT", STATE)), Workspace("diag", "Diagnostic", "Rețea", listOf(STATE, "Consolă TCP")))
     /** Below this width a graph or a map stands above its controls, not beside them. */
     const val SPLIT = 760
@@ -57,27 +57,37 @@ object SideLayout {
 /** Content of the side module; cards remember there under its own name whether they are folded. */
 class PaneBody(c: Context, val page: String) : ResponsiveColumn(c)
 
+/** What a side module may ask from the main window. */
+class PaneHost(val open: (String) -> Unit, val lookup: (String) -> Unit, val station: (String) -> Unit, val write: (String) -> Unit, val listen: (Long, RxMode) -> Unit, val inventory: OwnInventory)
+
 /** One module beside the open page. It stays as it is while the page changes. */
-class SidePane(private val a: Activity, val name: String, val face: String, private val open: (String) -> Unit) {
-    private val ui = PanelUi(a); private val main = Handler(Looper.getMainLooper()); private var stop: () -> Unit = {}
+class SidePane(private val a: Activity, val name: String, val face: String, private val host: PaneHost) {
+    private val ui = PanelUi(a); private val main = Handler(Looper.getMainLooper()); private var stop: () -> Unit = {}; private var pause: () -> Unit = {}; private var resume: () -> Unit = {}
+    private var allowed: (Int) -> Unit = {}; private var file: (Int, Int, android.content.Intent?) -> Unit = { _, _, _ -> }
+    /** Buttons that a module keeps under its scrolling part. */
+    private val footer = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     private val body = PaneBody(a, name).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(18)) }
     val view = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; tag = "side:pane" }
 
-    init { view.addView(ScrollView(a).apply { isFillViewport = true; addView(body); isScrollbarFadingEnabled = true; scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY }, LinearLayout.LayoutParams(-1, 0, 1f)); draw() }
+    init { view.addView(ScrollView(a).apply { isFillViewport = true; addView(body); isScrollbarFadingEnabled = true; scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY }, LinearLayout.LayoutParams(-1, 0, 1f)); view.addView(footer, LinearLayout.LayoutParams(-1, -2)); draw() }
 
-    private fun draw() { runCatching { stop() }; stop = {}; body.removeAllViews()
+    private fun draw() { runCatching { stop() }; stop = {}; pause = {}; resume = {}; allowed = {}; file = { _, _, _ -> }; footer.removeAllViews(); footer.visibility = View.GONE; body.removeAllViews()
         try { when (name) {
             SideLayout.STATE -> state()
+            "APRS" -> AprsWatch(a, body, host).also { stop = it::close; allowed = it::permissionResult; it.render() }
+            "Hartă radio" -> RadioMapPanel(a, body, host.listen, host.open).also { stop = it::close; allowed = it::permissionResult; file = it::fileResult; it.render() }
+            "Mesh" -> MeshPage(a, body, false, host.open).also { stop = it::close; pause = it::pause; resume = it::resume; allowed = it::permissionResult; it.render() }
+            "MeshCore Companion" -> MeshCorePanel(a, body, footer, host.inventory).also { stop = it::close; pause = it::pause; resume = it::resume; allowed = it::permissionResult; it.render() }
             "Home Assistant" -> HaPanel(a, body) { draw() }.also { stop = it::close; it.render() }
             "MQTT" -> MqttPanel(a, body).also { stop = it::close; it.render() }
             "USB Serial" -> UsbSerialPanel(a, body).also { stop = it::close; it.render() }
             "Consolă TCP" -> TcpPanel(a, body).also { stop = it::close; it.render() }
-            "Caută indicativ" -> CallPage(a, body) { call -> CallLookup(a, { open("APRS") }, { open("APRS") }).open(call, true) }.render()
+            "Caută indicativ" -> CallPage(a, body, host.lookup).render()
         }; Tr.dress(body) } catch (e: Exception) { CrashJournal.record(a, "Panou alăturat: $name", e); runCatching { stop() }; stop = {}; body.removeAllViews(); ui.put(body, ui.text("Modulul nu a putut fi afișat aici. Detaliile sunt în jurnalul local.")) } }
 
     /** Receiver, tracker, connections and the last APRS stations heard. It only reads and stops; it never starts a transmission. */
     private fun state() {
-        AprsStore.open(a); val links = LinkList.Rows(a, ui.col().also { ui.put(ui.card(body, "Conexiuni"), it, 0) }, "", open); val heard = ui.card(body, "Stații APRS auzite recent")
+        AprsStore.open(a); val links = LinkList.Rows(a, ui.col().also { ui.put(ui.card(body, "Conexiuni"), it, 0) }, "", host.open); val heard = ui.card(body, "Stații APRS auzite recent")
         val lines = List(8) { ui.text("", 14f, raw = true).also { v -> v.fontFeatureSettings = "tnum"; ui.put(heard, v, 4) } }; val none = ui.text("Nicio stație în ultima oră."); ui.put(heard, none, 4)
         var first = true
         val tick = object : Runnable { override fun run() {
@@ -88,6 +98,11 @@ class SidePane(private val a: Activity, val name: String, val face: String, priv
             main.postDelayed(this, 1000) } }
         stop = { main.removeCallbacks(tick) }; tick.run() }
 
+    private var awake = true
+    /** False behind another module and while the application is not in front: searches and automatic work stop, connections stay. */
+    fun awake(on: Boolean) { if (on == awake) return; awake = on; ui.action("Panou alăturat") { if (on) resume() else pause() } }
+    fun permissionResult(code: Int) = ui.action("Panou alăturat") { allowed(code) }
+    fun fileResult(code: Int, result: Int, data: android.content.Intent?) = ui.action("Panou alăturat") { file(code, result, data) }
     /** Takes the pane out of the old window frame without letting its views release what they hold. */
     fun detach() { val was = PageKeep.moving; try { PageKeep.moving = true; (view.parent as? ViewGroup)?.removeView(view) } finally { PageKeep.moving = was } }
     fun close() { runCatching { stop() }.onFailure { CrashJournal.record(a, "Panou alăturat: $name", it as? Exception ?: Exception(it)) }; stop = {}; (view.parent as? ViewGroup)?.removeView(view) }
