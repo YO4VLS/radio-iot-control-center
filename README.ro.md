@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română și parția
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă — v0.72.1 (build 78)
+## Sursa curentă — v0.73.0 (build 79)
+Versiunea experimentală aranjează paginile pentru Fold deschis, tabletă și ferestre desktop, păstrează pagina la rotire și redimensionare și arată toate conexiunile într-o singură listă. Un aparat USB sau Bluetooth este folosit de un singur modul odată. MQTT, DX Cluster, terminalul serial, redarea audio și playerul SDR rămân la îndemână în orice pagină. Testată numai cu suite JVM, servere locale și emulatoare; [probele fizice](docs/PROBE-073.md) rămân deschise. Vezi [lista actuală](BACKLOG-v0.73.md).
+
+### Versiunea anterioară — v0.72.1 (build 78)
 Versiunea experimentală adaugă flux USB continuu pentru RTL-SDR și HackRF, avertizări de suprasarcină RF, reconectare APRS prin Bluetooth, operații pe discuri USB în fundal, Diagnostic Center cu grafice, istoric și stare mesh, latența TCP și datele convorbirilor DMR, C4FM și P25 (fără voce). Noutățile sunt testate numai pe date sintetice sau simulate; validarea fizică rămâne deschisă. Vezi [lista actuală](BACKLOG-v0.72.1.md).
 
 ### Versiunea anterioară — v0.70.0 (build 75)
