@@ -4,6 +4,8 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
+- Lista unică a conexiunilor: atinge sigla din antet, din orice pagină. Arată SDR, urmărirea APRS, APRS, nodurile mesh, MQTT, DX Cluster, stația din „Ascultă trecerea”, modemul VARA, SSH, terminalul serial și consola TCP, cu oprire din același loc.
+- Reconectare din listă pentru SDR, noduri mesh, MQTT, DX Cluster, stație și consola TCP. Conexiunile APRS și VARA, care pot porni emisia, se repornesc numai din pagina lor, iar emisia permisă din „Ascultă trecerea” se retrage la oprire. Neverificat pe aparate reale.
 - Diagnostice și USB Analyzer arată ce modul folosește fiecare aparat.
 
 ## [0.72.1] — build 78

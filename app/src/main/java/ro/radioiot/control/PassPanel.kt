@@ -43,7 +43,7 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
     private val action = a.packageName + ".PASS_USB"
     private val usbReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (i?.action != action || closed) return; val d = usbPending ?: return; usbPending = null; if (a.getSystemService(UsbManager::class.java).hasPermission(d)) begin(RigSession.Place.Usb(d)) else say("Accesul la USB nu a fost permis.") } }
 
-    fun close() { if (closed) return; hold(false); hush(); closed = true; a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; ptt = null; rig?.close(); rig = null; sensor.stop(); main.removeCallbacksAndMessages(null); io.shutdownNow(); runCatching { a.unregisterReceiver(usbReceiver) }; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    fun close() { if (closed) return; LinkBook.drop(this); hold(false); hush(); closed = true; a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; ptt = null; rig?.close(); rig = null; sensor.stop(); main.removeCallbacksAndMessages(null); io.shutdownNow(); runCatching { a.unregisterReceiver(usbReceiver) }; a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     /** With the page out of sight nobody holds the button. */
     fun pause() { hold(false); sensor.stop() }
     fun resume() { if (!closed && plan != null) sensor.start() }
@@ -116,7 +116,7 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
     private fun station(p: PassPlan) {
         val c = ui.foldCard(root, "Stație: Doppler și emisie", "pass-rig"); val l = RigModel.entries
         ui.labeled(c, "Model", form.spinner(l.map { it.title }, model().ordinal) { if (it != model().ordinal) { prefs.edit().putInt("satRig", it).apply(); rig?.close(); rig = null; fieldsFor(); rigState() } })
-        fields = parts.column(); ui.put(c, fields, 0); connect = ui.button("Conectează stația", ButtonKind.NORMAL) { if (rig != null) { hold(false); rig?.close(); rig = null; say("Deconectat. Stația a fost readusă la frecvența dinainte."); rigState() } else join() }.apply { tag = "pass:rig" }; ui.put(c, connect, 4)
+        fields = parts.column(); ui.put(c, fields, 0); connect = ui.button("Conectează stația", ButtonKind.NORMAL) { if (rig != null) leave() else join() }.apply { tag = "pass:rig" }; ui.put(c, connect, 4)
         stationText = ui.text("Neconectată. Corecția merge cât timp acest ecran este deschis.", 14f).apply { tag = "pass:rig:state" }; ui.put(c, stationText, 6)
         allowBox = TrCheck(a).apply { text = "Permite emisia din aplicație"; tag = "pass:allow"; minHeight = ui.dp(48); isEnabled = false; setOnCheckedChangeListener { v, on -> if (!on) { allow = false; hold(false); rigState() } else if (!allow) { v.isChecked = false; permit(p) } } }; ui.put(c, allowBox, 0)
         voiceText = ui.text("", 14f, true).apply { tag = "pass:voice"; setTextColor(AppTheme.palette.warn) }; ui.put(c, voiceText, 2)
@@ -148,7 +148,9 @@ class PassPanel(private val a: Activity, private val root: LinearLayout, private
     /** Volume keys, remote shutters and wired headsets. Returns true when the key was used. */
     fun key(e: KeyEvent): Boolean { if (rig?.working != true || !allow || e.keyCode !in setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_HEADSETHOOK)) return false
         if (e.keyCode == KeyEvent.KEYCODE_HEADSETHOOK) { if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) hold(!pressed) } else if (e.repeatCount == 0) hold(e.action == KeyEvent.ACTION_DOWN); return true }
-    private fun begin(p: RigSession.Place) { rig?.close(); val s = RigSession(a.applicationContext, model(), { plan?.sides() }) { if (!closed) rigState() }; rig = s; s.start(p); rigState() }
+    private fun begin(p: RigSession.Place) { rig?.close(); val s = RigSession(a.applicationContext, model(), { plan?.sides() }) { if (!closed) rigState() }; rig = s; s.start(p); rigState()
+        LinkBook.put(this, Link("rig", "Stație • ${s.model.title}", "Ascultă trecerea", { rig?.status.orEmpty() }, { rig?.failed == false }, { allowBox.isChecked = false; leave() }, { begin(p) })) }
+    private fun leave() { hold(false); rig?.close(); rig = null; say("Deconectat. Stația a fost readusă la frecvența dinainte."); rigState() }
     private fun join() {
         when (model().way) {
             RigModel.Way.USB -> { val m = a.getSystemService(UsbManager::class.java); val l = m.deviceList.values.filter { UsbBinaryPort.supported(it) }

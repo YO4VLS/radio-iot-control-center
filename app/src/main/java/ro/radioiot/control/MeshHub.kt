@@ -49,6 +49,8 @@ class MeshSlot(val index: Int) {
     fun drop(why: String = "Neconectat") { release(); make = null; searching = false; attempt = 0; where = ""; status = why; MeshHub.refreshService() }
     /** [again] is true for links that can be opened later without the owner: Bluetooth and network, not USB. */
     fun connect(place: String, by: String, again: Boolean, open: (MeshEvents) -> MeshLink) { drop(); kind = by; where = place; make = open; retries = again; start(); MeshHub.redraw() }
+    /** Opens the present connection again, later; never over another node. */
+    fun same(): (() -> Unit)? { val m = make ?: return null; val p = where; val k = kind; val r = retries; return { check(!busy) { "Poziția este folosită de alt nod" }; connect(p, k, r, m) } }
     private fun start() {
         began = SystemClock.elapsedRealtime(); status = if (searching) "Caut din nou nodul…" else "Mă conectez…"; val g = generation; MeshHub.awake()
         try { link = make!!(MeshEvents({ status = "Verific nodul…"; node.begin(); MeshHub.redraw() }, { MeshHub.awake(); node.frame(it) }, { status = it; MeshHub.changed(this) }, { if (g == generation) down(it) })) }

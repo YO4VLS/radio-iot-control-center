@@ -438,6 +438,7 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
+        dashboardHandler.removeCallbacks(linkTicker);dashboardHandler.post(linkTicker)
         dashboardResumed=true;BetaWatch.foreground(this,true);ownPlace.resume();settingsPanel?.showFollow()
         startDashboardTicker();aprsPanel?.resume();satPanel?.resume();passPanel?.resume();labPanel?.resume();meshPanel?.resume();meshtasticPanel?.resume();meshPage?.resume();rfPanel?.resume();diagnosticPhone?.resume();networkPanel?.refreshSavedCards();startSdrPoll()
     }
@@ -445,6 +446,7 @@ class MainActivity : Activity() {
         CodeScanner.close()
         BetaWatch.foreground(this,false)
         WeatherData.flush()
+        dashboardHandler.removeCallbacks(linkTicker)
         dashboardResumed=false;ownPlace.pause();homeLive?.pause()
         safeClose("Audio decoder — pauză"){audioDecoder?.pause()}
         safeClose("MeshCore — pauză"){meshPanel?.pause()};safeClose("Meshtastic — pauză"){meshtasticPanel?.pause()};safeClose("Mesh — pauză"){meshPage?.pause()}
@@ -461,7 +463,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         runCatching{unregisterReceiver(usbEvents)}
-        closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
+        LinkList.close();LinkBook.clear();closePanels(); generation++; runCatching { socket?.close() }; worker.shutdownNow()
         super.onDestroy()
     }
     @Deprecated("Back navigation")
@@ -518,6 +520,13 @@ class MainActivity : Activity() {
     }
     private fun title(name:String, desc:String) { put(body,text(name,28f,fg,true),5); put(body,text(desc,14f,muted),18) }
     private val path=ScreenPath()
+    private var linkCaption:TextView?=null;private var linkTitle="";private var linksShown=-1
+    /** The line under the name of the application says how many connections are open; a touch shows them. */
+    private val linkTicker=object:Runnable{override fun run(){showLinks();dashboardHandler.postDelayed(this,2000)}}
+    private fun showLinks(){
+        val v=linkCaption?:return;val n=LinkList.count(this);if(n==linksShown)return;linksShown=n
+        v.text=if(n==0)Tr.of(linkTitle) else if(wide)"${Tr.of(linkTitle)}  •  ${Tr.of(LinkList.caption(n))}" else Tr.of(LinkList.caption(n));v.setTextColor(if(n==0)muted else accent)
+    }
     private fun navigate(name:String) { if(screen!=name){path.leave(screen,scrolled(),name,desk);AppLog.event(this,"NAV",name);screen=name;draw()} }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
@@ -660,6 +669,9 @@ class MainActivity : Activity() {
         val brand=col()
         put(brand,text("Radio & IoT",if(wide)22f else 20f,fg,true).apply{maxLines=1;if(!wide)textSize=20f},0)
         put(brand,text(if(wide)(if(screen=="Acasă")"CONTROL CENTER • BETA" else listOfNotNull(currentGroup()?.name?.takeIf{it!=screen},screen).joinToString("  ›  ")) else "BETA ${appVersion(this)}",10f,muted,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(!wide)textSize=10f else if(screen!="Acasă"){textSize=12.5f*AppTheme.scale/100f;tag="where"};letterSpacing=if(wide&&screen!="Acasă").02f else .12f},0)
+        linkCaption=brand.getChildAt(1) as? TextView;linkTitle=linkCaption?.text?.toString().orEmpty();linksShown=-1;showLinks()
+        listOf(logo,brand).forEach{v->v.isClickable=true;v.pointerIcon=hand;v.tooltipText="Conexiuni";v.setOnClickListener{LinkList.show(this,screen,::navigate)}}
+        logo.contentDescription="Conexiuni";logo.tag="action:links";logo.isFocusable=true;brand.gravity=Gravity.CENTER_VERTICAL;brand.minimumHeight=dp(48)
         header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         if(wide)header.addView(iconButton(if(sidebarCollapsed)"Extinde meniul" else "Restrânge meniul","menu","action:sidebar"){toggleSidebar()},0,LinearLayout.LayoutParams(dp(48),dp(48)).apply{rightMargin=dp(8)})
         fun tool(label:String,icon:String,tag:String,active:Boolean,tap:()->Unit){
@@ -857,6 +869,7 @@ class MainActivity : Activity() {
         put(s,text("Parolele, pozițiile, adresele MAC, IP și e-mail sunt mascate. Raportul poate conține indicative, nume de dispozitive și ce scrii tu; citește-l înainte de a-l trimite.",12f,muted),0)
         val check=card(body,"Verificarea telefonului");val state=text("Verific…",14f,muted).apply{tag="log:check"};put(check,state,4)
         Thread{val r=runCatching{SelfCheck.run(applicationContext)};runOnUiThread{if(state.isAttachedToWindow)r.onSuccess{l->check.removeView(state);l.sortedByDescending{it.state}.forEach{i->put(check,text(i.line,14f,when(i.state){SelfCheck.State.OK->muted;SelfCheck.State.NOTE->fg;else->AppTheme.palette.danger}).apply{tag="log:check:"+i.name},4)}}.onFailure{state.text="Verificarea a eșuat: ${it.javaClass.simpleName}"}}}.start()
+        ui.put(body,ui.button("Toate conexiunile"){LinkList.show(this,screen,::navigate)}.apply{tag="diag:links:open"},8)
         DiagCenter(this,ui,{(0..1).filter{prefString("haUrl$it","").isNotBlank()}.map{i->Triple("Home Assistant ${i+1}",haData[i]?.let{HaReport.of(it)},if(haCheckedAt[i]>0&&haData[i]==null)haStatus[i] else null)}}){text,kind->resourcePanel.save(text,"istoric-radio-iot.$kind","application/json")}.render(body)
         resourcePanel.render(body)
         val events=card(body,"Evenimente")
@@ -1211,6 +1224,7 @@ class MainActivity : Activity() {
         if(host.isBlank()||port==null||port !in 1..65535){appendLog("[Adresă sau port invalid]\n");return}
         disconnect();prefs.edit().putString("tcpHost",host).putString("tcpPort",port.toString()).apply()
         val current=++generation;val s=Socket();socket=s;updateTcp("Conectare…")
+        LinkBook.put(this,Link("tcp","Consolă TCP • $host:$port","Consolă TCP",{tcpStatus},{socket!=null},{disconnect()},{connect()}))
         worker.execute{
             try{
                 s.connect(InetSocketAddress(host,port),5000)

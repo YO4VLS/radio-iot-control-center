@@ -15,7 +15,7 @@ class UsbSerialPanel(private val a:Activity,private val root:LinearLayout){
     @Volatile private var generation=0
     private var pending=false
     private val action="ro.radioiot.control.USB_SERIAL_PERMISSION"
-    fun close(){generation++;pending=false;runCatching{conn?.close()};conn=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;pool.shutdownNow()}
+    fun close(){LinkBook.drop(this);generation++;pending=false;runCatching{conn?.close()};conn=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;pool.shutdownNow()}
     fun render(){
         ui.put(root,ui.text("USB Serial / ESP32",26f,true))
         val c=ui.card(root,"Port serial • 8N1")
@@ -51,7 +51,9 @@ class UsbSerialPanel(private val a:Activity,private val root:LinearLayout){
             if(d==null||b==null||b !in 1200..2000000){state.text="Conectează dispozitivul OTG, redeschide modulul și verifică baud";return@button}
             if(manager.hasPermission(d))connect(d,b)else{pending=true;UsbAccess.request(a, manager, d, 2190, action)}
         })
-        ui.put(c,ui.button("Deconectează"){generation++;runCatching{conn?.close()};conn=null;state.text="Deconectat"})
+        fun leave(){generation++;runCatching{conn?.close()};conn=null;state.text="Deconectat"}
+        LinkBook.put(this,Link("serial","Terminal serial USB","USB Serial",{state.text.toString()},{conn!=null},{leave()},null))
+        ui.put(c,ui.button("Deconectează"){leave()})
         val command=EditText(a).apply{hint="Comandă text (terminată cu LF)"};ui.put(c,command)
         ui.put(c,ui.button("Trimite"){val bytes=(command.text.toString()+"\n").toByteArray();val s=conn
             if(s==null){state.text="Neconectat";return@button};pool.execute{val result=runCatching{s.write(bytes)};a.runOnUiThread{state.text=if(result.isSuccess)"Trimis ${bytes.size} octeți" else "Eroare USB: ${result.exceptionOrNull()?.message}"}}})

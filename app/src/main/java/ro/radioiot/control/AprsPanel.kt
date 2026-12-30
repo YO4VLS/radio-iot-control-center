@@ -78,7 +78,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         runCatching{beacon(false)}.onFailure{append("Beacon periodic oprit: "+it.message);periodic=false}
         if(periodic)main.postDelayed(this,((interval.text.toString().toLongOrNull()?:5).coerceIn(2,60))*60000)
     }}
-    fun close(){active=false;iss?.close();iss=null;setup=null;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
+    fun close(){LinkBook.drop(this);active=false;iss?.close();iss=null;setup=null;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
     /** Back inside the module: closes what is on top, then returns to the map. */
     fun back():Boolean{when{guiding->showTab(MAP);tab==MAP&&sheetKey!=null->closeSheet();tab==TALK&&talk!=null->openTalk(null);tab==SETUP&&sub!=null->openSub(null);tab!=MAP->showTab(MAP);else->return false};return true}
     fun pause(){waiting=null;finder?.close();beaconLocator?.stop();locator?.stop();hereLocator?.stop();periodic=false;main.removeCallbacks(trackerPoll);main.removeCallbacks(ticker);disconnectRf();disconnectIs();cancelGps();if(::tx.isInitialized)tx.isChecked=false;if(::retry.isInitialized)retry.isChecked=false;if(::igate.isInitialized)igate.isChecked=false;AprsStore.flush()}
@@ -294,6 +294,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         saveConnection={prefs.edit().putString("isHost",ih.text.toString()).putString("isPort",ip.text.toString()).putString("isFilter",area.text.toString()).apply()};setFilter={area.setText(it)}
         ui.put(internet,ui.text("Conexiunea de mai jos ține cât este deschis ecranul APRS. Pentru fundal folosește urmărirea. Conectarea nu trimite poziția ta.",12f))
         ui.rows(internet,listOf(ui.button("Conectează"){connectInternet?.invoke()},ui.button("Deconectează"){disconnectIs()}),2)
+        LinkBook.put(this,Link("aprsis","APRS prin internet","APRS",{isStatus.text.toString()},{isLink?.isClosed==false},{disconnectIs();updateStates()},null))
+        LinkBook.put(this,Link("aprsrf","Stație APRS","APRS",{status.text.toString()},{link?.isClosed==false},{disconnectRf();updateStates()},null))
         connectInternet={
             runCatching{sessionPass=pass.text.toString();savePass();val own=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=AprsBuddies.filter(zone(area.text.toString()),AprsBuddies.load(a))
                 require(!AprsTrackerState.net||!AprsTrackerState.active&&!AprsTrackerState.starting){"Urmărirea este pornită și folosește deja această conexiune."};require(po in 1..65535&&h.isNotBlank())

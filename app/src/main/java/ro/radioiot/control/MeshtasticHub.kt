@@ -105,6 +105,8 @@ class MtSlot(val index: Int) {
     private fun learn() { val c = app ?: return; MeshBook.learn(c, MeshKnown(MeshKind.TASTIC, MtFacts.id(node.me), by, where, node.peers[node.me]?.title.orEmpty(), MeshBand.of(node), System.currentTimeMillis())) }
     /** A link by Bluetooth or network can be opened later without the owner; a cable cannot. */
     fun connect(place: String, by: String, how: (MeshEvents) -> MeshLink) { drop(); where = place; this.by = by; make = how; retries = by != MeshBook.USB; start() }
+    /** Opens the present connection again, later; never over another node. */
+    fun same(): (() -> Unit)? { val m = make ?: return null; val p = where; val k = by; return { check(!busy) { "Poziția este folosită de alt nod" }; connect(p, k, m) } }
     /** The owner disconnects: the node is not looked for again by itself. */
     fun leave() { if (node.me != 0) MeshBook.hold(MeshKind.TASTIC, MtFacts.id(node.me)); drop() }
     private fun start() { node = fresh(); val g = turn; fun mine(): Boolean { return g == turn }; status = if (searching) "Caut din nou nodul…" else "Mă conectez…"; MeshHub.awake()

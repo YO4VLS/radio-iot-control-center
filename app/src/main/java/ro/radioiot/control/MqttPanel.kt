@@ -6,7 +6,7 @@ import java.util.concurrent.Executors
 
 class MqttPanel(private val a:Activity,private val root:LinearLayout,private val onMeshcoreMessage:()->Unit={}){
     private val ui=PanelUi(a);private var client:MqttClient?=null;private var generation=0;private val pool=Executors.newCachedThreadPool()
-    fun close(){generation++;client?.close();client=null;pool.shutdownNow()}
+    fun close(){LinkBook.drop(this);generation++;client?.close();client=null;pool.shutdownNow()}
     fun render(){
         ui.put(root,ui.text("MQTT / Senzori IoT",26f,true))
         val c=ui.card(root,"Broker MQTT 3.1.1")
@@ -17,16 +17,18 @@ class MqttPanel(private val a:Activity,private val root:LinearLayout,private val
         val retry=TrCheck(a).apply{text="Reconectare automată (sesiune curată)"};ui.put(c,retry)
         val state=ui.text("Neconectat");ui.put(c,state)
         val log=ui.text("",13f).apply{setTextIsSelectable(true)}
+        fun leave(){generation++;client?.close();client=null;state.text="Deconectat"}
         ui.put(c,ui.button("Conectează"){
             val h=host.text.toString().trim();val p=port.text.toString().toIntOrNull();val u=user.text.toString();val pw=pass.text.toString();val secure=tls.isChecked;val auto=retry.isChecked
             if(h.isBlank()||p==null||p !in 1..65535){state.text="Host/port invalid";return@button}
             fun connect(){generation++;val gen=generation;client?.close()
                 val m=MqttClient({s->AppLog.event(a,"MQTT",s);a.runOnUiThread{if(gen==generation)state.text=s}},{topic,msg->a.runOnUiThread{if(gen==generation){WeatherData.mqtt(topic,msg);if(topic.startsWith("meshcore/",ignoreCase=true))onMeshcoreMessage();log.text=(log.text.toString()+"\n$topic\n$msg\n").takeLast(30000)}}})
                 client=m;pool.execute{m.run(h,p,secure,u,pw,auto)}
+                LinkBook.put(this,Link("mqtt","MQTT • $h:$p","MQTT",{state.text.toString()},{client?.ended==false},{leave()},{connect()}))
             }
             if(!secure)TrDialog(a).setTitle("MQTT fără TLS").setMessage("Datele pot fi vizibile în rețea. Continuă doar într-o rețea de încredere.").setNegativeButton("Renunță",null).setPositiveButton("Conectează"){_,_->connect()}.show()else connect()
         })
-        ui.put(c,ui.button("Deconectează"){generation++;client?.close();client=null;state.text="Deconectat"})
+        ui.put(c,ui.button("Deconectează"){leave()})
         val sub=ui.card(root,"Recepție • topic")
         val topic=field("Topic","rtl_433/#");ui.put(sub,topic)
         val subQ=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("QoS 0","QoS 1","QoS 2"))};ui.put(sub,subQ)

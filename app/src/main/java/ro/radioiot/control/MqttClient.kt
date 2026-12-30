@@ -18,6 +18,8 @@ object MqttWire{
 class MqttClient(private val status:(String)->Unit,private val message:(String,String)->Unit,private val bytes:((String,ByteArray,Boolean)->Unit)?=null){
     @Volatile private var socket:Socket?=null
     @Volatile private var ready=false
+    /** The session is over and will not be opened again by itself. */
+    @Volatile var ended=false;private set
     @Volatile private var cancelled=false
     private var id=0
     private val subs=linkedMapOf<String,Int>()
@@ -74,7 +76,7 @@ class MqttClient(private val status:(String)->Unit,private val message:(String,S
             status("Reconectare în ${delay/1000} s • abonamentele vor fi refăcute")
             try{Thread.sleep(delay)}catch(_:InterruptedException){break};delay=(delay*2).coerceAtMost(30000)
         }
-        if(!cancelled)status("MQTT deconectat")
+        ended=true;if(!cancelled)status("MQTT deconectat")
     }
     @Synchronized private fun handle(h:Int,b:ByteArray){
         when(h shr 4){
