@@ -769,7 +769,8 @@ class SmokeInstrumentation : Instrumentation() {
                     val t=android.os.SystemClock.uptimeMillis();runOnMainSync{windows().first{w->find(w){it.tag=="keys:note"}!=null}.dispatchKeyEvent(android.view.KeyEvent(t,t,0,android.view.KeyEvent.KEYCODE_K,0,android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON))}
                     waitFor("New key not kept"){homePrefs.getString(Shortcuts.PREF,null)=="side=${android.view.KeyEvent.KEYCODE_K}"}
                     val shown=part("side:pane")!=null;check(ctrl(android.view.KeyEvent.KEYCODE_K)){"New key not used"};runOnMainSync{check((part("side:pane")!=null)!=shown){"New key did nothing"}};check(!ctrl(android.view.KeyEvent.KEYCODE_D)){"Old key still used"};ctrl(android.view.KeyEvent.KEYCODE_K)
-                    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitFor("Key list not closed"){windows().none{w->find(w){it.tag=="keys:list"}!=null}}
+                    // Its own button, not the Back key: after the question closes, the focus may still be on its way to this window.
+                    runOnMainSync{windows().first{w->find(w){it.tag=="keys:list"}!=null}.findViewById<android.view.View>(android.R.id.button1).performClick()};waitFor("Key list not closed"){windows().none{w->find(w){it.tag=="keys:list"}!=null}}
                 }finally{homePrefs.edit().remove(Shortcuts.PREF).commit()}
                 // APRS beside a page shows what the receiver heard while the APRS page is closed, and opens that page at the station.
                 click("side:close");click("nav:Acasă");click("module:Meteo");menu("side:pick:APRS")
