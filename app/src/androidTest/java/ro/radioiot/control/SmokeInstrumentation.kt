@@ -748,7 +748,11 @@ class SmokeInstrumentation : Instrumentation() {
                 menu("side:pick:MQTT");runOnMainSync{check(name()=="MQTT"&&page.isAttachedToWindow){"Side module or page lost"}}
                 val pane=run{var v:android.view.View?=null;runOnMainSync{v=part("side:pane")};v!!}
                 click("nav:Acasă");click("module:Consolă TCP");runOnMainSync{check(part("side:pane")===pane){"Side module made again"}}
-                runOnMainSync{val g=part("side:grip")!!;val w=pane.layoutParams.width;val t=android.os.SystemClock.uptimeMillis();fun move(act:Int,x:Float){val e=android.view.MotionEvent.obtain(t,t,act,x,300f,0);g.dispatchTouchEvent(e);e.recycle()};move(0,500f);move(2,460f);move(1,460f);check(pane.layoutParams.width==w+40){"Width $w -> ${pane.layoutParams.width}"}}
+                // The module follows the pointer, and stops where the page or the module itself would become too narrow.
+                fun drag(by:Float)=run{var w=0;runOnMainSync{val g=part("side:grip")!!;val t=android.os.SystemClock.uptimeMillis();fun move(act:Int,x:Float){val e=android.view.MotionEvent.obtain(t,t,act,x,300f,0);g.dispatchTouchEvent(e);e.recycle()};move(0,600f);move(2,600f+by);move(1,600f+by);w=pane.layoutParams.width};w}
+                val first=pane.layoutParams.width;val less=drag(40f);check(less==first-40){"Width $first -> $less"}
+                val least=drag(500f);check(least==SideLayout.SIDE){"Narrowest module: $least"};val most=drag(-500f);val whole=(pane.parent as android.view.View).width
+                check(most>first&&most==SideLayout.limit(986,2000)){"Widest module: $most of $whole"}
                 click("nav:Acasă");click("module:MQTT");runOnMainSync{check(part("side:pane")==null){"The same module twice"}};click("nav:Acasă");runOnMainSync{check(name()=="MQTT"){"Side module does not come back"}}
                 for(w in SideLayout.workspaces){menu("side:space:${w.id}");runOnMainSync{assertHealthy();check(name()==w.side){"Workspace ${w.id}: ${name()}"}}}
                 click("side:close");runOnMainSync{check(part("side:pane")==null){"Side module not closed"}}
