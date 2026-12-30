@@ -4,6 +4,8 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
+- MQTT și DX Cluster rămân conectate când pleci din pagina lor, ca până acum consola TCP: mesajele, datele meteo și alertele DX vin în continuare cât timp aplicația este deschisă. În fundal, Android le poate opri. Parola MQTT rămâne numai în memorie.
+- Consola TCP are pagină proprie în cod; MainActivity.kt nu mai conține conexiunea.
 - Rotirea, plierea și redimensionarea ferestrei nu mai închid pagina: rămân câmpurile, selecțiile, conexiunile făcute în ea și operația în curs. Se reface numai antetul și meniul. Neverificat pe Fold sau DeX.
 - Corectat: rotirea în timpul unei scrieri de firmware sau a unei imagini pe card închidea pagina și întrerupea scrierea.
 - Acasă, SDR și APRS se rearanjează în continuare la rotire; la trecerea pe monitor cu altă densitate se reface orice pagină. Textele scrise se pun la loc când pagina are aceleași câmpuri.

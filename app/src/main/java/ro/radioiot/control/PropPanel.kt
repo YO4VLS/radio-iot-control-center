@@ -13,16 +13,16 @@ import java.util.concurrent.Executors
 
 /** Who hears whom now: reports around the user, reports of the own signal and the announcements of a DX Cluster. */
 class PropPanel(private val a: Activity, private val root: LinearLayout, private val listen: (Long, RxMode) -> Unit, private val decode: (Long, LiveMode) -> Unit, private val open: (String) -> Unit, private val lookup: (String) -> Unit) {
-    companion object { const val LOCATION = 8181; private const val AREA = 0; private const val OWN = 1; private const val DX = 2; private const val MARKS = 1000; private var tab = AREA; private var spots = emptyList<DxSpot>() }
+    companion object { const val LOCATION = 8181; private const val AREA = 0; private const val OWN = 1; private const val DX = 2; private const val MARKS = 1000; private var tab = AREA }
     private val ui = PanelUi(a); private val form = PanelForm(a, ui); private val parts = AprsPage(a, ui); private val prefs = a.getSharedPreferences("prop-live", Context.MODE_PRIVATE); private val main = Handler(Looper.getMainLooper()); private val io = Executors.newSingleThreadExecutor(); @Volatile private var closed = false
     private val clock = SimpleDateFormat("HH:mm", Locale.ROOT); private val tabs = ArrayList<Button>()
     private lateinit var top: LinearLayout; private lateinit var place: FrameLayout; private lateinit var filters: LinearLayout; private lateinit var card: LinearLayout; private lateinit var list: LinearLayout; private lateinit var map: AprsMapView; private lateinit var mapView: View; private lateinit var alerts: LinearLayout
     private var links = emptyList<RadioLink>(); private var result: PropStore.Result? = null; private var band: String? = null; private var way = 0; private var chosen: RadioLink? = null; private var rows = 10; private var busy = false; private var error: String? = null; private var note = ""; private var refit = true; private var turn = 0
-    private var link: DxLink? = null; private var online = false; private var dxState = ""; private var drawing = false
+    private val spots get() = DxSession.spots; private val online get() = DxSession.online; private var drawing = false
     private val finder = StationLocator(a, { l, _ -> if (!closed) runCatching { OwnPlace.square(a, l.latitude, l.longitude) }.onSuccess { a.getSharedPreferences("radio_iot", Context.MODE_PRIVATE).edit().putString("hamLocator", it).apply(); note = ""; refit = true; load() } }) { s -> if (!closed) { note = s; draw() } }
     private val again = Runnable { if (!closed) load() }
 
-    fun close() { LinkBook.drop(this); closed = true; finder.stop(); link?.close(); link = null; if (::map.isInitialized) map.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
+    fun close() { closed = true; DxSession.changed = null; finder.stop(); if (::map.isInitialized) map.close(); main.removeCallbacksAndMessages(null); io.shutdownNow() }
     private fun later(f: () -> Unit) { main.post { if (!closed) ui.action("Propagare live", f) } }
     private fun square() = HfLive.locator(a)
     private fun own(): Pair<Double, Double>? = Station.locator(a).takeIf { HamMath.validLocator(it) }?.let(HamMath::center)
@@ -81,19 +81,16 @@ class PropPanel(private val a: Activity, private val root: LinearLayout, private
     // DX Cluster
     private fun cluster() {
         val saved = prefs.getString("node", null) ?: DxCluster.nodes[0].toString(); ui.put(top, ui.text(if (online) "DX Cluster" else "Ce anunță alți radioamatori", 24f, true).apply { tag = "prop:best" }, 4); val c = call()
-        if (link == null) { say("Un nod DX Cluster trimite pe loc anunțurile radioamatorilor: cine se aude și pe ce frecvență. Te conectezi cu indicativul tău${if (c.isBlank()) "" else ", $c"}. Indicativul și adresa IP ajung la nod, necriptate, iar alți utilizatori pot vedea că ești conectat. Aplicația numai citește; nu poate trimite anunțuri.", key = "prop:dx:about")
+        if (!DxSession.live) { say("Un nod DX Cluster trimite pe loc anunțurile radioamatorilor: cine se aude și pe ce frecvență. Te conectezi cu indicativul tău${if (c.isBlank()) "" else ", $c"}. Indicativul și adresa IP ajung la nod, necriptate, iar alți utilizatori pot vedea că ești conectat. Aplicația numai citește; nu poate trimite anunțuri.", key = "prop:dx:about")
             val f = form.field(saved).apply { tag = "prop:dx:node" }; ui.labeled(top, "Nod (adresă:port)", f); ui.put(top, parts.link("Alege din listă", "prop:dx:list") { TrDialog(a).setTitle("Noduri publice").setItems(DxCluster.nodes.map { "$it" }.toTypedArray()) { _, i -> f.setText(DxCluster.nodes[i].toString()) }.setNegativeButton("Închide", null).show() }, 0)
             val auto = TrCheck(a).apply { text = "Și anunțurile automate (Reverse Beacon Network), dacă nodul le are"; tag = "prop:dx:auto"; minHeight = ui.dp(48); isChecked = prefs.getBoolean("robots", false) }; ui.put(top, auto, 4)
             if (c.isBlank()) { say("Scrie întâi indicativul tău, în Setări.", key = "prop:need"); ui.put(top, ui.button("Deschide Setări", ButtonKind.NORMAL) { open("Setări") }, 4) }
-            else ui.put(top, ui.button("Conectează-mă", ButtonKind.PRIMARY) { val n = DxCluster.node(f.text.toString()); if (n == null) { f.error = "Exemplu: dxcluster.pl:7300"; f.requestFocus() } else if (!DxCluster.validCall(c)) form.toast("Indicativul $c nu este bun pentru un nod") else connect(n, c, auto.isChecked) }.apply { tag = "prop:dx:on" }, 4) }
-        else ui.put(top, ui.button("Deconectează", ButtonKind.NORMAL) { stop("Deconectat.") }.apply { tag = "prop:dx:off" }, 6)
-        if (dxState.isNotBlank()) say(dxState, 13f, "prop:dx:state"); feed()
+            else ui.put(top, ui.button("Conectează-mă", ButtonKind.PRIMARY) { val n = DxCluster.node(f.text.toString()); if (n == null) { f.error = "Exemplu: dxcluster.pl:7300"; f.requestFocus() } else if (!DxCluster.validCall(c)) form.toast("Indicativul $c nu este bun pentru un nod") else DxSession.connect(a, n, c, auto.isChecked) }.apply { tag = "prop:dx:on" }, 4) }
+        else ui.put(top, ui.button("Deconectează", ButtonKind.NORMAL) { DxSession.disconnect() }.apply { tag = "prop:dx:off" }, 6)
+        if (DxSession.state.isNotBlank()) say(DxSession.state, 13f, "prop:dx:state"); feed()
     }
-    private fun connect(n: DxCluster.Node, c: String, robots: Boolean) { val was = prefs.getString("robotsAt", "") == n.toString(); prefs.edit().putString("node", n.toString()).putBoolean("robots", robots).putString("robotsAt", if (robots) n.toString() else if (was) "" else prefs.getString("robotsAt", "")).apply(); spots = emptyList(); online = false; dxState = "Mă conectez la $n…"
-        lateinit var me: DxLink; me = DxLink({ s -> later { if (link === me) { spots = DxCluster.add(spots, s); PropWatch.spot(a, s); if (!drawing) { drawing = true; main.postDelayed({ drawing = false; if (!closed && tab == DX) { feed() } }, 700) } } } }) { s, ok -> later { if (link === me) { dxState = s; online = ok; if (!ok) link = null; draw() } } }
-        LinkBook.put(this, Link("dx", "DX Cluster • $n", "Propagare live", { dxState }, { link != null }, { stop("Deconectat.") }, { connect(n, c, robots) }))
-        link = me; draw(); me.open(n, c, if (robots) true else if (was) false else null) }
-    private fun stop(s: String) { link?.close(); link = null; online = false; dxState = s; draw() }
+    /** The connection outlives the page; the page only shows it. */
+    private fun followDx() { DxSession.changed = { whole -> later { if (tab == DX) { if (whole) draw() else if (!drawing) { drawing = true; main.postDelayed({ drawing = false; if (!closed && tab == DX) feed() }, 700) } } } } }
     private fun feed() { if (tab != DX) return; filters.removeAllViews(); list.removeAllViews(); if (spots.isEmpty()) { if (online) ui.put(list, ui.text("Aștept anunțuri…", 14f).apply { tag = "prop:total" }, 4); return }
         val have = PropReports.bands.filter { b -> spots.any { it.band == b } }; if (band != null && band !in have) band = null; ui.rows(filters, (listOf(null) + have).map { b -> ui.chip("${b ?: "Toate"} (${spots.count { b == null || it.band == b }})", b == band) { band = b; rows = 10; feed() }.apply { tag = "prop:band:${b ?: "all"}" } }, 4, 6)
         val l = spots.filter { band == null || it.band == band }; ui.put(list, ui.text("${HfGuide.count(l.size, "Un anunț", "anunțuri")}, cel mai nou întâi · ore UTC", 14f).apply { tag = "prop:total" }, 4)
@@ -121,6 +118,7 @@ class PropPanel(private val a: Activity, private val root: LinearLayout, private
     private fun now() { watch(); PropWatch.check(a) { later { watch() } } }
 
     fun render() {
+        followDx()
         ui.put(root, ui.text("Propagare live", 24f, true), 8); ui.rows(root, listOf("Zona mea", "Semnalul meu", "DX Cluster").mapIndexed { i, s -> ui.chip(s, i == tab) { if (tab != i) { tab = i; band = null; way = 0; chosen = null; rows = 10; result = null; links = emptyList(); error = null; refit = true; load() } }.apply { tag = "prop:tab:$i" }.also { tabs += it } }, 3, 8)
         top = CardLayout(a).apply { background = ui.shape(ui.surface, 20, ui.accent); setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(10)) }; ui.put(root, top, 10)
         val saved = a.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE); map = AprsMapView(a, { p -> links.firstOrNull { it.key == p.key }?.let { l -> ui.action("Propagare live") { choose(l) } } }, saved.getBoolean("mapOnline", false), MARKS)
