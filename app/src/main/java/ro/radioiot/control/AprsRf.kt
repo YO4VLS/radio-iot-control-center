@@ -43,4 +43,6 @@ class BeaconSchedule(private val minutes: Int, private val smart: Boolean) {
         return if (smart) SmartBeacon.due(now - at, speed, course, heading, minutes) else now - at >= minutes * 60_000L
     }
     fun sent(now: Long, course: Double?) { last = now; heading = course }
+    /** Continues another one, so that moving the tracker back and forth sends no extra positions. */
+    fun follow(o: BeaconSchedule?) = apply { if (o != null) { last = o.last; heading = o.heading; quiet = o.quiet } }
 }
