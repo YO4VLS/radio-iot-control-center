@@ -1169,7 +1169,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Panou alăturat cu lățime reglabilă, păstrat la schimbarea paginii: Stare, Home Assistant, MQTT, USB Serial, Consolă TCP, Caută indicativ. Teste JVM și probă pe emulator.
 - [x] Spații de lucru Radio, Programare, Laborator RF, Casă inteligentă, Diagnostic, cu aranjare păstrată și revenire la cea inițială.
 - [ ] Module cu hardware propriu în panoul alăturat (APRS, hartă, MeshCore), după separarea sesiunilor lor de pagină.
-- [ ] Taburi, ecran complet, al treilea panou, tragere de fișiere, selecție multiplă și scurtături personalizabile.
+- [x] File în panoul alăturat, până la patru module, și ecran complet. Teste JVM și probă pe emulator.
+- [ ] Al treilea panou, tragere de fișiere, selecție multiplă și scurtături personalizabile.
 - [ ] Probă fizică: DeX cu cablu și wireless, 1920×1080 și 2560×1440, mouse, tastatură și touch; un Android care nu este Samsung.
 
 ### Versiunea 0.73.0, build 79 — interfață adaptivă și manager de conexiuni

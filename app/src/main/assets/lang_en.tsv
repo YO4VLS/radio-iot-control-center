@@ -4415,7 +4415,6 @@ Nicio stație în ultima oră.	No station in the last hour.
 Lățimea panoului alăturat: trage sau folosește săgețile	Width of the side panel: drag it or use the arrow keys
 Spații de lucru	Workspaces
 Un spațiu de lucru deschide o pagină și un modul alături. Conexiunile rămân cum sunt; nimic nu pornește singur.	A workspace opens a page and a module beside it. Connections stay as they are; nothing starts by itself.
-Modulul alăturat	Module beside
 Fără panou	No panel
 Păstrează aranjarea de acum în „{}”	Keep the present arrangement in “{}”
 Revino la aranjarea inițială	Return to the initial arrangement
@@ -4425,3 +4424,8 @@ Deschide sau închide panoul alăturat	Open or close the side panel
 Casă inteligentă	Smart home
 Laborator RF	RF laboratory
 Programare	Programming
+Închide fila	Close the tab
+Modulul alăturat • până la 4 file	Module beside • up to 4 tabs
+Ecran complet	Full screen
+Ieși din ecranul complet	Leave full screen
+Ieși din ecranul complet cu Înapoi, Esc sau F11	Leave full screen with Back, Esc or F11
