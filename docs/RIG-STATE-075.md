@@ -1,4 +1,6 @@
-# Starea stației, numai citire (0.75, pasul 1)
+# Starea și acordul stației (0.75, pașii 1 și 2)
+
+Urmărirea stării numai citește. Schimbarea frecvenței și a modului este descrisă mai jos.
 
 Pagina „Stații la distanță” întreabă stația de circa două ori pe secundă și arată ce răspunde. Nu schimbă frecvența sau modul și nu pornește emisia: `AskOnly` lasă spre cablu numai întrebările enumerate mai jos. Butoanele vechi „Aplică frecvența” și „Aplică modul” din cardul „Control CAT prin Hamlib” rămân separate și schimbă stația numai când le apeși.
 
@@ -15,6 +17,22 @@ Pagina „Stații la distanță” întreabă stația de circa două ori pe secu
 | X6200 | aceleași, CI-V A4 | poziția acului, în % | poziția acului, în % |
 | G90 | aceleași, CI-V 88, apoi 70 | poziția acului, în % | poziția acului, în % |
 
+## Schimbarea frecvenței și a modului
+- Este oprită până bifezi acordul, care ține numai pentru legătura curentă.
+- Înainte de trimitere, aplicația citește starea; dacă stația raportează emisie, nu trimite nimic. O stație care nu raportează emisia nu poate fi verificată așa.
+- Comanda pleacă o singură dată. După o întrerupere nu se repetă; aplicația spune că nu știe dacă a ajuns.
+- După trimitere, starea se recitește și se compară cu ce ai cerut.
+- `AskOnly.set` acceptă numai aceste forme; PTT, puterea și antena nu trec.
+
+| Stație | Frecvență | Mod |
+|---|---|---|
+| rigctld | `F <Hz>` | `M <mod> 0` |
+| FT-817 / 818 / 857 / 897 | opcode `01`, pas de 10 Hz | opcode `07` |
+| FT-991 / 991A și celelalte cu text | `FA…;` | `MD0…;` |
+| Xiegu | `25 00` dacă stația răspunde la el, altfel `05` | `26 00` cu filtrul păstrat, altfel `06` |
+
+Aplicația nu verifică limitele benzilor de radioamator.
+
 ## De unde vin datele
 - **Document oficial:** [tabelul CI-V X6200, firmware 1.0.6](https://radioddity.s3.amazonaws.com/2025-06-20_Xiegu_X6200_CI-V_Implementation_of_Firmware_V1.0.6.pdf) — adresa A4, 19200 baud, CAT pe al doilea port serial, `15 02`, `15 12`, `1C 00`, `25`, `26`. Tabelul lui nu cuprinde `03` și `04`, dar `03` apare în exemplu.
 - **Implementări independente, nu documente ale producătorului:** [Hamlib](https://github.com/Hamlib/Hamlib) (`ft857.c`, `ft817.c`, `ft991.c`, `newcat.c`, `xiegu.c`) și [flrig](https://github.com/w1hkj/flrig) (`FT857D`, `FT991A`, `X6100`, `Xiegu-G90`). Sunt de acord asupra întrebărilor folosite pentru frecvență și semnal la FT-857, FT-991A și X6100 și asupra adreselor A4 și 88.
@@ -29,6 +47,8 @@ Pagina „Stații la distanță” întreabă stația de circa două ori pe secu
 - Doi adaptori USB de același fel nu pot fi deosebiți după reconectare.
 
 ## Probă, fără emisie
+După pașii 1–4, bifează acordul, trimite o frecvență și un mod din banda în care ascultă stația și compară cu ecranul ei. Încearcă și butoanele „− Pas” și „+ Pas”.
+
 1. FT-857: cablu CAT, 4800 baud, „Urmărește starea”. Rotește butonul de frecvență, schimbă modul și compară acul cu nivelul afișat.
 2. X6100: portul „Automat”. Dacă nu răspunde, încearcă „Primul port” și notează care a mers.
 3. Ambele stații simultan, prin rigctld, pe două porturi.

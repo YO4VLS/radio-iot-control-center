@@ -21,16 +21,35 @@ enum class RigLink(val title: String, val slot: Int?, val usb: Boolean, val baud
     companion object { fun of(slot: Int) = values().filter { it.slot == null || it.slot == slot } }
 }
 
-/** The state of one station, followed also while its page is closed. It only asks; the two slots work at the same time. Used on the main thread. */
+/** The state of one station, followed also while its page is closed. It asks, and sets a frequency or a mode only after [allow]; the two slots work at the same time. Used on the main thread. */
 class RigWatch(private val slot: Int, private val title: String) {
     interface Wire : RadioWire, Closeable
-    private class Run(@Volatile var over: Boolean = false, @Volatile var wire: Wire? = null) { val wake = LinkedBlockingQueue<Int>(); fun end() { over = true; wake.offer(1); runCatching { wire?.close() } } }
+    private class Run(@Volatile var over: Boolean = false, @Volatile var wire: Wire? = null) { val wake = LinkedBlockingQueue<Order>(); fun end() { over = true; wake.offer(Order(null, null)); runCatching { wire?.close() } } }
+    private class Order(val hz: Long?, val mode: String?)
     private var run: Run? = null
+    /** Given by the owner for this link only. */
+    var allowed = false; private set
+    /** What became of the last setting. */
+    var answer = ""; private set
+    var modes = emptyList<String>(); private set
     var state = "Neconectat"; private set
     var now: RigState? = null; private set
     var changed: (() -> Unit)? = null
     val live get() = run != null
     private fun say(s: String) { state = s; changed?.invoke() }
+
+    fun allow(on: Boolean) { allowed = on && live; answer = ""; changed?.invoke() }
+    /** Sent once: a setting that fails is never repeated later. Null leaves the value as it is. */
+    fun set(hz: Long?, mode: String?) { val r = run
+        if (!allowed) { answer = "Permite întâi schimbarea frecvenței și a modului"; changed?.invoke(); return }
+        if (r == null || now == null) { answer = "Stația nu răspunde acum; nu am trimis nimic"; changed?.invoke(); return }
+        answer = "Trimit…"; changed?.invoke(); r.wake.offer(Order(hz, mode)) }
+    /** Returns the state read after the setting and what to tell the owner. */
+    private fun apply(rig: RigReader, o: Order): Pair<RigState, String> {
+        val before = rig.read(); if (before.sending == true) return before to "Stația emite; nu am schimbat nimic"
+        val hz = o.hz?.let { (it + rig.grid / 2) / rig.grid * rig.grid }; val refused = try { if (hz != null) rig.tune(hz); if (o.mode != null) rig.mode(o.mode); null } catch (e: RigRefusal) { e.message } catch (e: IllegalArgumentException) { e.message }
+        val s = rig.read(); val ok = (hz == null || s.hz == hz) && (o.mode == null || s.mode == o.mode)
+        return s to (refused ?: if (ok) "Confirmat de stație: ${RigState.mhz(s.hz)} ${s.mode}" else "Stația nu a preluat setarea; arată ${RigState.mhz(s.hz)} ${s.mode}") }
 
     /** [open] makes a new connection each time. A first attempt that fails ends here; a link that worked is made again until the owner stops it. */
     fun start(link: RigLink, open: () -> Wire) {
@@ -40,20 +59,22 @@ class RigWatch(private val slot: Int, private val title: String) {
             var worked = false; var wait = PAUSES[0]; var why = ""
             while (!r.over) {
                 try { open().use { w -> r.wire = w; if (r.over) return@use; val rig = link.reader(w); val name = rig.identify(); var misses = 0
-                    if (!worked) Sessions.note("STAȚIE", "$title: urmăresc starea, numai citire") else Sessions.note("STAȚIE", "$title: legătura a revenit"); worked = true; later { say("Conectat: $name") }
+                    if (!worked) Sessions.note("STAȚIE", "$title: urmăresc starea, numai citire") else Sessions.note("STAȚIE", "$title: legătura a revenit"); worked = true; r.wake.clear(); val known = rig.modes; later { modes = known; say("Conectat: $name") }
                     while (!r.over) {
                         try { val s = rig.read(); if (misses > 0) later { say("Conectat: $name") }; misses = 0; wait = PAUSES[0]; later { if (s != now) { now = s; changed?.invoke() } } }
                         // Lines that come late would be taken for the next answer, so a network link is made again at once.
                         catch (e: Exception) { if (r.over || link == RigLink.NET || ++misses >= 3) throw e; later { now = null; say(e.message ?: "Eroare") } }
-                        r.wake.poll(EVERY, TimeUnit.MILLISECONDS) } } }
+                        val o = r.wake.poll(EVERY, TimeUnit.MILLISECONDS); if (o == null || r.over) continue
+                        try { val (s, text) = apply(rig, o); Sessions.note("STAȚIE", "$title: setare cerută de proprietar"); later { now = s; answer = text; changed?.invoke() } }
+                        catch (e: Exception) { later { now = null; answer = "Nu știu dacă setarea a ajuns la stație: ${e.message}"; changed?.invoke() }; throw e } } } }
                 catch (e: Exception) { why = e.message ?: e.javaClass.simpleName }
                 r.wire = null; if (r.over) break
                 if (!worked) { later { run = null; now = null; say(why) }; return@execute }
-                val s = wait; later { now = null; say("Legătura s-a întrerupt: $why. Încerc din nou în $s s") }; if (s == PAUSES[0]) Sessions.note("STAȚIE", "$title: legătura s-a întrerupt")
-                r.wake.poll(s * second, TimeUnit.MILLISECONDS); wait = PAUSES.firstOrNull { it > s } ?: s
+                val s = wait; later { now = null; if (answer == "Trimit…") answer = "Legătura s-a întrerupt; nu știu dacă setarea a ajuns la stație"; say("Legătura s-a întrerupt: $why. Încerc din nou în $s s") }; if (s == PAUSES[0]) Sessions.note("STAȚIE", "$title: legătura s-a întrerupt")
+                r.wake.clear(); if (!r.over) r.wake.poll(s * second, TimeUnit.MILLISECONDS); wait = PAUSES.firstOrNull { it > s } ?: s
             } } }
     fun stop() { if (!live) return; close(); say("Deconectat") }
-    internal fun close() { val r = run; run = null; now = null; state = "Neconectat"; r?.end() }
+    internal fun close() { val r = run; run = null; now = null; state = "Neconectat"; allowed = false; answer = ""; modes = emptyList(); r?.end() }
 
     companion object {
         val slots = listOf(RigWatch(0, "Yaesu"), RigWatch(1, "Xiegu"))

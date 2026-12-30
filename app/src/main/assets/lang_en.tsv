@@ -4464,7 +4464,7 @@ Nicio pagină nu deschide „{}”. Se primesc: {}.	No page opens "{}". Accepted
 Deschizi „{}”?	Open "{}"?
 Se deschide numai primul fișier.	Only the first file is opened.
 O scriere sau o emisie este în curs. Trage fișierul după ce se termină.	A write or a transmission is in progress. Drag the file after it ends.
-Starea stației • numai citire	Station state • read only
+Starea stației	Station state
 Legătura cu stația	Link to the station
 Viteza CAT, ca în meniul stației	CAT speed, as in the station menu
 Portul serial al stației	Serial port of the station
@@ -4474,7 +4474,7 @@ Prin rețea, cu rigctld	Over the network, with rigctld
 Cablu USB • {}	USB cable • {}
 Urmărește starea	Follow the state
 Oprește urmărirea	Stop following
-Aplicația numai întreabă: nu schimbă frecvența sau modul și nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.	The application only asks: it does not change the frequency or mode and does not transmit. The level is the one shown by the station, not a measurement. Not checked on real stations.
+Aici aplicația numai întreabă stația; nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.	Here the application only asks the station; it does not transmit. The level is the one shown by the station, not a measurement. Not checked on real stations.
 {} • EMISIE	{} • TRANSMITTING
 {} • recepție	{} • receiving
 Semnal {}	Signal {}
@@ -4490,3 +4490,25 @@ Răspuns de neînțeles. Verifică viteza CAT din meniul stației.	Unclear answe
 Stația nu răspunde. Verifică viteza, portul și adresa CI-V.	The station does not answer. Check the speed, the port and the CI-V address.
 Stația nu spune frecvența	The station does not report the frequency
 Comandă oprită: urmărirea stării numai citește	Command stopped: following the state only reads
+Schimbă frecvența și modul	Change frequency and mode
+Permit schimbarea frecvenței și a modului, pentru această legătură	I allow changing the frequency and mode, for this link
+Trimite la stație	Send to the station
+Scrie o frecvență sau alege un mod	Write a frequency or choose a mode
+Modul rămâne neschimbat	The mode stays unchanged
+− Pas	− Step
++ Pas	+ Step
+Stația primește comanda o singură dată, apoi aplicația îi recitește starea. Nimic nu se schimbă cât timp stația emite. Aplicația nu verifică dacă ai voie să emiți pe frecvența aleasă.	The station gets the command once, then the application reads its state again. Nothing is changed while the station transmits. The application does not check whether you may transmit on the chosen frequency.
+Permite întâi schimbarea frecvenței și a modului	First allow changing the frequency and mode
+Stația nu răspunde acum; nu am trimis nimic	The station does not answer now; nothing was sent
+Trimit…	Sending…
+Stația emite; nu am schimbat nimic	The station is transmitting; nothing was changed
+Confirmat de stație: {}	Confirmed by the station: {}
+Stația nu a preluat setarea; arată {}	The station did not take the setting; it shows {}
+Nu știu dacă setarea a ajuns la stație: {}	Unknown whether the setting reached the station: {}
+Legătura s-a întrerupt; nu știu dacă setarea a ajuns la stație	The link was lost; unknown whether the setting reached the station
+Mod necunoscut stației: {}	Mode unknown to the station: {}
+Stația a refuzat comanda	The station refused the command
+Stația nu a confirmat comanda	The station did not confirm the command
+Stația nu are comandă pentru modurile de date	The station has no command for data modes
+Comandă oprită: se pot schimba numai frecvența și modul	Command stopped: only the frequency and mode can be changed
+Pas	Step
