@@ -4512,3 +4512,15 @@ Stația nu a confirmat comanda	The station did not confirm the command
 Stația nu are comandă pentru modurile de date	The station has no command for data modes
 Comandă oprită: se pot schimba numai frecvența și modul	Command stopped: only the frequency and mode can be changed
 Pas	Step
+Ascultă prin cablul USB	Listen through the USB cable
+Prin rețea, necesită un server audio separat; stația și rigctld nu furnizează automat sunet prin TCP.	Over the network, a separate audio server is needed; the station and rigctld do not provide sound over TCP by themselves.
+Prin cablu, stația sau interfața ei trebuie să aibă placă de sunet USB. Android tratează placa drept microfon, de aceea cere permisiunea; sunetul nu este înregistrat. Oprește VOX pe stație: alte sunete ale telefonului pot ajunge în ea.	Through the cable, the station or its interface must have a USB sound card. Android treats the card as a microphone, so it asks for the permission; the sound is not recorded. Turn VOX off on the station: other sounds of the phone can reach it.
+Fără permisiunea pentru microfon nu pot asculta placa de sunet a stației	Without the microphone permission the sound card of the station cannot be heard
+Telefonul nu vede placa de sunet a stației. Leagă stația sau interfața ei prin USB.	The phone does not see the sound card of the station. Connect the station or its interface over USB.
+Android cere permisiunea pentru microfon ca să asculte placa de sunet a stației	Android needs the microphone permission to listen to the sound card of the station
+Telefonul nu are difuzor sau căști pentru sunetul stației	The phone has no loudspeaker or headphones for the sound of the station
+Placa de sunet a stației nu poate fi deschisă	The sound card of the station cannot be opened
+Android folosește alt microfon decât placa stației	Android uses another microphone than the card of the station
+Redarea s-a oprit	Playback stopped
+Sunetul stației nu poate fi redat	The sound of the station cannot be played
+Android nu trimite sunetul spre difuzor sau căști; l-am oprit ca să nu ajungă în stație	Android does not send the sound to the loudspeaker or headphones; it was stopped so that it does not reach the station

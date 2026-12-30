@@ -33,6 +33,15 @@ Pagina „Stații la distanță” întreabă stația de circa două ori pe secu
 
 Aplicația nu verifică limitele benzilor de radioamator.
 
+## Sunetul prin cablu
+Merge numai dacă stația sau interfața ei (de exemplu Digirig sau SCU-17) are placă de sunet USB pe care Android o vede. Nu am confirmat ce modele Xiegu o au.
+- Aplicația cere permisiunea pentru microfon, pentru că Android tratează placa drept microfon. Sunetul nu este înregistrat.
+- Ieșirea este aleasă explicit: căști cu fir, Bluetooth, apoi difuzorul; niciodată USB. În primele 0,3 secunde redă liniște și verifică traseul, apoi îl verifică la fiecare 0,1 secunde. O schimbare a traseului poate deci ajunge în stație cel mult pentru un timp foarte scurt.
+- **Ține VOX oprit pe stație.** Android poate trimite alte sunete ale telefonului (notificări, muzică) în placa USB; aplicația nu le poate opri.
+- Cu aplicația în fundal, Android oprește de obicei sunetul primit de la microfon sau placă.
+
+Corecția Doppler pentru stație este în „Ascultă trecerea”.
+
 ## De unde vin datele
 - **Document oficial:** [tabelul CI-V X6200, firmware 1.0.6](https://radioddity.s3.amazonaws.com/2025-06-20_Xiegu_X6200_CI-V_Implementation_of_Firmware_V1.0.6.pdf) — adresa A4, 19200 baud, CAT pe al doilea port serial, `15 02`, `15 12`, `1C 00`, `25`, `26`. Tabelul lui nu cuprinde `03` și `04`, dar `03` apare în exemplu.
 - **Implementări independente, nu documente ale producătorului:** [Hamlib](https://github.com/Hamlib/Hamlib) (`ft857.c`, `ft817.c`, `ft991.c`, `newcat.c`, `xiegu.c`) și [flrig](https://github.com/w1hkj/flrig) (`FT857D`, `FT991A`, `X6100`, `Xiegu-G90`). Sunt de acord asupra întrebărilor folosite pentru frecvență și semnal la FT-857, FT-991A și X6100 și asupra adreselor A4 și 88.

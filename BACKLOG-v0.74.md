@@ -1171,7 +1171,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Verificarea octeților de stare FT-857 și a comenzilor FT-991A în manualele Yaesu; acum se bazează pe Hamlib și flrig.
 - [x] Schimbarea frecvenței și a modului, cu acord pentru fiecare legătură, trimitere unică și recitire. Teste JVM cu stații simulate și probă pe emulator.
 - [ ] Probă fizică a schimbării frecvenței și a modului pe fiecare stație.
-- [ ] Audio; Doppler; PTT la urmă, cu confirmare și oprire automată; server opțional.
+- [x] Sunetul recepționat prin placa de sunet USB a stației, cu traseu verificat. Test JVM pentru alegerea ieșirii; pe emulator numai refuzul fără placă USB.
+- [ ] Probă fizică a sunetului: Digirig, SCU-17, FT-991A, X6100.
+- [x] Doppler pentru stație: există din v0.63 în „Ascultă trecerea”; nu se dublează aici. Proba fizică rămâne deschisă.
+- [ ] Sunet cu aplicația în fundal (serviciu separat); PTT la urmă, cu confirmare și oprire automată; server opțional.
 
 ### Versiunea 0.74.0, build 80 — spațiu de lucru DeX
 - [ ] Instalare semnată peste 0.73.0 și toate [probele fizice](docs/PROBE-074.md).
