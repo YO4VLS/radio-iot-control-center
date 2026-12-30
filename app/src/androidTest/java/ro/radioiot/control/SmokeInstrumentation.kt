@@ -513,7 +513,7 @@ class SmokeInstrumentation : Instrumentation() {
                 click("rig:start:0");waitFor("station state"){(find(viewRoot()){it.tag=="rig:hz:0"} as? TextView)?.text?.toString()=="145.500.000"};click("nav:Acasă");Thread.sleep(600);runOnMainSync{check(RigWatch.slots[0].now?.db==0&&!RigWatch.slots[1].live){"State lost with the page"};RigWatch.slots[0].stop();check(!RigWatch.slots[0].live)}
                 check(asked.toSet()==setOf("f","m","t","l STRENGTH")){"Station was asked $asked"}
                 // The frequency changes only after the agreement, and the station is read again.
-                click("module:Stații la distanță");click("rig:start:0");waitFor("station again"){RigWatch.slots[0].now!=null};runOnMainSync{check(find(viewRoot()){it.tag=="rig:up:0"}?.isEnabled==false){"Setting without agreement"}};click("rig:allow:0");click("rig:up:0")
+                click("module:Stații la distanță");click("rig:start:0");waitFor("station again"){RigWatch.slots[0].now!=null};runOnMainSync{check(find(viewRoot()){it.tag=="rig:up:0"}?.isEnabled==false){"Setting without agreement"}};tick("rig:allow:0");click("rig:up:0")
                 waitFor("frequency confirmed"){(find(viewRoot()){it.tag=="rig:hz:0"} as? TextView)?.text?.toString()=="145.501.000"&&RigWatch.slots[0].answer.startsWith("Confirmat")};check(asked.toSet()==setOf("f","m","t","l STRENGTH","F 145501000")){"Station was asked $asked"};runOnMainSync{RigWatch.slots[0].stop()};click("nav:Acasă")
                 runCatching{server.close()};homePrefs.edit().apply{old.forEach{(k,v)->if(v==null)remove(k) else putString(k,v)}}.commit()}
             // A long recording is written to disk, listed, and deleted only after the question is confirmed.
