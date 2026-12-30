@@ -4377,3 +4377,11 @@ Conexiunea nu a putut fi schimbată	The connection could not be changed
 Reconectarea nu pornește nicio emisie.	Reconnecting starts no transmission.
 Urmărirea APRS, stațiile APRS și modemul VARA se repornesc numai din pagina lor.	APRS tracking, APRS radios and the VARA modem are started again only from their page.
 Conexiunile făcute într-o pagină se închid când pleci din ea; excepții: SDR, urmărirea APRS, nodurile mesh și consola TCP.	Connections made on a page close when you leave it; exceptions: SDR, APRS tracking, mesh nodes and the TCP console.
+Semnal prea puternic pentru receptor	Signal too strong for the receiver
+Numai spectru, fără sunet	Spectrum only, no sound
+Recepție activă, sunet oprit	Receiving, sound off
+Liniște: semnal sub squelch	Quiet: signal below squelch
+Se aude	Playing
+Oprește sunetul	Turn the sound off
+Pornește sunetul	Turn the sound on
+Oprește recepția	Stop receiving

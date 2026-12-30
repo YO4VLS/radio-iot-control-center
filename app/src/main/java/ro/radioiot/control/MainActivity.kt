@@ -522,7 +522,8 @@ class MainActivity : Activity() {
     private val path=ScreenPath()
     private var linkCaption:TextView?=null;private var linkTitle="";private var linksShown=-1
     /** The line under the name of the application says how many connections are open; a touch shows them. */
-    private val linkTicker=object:Runnable{override fun run(){showLinks();dashboardHandler.postDelayed(this,2000)}}
+    private val linkTicker=object:Runnable{override fun run(){showLinks();playerBar?.refresh();dashboardHandler.postDelayed(this,if(SdrPlayback.snapshot.active)1000 else 2000)}}
+    private var playerBar:PlayerBar?=null
     private fun showLinks(){
         val v=linkCaption?:return;val n=LinkList.count(this);if(n==linksShown)return;linksShown=n
         v.text=if(n==0)Tr.of(linkTitle) else if(wide)"${Tr.of(linkTitle)}  •  ${Tr.of(LinkList.caption(n))}" else Tr.of(LinkList.caption(n));v.setTextColor(if(n==0)muted else accent)
@@ -706,6 +707,8 @@ class MainActivity : Activity() {
         // Module controls that must stay visible while the page scrolls.
         footer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE;setPadding(0,dp(4),0,dp(4))}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(footer,LinearLayout.LayoutParams(-1,-2))}
+        // The SDR page has its own controls. Everywhere else the running receiver stays at hand.
+        playerBar=if(screen=="SDR")null else PlayerBar(this,ui){navigate("SDR")}.also{content.addView(it.view,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(6)});it.refresh()}
         frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
         if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         if(!wide) {
