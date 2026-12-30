@@ -32,6 +32,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
     private fun savePlan(){prefs.edit().putString("csv",ChannelCsv.export(channels)).apply();refreshPlan()}
     private fun refreshPlan(){selector.adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,channels.sortedBy{it.number}.map{"${it.number} • ${it.name} • %.5f".format(it.hz/1e6)});planText.text="${channels.size} canale locale • CSV CHIRP"}
     private fun selected()=channels.sortedBy{it.number}.getOrNull(selector.selectedItemPosition)
+    val working get()=active&&busy
     fun close(){active=false;pending=null;runCatching{port?.close()};port=null;pool.shutdownNow();receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
     private fun task(label:String,fn:()->Unit){
         if(busy){status.text="Operație în curs";return};busy=true;status.text=label

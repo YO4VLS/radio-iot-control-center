@@ -312,5 +312,5 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         var size=files.sumOf{it.length()};for(f in files){if(size<=64L*1024*1024)break;size-=f.length();f.delete();File(disk,f.nameWithoutExtension+".json").delete()}
     }
     fun close(){closed=true;visibleKeys=emptySet();removeCallbacks(load);pool.shutdownNow();cache.evictAll()}
-    override fun onDetachedFromWindow(){close();super.onDetachedFromWindow()}
+    override fun onDetachedFromWindow(){if(!PageKeep.moving)close();super.onDetachedFromWindow()}
 }

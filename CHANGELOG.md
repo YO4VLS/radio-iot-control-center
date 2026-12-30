@@ -4,6 +4,9 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
+- Rotirea, plierea și redimensionarea ferestrei nu mai închid pagina: rămân câmpurile, selecțiile, conexiunile făcute în ea și operația în curs. Se reface numai antetul și meniul. Neverificat pe Fold sau DeX.
+- Corectat: rotirea în timpul unei scrieri de firmware sau a unei imagini pe card închidea pagina și întrerupea scrierea.
+- Acasă, SDR și APRS se rearanjează în continuare la rotire; la trecerea pe monitor cu altă densitate se reface orice pagină. Textele scrise se pun la loc când pagina are aceleași câmpuri.
 - Player SDR la îndemână din orice pagină: cât timp receptorul lucrează, o bară deasupra meniului arată frecvența, modul și nivelul, cu sunet pornit sau oprit, oprirea recepției și revenirea la SDR. Neverificat pe un receptor real.
 - Lista unică a conexiunilor: atinge sigla din antet, din orice pagină. Arată SDR, urmărirea APRS, APRS, nodurile mesh, MQTT, DX Cluster, stația din „Ascultă trecerea”, modemul VARA, SSH, terminalul serial și consola TCP, cu oprire din același loc.
 - Reconectare din listă pentru SDR, noduri mesh, MQTT, DX Cluster, stație și consola TCP. Conexiunile APRS și VARA, care pot porni emisia, se repornesc numai din pagina lor, iar emisia permisă din „Ascultă trecerea” se retrage la oprire. Neverificat pe aparate reale.

@@ -393,7 +393,28 @@ class MainActivity : Activity() {
     }
     override fun onConfigurationChanged(newConfig:Configuration) {
         super.onConfigurationChanged(newConfig)
-        draw()
+        val was=drawnFor;val now=windowFacts()
+        val work=firmwarePanel?.working==true||sdImagePanel?.working==true||radioManagerPanel?.working==true||DiskJob.writing||txPanel?.transmitting==true
+        val step=if(was==null)PageKeep.Step.ALL else PageKeep.step(screen,!module(screen),was.style!=now.style,was.shape!=now.shape,was.size!=now.size,work)
+        if(step!=PageKeep.Step.NOTHING)AppLog.event(this,"FEREASTRĂ","$screen: ${now.size} • ${if(step==PageKeep.Step.ALL)"pagină refăcută" else "pagină păstrată"}")
+        when(step){
+            PageKeep.Step.NOTHING->drawnFor=now
+            PageKeep.Step.FRAME->reframe()
+            PageKeep.Step.ALL->{
+                val typed=if(::body.isInitialized)PageKeep.texts(body)else emptyList();val y=scrolled();draw()
+                runCatching{PageKeep.restore(body,typed)};(body.parent as? ScrollView)?.let{s->s.post{s.scrollTo(0,y)}}
+            }
+        }
+    }
+    private class WindowFacts(val style:String,val shape:String,val size:String)
+    private var drawnFor:WindowFacts?=null
+    private fun windowFacts():WindowFacts{val c=resources.configuration;return WindowFacts("${c.densityDpi} ${c.uiMode} ${AppTheme.isDesktop(this)}","$wide $desk","${c.screenWidthDp} × ${c.screenHeightDp} dp")}
+    private var pageContent:LinearLayout?=null
+    /** New header and menu for the new window, around the page as it is: its connections, fields and work go on. */
+    private fun reframe(){
+        val focus=currentFocus
+        try{PageKeep.moving=true;drawShell(true)}catch(e:Exception){PageKeep.moving=false;CrashJournal.record(this,"Fereastră",e);draw();return}finally{PageKeep.moving=false}
+        if(focus is android.widget.EditText&&focus.isAttachedToWindow)focus.requestFocus()
     }
     private fun safeClose(area:String, close:()->Unit) {
         try { close() } catch(e:Exception) { CrashJournal.record(this,area,e) }
@@ -645,7 +666,17 @@ class MainActivity : Activity() {
             showRecovery()
         }
     }
-    private fun drawShell() {
+    private fun finishShell(root:LinearLayout,frame:LinearLayout,menuBar:Pair<View,LinearLayout.LayoutParams>?){
+        if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
+        if(!wide) {
+            val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
+            (listOf(navItem("Acasă","home",screen=="Acasă",false,"Acasă"))+groups.map{g->navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g))}).let{if(AppTheme.leftHand)it.reversed() else it}.forEach{nav.addView(it,LinearLayout.LayoutParams(0,-2,1f))}
+            frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
+        }
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
+    }
+    private fun drawShell(keep:Boolean=false) {
+        drawnFor=windowFacts()
         // The title of the window and of its entry in the task bar.
         title=if(screen=="Acasă")"Radio & IoT" else "$screen · Radio & IoT"
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(bg);setPadding(dp(14),dp(12),dp(14),dp(10)) }
@@ -702,21 +733,21 @@ class MainActivity : Activity() {
             menuBar=sidebar to LinearLayout.LayoutParams(dp(if(collapsed)66 else 232),-1).apply{if(menuRight)leftMargin=dp(18) else rightMargin=dp(18)}
             if(!menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
         }
+        val kept=pageContent.takeIf{keep}
+        if(kept!=null){
+            (kept.parent as? android.view.ViewGroup)?.removeView(kept);body.setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))
+            frame.addView(kept,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f));finishShell(root,frame,menuBar);return
+        }
         body=col().apply {setPadding(dp(if(wide)4 else 0),dp(6),dp(if(wide)12 else 0),dp(18))}
         val scroll=ScrollView(this).apply{isFillViewport=true;addView(body);isVerticalScrollBarEnabled=desk;isScrollbarFadingEnabled=true;scrollBarStyle=View.SCROLLBARS_OUTSIDE_OVERLAY}
         // Module controls that must stay visible while the page scrolls.
         footer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE;setPadding(0,dp(4),0,dp(4))}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(footer,LinearLayout.LayoutParams(-1,-2))}
         // The SDR page has its own controls. Everywhere else the running receiver stays at hand.
+        pageContent=content
         playerBar=if(screen=="SDR")null else PlayerBar(this,ui){navigate("SDR")}.also{content.addView(it.view,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(6)});it.refresh()}
         frame.addView(content,if(wide)LinearLayout.LayoutParams(0,-1,1f)else LinearLayout.LayoutParams(-1,0,1f))
-        if(menuRight)menuBar?.let{(v,p)->frame.addView(v,p)}
-        if(!wide) {
-            val nav=row().apply {background=ui.shape(panel,18,ui.stroke);setPadding(dp(5),dp(4),dp(5),dp(4))}
-            (listOf(navItem("Acasă","home",screen=="Acasă",false,"Acasă"))+groups.map{g->navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g))}).let{if(AppTheme.leftHand)it.reversed() else it}.forEach{nav.addView(it,LinearLayout.LayoutParams(0,-2,1f))}
-            frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
-        }
-        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
+        finishShell(root,frame,menuBar)
         try {
             when(screen) {
                 "Acasă" -> home()

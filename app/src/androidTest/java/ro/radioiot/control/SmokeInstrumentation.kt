@@ -714,6 +714,15 @@ class SmokeInstrumentation : Instrumentation() {
             click("log:copy")
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
+            // A turn of the screen keeps the page: the same field, its text and the connection made on it.
+            run{val me=Any();var on=true;click("nav:Acasă");click("module:MQTT");fun host()=find(viewRoot()){it is android.widget.EditText&&it.hint?.toString()=="IP / nume broker"} as android.widget.EditText?
+                val field=host()!!;val tall=a.resources.configuration.let{it.screenHeightDp>it.screenWidthDp};fun isTall()=a.resources.configuration.let{it.screenHeightDp>it.screenWidthDp}
+                runOnMainSync{field.setText("broker.proba");LinkBook.put(me,Link("turn","Probă","MQTT",{""},{on},{on=false},null))}
+                try{for(r in listOf(android.app.UiAutomation.ROTATION_FREEZE_90,android.app.UiAutomation.ROTATION_FREEZE_0)){val want=if(r==android.app.UiAutomation.ROTATION_FREEZE_90)!tall else tall
+                    uiAutomation.setRotation(r);waitFor("Screen did not turn"){isTall()==want};waitForIdleSync()
+                    runOnMainSync{assertHealthy();check(host()===field&&field.text.toString()=="broker.proba"){"The page was lost when the screen turned"};check(find(viewRoot()){it.tag=="nav:Acasă"}!=null){"Menu missing after the turn"}}}
+                }finally{uiAutomation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);runOnMainSync{LinkBook.drop(me)}}
+                waitForIdleSync();click("nav:Acasă");click("module:Diagnostice")}
             // The list of connections opens over the page; one is stopped and opened again from it.
             run{var on=true;val me=Any();runOnMainSync{LinkBook.put(me,Link("smoke","Conexiune de probă","MQTT",{if(on)"Conectat" else "Deconectat"},{on},{on=false},{on=true}))}
                 click("action:links");fun row(t:String)=windows().firstNotNullOfOrNull{w->find(w){it.tag==t}}
