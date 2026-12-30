@@ -3,6 +3,8 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- Manager comun de conexiuni, primul pas: aplicația ține o singură evidență a aparatelor USB și Bluetooth deschise. Un modul nu mai poate lua un aparat folosit de altul; mesajul spune cine îl folosește. Un aparat care tocmai se închide este așteptat cel mult 1,5 secunde. Neverificat pe aparate reale.
+- Diagnostice și USB Analyzer arată ce modul folosește fiecare aparat.
 
 ## [0.72.1] — build 78
 - APRS: urmărirea pornită trece singură de pe internet pe stație și înapoi, când schimbi alegerea, fără oprire. Poziția GPS, stațiile și mesajele rămân. Emisia radio se confirmă o singură dată pe sesiune, pentru aceeași stație, cale și interval.

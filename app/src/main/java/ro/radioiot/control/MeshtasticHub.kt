@@ -41,7 +41,8 @@ class MtBleLink(c: Context, private val device: BluetoothDevice, private val ev:
         override fun onCharacteristicRead(g: BluetoothGatt, ch: BluetoothGattCharacteristic, s: Int) { val b = ch.value?.copyOf() ?: ByteArray(0); post { busy = false; if (s in AUTH) pair { more = true; pump() } else if (s != 0) fail("Citire Bluetooth eșuată ($s)") else { if (b.isEmpty()) more = false else ev.frame(b); pump() } } }
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) { if (ch.uuid == NUM) post { more = true; pump() } }
     }
-    init { gatt = device.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE) }
+    private val held = DeviceUse.take(device, "Meshtastic")
+    init { try { gatt = device.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE) } catch (e: Exception) { held.close(); throw e } }
     private fun listen() { val g = gatt ?: return; val d = num?.getDescriptor(CCCD); if (d == null || !g.setCharacteristicNotification(num, true)) { fail("Nu pot porni notificările"); return }; d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; if (!g.writeDescriptor(d)) fail("Nu pot porni notificările") }
     /** The node wants a PIN: Android shows its window, and the refused step is repeated after the pairing. */
     private fun pair(again: () -> Unit) { if (asked++ == 0) { ev.status("Scrie PIN-ul arătat de nod (fără ecran, de obicei 123456)…"); if (device.bondState == BluetoothDevice.BOND_NONE) device.createBond() }
@@ -51,7 +52,7 @@ class MtBleLink(c: Context, private val device: BluetoothDevice, private val ev:
         if (q.isNotEmpty()) { val c = to ?: return; busy = true; c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; c.value = q.removeFirst(); if (!g.writeCharacteristic(c)) fail("Scriere Bluetooth refuzată") }
         else if (more) { busy = true; if (!g.readCharacteristic(from)) fail("Citire Bluetooth refuzată") } }
     override fun send(b: ByteArray) { if (q.size < 30) { q.addLast(b); pump() } }
-    private fun shut() { closed = true; q.clear(); main.removeCallbacks(poll); gatt?.let { runCatching { it.disconnect(); it.close() } }; gatt = null }
+    private fun shut() { closed = true; q.clear(); main.removeCallbacks(poll); gatt?.let { runCatching { it.disconnect(); it.close() } }; gatt = null; held.close() }
     /** The last words of the application get a moment to leave. */
     override fun close() { if (closed) return; if (!up || q.isEmpty() && !busy) { shut(); return }; main.postDelayed({ shut() }, 300) }
 }

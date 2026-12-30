@@ -6,7 +6,7 @@ import java.io.Closeable
 import kotlin.math.roundToInt
 
 /** Binary USB Host transport for ESP ROM / KISS. Opening does not change DTR/RTS; only [lines] does, used after a warning for ESP boards. */
-class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,private val input:UsbEndpoint,private val output:UsbEndpoint,private val ftdi:Boolean,private val control:(Boolean,Boolean)->Boolean):Closeable{
+class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,private val input:UsbEndpoint,private val output:UsbEndpoint,private val ftdi:Boolean,private val held:DeviceUse.Hold,private val control:(Boolean,Boolean)->Boolean):Closeable{
     /** Sets DTR and RTS. On a radio cable these can key the transmitter: call only for a development board, after the owner agreed. */
     fun lines(dtr:Boolean,rts:Boolean){check(control(dtr,rts)){"Adaptorul nu acceptă comanda de repornire"}}
     fun write(data:ByteArray){
@@ -17,10 +17,10 @@ class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,pri
         val b=ByteArray(if(ftdi)input.maxPacketSize else 4096);val n=conn.bulkTransfer(input,b,b.size,timeout)
         return if(n<=if(ftdi)2 else 0)byteArrayOf() else b.copyOfRange(if(ftdi)2 else 0,n)
     }
-    override fun close(){conn.close()}
+    override fun close(){conn.close();held.close()}
     companion object{
         fun supported(d:UsbDevice)=d.vendorId in listOf(0x10c4,0x0403,0x1a86)||(0 until d.interfaceCount).any{d.getInterface(it).interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}
-        fun open(manager:UsbManager,d:UsbDevice,baud:Int,stopBits:Int=1):UsbBinaryPort{
+        fun open(manager:UsbManager,d:UsbDevice,baud:Int,stopBits:Int=1,user:String="portul serial USB"):UsbBinaryPort{
             require(baud in 1200..2000000&&stopBits in 1..2)
             val all=(0 until d.interfaceCount).map{d.getInterface(it)}
             val data=all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_CDC_DATA}?:all.firstOrNull{it.interfaceClass==UsbConstants.USB_CLASS_VENDOR_SPEC&&d.vendorId in listOf(0x10c4,0x0403,0x1a86)}
@@ -29,7 +29,7 @@ class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,pri
             val eps=(0 until data.endpointCount).map{data.getEndpoint(it)}
             val input=eps.firstOrNull{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK&&it.direction==UsbConstants.USB_DIR_IN}?:error("Endpoint IN absent")
             val output=eps.firstOrNull{it.type==UsbConstants.USB_ENDPOINT_XFER_BULK&&it.direction==UsbConstants.USB_DIR_OUT}?:error("Endpoint OUT absent")
-            val c=manager.openDevice(d)?:error("Permisiune USB absentă")
+            val held=DeviceUse.take(d,user);val c=try{manager.openDevice(d)?:error("Permisiune USB absentă")}catch(e:Exception){held.close();throw e}
             try{
                 require(c.claimInterface(data,true))
                 if(ctrl!=null){
@@ -66,8 +66,8 @@ class UsbBinaryPort private constructor(private val conn:UsbDeviceConnection,pri
                         0x0403->c.controlTransfer(0x40,1,0x0300 or bits,data.id+1,null,0,1000)>=0
                         0x1a86->c.controlTransfer(0x40,0xa4,((if(dtr)0x20 else 0) or if(rts)0x40 else 0).inv() and 0xffff,0,null,0,1000)>=0
                         else->false}}
-                return UsbBinaryPort(c,input,output,d.vendorId==0x0403&&ctrl==null,lines)
-            }catch(e:Exception){c.close();throw e}
+                return UsbBinaryPort(c,input,output,d.vendorId==0x0403&&ctrl==null,held,lines)
+            }catch(e:Exception){c.close();held.close();throw e}
         }
     }
 }

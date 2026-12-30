@@ -65,7 +65,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             val p=if(profile.selectedItemPosition==0)"yaesu" else "k5";val speed=if(p=="k5")38400 else baud.selectedItem.toString().toInt()
             fun connect(){if(!manager.hasPermission(dev)){status.text="USB refuzat";return}
                 task("Conectare…"){port?.close();port=null;connectionProfile="";backup=null;backupSaved=false;restored=null;k5version=""
-                    val opened=UsbBinaryPort.open(manager,dev,speed,if(p=="yaesu")2 else 1);if(!active){opened.close();return@task};port=opened;connectionProfile=p;msg("USB conectat • $speed baud • $p")}}
+                    val opened=UsbBinaryPort.open(manager,dev,speed,if(p=="yaesu")2 else 1,"Radio Manager");if(!active){opened.close();return@task};port=opened;connectionProfile=p;msg("USB conectat • $speed baud • $p")}}
             if(manager.hasPermission(dev))connect()else{pending={connect()};UsbAccess.request(a, manager, dev, 7936, action)}
         })
         ui.put(cc,ui.button("Deconectează"){if(!busy){port?.close();port=null;connectionProfile="";backup=null;backupSaved=false;status.text="Deconectat"}})

@@ -29,7 +29,7 @@ class UsbSerialPanel(private val a:Activity,private val root:LinearLayout){
             pool.execute{
                 var local:UsbBinaryPort?=null
                 try{
-                    val s=UsbBinaryPort.open(manager,d,b);local=s
+                    val s=UsbBinaryPort.open(manager,d,b,user="terminalul serial");local=s
                     if(gen!=generation)return@execute
                     conn=s;a.runOnUiThread{if(gen==generation)state.text="Conectat $b baud"}
                     while(gen==generation){val bytes=s.read(250)

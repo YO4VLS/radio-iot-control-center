@@ -126,7 +126,7 @@ class MeshCorePanel(private val a: Activity, private val root: LinearLayout, pri
     private fun connectBle(d: BluetoothDevice) { stopScan(); if (slots.any { it !== slot && it.where == d.address }) { form.toast("Nodul este deja conectat în cealaltă poziție"); return }; val c = a.applicationContext; slot.connect(d.address, "Bluetooth", true) { MeshBleLink(c, d, it) } }
     private fun connectUsb(m: UsbManager, d: UsbDevice) {
         if (slots.any { it !== slot && it.where == d.deviceName }) { form.toast("Dispozitivul USB este deja folosit"); return }
-        fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else slot.connect(d.deviceName, "USB", false) { ev -> MeshWireLink(setOf(0x3e), { CompanionUsb(UsbBinaryPort.open(m, d, 115200)) }, ev) } }
+        fun open() { if (!m.hasPermission(d)) form.toast("Accesul la USB nu a fost permis") else slot.connect(d.deviceName, "USB", false) { ev -> MeshWireLink(setOf(0x3e), { CompanionUsb(UsbBinaryPort.open(m, d, 115200, user = "MeshCore")) }, ev) } }
         if (m.hasPermission(d)) open() else { usbPending = ::open; UsbAccess.request(a, m, d, USB, usbAction) }
     }
     private fun stopScan() { scan?.let { runCatching { scanner?.stopScan(it) } }; scan = null; scanner = null }

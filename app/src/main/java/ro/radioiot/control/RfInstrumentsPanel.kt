@@ -60,7 +60,7 @@ class RfInstrumentsPanel(private val a:Activity,private val root:LinearLayout){
     private fun job(d:UsbDevice,kind:Int){
         if(busy||!active)return;busy=true;status.text="Citesc datele instrumentului…";data=null;plot.data=null
         pool.execute{
-            try{UsbBinaryPort.open(manager,d,115200).use{p->port=p
+            try{UsbBinaryPort.open(manager,d,115200,user="instrumentele RF").use{p->port=p
                 command(p,"") // synchronize with shell prompt
                 val f=command(p,"frequencies");val tr=command(p,if(kind==2)"data 1" else if(kind==3)"data 2" else "data 0")
                 val result=InstrumentTrace.parse(f,tr,kind)

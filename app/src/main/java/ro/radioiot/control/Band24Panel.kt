@@ -57,7 +57,7 @@ class Band24Panel(private val a: Activity, private val ui: PanelUi, private val 
         Thread({ var rx: HackRfRx? = null; var failed = 0; var sweeps = 0; val band = Band24(); val began = android.os.SystemClock.elapsedRealtime(); var drawn = 0L
             while (id == run) { try {
             // The SDR page may still be releasing the receiver.
-            for (n in 1..6) { try { rx = HackRfRx.open(manager, d, Band24.centers[0], Band24.RATE, lna, vga); break } catch (e: Exception) { if (n == 6 || id != run) throw e; Thread.sleep(350) } }
+            for (n in 1..6) { try { rx = HackRfRx.open(manager, d, Band24.centers[0], Band24.RATE, lna, vga, user = "analizorul de 2,4 GHz"); break } catch (e: Exception) { if (n == 6 || id != run) throw e; Thread.sleep(350) } }
             val input = DataInputStream(rx!!); val bytes = ByteArray(131072); val fft = SdrFft(Band24.SIZE); AppLog.note("2,4 GHZ", if (failed == 0) "Măsurare pornită • LNA $lna • VGA $vga" else "Măsurare reluată")
             while (id == run) {
                 for ((i, hz) in Band24.centers.withIndex()) { if (id != run) break; rx.retune(hz); input.readFully(bytes); input.readFully(bytes)

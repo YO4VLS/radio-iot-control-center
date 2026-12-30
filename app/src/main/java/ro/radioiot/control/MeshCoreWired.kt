@@ -86,12 +86,13 @@ class MeshBleLink(a:Context,device:BluetoothDevice,private val ev:MeshEvents):Me
         override fun onCharacteristicWrite(b:BluetoothGatt,ch:BluetoothGattCharacteristic,s:Int)=post{writing=false;if(s!=0)fail("Scriere Bluetooth eșuată ($s)") else pump()}
         @Deprecated("Deprecated in Java") override fun onCharacteristicChanged(b:BluetoothGatt,ch:BluetoothGattCharacteristic){val data=ch.value?.copyOf()?:return;post{ev.frame(data)}}
     }
-    init{gatt=device.connectGatt(a,false,cb,BluetoothDevice.TRANSPORT_LE)}
+    private val held=DeviceUse.take(device,"MeshCore")
+    init{try{gatt=device.connectGatt(a,false,cb,BluetoothDevice.TRANSPORT_LE)}catch(e:Exception){held.close();throw e}}
     private fun pump(){
         if(writing||!ready||q.isEmpty())return;val b=gatt?:return;val ch=incoming?:return;val data=q.removeFirst()
         if(data.size>mtu-3){ev.status("Mesaj mai mare decât permite legătura ($mtu)");return}
         writing=true;ch.writeType=BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;ch.value=data;if(!b.writeCharacteristic(ch)){writing=false;fail("Scriere Bluetooth refuzată")}
     }
     override fun send(b:ByteArray){if(q.size<30){q.addLast(b);pump()}}
-    override fun close(){closed=true;q.clear();gatt?.let{runCatching{it.disconnect();it.close()}};gatt=null}
+    override fun close(){closed=true;q.clear();gatt?.let{runCatching{it.disconnect();it.close()}};gatt=null;held.close()}
 }

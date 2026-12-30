@@ -8,7 +8,7 @@ import java.io.InputStream
 /** Native RTL bridge: opens only an Android permission-granted FD.
  * The bundled driver is optional for Apache-only builds. Reader thread owns open/read/close.
  */
-class RtlNativeRx private constructor(private val connection:UsbDeviceConnection):InputStream(){
+class RtlNativeRx private constructor(private val connection:UsbDeviceConnection,private val held:DeviceUse.Hold):InputStream(){
     private var handle=0L
     var description="RTL-SDR USB";private set
     private external fun nativeOpen(fd:Int,hz:Long,rate:Int,gain:Int,ppm:Int,direct:Int):Long
@@ -35,7 +35,7 @@ class RtlNativeRx private constructor(private val connection:UsbDeviceConnection
     @Synchronized fun retune(hz:Long){check(handle!=0L){"RTL-SDR închis"};val rc=nativeTune(handle,hz);check(rc==0){"RTL-SDR: acordul pe ${SdrTuning.mhz(hz)} MHz a eșuat ($rc)"}}
     /** Null gives the gain back to the tuner. */
     @Synchronized fun gain(tenths:Int?){check(handle!=0L){"RTL-SDR închis"};val rc=nativeGain(handle,tenths?:Int.MIN_VALUE);check(rc>=0){"RTL-SDR: câștigul nu a fost acceptat ($rc)"}}
-    @Synchronized override fun close(){val old=handle;handle=0;try{if(old!=0L)nativeClose(old)}finally{connection.close()}}
+    @Synchronized override fun close(){val old=handle;handle=0;try{if(old!=0L)nativeClose(old)}finally{connection.close();held.close()}}
     companion object{
         val available:Boolean by lazy{runCatching{System.loadLibrary("usb1.0");System.loadLibrary("radio_rtl")}.isSuccess}
         fun matches(d:UsbDevice)=SdrCatalog.isRtl(d.vendorId,d.productId)
@@ -43,8 +43,8 @@ class RtlNativeRx private constructor(private val connection:UsbDeviceConnection
             require(available){"Driverul nativ lipsește din această versiune"}
             require(matches(d)&&manager.hasPermission(d)){"RTL-SDR: dispozitiv sau permisiune USB invalidă"}
             require(center in 500000L..2200000000L&&rate in listOf(250000,1024000,2048000,2400000)){"RTL-SDR: frecvență / rată invalidă"}
-            val c=manager.openDevice(d)?:error("Nu pot deschide RTL-SDR USB")
-            val rx=RtlNativeRx(c)
+            val held=DeviceUse.take(d,"receptorul SDR");val c=try{manager.openDevice(d)?:error("Nu pot deschide RTL-SDR USB")}catch(e:Exception){held.close();throw e}
+            val rx=RtlNativeRx(c,held)
             try{rx.handle=rx.nativeOpen(c.fileDescriptor,center,rate,gain?:Int.MIN_VALUE,ppm,direct?:0);check(rx.handle!=0L){"Driverul nu a deschis tunerul"};rx.description=rx.nativeInfo(rx.handle);return rx}
             catch(e:Exception){rx.close();throw e}
         }

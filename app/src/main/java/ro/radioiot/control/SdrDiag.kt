@@ -24,9 +24,10 @@ class RtlDiag(manager: UsbManager, d: UsbDevice, val rate: Int) : AutoCloseable 
     private external fun nativeRead(h: Long, data: ByteArray, off: Int, len: Int): Int
     private external fun nativeStream(h: Long, secs: Int, queued: Boolean): LongArray?
     private external fun nativeClose(h: Long)
-    private val usb = manager.openDevice(d) ?: error("Stickul nu poate fi deschis. Poate fi folosit de altă aplicație.")
+    private val held = DeviceUse.take(d, "diagnosticul SDR")
+    private val usb = try { manager.openDevice(d) ?: error("Stickul nu poate fi deschis. Poate fi folosit de altă aplicație.") } catch (e: Exception) { held.close(); throw e }
     private var h = 0L
-    init { try { h = nativeOpen(usb.fileDescriptor, rate); check(h != 0L) { "Driverul nu a pornit" } } catch (e: Throwable) { usb.close(); throw e } }
+    init { try { h = nativeOpen(usb.fileDescriptor, rate); check(h != 0L) { "Driverul nu a pornit" } } catch (e: Throwable) { usb.close(); held.close(); throw e } }
     val tuner get() = nativeTuner(h)
     fun eeprom() = nativeEeprom(h)
     fun tune(mhz: Double) = nativeTune(h, Math.round(mhz * 1e6))
@@ -40,7 +41,7 @@ class RtlDiag(manager: UsbManager, d: UsbDevice, val rate: Int) : AutoCloseable 
     }
     fun level(): IqLevel { nativeReset(h); val b = ByteArray(262144); fun fill(n: Int) { var at = 0; while (at < n) { val r = nativeRead(h, b, at, minOf(n - at, 131072)); check(r > 0) { "Stickul nu mai trimite date" }; at += r } }
         fill(131072); fill(b.size); return IqLevel.of(b, rate) }
-    override fun close() { val x = h; h = 0; try { if (x != 0L) nativeClose(x) } finally { usb.close() } }
+    override fun close() { val x = h; h = 0; try { if (x != 0L) nativeClose(x) } finally { usb.close(); held.close() } }
 }
 
 /** Runs one diagnosis at a time and keeps the result while the owner moves between pages. */
@@ -98,6 +99,7 @@ object SdrDiag {
                     else -> RtlDiag(usb, d, rate).use { it.probe() }
                 }
             } catch (e: InterruptedException) { throw e }
+            catch (e: DeviceBusy) { failed(e.message!!) }
             catch (e: SecurityException) { failed("Acces USB refuzat.") }
             catch (e: Exception) {
                 failed(problem() ?: "Deschidere sau transfer USB nereușit. Verifică dacă receptorul este ocupat, cablul și alimentarea.")
@@ -107,7 +109,7 @@ object SdrDiag {
     }
 
     private fun hackProbe(usb: UsbManager, d: UsbDevice, rate: Int, b: ByteArray): SdrRateProbe =
-        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30, queued = true).use { r ->
+        HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30, queued = true, user = "diagnosticul SDR").use { r ->
             val input = DataInputStream(r)
             repeat(4) { input.readFully(b) }
             val before = r.shortfalls()
@@ -145,7 +147,7 @@ object SdrDiag {
     private fun hack(usb: UsbManager, d: UsbDevice, start: SdrMeasure, save: (SdrMeasure) -> Unit) { var x = start; val family = d.vendorId == 0x1d50 && d.productId != 0x60a1
         fun keep(m: SdrMeasure) { x = m; save(m) }
         tell("Citesc placa și firmware-ul", 60)
-        val c = usb.openDevice(d) ?: error("Aparatul nu poate fi deschis")
+        val held = DeviceUse.take(d, "diagnosticul SDR"); val c = try { usb.openDevice(d) ?: error("Aparatul nu poate fi deschis") } catch (e: Exception) { held.close(); throw e }
         try { fun ask(q: Int, n: Int): ByteArray? { val b = ByteArray(n); val k = c.controlTransfer(0xc0, q, 0, 0, b, n, 1000); return if (k > 0) b.copyOf(k) else null }
             fun text(b: ByteArray?) = b?.takeWhile { it.toInt() != 0 }?.map { (it.toInt() and 255).toChar() }?.filter { it.code in 32..126 }?.joinToString("").orEmpty().trim()
             if (!family) { keep(x.copy(firmware = text(ask(if (d.vendorId == 0x03eb) 9 else 10, 63)))); return }
@@ -153,11 +155,11 @@ object SdrDiag {
             keep(x.copy(usbApi = api, board = ask(14, 1)?.let { boards[it[0].toInt() and 255] }.orEmpty(), firmware = text(ask(15, 127))))
             // The board tests itself when it starts; this only reads the stored answer.
             if (api >= 0x0109) ask(56, 4096)?.takeIf { it.size > 1 }?.let { b -> keep(x.copy(selfTest = (b[0].toInt() != 0) to b.drop(1).takeWhile { it.toInt() != 0 }.map { (it.toInt() and 255).toChar() }.filter { it.code in 32..126 || it == '\n' }.joinToString(""))) }
-        } finally { c.close() }
+        } finally { c.close(); held.close() }
         if (x.model.test != SdrTest.HACKRF) return
         val rate = 8_000_000; tell("Flux USB: 4 secunde la 8 MS/s", 200)
         // The interface was closed a moment ago; some phones need a short time before it opens again.
-        fun again(): HackRfRx { for (n in 1..5) { try { return HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30) } catch (e: Exception) { if (n == 5) throw e; Thread.sleep(350) } }; error("HackRF ocupat") }
+        fun again(): HackRfRx { for (n in 1..5) { try { return HackRfRx.open(usb, d, 98_000_000L, rate, 32, 30, user = "diagnosticul SDR") } catch (e: Exception) { if (n == 5) throw e; Thread.sleep(350) } }; error("HackRF ocupat") }
         Thread.sleep(200); again().use { r -> val g = HackGain(); val b = ByteArray(262144); val input = DataInputStream(r); repeat(4) { input.readFully(b) }
             val before = r.shortfalls(); val t0 = System.nanoTime(); var n = 0L; while (System.nanoTime() - t0 < 4_000_000_000L) { if (stop) throw InterruptedException(); input.readFully(b); n += b.size }
             val ms = (System.nanoTime() - t0) / 1_000_000; val after = r.shortfalls(); keep(x.copy(stream = SdrMeasure.Stream(n, 0, ms, rate), shortfalls = if (before != null && after != null && after >= before && r.transferRetries == 0L) after - before else null))

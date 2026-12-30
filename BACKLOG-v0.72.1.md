@@ -1165,6 +1165,14 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
 
+### În lucru pentru 0.73 — interfață adaptivă și manager de conexiuni
+- [x] Evidență comună a aparatelor USB și Bluetooth deschise, cu refuz explicat în locul preluării forțate. Teste JVM.
+- [ ] Probă fizică: SDR și emisie pe același HackRF, APRS și MeshCore, disc USB în timpul unei verificări.
+- [ ] Manager comun: SSH, MQTT, TCP într-o singură listă, cu oprire și reconectare din același loc.
+- [ ] Player persistent accesibil din toate modulele.
+- [ ] Păstrarea formularelor și selecțiilor la rotire; tranziție telefon, tabletă, Fold, DeX.
+- [ ] Separarea sesiunilor hardware de interfață și micșorarea MainActivity.kt.
+
 ### Versiunea 0.72.1, build 78 — schimbarea căii APRS
 - [x] Urmărirea trece singură între internet și stație; cardul arată calea reală; texte clare pentru trimitere. Teste JVM și probe în emulator cu servere locale.
 - [ ] Probă pe Radtel RT-950 Pro: internet → stație → internet, cu ecranul deschis; verifică emisia, reconectarea și lipsa pozițiilor în plus.

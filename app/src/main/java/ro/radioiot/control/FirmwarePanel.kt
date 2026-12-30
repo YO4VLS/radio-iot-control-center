@@ -42,7 +42,7 @@ class FirmwarePanel(private val a:Activity,private val root:LinearLayout){
         fun job(d:UsbDevice,fn:(EspRom)->Unit){
             if(!active||busy){status("Operațiune deja în curs");return};busy=true
             status("Conectare ROM…")
-            pool.execute{try{UsbBinaryPort.open(manager,d,115200).use{p->session=p;fn(EspRom(p::read,p::write))}}catch(e:Exception){status("Oprit: "+e.message)}finally{session=null;a.runOnUiThread{busy=false}}}
+            pool.execute{try{UsbBinaryPort.open(manager,d,115200,user="pagina de firmware").use{p->session=p;fn(EspRom(p::read,p::write))}}catch(e:Exception){status("Oprit: "+e.message)}finally{session=null;a.runOnUiThread{busy=false}}}
         }
         ui.put(esp,ui.button("Detectează cip (fără scriere)"){val d=devices.getOrNull(picker.selectedItemPosition)
             if(d==null){status("Conectează USB și redeschide modulul");return@button}

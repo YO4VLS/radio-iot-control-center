@@ -14,6 +14,7 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
     private val worker=Executors.newCachedThreadPool();private val writer=Executors.newSingleThreadExecutor()
     @Volatile private var closed=false;@Volatile private var out:java.io.OutputStream?=null
     @Volatile private var socket:java.io.Closeable?=null
+    @Volatile private var held:DeviceUse.Hold?=null
     override val ready get()=out!=null&&!closed
     override val canSend get()=ready
     override val isClosed get()=closed
@@ -21,7 +22,7 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
         worker.execute{try{val s=Socket();socket=s;check(!closed);NetDelay.connect(s,"KISS TCP",host,port,5000);s.tcpNoDelay=true;s.keepAlive=true;run(s.getInputStream(),s.getOutputStream())}catch(e:Exception){if(!closed)status(KissText.tcp(host,port,e.message))}finally{close()}}
     }
     fun classic(device:BluetoothDevice){
-        worker.execute{try{val s=device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"));socket=s;check(!closed);s.connect();run(s.inputStream,s.outputStream)}catch(e:Exception){if(!closed)status("SPP: ${e.message}")}finally{close()}}
+        worker.execute{try{held=DeviceUse.take(device,"APRS");val s=device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"));socket=s;check(!closed);s.connect();run(s.inputStream,s.outputStream)}catch(e:Exception){if(!closed)status("SPP: ${e.message}")}finally{close()}}
     }
     private fun run(input:java.io.InputStream,output:java.io.OutputStream){
         if(closed)return;out=output;status("KISS conectat")
@@ -32,7 +33,7 @@ class StreamKissLink(private val onData:(ByteArray)->Unit,private val report:(St
         val dest=out?:return false;if(closed)return false
         return runCatching{writer.execute{try{dest.write(data);dest.flush();status("Scriere KISS finalizată pe flux (RF neconfirmat)")}catch(e:Exception){status("KISS scriere eșuată");close()}};true}.getOrDefault(false)
     }
-    override fun close(){closed=true;out=null;runCatching{socket?.close()};worker.shutdownNow();writer.shutdownNow()}
+    override fun close(){closed=true;out=null;runCatching{socket?.close()};held?.close();worker.shutdownNow();writer.shutdownNow()}
 }
 @Suppress("DEPRECATION")
 class BleKissLink(private val context:Context,private val onData:(ByteArray)->Unit,private val report:(String)->Unit):KissLink{
@@ -49,14 +50,14 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
     private var trackerManaged=false
     private val cccd=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     private fun uuid(s:String)=UUID.fromString(s)
-    private var target:BluetoothDevice?=null;private var attempt=0
+    private var target:BluetoothDevice?=null;private var attempt=0;private var held:DeviceUse.Hold?=null
     private val comeback=BleReturn();private var waiting=false;private var began=0L
     private val signal=BleSignal()
     /** Signal of a working connection, for the screen; null before the first measurement. */
     val signalText get()=if(ready)signal.text() else null
     private val measure=object:Runnable{override fun run(){if(closed||!ready)return;if(!writing)runCatching{gatt?.readRemoteRssi()};handler.postDelayed(this,SIGNAL_MS)}}
     private val timeout=Runnable{if(ready)fail("Stația nu mai răspunde la scriere") else if(waiting)retry("Stația nu a reapărut încă") else retry("Stația nu a răspuns în 15 secunde. Verifică Bluetooth-ul stației și apropie telefonul.")}
-    fun connect(device:BluetoothDevice, managedByTracker:Boolean=false){trackerManaged=managedByTracker;closed=false;target=device;attempt=0;comeback.reset();if(managedByTracker)search() else open()}
+    fun connect(device:BluetoothDevice, managedByTracker:Boolean=false){trackerManaged=managedByTracker;closed=false;target=device;attempt=0;comeback.reset();held=try{DeviceUse.take(device,"APRS")}catch(e:DeviceBusy){fail(e.message!!);return};if(managedByTracker)search() else open()}
     /** Only for the tracker: it goes on until the station is back or the tracker stops. */
     private fun search(){
         val spent=if(began==0L)0L else SystemClock.elapsedRealtime()-began;val step=comeback.next(spent)
@@ -131,7 +132,7 @@ class BleKissLink(private val context:Context,private val onData:(ByteArray)->Un
         if(!ok){fail("GATT: scriere neacceptată");return}
         handler.postDelayed(timeout,5000)
     }
-    override fun close(){closed=true;ready=false;handler.removeCallbacksAndMessages(null);queue.clear();runCatching{gatt?.disconnect()};runCatching{gatt?.close()};gatt=null}
+    override fun close(){closed=true;ready=false;handler.removeCallbacksAndMessages(null);queue.clear();runCatching{gatt?.disconnect()};runCatching{gatt?.close()};gatt=null;held?.close();held=null}
     private companion object{const val TRIES=3;const val PACE_MS=25L;const val SIGNAL_MS=15_000L}
 }
 class UsbKissLink(private val onData:(ByteArray)->Unit,private val report:(String)->Unit):KissLink{
@@ -142,7 +143,7 @@ class UsbKissLink(private val onData:(ByteArray)->Unit,private val report:(Strin
     override val canSend get()=ready
     override val isClosed get()=closed
     fun open(manager:android.hardware.usb.UsbManager,d:android.hardware.usb.UsbDevice,baud:Int){
-        pool.execute{try{UsbBinaryPort.open(manager,d,baud).use{p->if(closed)return@execute;port=p;status("USB KISS conectat");while(!closed){val b=p.read();if(b.isNotEmpty())onData(b)}}}catch(e:Exception){if(!closed)status("USB KISS: ${e.message}")}finally{port=null;close()}}
+        pool.execute{try{UsbBinaryPort.open(manager,d,baud,user="APRS").use{p->if(closed)return@execute;port=p;status("USB KISS conectat");while(!closed){val b=p.read();if(b.isNotEmpty())onData(b)}}}catch(e:Exception){if(!closed)status("USB KISS: ${e.message}")}finally{port=null;close()}}
     }
     override fun send(data:ByteArray):Boolean{val p=port?:return false;if(closed)return false;return runCatching{writer.execute{runCatching{p.write(data)}.onSuccess{status("Scriere KISS USB finalizată local (RF neconfirmat)")}.onFailure{status("USB KISS TX eșuat");close()}};true}.getOrDefault(false)}
     override fun close(){closed=true;runCatching{port?.close()};port=null;pool.shutdownNow();writer.shutdownNow()}
