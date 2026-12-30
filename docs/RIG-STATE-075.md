@@ -1,8 +1,8 @@
-# Starea și acordul stației (0.75, pașii 1 și 2)
+# Controlul stației la distanță (0.75)
 
 Urmărirea stării numai citește. Schimbarea frecvenței și a modului este descrisă mai jos.
 
-Pagina „Stații la distanță” întreabă stația de circa două ori pe secundă și arată ce răspunde. Nu schimbă frecvența sau modul și nu pornește emisia: `AskOnly` lasă spre cablu numai întrebările enumerate mai jos. Butoanele vechi „Aplică frecvența” și „Aplică modul” din cardul „Control CAT prin Hamlib” rămân separate și schimbă stația numai când le apeși.
+Pagina „Stații la distanță” întreabă stația de circa două ori pe secundă și arată ce răspunde. Nu schimbă frecvența sau modul și nu pornește emisia: `AskOnly` lasă spre cablu numai întrebările enumerate mai jos și, separat, setările și PTT-ul descrise în secțiunile lor. Butoanele vechi „Aplică frecvența” și „Aplică modul” din cardul „Control CAT prin Hamlib” rămân separate și schimbă stația numai când le apeși.
 
 **Neverificat pe stații reale.** Testele folosesc stații simulate.
 
@@ -22,7 +22,7 @@ Pagina „Stații la distanță” întreabă stația de circa două ori pe secu
 - Înainte de trimitere, aplicația citește starea; dacă stația raportează emisie, nu trimite nimic. O stație care nu raportează emisia nu poate fi verificată așa.
 - Comanda pleacă o singură dată. După o întrerupere nu se repetă; aplicația spune că nu știe dacă a ajuns.
 - După trimitere, starea se recitește și se compară cu ce ai cerut.
-- `AskOnly.set` acceptă numai aceste forme; PTT, puterea și antena nu trec.
+- `AskOnly.set` acceptă numai aceste forme; PTT nu trece pe aici, iar puterea și antena nu trec deloc.
 
 | Stație | Frecvență | Mod |
 |---|---|---|
@@ -41,6 +41,24 @@ Merge numai dacă stația sau interfața ei (de exemplu Digirig sau SCU-17) are 
 - Cu aplicația în fundal, Android oprește de obicei sunetul primit de la microfon sau placă.
 
 Corecția Doppler pentru stație este în „Ascultă trecerea”.
+
+## Emisia (PTT)
+- Acord separat, cu întrebare, numai pentru legătura curentă.
+- Emisia ține cât apeși butonul. Se oprește la ridicarea degetului, la ieșirea din pagină, când fereastra pierde focusul, după 3 minute sau dacă pagina nu mai dă semn timp de o secundă.
+- Pornește numai dacă stația raportează că recepționează. O stație care nu raportează emisia este refuzată, pentru că oprirea nu ar putea fi confirmată.
+- Oprirea se trimite de până la patru ori și se verifică prin recitire. Dacă nu este confirmată, avertismentul roșu rămâne și nu mai poți porni emisia până la confirmare sau până spui că ai verificat stația.
+- **Limită de neocolit:** dacă legătura cade în timpul emisiei, comanda de oprire nu mai ajunge. Aplicația încearcă să se reconecteze și trimite oprirea prima. Dacă Android închide forțat aplicația, nici asta nu se întâmplă. Activează TOT în stație.
+- Vocea vine din microfonul stației.
+
+| Stație | Pornire | Oprire | Verificare |
+|---|---|---|---|
+| rigctld | `T 1` | `T 0` | `t` |
+| FT-817 / 818 / 857 / 897 | opcode `08` | opcode `88` | `F7`, bitul 7 |
+| FT-991 / 991A și celelalte cu text | `TX1;` | `TX0;` | `TX;` |
+| Xiegu | `1C 00 01` | `1C 00 00` | `1C 00` |
+
+### Probă
+Numai pe sarcină artificială, cu puterea minimă și TOT activ, lângă stație: apăsare scurtă, apăsare de 10 secunde, schimbarea aplicației cât ții apăsat, apoi, la final, scoaterea cablului de rețea timp de câteva secunde. Ține la îndemână butonul de pornire al stației.
 
 ## De unde vin datele
 - **Document oficial:** [tabelul CI-V X6200, firmware 1.0.6](https://radioddity.s3.amazonaws.com/2025-06-20_Xiegu_X6200_CI-V_Implementation_of_Firmware_V1.0.6.pdf) — adresa A4, 19200 baud, CAT pe al doilea port serial, `15 02`, `15 12`, `1C 00`, `25`, `26`. Tabelul lui nu cuprinde `03` și `04`, dar `03` apare în exemplu.

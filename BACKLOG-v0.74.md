@@ -1174,7 +1174,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Sunetul recepționat prin placa de sunet USB a stației, cu traseu verificat. Test JVM pentru alegerea ieșirii; pe emulator numai refuzul fără placă USB.
 - [ ] Probă fizică a sunetului: Digirig, SCU-17, FT-991A, X6100.
 - [x] Doppler pentru stație: există din v0.63 în „Ascultă trecerea”; nu se dublează aici. Proba fizică rămâne deschisă.
-- [ ] Sunet cu aplicația în fundal (serviciu separat); PTT la urmă, cu confirmare și oprire automată; server opțional.
+- [ ] Sunet cu aplicația în fundal (serviciu separat);
+- [x] PTT protejat: acord separat, numai cât este apăsat butonul, limită de 3 minute, oprire confirmată de stație, avertisment și oprire după reconectare. Teste JVM cu defecte simulate și probă pe emulator cu o stație simulată.
+- [ ] Probă fizică a PTT-ului pe sarcină artificială, cu putere mică și TOT activ în stație.
+- [ ] Voce prin telefon și server opțional pe PC sau Raspberry Pi.
 
 ### Versiunea 0.74.0, build 80 — spațiu de lucru DeX
 - [ ] Instalare semnată peste 0.73.0 și toate [probele fizice](docs/PROBE-074.md).

@@ -21,10 +21,17 @@ enum class RigLink(val title: String, val slot: Int?, val usb: Boolean, val baud
     companion object { fun of(slot: Int) = values().filter { it.slot == null || it.slot == slot } }
 }
 
-/** The state of one station, followed also while its page is closed. It asks, and sets a frequency or a mode only after [allow]; the two slots work at the same time. Used on the main thread. */
+/** The state of one station, followed also while its page is closed. It asks, sets a frequency or a mode only after [allow] and keys the station only after [allowAir]; the two slots work at the same time. Used on the main thread. */
 class RigWatch(private val slot: Int, private val title: String) {
     interface Wire : RadioWire, Closeable
-    private class Run(@Volatile var over: Boolean = false, @Volatile var wire: Wire? = null) { val wake = LinkedBlockingQueue<Order>(); fun end() { over = true; wake.offer(Order(null, null)); runCatching { wire?.close() } } }
+    private class Run(@Volatile var over: Boolean = false, @Volatile var wire: Wire? = null) { val wake = LinkedBlockingQueue<Order>()
+        /** The owner holds the button; [beat] is renewed while it is held, so that a page that stopped working lets go. */
+        @Volatile var want = false; @Volatile var beat = 0L
+        /** The station may be transmitting because of this application. Cleared only by its own answer. */
+        @Volatile var keyed = false
+        val held get() = want && !over && System.nanoTime() - beat < DEAD_MAN * 1_000_000
+        /** A wire that may still have to carry the release is closed by its own thread, after it. */
+        fun end() { want = false; over = true; wake.offer(Order(null, null)); if (!keyed) runCatching { wire?.close() } } }
     private class Order(val hz: Long?, val mode: String?)
     private var run: Run? = null
     /** Given by the owner for this link only. */
@@ -32,6 +39,13 @@ class RigWatch(private val slot: Int, private val title: String) {
     /** What became of the last setting. */
     var answer = ""; private set
     var modes = emptyList<String>(); private set
+    /** Agreement for transmitting, separate from [allowed] and also for this link only. */
+    var airAllowed = false; private set
+    /** Confirmed by the station. */
+    var onAir = false; private set
+    var airText = ""; private set
+    /** Stays until the station confirms that it stopped or the owner says so, also after the link has ended. */
+    var alarm = ""; private set
     var state = "Neconectat"; private set
     var now: RigState? = null; private set
     var changed: (() -> Unit)? = null
@@ -44,6 +58,40 @@ class RigWatch(private val slot: Int, private val title: String) {
         if (!allowed) { answer = "Permite întâi schimbarea frecvenței și a modului"; changed?.invoke(); return }
         if (r == null || now == null) { answer = "Stația nu răspunde acum; nu am trimis nimic"; changed?.invoke(); return }
         answer = "Trimit…"; changed?.invoke(); r.wake.offer(Order(hz, mode)) }
+    fun allowAir(on: Boolean) { if (!on) release(); airAllowed = on && live; airText = ""; changed?.invoke() }
+    /** The owner turned the station off or saw that it receives. */
+    fun dismiss() { alarm = ""; changed?.invoke() }
+    fun press() { val r = run; airText = if (!airAllowed) "Permite întâi emisia" else if (alarm.isNotEmpty()) "Oprirea dinainte nu este confirmată" else if (r == null || now == null) "Stația nu răspunde acum; nu am pornit emisia" else ""
+        if (airText.isEmpty() && r != null) { r.beat = System.nanoTime(); r.want = true; r.wake.offer(Order(null, null)) }; changed?.invoke() }
+    /** Repeated by the page while the button is held. */
+    fun hold() { run?.beat = System.nanoTime() }
+    fun release() { val r = run ?: return; r.want = false; r.wake.offer(Order(null, null)) }
+
+    private fun sees(rig: RigReader, on: Boolean): Boolean { repeat(5) { if (rig.read().sending == on) return true; Thread.sleep(80) }; return false }
+    /** Tried several times: a station left on the air is worse than any error. True when the station itself said that it receives. */
+    private fun silence(rig: RigReader, r: Run, link: RigLink): Boolean {
+        repeat(4) { try { rig.key(false) } catch (_: RigRefusal) {} catch (e: Exception) { if (link == RigLink.NET) throw e }
+            // After a late line the answers of a network link cannot be trusted; it is made again.
+            try { if (sees(rig, false)) { r.keyed = false; return true } } catch (e: Exception) { if (link == RigLink.NET) { runCatching { rig.key(false) }; throw e } } }
+        return false }
+    private fun warn(s: String) = Sessions.post { alarm = s; onAir = false; changed?.invoke() }
+    /** From the pressed button to the confirmed end of the transmission. */
+    private fun air(rig: RigReader, r: Run, link: RigLink, later: (() -> Unit) -> Unit) {
+        fun tell(s: String) = later { airText = s; onAir = false; changed?.invoke() }
+        val before = rig.read().sending; if (before != false) { r.want = false; tell(if (before == null) "Stația nu raportează emisia, deci oprirea nu ar putea fi confirmată; nu am pornit emisia" else "Stația emite deja; nu o preiau"); return }
+        r.keyed = true; if (!r.held) { r.keyed = false; r.want = false; return }
+        var why = ""; val end = System.nanoTime() + limit * 1_000_000
+        try { Sessions.note("STAȚIE", "$title: emisie pornită de proprietar"); rig.key(true)
+            if (!sees(rig, true)) why = "Stația nu a trecut pe emisie" else { later { onAir = true; airText = ""; changed?.invoke() }; var look = 0
+                while (r.held && why.isEmpty()) { r.wake.poll(60, TimeUnit.MILLISECONDS); if (System.nanoTime() > end) why = "Emisia s-a oprit după ${limit / 60_000} minute"
+                    else if (++look % 8 == 0 && r.held) { val s = rig.read(); later { now = s; changed?.invoke() }; if (s.sending != true) why = "Stația a oprit singură emisia" } }
+                if (why.isEmpty() && r.want && !r.over) why = "Emisia s-a oprit: pagina nu a mai răspuns" } }
+        catch (e: RigRefusal) { why = e.message.orEmpty() }
+        catch (e: Exception) { if (link == RigLink.NET) { runCatching { rig.key(false) }; throw e }; why = "Emisia s-a oprit: ${e.message}" }
+        finally { r.want = false }
+        if (!silence(rig, r, link)) error("stația nu confirmă oprirea emisiei")
+        Sessions.note("STAȚIE", "$title: emisie oprită, confirmat de stație"); tell(why) }
+
     /** Returns the state read after the setting and what to tell the owner. */
     private fun apply(rig: RigReader, o: Order): Pair<RigState, String> {
         val before = rig.read(); if (before.sending == true) return before to "Stația emite; nu am schimbat nimic"
@@ -56,28 +104,34 @@ class RigWatch(private val slot: Int, private val title: String) {
         close(); val r = Run(); run = r; say("Conectare…"); fun later(f: () -> Unit) = Sessions.post { if (run === r) f() }
         LinkBook.put(this, Link("rigwatch$slot", "Stare • $title", "Stații la distanță", { state }, { live }, { stop() }, { start(link, open) }))
         Sessions.pool.execute {
-            var worked = false; var wait = PAUSES[0]; var why = ""
-            while (!r.over) {
-                try { open().use { w -> r.wire = w; if (r.over) return@use; val rig = link.reader(w); val name = rig.identify(); var misses = 0
+            var worked = false; var wait = PAUSES[0]; var why = ""; var last = 3
+            while (!r.over || r.keyed && last-- > 0) {
+                try { open().use { w -> r.wire = w; if (r.over && !r.keyed) return@use; val rig = link.reader(w); val name = rig.identify(); var misses = 0
+                    if (r.keyed) { check(silence(rig, r, link)) { "stația nu confirmă oprirea emisiei" }; Sessions.post { alarm = "" }; later { airText = "Oprirea emisiei a fost confirmată după reconectare"; changed?.invoke() } }
                     if (!worked) Sessions.note("STAȚIE", "$title: urmăresc starea, numai citire") else Sessions.note("STAȚIE", "$title: legătura a revenit"); worked = true; r.wake.clear(); val known = rig.modes; later { modes = known; say("Conectat: $name") }
                     while (!r.over) {
                         try { val s = rig.read(); if (misses > 0) later { say("Conectat: $name") }; misses = 0; wait = PAUSES[0]; later { if (s != now) { now = s; changed?.invoke() } } }
                         // Lines that come late would be taken for the next answer, so a network link is made again at once.
                         catch (e: Exception) { if (r.over || link == RigLink.NET || ++misses >= 3) throw e; later { now = null; say(e.message ?: "Eroare") } }
-                        val o = r.wake.poll(EVERY, TimeUnit.MILLISECONDS); if (o == null || r.over) continue
+                        val o = r.wake.poll(EVERY, TimeUnit.MILLISECONDS); if (r.over) continue; if (r.want) { air(rig, r, link, ::later); continue }; if (o == null || o.hz == null && o.mode == null) continue
                         try { val (s, text) = apply(rig, o); Sessions.note("STAȚIE", "$title: setare cerută de proprietar"); later { now = s; answer = text; changed?.invoke() } }
                         catch (e: Exception) { later { now = null; answer = "Nu știu dacă setarea a ajuns la stație: ${e.message}"; changed?.invoke() }; throw e } } } }
                 catch (e: Exception) { why = e.message ?: e.javaClass.simpleName }
-                r.wire = null; if (r.over) break
+                r.wire = null; if (r.keyed) { warn(STUCK); Sessions.note("STAȚIE", "$title: oprirea emisiei nu este confirmată") }; if (r.over) { if (!r.keyed) break; Thread.sleep(second); continue }
                 if (!worked) { later { run = null; now = null; say(why) }; return@execute }
-                val s = wait; later { now = null; if (answer == "Trimit…") answer = "Legătura s-a întrerupt; nu știu dacă setarea a ajuns la stație"; say("Legătura s-a întrerupt: $why. Încerc din nou în $s s") }; if (s == PAUSES[0]) Sessions.note("STAȚIE", "$title: legătura s-a întrerupt")
+                val s = if (r.keyed) 1 else wait; later { now = null; if (answer == "Trimit…") answer = "Legătura s-a întrerupt; nu știu dacă setarea a ajuns la stație"; say("Legătura s-a întrerupt: $why. Încerc din nou în $s s") }; if (s == PAUSES[0]) Sessions.note("STAȚIE", "$title: legătura s-a întrerupt")
                 r.wake.clear(); if (!r.over) r.wake.poll(s * second, TimeUnit.MILLISECONDS); wait = PAUSES.firstOrNull { it > s } ?: s
             } } }
     fun stop() { if (!live) return; close(); say("Deconectat") }
-    internal fun close() { val r = run; run = null; now = null; state = "Neconectat"; allowed = false; answer = ""; modes = emptyList(); r?.end() }
+    internal fun close() { val r = run; run = null; now = null; state = "Neconectat"; allowed = false; airAllowed = false; onAir = false; airText = ""; answer = ""; modes = emptyList(); r?.end() }
 
     companion object {
         val slots = listOf(RigWatch(0, "Yaesu"), RigWatch(1, "Xiegu"))
+        private const val STUCK = "NU pot confirma oprirea emisiei! Oprește stația din butonul ei."
+        /** Without a sign from the held button for this long, in milliseconds, the station is released. */
+        private const val DEAD_MAN = 1000L
+        /** Longest transmission in milliseconds; shorter in tests. */
+        internal var limit = RigFollower.MAX_MS
         private const val EVERY = 400L; private val PAUSES = listOf(3L, 6, 15, 30)
         /** A shorter second for tests. */
         internal var second = 1000L

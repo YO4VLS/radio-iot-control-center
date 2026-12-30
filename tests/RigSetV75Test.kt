@@ -24,7 +24,7 @@ object RigSetV75Test {
         for (new in listOf(true, false)) { val s = rig(new); val r = RigLink.X6100.reader(s); r.identify(); r.tune(145_512_345); eq(r.read().hz, 145_512_345L); r.mode("CW-R"); eq(r.read().mode, "CW-R")
             if (new) { r.mode("USB-D"); eq(show(s.asked.last()), "FE FE A4 E0 26 00 01 01 03 FD"); eq(r.read().mode, "USB-D") } else fails("moduri") { r.mode("USB-D") } }
         // The key and the tuner stay out of reach, also through the way made for settings.
-        val s = Station { null }; val w = AskOnly(s, emptyList(), XieguReader::setting); for (q in listOf(listOf(0x1c, 0, 1), listOf(0x1c, 1, 2), listOf(0x14, 0x0a, 2, 0x55), listOf(0x05, 0, 0, 0, 0, 0, 0xfd, 0xfe, 0xfe, 0xa4, 0xe0, 0x1c, 0, 1))) fails("numai frecvența") { w.set(XieguReader.frame(0xa4, q)) }; eq(s.asked.size, 0)
+        val s = Station { null }; val w = AskOnly(s, emptyList(), setting = XieguReader::setting); for (q in listOf(listOf(0x1c, 0, 1), listOf(0x1c, 1, 2), listOf(0x14, 0x0a, 2, 0x55), listOf(0x05, 0, 0, 0, 0, 0, 0xfd, 0xfe, 0xfe, 0xa4, 0xe0, 0x1c, 0, 1))) fails("numai frecvența") { w.set(XieguReader.frame(0xa4, q)) }; eq(s.asked.size, 0)
     }
     private fun session() {
         val ui = Executors.newSingleThreadExecutor { Thread(it, "ui").apply { isDaemon = true } }; Sessions.post = { f -> ui.execute(f) }; Sessions.note = { _, _ -> }; RigWatch.second = 20; LinkBook.clear()

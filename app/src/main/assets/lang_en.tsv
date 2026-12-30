@@ -4474,7 +4474,7 @@ Prin rețea, cu rigctld	Over the network, with rigctld
 Cablu USB • {}	USB cable • {}
 Urmărește starea	Follow the state
 Oprește urmărirea	Stop following
-Aici aplicația numai întreabă stația; nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.	Here the application only asks the station; it does not transmit. The level is the one shown by the station, not a measurement. Not checked on real stations.
+Aici aplicația numai întreabă stația. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.	Here the application only asks the station. The level is the one shown by the station, not a measurement. Not checked on real stations.
 {} • EMISIE	{} • TRANSMITTING
 {} • recepție	{} • receiving
 Semnal {}	Signal {}
@@ -4524,3 +4524,23 @@ Android folosește alt microfon decât placa stației	Android uses another micro
 Redarea s-a oprit	Playback stopped
 Sunetul stației nu poate fi redat	The sound of the station cannot be played
 Android nu trimite sunetul spre difuzor sau căști; l-am oprit ca să nu ajungă în stație	Android does not send the sound to the loudspeaker or headphones; it was stopped so that it does not reach the station
+Emisie (PTT)	Transmit (PTT)
+Am văzut că stația nu mai emite	I saw that the station no longer transmits
+Permit emisia, pentru această legătură	I allow transmitting, for this link
+Vocea vine din microfonul stației. Emisia ține cât apeși, cel mult 3 minute, și se oprește când pleci din pagină. Dacă legătura cade în timpul emisiei, aplicația nu mai poate opri stația: activează limita de timp (TOT) din meniul ei, dacă o are, și rămâi lângă ea. Neverificat pe stații reale.	The voice comes from the microphone of the station. It transmits while you press, at most 3 minutes, and stops when you leave the page. If the link is lost while transmitting, the application can no longer stop the station: turn on the time limit (TOT) in its menu, if it has one, and stay near it. Not checked on real stations.
+Permiți emisia?	Allow transmitting?
+Butonul va pune stația pe emisie pe frecvența și cu puterea setate în ea. Verifică antena sau sarcina artificială, frecvența și dreptul tău de a emite acolo.	The button will make the station transmit on the frequency and with the power set in it. Check the antenna or dummy load, the frequency and your right to transmit there.
+Permit emisia	I allow transmitting
+Permite întâi emisia	First allow transmitting
+Oprirea dinainte nu este confirmată	The previous stop is not confirmed
+Stația nu răspunde acum; nu am pornit emisia	The station does not answer now; transmitting was not started
+Stația nu raportează emisia, deci oprirea nu ar putea fi confirmată; nu am pornit emisia	The station does not report transmitting, so the stop could not be confirmed; transmitting was not started
+Stația emite deja; nu o preiau	The station is already transmitting; it was not taken over
+Stația a oprit singură emisia	The station stopped transmitting by itself
+Emisia s-a oprit: {}	Transmitting stopped: {}
+Emisia s-a oprit: pagina nu a mai răspuns	Transmitting stopped: the page no longer answered
+Oprirea emisiei a fost confirmată după reconectare	The end of the transmission was confirmed after reconnecting
+NU pot confirma oprirea emisiei! Oprește stația din butonul ei.	I CANNOT confirm that the transmission stopped! Turn the station off with its button.
+rigctld a refuzat PTT: {}	rigctld refused PTT: {}
+Ține apăsat pentru emisie	Hold to transmit
+EMISIE	TRANSMITTING

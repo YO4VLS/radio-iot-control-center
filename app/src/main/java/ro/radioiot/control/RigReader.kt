@@ -19,16 +19,17 @@ class RigRefusal(m: String) : IllegalStateException(m)
 
 /**
  * Lets through only the questions of one protocol and, one at a time through [set], what [setting] recognises as a frequency or a mode.
- * A command that could key the station never reaches the cable.
+ * The two [keys], on and off, pass only through [key]; a setting can never key the station.
  */
-class AskOnly(private val wire: RadioWire, private val questions: List<ByteArray>, private val setting: (ByteArray) -> Boolean = { false }) : RadioWire {
+class AskOnly(private val wire: RadioWire, private val questions: List<ByteArray>, private val keys: Pair<ByteArray, ByteArray>? = null, private val setting: (ByteArray) -> Boolean = { false }) : RadioWire {
     private var once: ByteArray? = null
+    fun key(on: Boolean) { val k = keys ?: error("Comandă oprită: urmărirea stării numai citește"); once = if (on) k.first else k.second; try { write(once!!) } finally { once = null } }
     fun set(data: ByteArray) { check(setting(data)) { "Comandă oprită: se pot schimba numai frecvența și modul" }; once = data; try { write(data) } finally { once = null } }
     override fun write(data: ByteArray) { check(once === data || questions.any { it.contentEquals(data) }) { "Comandă oprită: urmărirea stării numai citește" }; wire.write(data) }
     override fun read(timeout: Int) = wire.read(timeout)
 }
 
-/** Reads one station and sets its frequency and mode, nothing else; everything written passes through [AskOnly]. */
+/** Reads one station and sets its frequency, mode and key, nothing else; everything written passes through [AskOnly]. */
 interface RigReader {
     /** The first question; fails when nothing answers. */
     fun identify(): String
@@ -40,11 +41,13 @@ interface RigReader {
     /** Neither is confirmed here: the caller reads the station again. */
     fun tune(hz: Long)
     fun mode(name: String)
+    /** Only [RigWatch] decides when; the state has to be read afterwards. */
+    fun key(on: Boolean)
 }
 
 /** Five byte questions of the FT-817, FT-818, FT-857 and FT-897. */
 class YaesuReader(wire: RadioWire) : RigReader {
-    private val w = AskOnly(wire, listOf(STATE, RX, TX)) { it.size == 5 && (it[4].toInt() == 1 || it[4].toInt() == 7) }; private val s = SerialFrames(w)
+    private val w = AskOnly(wire, listOf(STATE, RX, TX), q(0x08) to q(0x88)) { it.size == 5 && (it[4].toInt() == 1 || it[4].toInt() == 7) }; private val s = SerialFrames(w)
     override val modes = SET.keys.toList(); override val grid = 10L
     /** The station answers each setting with one byte. */
     private fun order(b: ByteArray) { s.drain(); w.set(b); s.exact(1, 1000) }
@@ -52,6 +55,8 @@ class YaesuReader(wire: RadioWire) : RigReader {
     override fun mode(name: String) = order(byteArrayOf((SET[name] ?: throw RigRefusal("Mod necunoscut stației: $name")).toByte(), 0, 0, 0, 7))
     private fun ask(q: ByteArray, n: Int): ByteArray { s.drain(); s.write(q); return s.exact(n, 1000) }
     override fun identify(): String { state(); return "Yaesu FT-817 / 818 / 857 / 897" }
+    /** Not every answer comes when the key is already as asked, so the byte is not required. */
+    override fun key(on: Boolean) { s.drain(); w.key(on); runCatching { s.exact(1, 300) } }
     private fun state(): Pair<Long, String> { val b = ask(STATE, 5); var n = 0L
         for (i in 0..3) { val v = b[i].toInt() and 255; check(v shr 4 <= 9 && v and 15 <= 9) { "Răspuns de neînțeles. Verifică viteza CAT din meniul stației." }; n = n * 100 + (v shr 4) * 10 + (v and 15) }
         check(n > 0) { "Răspuns de neînțeles. Verifică viteza CAT din meniul stației." }
@@ -70,7 +75,7 @@ class YaesuReader(wire: RadioWire) : RigReader {
 
 /** Text questions of the newer Yaesu stations. */
 class YaesuTextReader(wire: RadioWire) : RigReader {
-    private val w = AskOnly(wire, listOf("ID;", "FA;", "MD0;", "TX;", "SM0;", "RM6;").map { it.toByteArray() }) { String(it, Charsets.US_ASCII).matches(SETTING) }; private val rest = ArrayDeque<Byte>(); private var id = ""; private val mute = HashSet<String>()
+    private val w = AskOnly(wire, listOf("ID;", "FA;", "MD0;", "TX;", "SM0;", "RM6;").map { it.toByteArray() }, "TX1;".toByteArray() to "TX0;".toByteArray()) { String(it, Charsets.US_ASCII).matches(SETTING) }; private val rest = ArrayDeque<Byte>(); private var id = ""; private val mute = HashSet<String>()
     /** Null when the station does not know the question. */
     private fun ask(q: String): String? { rest.clear(); w.read(20); w.write(q.toByteArray()); val key = q.dropLast(1)
         repeat(8) { val r = SatRig.until(w, ';'.code, 700, 64, rest)?.toString(Charsets.US_ASCII) ?: error("Stația nu răspunde. Verifică viteza CAT din meniul stației."); if (r.startsWith(key)) return r.drop(key.length); if (r == "?") return null }
@@ -80,6 +85,7 @@ class YaesuTextReader(wire: RadioWire) : RigReader {
     private fun order(q: String) { rest.clear(); w.read(20); w.set(q.toByteArray()); if (SatRig.until(w, ';'.code, 150, 64, rest)?.toString(Charsets.US_ASCII) == "?") throw RigRefusal("Stația a refuzat $q") }
     override fun tune(hz: Long) { require(hz in 30_000..470_000_000L) { "Frecvență în afara stației" }; order(String.format(Locale.ROOT, "FA%09d;", hz)) }
     override fun mode(name: String) = order("MD0${MODES.entries.firstOrNull { it.value == name }?.key ?: throw RigRefusal("Mod necunoscut stației: $name")};")
+    override fun key(on: Boolean) { rest.clear(); w.read(20); w.key(on); if (SatRig.until(w, ';'.code, 60, 64, rest)?.toString(Charsets.US_ASCII) == "?") throw RigRefusal("Stația a refuzat comanda") }
     private fun meter(q: String): Int? { if (q in mute) return null; val r = ask(q); if (r == null) mute += q; return r?.take(3)?.toIntOrNull() }
     override fun identify(): String { id = ask("ID;") ?: error("Stația a refuzat ID;"); return NAMES[id] ?: "Yaesu $id" }
     override fun read(): RigState {
@@ -100,14 +106,16 @@ class YaesuTextReader(wire: RadioWire) : RigReader {
 
 /** CI-V questions of the Xiegu stations. [addresses] are tried in order; [table] turns the needle into decibels. */
 class XieguReader(wire: RadioWire, private val title: String, private val addresses: List<Int>, private val table: List<Pair<Int, Int>>?) : RigReader {
-    private val w = AskOnly(wire, addresses.flatMap { a -> ASKS.map { frame(a, it) } }, ::setting); private val rest = ArrayDeque<Byte>(); private var address = addresses[0]; private val mute = HashSet<List<Int>>()
+    private val w = AskOnly(wire, addresses.flatMap { a -> ASKS.map { frame(a, it) } }, null, ::setting); private val keys = addresses.associateWith { a -> AskOnly(wire, emptyList(), frame(a, KEY + 1) to frame(a, KEY + 0)) }; private val rest = ArrayDeque<Byte>(); private var address = addresses[0]; private val mute = HashSet<List<Int>>()
     /** The data after the question, or null when the station refuses it. */
     private fun ask(q: List<Int>): ByteArray? { rest.clear(); w.read(20); w.write(frame(address, q))
         repeat(12) { val raw = SatRig.until(w, 0xfd, 700, 64, rest) ?: error("Stația nu răspunde. Verifică viteza, portul și adresa CI-V."); val f = raw.dropWhile { it == 0xfe.toByte() }.map { it.toInt() and 255 }
             // The cable may repeat the question, and dial movements are sent to address 0.
             if (f.size >= 3 && f[0] == 0xe0 && f[1] == address) { val d = f.drop(2); if (d[0] == 0xfa) return null; if (d.size > q.size && d.take(q.size) == q) return ByteArray(d.size - q.size) { d[q.size + it].toByte() } } }
         error("Răspuns CI-V neașteptat") }
-    private fun order(q: List<Int>) { rest.clear(); w.read(20); w.set(frame(address, q))
+    private fun order(q: List<Int>) { rest.clear(); w.read(20); w.set(frame(address, q)); accepted() }
+    override fun key(on: Boolean) { rest.clear(); w.read(20); keys.getValue(address).key(on); accepted() }
+    private fun accepted() {
         repeat(12) { val raw = SatRig.until(w, 0xfd, 700, 64, rest) ?: error("Stația nu a confirmat comanda"); val f = raw.dropWhile { it == 0xfe.toByte() }.map { it.toInt() and 255 }
             if (f.size == 3 && f[0] == 0xe0 && f[1] == address) { if (f[2] == 0xfb) return; if (f[2] == 0xfa) throw RigRefusal("Stația a refuzat comanda") } }
         error("Răspuns CI-V neașteptat") }
@@ -141,7 +149,7 @@ class XieguReader(wire: RadioWire, private val title: String, private val addres
 
 /** Any station behind a rigctld, which answers in lines. */
 class HamlibReader(wire: RadioWire) : RigReader {
-    private val w = AskOnly(wire, listOf("f", "m", "t", "l STRENGTH", "l SWR").map { "$it\n".toByteArray() }) { String(it, Charsets.US_ASCII).matches(SETTING) }; private val rest = ArrayDeque<Byte>(); private val mute = HashSet<String>()
+    private val w = AskOnly(wire, listOf("f", "m", "t", "l STRENGTH", "l SWR").map { "$it\n".toByteArray() }, "T 1\n".toByteArray() to "T 0\n".toByteArray()) { String(it, Charsets.US_ASCII).matches(SETTING) }; private val rest = ArrayDeque<Byte>(); private val mute = HashSet<String>()
     private fun line() = SatRig.until(w, 10, 4000, 512, rest)?.toString(Charsets.US_ASCII)?.trim() ?: error("rigctld nu răspunde")
     private fun must(q: String): String { rest.clear(); w.write("$q\n".toByteArray()); return line().also { check(!it.startsWith("RPRT")) { "rigctld a refuzat „$q”: $it" } } }
     /** Not every station has every value: −4 and −11 mean that it never will, other errors may pass. */
@@ -151,6 +159,7 @@ class HamlibReader(wire: RadioWire) : RigReader {
     override fun tune(hz: Long) { require(hz in 1..99_999_999_999L) { "Frecvență în afara stației" }; order("F $hz") }
     /** 0 asks for the usual width of the mode. */
     override fun mode(name: String) { if (name !in modes) throw RigRefusal("Mod necunoscut stației: $name"); order("M $name 0") }
+    override fun key(on: Boolean) { rest.clear(); w.key(on); val r = line(); if (r != "RPRT 0") throw RigRefusal("rigctld a refuzat PTT: $r") }
     private companion object { val SETTING = Regex("F [0-9]{1,11}\n|M [A-Z]+ 0\n") }
     private fun hz(s: String) = s.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { Math.round(it) } ?: error("Adresa nu răspunde ca rigctld")
     override fun identify(): String { hz(must("f")); return "Stație prin rigctld" }
