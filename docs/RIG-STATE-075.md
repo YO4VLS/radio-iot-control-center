@@ -1,0 +1,36 @@
+# Starea stației, numai citire (0.75, pasul 1)
+
+Pagina „Stații la distanță” întreabă stația de circa două ori pe secundă și arată ce răspunde. Nu schimbă frecvența sau modul și nu pornește emisia: `AskOnly` lasă spre cablu numai întrebările enumerate mai jos. Butoanele vechi „Aplică frecvența” și „Aplică modul” din cardul „Control CAT prin Hamlib” rămân separate și schimbă stația numai când le apeși.
+
+**Neverificat pe stații reale.** Testele folosesc stații simulate.
+
+## Ce se întreabă
+| Stație | Întrebări | Semnal | SWR în emisie |
+|---|---|---|---|
+| rigctld | `f`, `m`, `t`, `l STRENGTH`, `l SWR` | dB față de S9, de la Hamlib | raport, de la Hamlib |
+| FT-817 / 818 / 857 / 897 | opcode `03`, `E7`, `F7` | 4 biți, S0–S9+60 | nu se afișează |
+| FT-991 / 991A | `ID;` `FA;` `MD0;` `TX;` `SM0;` `RM6;` | tabel Hamlib | poziția acului, în % |
+| FT-710, FTDX10, FTDX101 | aceleași | poziția acului, în % | poziția acului, în % |
+| X6100 | CI-V A4: `03`, `25 00`, `04`, `26 00`, `15 02`, `15 12`, `1C 00` | tabel Hamlib, aproximativ | poziția acului, în % |
+| X6200 | aceleași, CI-V A4 | poziția acului, în % | poziția acului, în % |
+| G90 | aceleași, CI-V 88, apoi 70 | poziția acului, în % | poziția acului, în % |
+
+## De unde vin datele
+- **Document oficial:** [tabelul CI-V X6200, firmware 1.0.6](https://radioddity.s3.amazonaws.com/2025-06-20_Xiegu_X6200_CI-V_Implementation_of_Firmware_V1.0.6.pdf) — adresa A4, 19200 baud, CAT pe al doilea port serial, `15 02`, `15 12`, `1C 00`, `25`, `26`. Tabelul lui nu cuprinde `03` și `04`, dar `03` apare în exemplu.
+- **Implementări independente, nu documente ale producătorului:** [Hamlib](https://github.com/Hamlib/Hamlib) (`ft857.c`, `ft817.c`, `ft991.c`, `newcat.c`, `xiegu.c`) și [flrig](https://github.com/w1hkj/flrig) (`FT857D`, `FT991A`, `X6100`, `Xiegu-G90`). Sunt de acord asupra întrebărilor folosite pentru frecvență și semnal la FT-857, FT-991A și X6100 și asupra adreselor A4 și 88.
+- **Neverificat în sursa oficială:** manualele CAT Yaesu și cele X6100 și G90 nu au putut fi deschise la scrierea codului. Bitul de emisie FT-857 vine numai din Hamlib.
+- **Presupunere:** X6100 are CAT pe ultimul port serial, ca X6200. Pagina permite alegerea celuilalt port.
+
+## Limite
+- Viteza CAT nu se ghicește. La o viteză greșită, o stație Yaesu veche ar putea înțelege altă comandă; pune în aplicație viteza din meniul stației (flrig pornește de la 4800 la FT-857).
+- După scoaterea cablului USB, Android poate cere din nou acordul; atunci apasă iar „Urmărește starea”.
+- Conexiunea ține cât timp aplicația este deschisă; în fundal Android o poate opri.
+- rigctld nu cere parolă: folosește-l numai în rețeaua proprie sau prin Tailscale.
+- Doi adaptori USB de același fel nu pot fi deosebiți după reconectare.
+
+## Probă, fără emisie
+1. FT-857: cablu CAT, 4800 baud, „Urmărește starea”. Rotește butonul de frecvență, schimbă modul și compară acul cu nivelul afișat.
+2. X6100: portul „Automat”. Dacă nu răspunde, încearcă „Primul port” și notează care a mers.
+3. Ambele stații simultan, prin rigctld, pe două porturi.
+4. Oprește și pornește stația sau rețeaua: valorile trebuie să dispară și să revină singure.
+5. „Emisie” și SWR se verifică numai dacă emiți tu din stație, pe sarcină artificială.

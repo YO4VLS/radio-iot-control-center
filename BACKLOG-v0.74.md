@@ -1165,6 +1165,12 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
 
+### În lucru pentru 0.75 — control radio la distanță
+- [x] Starea stației numai prin citire, două sesiuni independente (Yaesu și Xiegu), prin rigctld sau USB direct, cu reconectare și în lista conexiunilor. Teste JVM cu stații simulate și probă pe emulator prin rețea.
+- [ ] Probă fizică: FT-857 pe cablu CAT, X6100 pe USB (care port serial are CAT), G90 (adresa CI-V), rigctld pe PC sau Raspberry Pi. Pașii sunt în [docs/RIG-STATE-075.md](docs/RIG-STATE-075.md).
+- [ ] Verificarea octeților de stare FT-857 și a comenzilor FT-991A în manualele Yaesu; acum se bazează pe Hamlib și flrig.
+- [ ] Comenzi care schimbă frecvența și modul, cu recitire după fiecare; audio; Doppler; PTT la urmă, cu confirmare și oprire automată; server opțional.
+
 ### Versiunea 0.74.0, build 80 — spațiu de lucru DeX
 - [ ] Instalare semnată peste 0.73.0 și toate [probele fizice](docs/PROBE-074.md).
 - [x] Panou alăturat cu lățime reglabilă, păstrat la schimbarea paginii: Stare, Home Assistant, MQTT, USB Serial, Consolă TCP, Caută indicativ. Teste JVM și probă pe emulator.
