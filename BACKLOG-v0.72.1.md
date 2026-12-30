@@ -1172,7 +1172,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă fizică a listei: oprire și reconectare pentru SDR, nod mesh prin Bluetooth, MQTT și stație CAT.
 - [x] Player SDR accesibil din toate modulele: bară cu sunet, oprire și revenire la receptor. Teste JVM.
 - [ ] Player comun și pentru fluxul audio din „Radio la distanță” și pentru înregistrări; acum se opresc la ieșirea din pagină.
-- [ ] Păstrarea formularelor și selecțiilor la rotire; tranziție telefon, tabletă, Fold, DeX.
+- [x] Păstrarea formularelor, selecțiilor și conexiunilor la rotire, pliere și redimensionare. Teste JVM și rotire pe emulator.
+- [ ] Păstrarea conexiunilor din pagină la trecerea în DeX, când se schimbă densitatea, și a conexiunilor proprii din pagina APRS la rotire.
+- [ ] Probă fizică: Fold deschis și închis, tabletă, DeX cu cablu și wireless.
 - [ ] Separarea sesiunilor hardware de interfață și micșorarea MainActivity.kt.
 
 ### Versiunea 0.72.1, build 78 — schimbarea căii APRS
