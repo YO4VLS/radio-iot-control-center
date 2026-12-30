@@ -4,8 +4,11 @@ Aplicație Android experimentală (Android 8+, API 26), în română și parția
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă — v0.74.0 (build 80)
-Versiunea experimentală aduce un spațiu de lucru pentru Samsung DeX și alte ferestre late: până la patru module în file lângă pagina deschisă, cinci spații de lucru, ecran complet, fișiere trase din altă fereastră și scurtături Ctrl alese de tine. APRS, harta radio și nodurile mesh pot sta lângă orice pagină; acolo APRS doar arată și nu emite. Testată numai cu suite JVM, imagini randate și emulatoare; [probele fizice](docs/PROBE-074.md) rămân deschise. Vezi [lista actuală](BACKLOG-v0.74.md).
+## Sursa curentă — v0.75.0 (build 81)
+Versiunea experimentală aduce controlul stațiilor Yaesu și Xiegu prin rigctld sau cablu USB: starea actualizată continuu, frecvența și modul cu recitire, sunetul recepționat prin placa USB și PTT protejat, cu acord separat și oprire confirmată de stație. Două stații pot fi urmărite deodată. Dacă legătura cade în timpul emisiei, aplicația nu poate opri stația până la reconectare. Testată numai cu suite JVM, stații simulate, imagini randate și emulatoare; [probele fizice](docs/PROBE-075.md) rămân deschise. Vezi [lista actuală](BACKLOG-v0.75.md).
+
+### Versiunea anterioară — v0.74.0 (build 80)
+Versiunea experimentală aduce un spațiu de lucru pentru Samsung DeX și alte ferestre late: până la patru module în file lângă pagina deschisă, cinci spații de lucru, ecran complet, fișiere trase din altă fereastră și scurtături Ctrl alese de tine. APRS, harta radio și nodurile mesh pot sta lângă orice pagină; acolo APRS doar arată și nu emite. Testată numai cu suite JVM, imagini randate și emulatoare; [probele fizice](docs/PROBE-074.md) rămân deschise. Vezi [lista versiunii](BACKLOG-v0.74.md).
 
 ### Versiunea anterioară — v0.73.0 (build 79)
 Versiunea experimentală aranjează paginile pentru Fold deschis, tabletă și ferestre desktop, păstrează pagina la rotire și redimensionare și arată toate conexiunile într-o singură listă. Un aparat USB sau Bluetooth este folosit de un singur modul odată. MQTT, DX Cluster, terminalul serial, redarea audio și playerul SDR rămân la îndemână în orice pagină. Testată numai cu suite JVM, servere locale și emulatoare; [probele fizice](docs/PROBE-073.md) rămân deschise. Vezi [lista actuală](BACKLOG-v0.73.md).

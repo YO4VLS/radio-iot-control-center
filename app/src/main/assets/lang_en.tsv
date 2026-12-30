@@ -4544,3 +4544,4 @@ NU pot confirma oprirea emisiei! Oprește stația din butonul ei.	I CANNOT confi
 rigctld a refuzat PTT: {}	rigctld refused PTT: {}
 Ține apăsat pentru emisie	Hold to transmit
 EMISIE	TRANSMITTING
+Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. Butoanele de aici nu pornesc emisia.	Install rigctld on the computer connected through CAT. Access only over LAN/Tailscale; rigctld has no sign-in by default. The commands depend on the model and firmware. The buttons here do not transmit.
