@@ -370,7 +370,7 @@ class SmokeInstrumentation : Instrumentation() {
                 find(viewRoot()){it.tag=="net:tab:0"}!!.performClick();check(shown("net:scan")==true)}
             click("nav:Acasă")
             click("status:ha2")
-            runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="● Locația 2"}!=null){"HA shortcut selected wrong location"}}
+            runOnMainSync{check(HaSession.slot==1&&find(viewRoot()){it.tag=="ha:slot:1"}?.isSelected==true&&find(viewRoot()){it.tag=="ha:slot:0"}?.isSelected==false&&find(viewRoot()){it is TextView&&it !is android.widget.Button&&it.text.toString()=="Locația 2"}!=null){"HA shortcut selected wrong location"}}
             click("nav:Acasă")
             for(id in listOf("wifi","ip","lan","ha1","aprs","sdr","tcp","usb","inventory")){
                 click("status:$id");click("nav:Acasă")
@@ -743,7 +743,7 @@ class SmokeInstrumentation : Instrumentation() {
                 Thread{runCatching{while(true)server.accept().use{x->val r=x.getInputStream().bufferedReader();while(!r.readLine().isNullOrEmpty())Unit;gate.await(10,java.util.concurrent.TimeUnit.SECONDS)
                     val b="""[{"entity_id":"sensor.proba","state":"21","attributes":{"friendly_name":"Senzor probă","unit_of_measurement":"°C"}},{"entity_id":"sun.sun","state":"up","attributes":{}}]""".toByteArray()
                     x.getOutputStream().apply{write("HTTP/1.1 200 OK\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray());write(b);flush()}}}}.apply{isDaemon=true}.start()
-                try{click("nav:Acasă");click("module:Home Assistant");val base="http://127.0.0.1:${server.localPort}"
+                try{runOnMainSync{HaSession.slot=0};click("nav:Acasă");click("module:Home Assistant");val base="http://127.0.0.1:${server.localPort}"
                     runOnMainSync{(find(viewRoot()){it.tag=="ha:url"} as android.widget.EditText).setText(base);(find(viewRoot()){it.tag=="ha:token"} as android.widget.EditText).setText("proba");check(HaSession.read(0,base))}
                     click("nav:Acasă");gate.countDown();waitFor("Home Assistant did not answer on another page"){HaSession.sites[0].data?.length()==2}
                     click("module:Home Assistant");fun count()=run{var n=0;runOnMainSync{n=(find(viewRoot()){it.tag=="ha:list"} as android.view.ViewGroup).let{l->(0 until l.childCount).count{l.getChildAt(it) is CardLayout}}};n}
