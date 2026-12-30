@@ -25,10 +25,11 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
     private var sock:Socket?=null
     private var slot=fixedSlot?:0
     private val watch get()=RigWatch.slots[slot]
+    private val hands=android.os.Handler(android.os.Looper.getMainLooper())
     private var pending:(()->Unit)?=null
     private val action get()=a.packageName+".RIG_USB$slot"
     private var receiver:BroadcastReceiver?=null
-    fun close(){active=false;watch.changed=null;pending=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
+    fun close(){active=false;hands.removeCallbacksAndMessages(null);RigWatch.slots.forEach{if(it===watch)it.release()};watch.changed=null;pending=null;receiver?.let{runCatching{a.unregisterReceiver(it)}};receiver=null;runCatching{sock?.close()};pool.shutdownNow();SoundSession.leave(this)}
     private fun cable()=SoundSession.play(a,SoundSession.Sound(SoundSession.CABLE,title,"Stații la distanță",true))
     fun permissionResult(code:Int){if(active&&code==7950+slot){if(RigVoice.allowed(a))cable() else Notice.makeText(a,"Fără permisiunea pentru microfon nu pot asculta placa de sunet a stației",Notice.LENGTH_LONG).show()}}
     private fun stopAudio(){if(mine()&&SoundSession.active)SoundSession.stop()}
@@ -39,6 +40,7 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(selector,radio)
         val look=ui.card(root,"Starea stației")
         val change=ui.card(root,"Schimbă frecvența și modul")
+        val air=ui.card(root,"Emisie (PTT)")
         val c=ui.card(root,"Control CAT prin Hamlib")
         val host=EditText(a).apply{hint="IP / hostname Tailscale sau LAN";setSingleLine()}
         val port=EditText(a).apply{hint="Port rigctld";inputType=2;setSingleLine()}
@@ -48,7 +50,7 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         val status=ui.text("Neconectat");ui.put(c,status)
         fun save(){prefs.edit().putString("rigHost$slot",host.text.toString()).putString("rigPort$slot",port.text.toString()).putString("rigAudio$slot",audioUrl.text.toString()).apply()}
         fun load(){host.setText(prefs.getString("rigHost$slot",""));port.setText(prefs.getString("rigPort$slot","4532"));audioUrl.setText(prefs.getString("rigAudio$slot",""))}
-        load();val showWatch=stateCard(look,change,host,port){save()}
+        load();val showWatch=stateCard(look,change,air,host,port){save()}
         if(fixedSlot==null)radio.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
             override fun onItemSelected(parent:android.widget.AdapterView<*>?,v:android.view.View?,p:Int,id:Long){if(p!=slot){save();stopAudio();watch.changed=null;slot=p;load();status.text="Neconectat";showWatch()}}
@@ -80,7 +82,7 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(c,ui.button("Aplică modul"){request("M "+mode.selectedItem.toString()+" 0") {}})
         ui.put(c,ui.button("Citește S-meter"){request("l STRENGTH") {}})
         ui.put(c,ui.button("Citește SWR (dacă rigctld suportă)"){request("l SWR"){}})
-        ui.put(c,ui.text("Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. TX/PTT neactivat în această versiune.",12f))
+        ui.put(c,ui.text("Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. Butoanele de aici nu pornesc emisia.",12f))
         val audio=ui.card(root,"Audio RX")
         ui.put(audio,audioUrl);val heard=ui.text("",14f,true);ui.put(audio,heard)
         fun show(){heard.text=if(mine())SoundSession.why.ifEmpty{SoundSession.stage.text} else "Oprit"}
@@ -96,7 +98,7 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(audio,ui.text("Prin cablu, stația sau interfața ei trebuie să aibă placă de sunet USB. Android tratează placa drept microfon, de aceea cere permisiunea; sunetul nu este înregistrat. Oprește VOX pe stație: alte sunete ale telefonului pot ajunge în ea.",12f))
     }
     /** What the station reports, about twice a second. Returns the redraw for a changed slot. */
-    private fun stateCard(card:LinearLayout,change:LinearLayout,host:EditText,port:EditText,save:()->Unit):()->Unit{
+    private fun stateCard(card:LinearLayout,change:LinearLayout,air:LinearLayout,host:EditText,port:EditText,save:()->Unit):()->Unit{
         val hz=ui.text("",30f,true,raw=true).apply{tag="rig:hz:$slot"};val mode=ui.text("",16f,true).apply{tag="rig:mode:$slot"}
         val meter=ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal).apply{max=100};val signal=ui.text("",14f)
         val state=ui.text("",14f).apply{tag="rig:state:$slot"}
@@ -125,7 +127,7 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
                 UsbAccess.request(a,m,d,7940+slot,action)}
             if(all.size==1)take(all[0]) else TrDialog(a).setTitle("Care este stația?").setItems(all.map{"${it.productName?:"USB"} (%04X:%04X)".format(it.vendorId,it.productId)}.toTypedArray()){_,i->if(active)take(all[i])}.show()}
         val go=ui.button("Urmărește starea",ButtonKind.PRIMARY){start()}.apply{tag="rig:start:$slot"};val stop=ui.button("Oprește urmărirea"){watch.stop()}.apply{tag="rig:stop:$slot"};ui.put(card,go);ui.put(card,stop)
-        ui.put(card,ui.text("Aici aplicația numai întreabă stația; nu pornește emisia. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.",12f))
+        ui.put(card,ui.text("Aici aplicația numai întreabă stația. Nivelul este cel arătat de stație, nu o măsurătoare. Neverificat pe stații reale.",12f))
         val allow=TrCheck(a).apply{text="Permit schimbarea frecvenței și a modului, pentru această legătură";minHeight=ui.dp(48);tag="rig:allow:$slot"};ui.put(change,allow)
         val want=EditText(a).apply{hint="Frecvență MHz";inputType=8194;setSingleLine();tag="rig:want:$slot"};ui.put(change,want)
         val wantMode=Spinner(a).apply{tag="rig:wantmode:$slot"};ui.put(change,wantMode);var offered=emptyList<String>()
@@ -136,8 +138,24 @@ class RemoteRadioPanel(private val a:Activity,private val root:LinearLayout,priv
         ui.put(change,ui.text("Pas",12f));ui.put(change,step);val moves=listOf(ui.button("− Pas"){move(false)}.apply{tag="rig:down:$slot"},ui.button("+ Pas"){move(true)}.apply{tag="rig:up:$slot"});ui.rows(change,moves,2)
         val answer=ui.text("",14f,true).apply{tag="rig:answer:$slot"};ui.put(change,answer)
         ui.put(change,ui.text("Stația primește comanda o singură dată, apoi aplicația îi recitește starea. Nimic nu se schimbă cât timp stația emite. Aplicația nu verifică dacă ai voie să emiți pe frecvența aleasă.",12f))
-        var drawing=false;allow.setOnCheckedChangeListener{_,on->if(!drawing)watch.allow(on)}
-        fun draw(){val w=watch;val s=w.now;drawing=true;allow.isEnabled=w.live;allow.isChecked=w.allowed;drawing=false;(listOf(want,wantMode,send,step)+moves).forEach{it.isEnabled=w.allowed&&s!=null}
+        val alarm=ui.text("",17f,true).apply{tag="rig:alarm:$slot";setTextColor(android.graphics.Color.rgb(255,90,90))};ui.put(air,alarm)
+        val seen=ui.button("Am văzut că stația nu mai emite"){watch.dismiss()}.apply{tag="rig:dismiss:$slot"};ui.put(air,seen)
+        val allowAir=TrCheck(a).apply{text="Permit emisia, pentru această legătură";minHeight=ui.dp(48);tag="rig:allowair:$slot"};ui.put(air,allowAir)
+        val ptt=ui.button("Ține apăsat pentru emisie",ButtonKind.DANGER){}.apply{tag="rig:ptt:$slot";minHeight=ui.dp(84)};ui.put(air,ptt)
+        // The button counts as held only while this window has the focus.
+        val held=object:Runnable{override fun run(){if(!active||!ptt.isPressed||!ptt.isAttachedToWindow||!ptt.hasWindowFocus()){ptt.isPressed=false;watch.release();return};watch.hold();hands.postDelayed(this,200)}}
+        @android.annotation.SuppressLint("ClickableViewAccessibility") val touch=View.OnTouchListener{v,e->when(e.actionMasked){
+            android.view.MotionEvent.ACTION_DOWN->if(v.isEnabled){v.parent?.requestDisallowInterceptTouchEvent(true);v.isPressed=true;watch.press();hands.removeCallbacks(held);hands.post(held)}
+            android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL->{v.isPressed=false;hands.removeCallbacks(held);watch.release()}};true}
+        ptt.setOnTouchListener(touch)
+        val airState=ui.text("",15f,true).apply{tag="rig:air:$slot"};ui.put(air,airState)
+        ui.put(air,ui.text("Vocea vine din microfonul stației. Emisia ține cât apeși, cel mult 3 minute, și se oprește când pleci din pagină. Dacă legătura cade în timpul emisiei, aplicația nu mai poate opri stația: activează limita de timp (TOT) din meniul ei, dacă o are, și rămâi lângă ea. Neverificat pe stații reale.",12f))
+        var drawing=false
+        allowAir.setOnCheckedChangeListener{_,on->if(!drawing){if(!on)watch.allowAir(false) else {drawing=true;allowAir.isChecked=false;drawing=false
+            TrDialog(a).setTitle("Permiți emisia?").setMessage("Butonul va pune stația pe emisie pe frecvența și cu puterea setate în ea. Verifică antena sau sarcina artificială, frecvența și dreptul tău de a emite acolo.").setNegativeButton("Renunță",null).setPositiveButton("Permit emisia"){_,_->if(active)watch.allowAir(true)}.show()}}}
+        allow.setOnCheckedChangeListener{_,on->if(!drawing)watch.allow(on)}
+        fun draw(){val w=watch;val s=w.now;drawing=true;allow.isEnabled=w.live;allow.isChecked=w.allowed;allowAir.isEnabled=w.live;allowAir.isChecked=w.airAllowed;drawing=false;ptt.isEnabled=w.airAllowed&&(s!=null||w.onAir)&&w.alarm.isEmpty();ptt.alpha=if(ptt.isEnabled)1f else .4f;airState.text=if(w.onAir)"EMISIE" else w.airText;alarm.text=w.alarm;val bad=if(w.alarm.isEmpty())View.GONE else View.VISIBLE;alarm.visibility=bad;seen.visibility=bad
+            (listOf(want,wantMode,send,step)+moves).forEach{it.isEnabled=w.allowed&&s!=null;it.alpha=if(it.isEnabled)1f else .4f}
             if(w.modes!=offered){offered=w.modes;wantMode.adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("Modul rămâne neschimbat")+offered)};answer.text=w.answer;hz.text=s?.let{RigState.mhz(it.hz)}?:"—";mode.text=s?.let{it.mode+when(it.sending){true->" • EMISIE";false->" • recepție";else->""}}.orEmpty()
             meter.progress=s?.bar?:0;meter.visibility=if(s?.bar!=null)View.VISIBLE else View.GONE
             signal.text=when{s==null->"";s.swr!=null->"SWR %.1f".format(java.util.Locale.ROOT,s.swr);s.swrNeedle!=null->"SWR: acul la ${s.swrNeedle}% din scală";s.db!=null->"Semnal ${s.signal}";s.needle!=null->"Semnal: acul la ${s.needle}% din scală";else->"Stația nu raportează semnalul"}
