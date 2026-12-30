@@ -1169,7 +1169,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Starea stației numai prin citire, două sesiuni independente (Yaesu și Xiegu), prin rigctld sau USB direct, cu reconectare și în lista conexiunilor. Teste JVM cu stații simulate și probă pe emulator prin rețea.
 - [ ] Probă fizică: FT-857 pe cablu CAT, X6100 pe USB (care port serial are CAT), G90 (adresa CI-V), rigctld pe PC sau Raspberry Pi. Pașii sunt în [docs/RIG-STATE-075.md](docs/RIG-STATE-075.md).
 - [ ] Verificarea octeților de stare FT-857 și a comenzilor FT-991A în manualele Yaesu; acum se bazează pe Hamlib și flrig.
-- [ ] Comenzi care schimbă frecvența și modul, cu recitire după fiecare; audio; Doppler; PTT la urmă, cu confirmare și oprire automată; server opțional.
+- [x] Schimbarea frecvenței și a modului, cu acord pentru fiecare legătură, trimitere unică și recitire. Teste JVM cu stații simulate și probă pe emulator.
+- [ ] Probă fizică a schimbării frecvenței și a modului pe fiecare stație.
+- [ ] Audio; Doppler; PTT la urmă, cu confirmare și oprire automată; server opțional.
 
 ### Versiunea 0.74.0, build 80 — spațiu de lucru DeX
 - [ ] Instalare semnată peste 0.73.0 și toate [probele fizice](docs/PROBE-074.md).
