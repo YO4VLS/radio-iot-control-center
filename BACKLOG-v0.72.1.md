@@ -1170,7 +1170,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă fizică: SDR și emisie pe același HackRF, APRS și MeshCore, disc USB în timpul unei verificări.
 - [x] Manager comun: o singură listă pentru SDR, APRS, mesh, MQTT, DX Cluster, CAT, VARA, SSH, serial și TCP, cu oprire și, unde nu poate porni emisia, reconectare din același loc. Teste JVM.
 - [ ] Probă fizică a listei: oprire și reconectare pentru SDR, nod mesh prin Bluetooth, MQTT și stație CAT.
-- [ ] Player persistent accesibil din toate modulele.
+- [x] Player SDR accesibil din toate modulele: bară cu sunet, oprire și revenire la receptor. Teste JVM.
+- [ ] Player comun și pentru fluxul audio din „Radio la distanță” și pentru înregistrări; acum se opresc la ieșirea din pagină.
 - [ ] Păstrarea formularelor și selecțiilor la rotire; tranziție telefon, tabletă, Fold, DeX.
 - [ ] Separarea sesiunilor hardware de interfață și micșorarea MainActivity.kt.
 

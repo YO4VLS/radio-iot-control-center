@@ -247,6 +247,10 @@ class SmokeInstrumentation : Instrumentation() {
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
             check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
+            // The player bar follows the receiver on another page: sound on and off, the reception goes on.
+            fun bar(t:String)=find(a.window.decorView){it.tag==t}
+            until{bar("player:bar")?.isShown==true};runOnMainSync{bar("player:sound")!!.performClick()};until{SdrPlayback.snapshot.playing}
+            runOnMainSync{bar("player:sound")!!.performClick()};until{!SdrPlayback.snapshot.playing};check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Player bar stopped SDR"}
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 runOnMainSync { checkNotNull(find(a.window.decorView) { it.tag == "action:exit" }).performClick() }
                 waitForIdleSync()
@@ -260,8 +264,8 @@ class SmokeInstrumentation : Instrumentation() {
             Thread.sleep(800)
             val old=SdrPlayback.snapshot.frame
             until{SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id&&SdrPlayback.snapshot.frame!==old}
-            runOnMainSync{SdrPlayback.stop(a)}
-            until{!SdrPlayback.snapshot.active}
+            runOnMainSync{bar("player:stop")!!.performClick()}
+            until{!SdrPlayback.snapshot.active&&bar("player:bar")?.isShown!=true}
         }finally{runOnMainSync{SdrPlayback.stop(a)};server.close()}
     }
     override fun onStart() {
