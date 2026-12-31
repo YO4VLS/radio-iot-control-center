@@ -334,7 +334,7 @@ class MainActivity : Activity() {
     }
     override fun onCreate(savedInstanceState:Bundle?) {
         runCatching{AppTheme.apply(this)}
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState);Mirror.main=this
         savedInstanceState?.getString("resources.export")?.let { resourcePanel.pending = it }
         AppLog.deviceHeader(this);AppLog.event(this,"USB","la pornire: ${LogTrail.usb(this)}")
         SatAlerts.refresh(this);runCatching{Station.migrate(this)};runCatching{UsbHistory.rename(this)};runCatching{WeatherUpdates.keep(this)}
@@ -481,6 +481,7 @@ class MainActivity : Activity() {
         // Signed out with the application, but not when Android closes the window while the browser asks for the sign-in.
         if(isFinishing)HaSession.clear()
         worker.shutdownNow()
+        if(Mirror.main===this)Mirror.main=null
         super.onDestroy()
     }
     @Deprecated("Back navigation")

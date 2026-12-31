@@ -55,6 +55,13 @@ class ThemeSettingsPanel(private val a: Activity, private val root: LinearLayout
             " Fereastră ${a.resources.configuration.screenWidthDp} × ${a.resources.configuration.screenHeightDp} dp.", 13f))
         ui.put(dex, ui.text("Cardurile se așază pe 2–3 coloane când au loc, iar meniul lateral se poate restrânge.\n\nF1 arată tastele și le poți schimba. Un fișier tras din altă fereastră se deschide după ce confirmi.", 13f))
 
+        val both = ui.card(root, "Telefon și monitor, împreună")
+        ui.put(both, ui.text("Aplicația rămâne pe telefon și apare în același timp pe monitor. Ce faci pe un ecran se vede și pe celălalt, iar conexiunile rămân unice.", 14f), 6)
+        val says = ui.text(if (!Mirror.supported) "Este nevoie de Android 14 sau mai nou." else if (Mirror.open) "Este pornit acum." else "", 13.5f).apply { tag = "mirror:says" }
+        ui.put(both, ui.button(if (Mirror.open) "Închide pe monitor" else "Arată și pe monitor", ButtonKind.PRIMARY) { if (Mirror.open) { Mirror.stop(); says.text = "Închis pe monitor." } else says.text = Mirror.start(a) ?: "S-a cerut deschiderea pe monitor." }.apply { tag = "mirror:start"; isEnabled = Mirror.supported }, 4); ui.put(both, says, 4)
+        ui.put(both, TrCheck(a).apply { text = "Iconiță separată, pentru desktopul DeX"; tag = "mirror:icon"; minHeight = ui.dp(48); isChecked = Mirror.hasIcon(a); setOnCheckedChangeListener { _, v -> Mirror.setIcon(a, v) } }, 0)
+        ui.put(both, ui.text("Pe monitor apare aranjarea de telefon, într-o fereastră care se poate mări. Scrii cu tastatura fizică. Ecranul telefonului rămâne aprins cât timp fereastra de pe monitor este deschisă. Butonul PTT ținut apăsat se folosește numai de pe telefon.", 13f), 0)
+
         val shape = ui.card(root, "Aranjarea paginilor")
         ui.put(shape, ui.text(if (AppTheme.desktop) "Se aplică pe monitor. Telefonul are propria alegere." else "Se aplică pe telefon și pe tabletă. Monitorul are propria alegere, reglabilă din DeX.", 13f))
         LayoutChoice.entries.forEach { x -> option(shape, "layout:${x.id}", x.label, x.detail, x == AppTheme.layout, emptyList()) { save { putString(AppTheme.layoutKey(AppTheme.desktop), x.id) } } }

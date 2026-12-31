@@ -22,6 +22,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR: după o notificare sau un apel, sunetul revine singur. La o notificare scurtă Android coboară volumul în loc să oprească sunetul. Dacă alt player preia sunetul, SDR rămâne oprit.
 - SDR: butonul pasului este sub frecvență. Pasul automat urmează banda, iar cel ales se ține minte pentru fiecare bandă. Unde medii: 9 kHz.
 - DeX: cu tastatură fizică, cea de pe ecran nu se mai deschide peste pagină. Opțiune în Setări → Accesibilitate.
+- DeX și monitoare: aplicația poate fi deschisă deodată pe telefon și pe monitor. Fereastra de pe monitor arată pagina de pe telefon și trimite înapoi atingerile, mouse-ul și tastele. Cere Android 14. Neverificat pe DeX real. [Detalii](docs/TWO-SCREENS-076.md)
 - SDR: pagină nouă „Nave și avioane”, cu hartă, listă și fișă pentru fiecare: nume, fel, viteză, drum, destinație, altitudine, urcare, cod transponder, alarme și canalul pe care s-a auzit. Ambele canale AIS se primesc deodată. Pozițiile ADS-B sunt acum calculate. Neverificat încă cu semnale reale. [Detalii](docs/SHIPS-PLANES-076.md)
 - SDR → Primite: navele, avioanele și pachetele APRS sunt scrise în cuvinte, cu butoane spre hartă. Un cod necunoscut de telecomandă sau senzor este numit ca atare.
 - APRS: pagină nouă „Istoricul propagării”: cea mai mare distanță pe zi, distanța obișnuită după oră și legăturile neobișnuit de lungi, cu anunț opțional.

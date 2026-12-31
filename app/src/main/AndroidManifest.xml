@@ -54,5 +54,12 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
                     <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="${applicationId}" android:host="ha-auth"/></intent-filter>
         </activity>
+        <!-- The same application on a second screen: a live picture that sends touches and keys back. -->
+        <activity android:name=".MirrorActivity" android:label="Radio &amp; IoT • al doilea ecran" android:exported="false" android:launchMode="singleTask" android:taskAffinity="${applicationId}.mirror" android:resizeableActivity="true" android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|screenLayout|density|uiMode|navigation|keyboard">
+            <layout android:defaultWidth="460dp" android:defaultHeight="900dp" android:gravity="center" android:minWidth="280dp" android:minHeight="400dp"/>
+        </activity>
+        <activity-alias android:name="ro.radioiot.control.MirrorIcon" android:targetActivity=".MirrorActivity" android:label="Radio &amp; IoT • al doilea ecran" android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
     </application>
 </manifest>

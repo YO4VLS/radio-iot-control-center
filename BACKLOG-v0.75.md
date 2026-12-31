@@ -1181,7 +1181,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Decodoare SDR explicate: AIS, APRS, ADS-B și senzori cu toate câmpurile și canalul, buton spre hartă, hartă cu nave și hartă cu avioane. Cod și teste cu mesaje publice; vezi [detalii](docs/SHIPS-PLANES-076.md).
 - [ ] Probă reală AIS (ambele canale) și ADS-B: comparație cu o hartă publică pentru aceeași navă și același avion.
 - [ ] AIS: tipurile 6, 8, 15–17, 20, 22, 23, 25, 26 rămân numai cu antet; ADS-B: altitudine Gillham și înălțime GNSS neinterpretate.
-- [ ] DeX: aplicația deschisă simultan pe telefon și pe monitor, cu aceleași sesiuni și aceeași pagină în ambele.
+- [x] DeX: aplicația deschisă simultan pe telefon și pe monitor, cu aceleași sesiuni și aceeași pagină în ambele. Oglindă comandată, vezi [detalii](docs/TWO-SCREENS-076.md).
+- [ ] Probă pe DeX real: deschidere din Setări, din iconiță, scris cu tastatura fizică, consum.
+- [ ] Pe monitor: aranjare de desktop proprie, cu telefonul separat (cere pagini care pot fi deschise de două ori fără conexiuni sau confirmări duble).
 - [ ] APRS: hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.

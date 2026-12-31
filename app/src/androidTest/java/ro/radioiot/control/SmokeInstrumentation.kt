@@ -1027,6 +1027,7 @@ class SmokeInstrumentation : Instrumentation() {
                 val back=find(viewRoot()){it.tag=="action:back"};if(back!=null){click("nav:Acasă");click("module:Meteo");click("action:back");runOnMainSync{check(find(viewRoot()){it.tag=="module:Meteo"}!=null){"Back does not return Home"}};click("action:forward");runOnMainSync{check(find(viewRoot()){it.tag=="module:Meteo"}==null){"Forward does not return to the page"};assertHealthy()}}
             }finally{runOnMainSync{langPrefs.edit().putString(Tr.PREF,"ro").commit();Tr.apply(a)}}
             click("nav:Acasă");click("nav:Setări");runOnMainSync{check(shows("Indicativul meu")){"Romanian does not come back"}};click("nav:Acasă")
+            testSecondScreen(a)
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
             report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 38 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
@@ -1037,6 +1038,34 @@ class SmokeInstrumentation : Instrumentation() {
         } finally {
             activity?.let{a->runCatching{runOnMainSync{a.finish()}}}
         }
+    }
+    /** The same window on a simulated monitor: its picture arrives, and a touch and a key there act here. */
+    private fun testSecondScreen(a:android.app.Activity){
+        fun shell(s:String)=uiAutomation.executeShellCommand(s).use{String(android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes())}
+        fun wait(what:String,ok:()->Boolean){val end=android.os.SystemClock.uptimeMillis()+40_000;while(android.os.SystemClock.uptimeMillis()<end){var r=false;runOnMainSync{r=ok()};if(r)return;Thread.sleep(150)};error("Second screen: $what")}
+        fun find(v:View,ok:(View)->Boolean):View?=if(ok(v))v else (v as? ViewGroup)?.let{g->(0 until g.childCount).firstNotNullOfOrNull{find(g.getChildAt(it),ok)}}
+        val displays=a.getSystemService(android.hardware.display.DisplayManager::class.java);val before=shell("settings get global overlay_display_devices").trim()
+        try{
+            shell("settings put global overlay_display_devices 720x1280/240");wait("no simulated monitor"){displays.displays.size>1}
+            var said:String?=null;runOnMainSync{said=Mirror.start(a)};check(said==null){"Second screen refused: $said"}
+            wait("window did not open"){Mirror.open&&Mirror.second.get()?.let{Mirror.display(it)!=Mirror.display(a)}==true}
+            val w=Mirror.second.get()!!;var picture:MirrorView?=null;wait("no picture"){picture=find(w.window.decorView){it is MirrorView} as? MirrorView;picture?.live==true}
+            // Really copied: the picture has more than the black ground.
+            fun colours():Int{val v=picture!!;val b=android.graphics.Bitmap.createBitmap(v.width.coerceAtLeast(1),v.height.coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888);v.draw(android.graphics.Canvas(b));val s=HashSet<Int>();for(y in 0 until b.height step 7)for(x in 0 until b.width step 7)s+=b.getPixel(x,y);return s.size}
+            wait("the picture is empty"){colours()>8}
+            // A touch in the middle of a button here, given at its place in the picture there.
+            val box=android.widget.LinearLayout(a).apply{orientation=android.widget.LinearLayout.VERTICAL};var taps=0;val field=android.widget.EditText(a);val press=android.widget.Button(a).apply{text="TEST";setOnClickListener{taps++}};box.addView(press,android.widget.LinearLayout.LayoutParams(-1,200));box.addView(field)
+            var dialog:android.app.Dialog?=null;runOnMainSync{dialog=android.app.AlertDialog.Builder(a).setView(box).show()}
+            wait("dialog is not laid out"){press.isLaidOut&&press.width>0};Thread.sleep(700)
+            runOnMainSync{val v=picture!!;val d=a.window.decorView;val f=MirrorFit(v.width,v.height,d.width,d.height);val p=IntArray(2);press.getLocationOnScreen(p);val o=IntArray(2);d.getLocationOnScreen(o)
+                val x=f.left+(p[0]-o[0]+press.width/2f)*f.scale;val y=f.top+(p[1]-o[1]+press.height/2f)*f.scale;val t=android.os.SystemClock.uptimeMillis()
+                for((k,what) in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP).withIndex()){val e=android.view.MotionEvent.obtain(t,t+k*60,what,x,y,0);e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN;v.dispatchTouchEvent(e);e.recycle()}}
+            wait("a touch did not arrive"){taps==1}
+            runOnMainSync{field.requestFocus();val t=android.os.SystemClock.uptimeMillis();for(what in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))w.dispatchKeyEvent(android.view.KeyEvent(t,t,what,android.view.KeyEvent.KEYCODE_7,0))}
+            wait("a key did not arrive"){field.text.toString()=="7"}
+            runOnMainSync{w.onBackPressed()};wait("back did not close the dialog"){dialog?.isShowing==false}
+            runOnMainSync{check(!a.isFinishing){"Back closed the application"};Mirror.stop()};wait("window did not close"){!Mirror.open}
+        }finally{shell(if(before=="null"||before.isEmpty())"settings delete global overlay_display_devices" else "settings put global overlay_display_devices $before");Thread.sleep(500)}
     }
     /** AAC in an MP4 container made on the device, to prove that import is not limited to WAV. */
     private fun encodeM4a(pcm:ShortArray,out:java.io.File){
