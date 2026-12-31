@@ -4659,3 +4659,19 @@ Stația nu are memorii folosite.	The station has no memories in use.
 Memorii din {}	Memories from {}
 {} canale nu au putut fi citite:	{} channels could not be read:
 {} linii nu au putut fi citite:	{} lines could not be read:
+Adaugă repetoare	Add repeaters
+{} repetoare adăugate în plan	{} repeaters added to the plan
+După autorizație	As authorised
+{} alese din {}	{} chosen of {}
+Numai repetoare FM din lista ANCOM din {}. Majoritatea tonurilor lipsesc din listă; fără ton, un repetor care îl cere nu se deschide.	Only FM repeaters from the ANCOM list of {}. Most tones are missing from the list; without its tone, a repeater that needs one does not open.
+Caută indicativ, localitate sau frecvență	Search call sign, town or frequency
+Toată țara	Whole country
+Și cele cu autorizația expirată în listă	Also those whose authorisation has expired in the list
+Nu știu unde ești, deci apar toate. Completează „Locatorul meu” ca să le vezi pe cele apropiate.	Your position is unknown, so all are shown. Fill in “My locator” to see the nearby ones.
+Distanță	Distance
+Bandă	Band
+Alege toate	Choose all
+Niciunul	None
+deja în plan	already in the plan
+intrarea și ieșirea par inversate	input and output seem swapped
+tonul nu este în listă	the tone is not in the list
