@@ -212,6 +212,8 @@ class MainActivity : Activity() {
     private var sdrPace=80L;private var sdrTick=0
     private var sdrDevices:(()->Unit)?=null
     private var sdrSync:(()->Unit)?=null
+    private var typing=false
+    private var sdrStepSays:(()->Unit)?=null
     private var sdrBar:SdrLevelBar?=null
     private var soundButton:LinearLayout?=null;private var soundIcon:ModuleIcon?=null
     private fun refreshSdr(){
@@ -439,7 +441,7 @@ class MainActivity : Activity() {
         safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
         safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
-        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
+        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrStepSays=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
         safeClose("Consolă TCP"){tcpPanel?.close()};tcpPanel=null
     }
     override fun onResume() {
@@ -746,7 +748,7 @@ class MainActivity : Activity() {
             (listOf(navItem("Acasă","home",screen=="Acasă",false,"Acasă"))+groups.map{g->navItem(g.name,g.icon,currentGroup()==g,false,groupPage(g))}).let{if(AppTheme.leftHand)it.reversed() else it}.forEach{nav.addView(it,LinearLayout.LayoutParams(0,-2,1f))}
             frame.addView(nav,LinearLayout.LayoutParams(-1,-2))
         }
-        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);root.requestApplyInsets()
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f));Tr.dress(root);setContentView(root);if(!typing){typing=true;TypeRule.watch(window.decorView)};root.requestApplyInsets()
     }
     private fun drawShell(keep:Boolean=false) {
         if(!wide)full=false;if(full!=barsHidden){barsHidden=full;systemBars(full)}
@@ -1358,6 +1360,7 @@ class MainActivity : Activity() {
     private fun showFrequency(hz:Long){
         sdrShown=hz;val s=SdrTuning.display(hz)
         sdrDisplay?.let{if(it.text.toString()!=s){it.text=s;it.contentDescription="Frecvență ${SdrTuning.mhz(hz)} MHz. Apasă pentru introducere."}}
+        sdrStepSays?.invoke()
     }
     private fun askFrequency(){
         val field=edit("MHz, de exemplu 145.500",SdrTuning.mhz(sdrShown).trimEnd('0').trimEnd('.')).apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;selectAll()}
@@ -1374,7 +1377,8 @@ class MainActivity : Activity() {
         val here=if(SdrPlayback.snapshot.active)SdrPlayback.tuned else SdrTuning.parse(sdrFrequency)?:439075000L
         sdrShown=here;sdrBand=SdrBands.at(here)?.name;lastSdrId=-1
         val steps=SdrTuning.steps
-        fun step()=prefs.getInt("sdrStep",0).takeIf{it in steps}?:SdrBands.at(sdrShown)?.takeIf{it.mode==rxMode}?.step?:SdrTuning.defaultStep(rxMode)
+        fun chosenStep()=prefs.getInt("sdrStep:"+SdrTuning.stepKey(sdrShown,rxMode),0).takeIf{it in steps}
+        fun step()=SdrTuning.step(sdrShown,rxMode){prefs.getInt("sdrStep:$it",0)}
         val view=SdrSpectrumView(this);sdrView=view;view.reset(here,rates[sdrRate],"");view.mode=rxMode;view.hint="Apasă ▶ Pornește"
 
         // The graph takes all the space that is not needed by the controls; the page itself no longer scrolls.
@@ -1407,6 +1411,14 @@ class MainActivity : Activity() {
         dial.addView(center,LinearLayout.LayoutParams(0,-2,1f))
         dial.addView(stepper("+",true,"Crește frecvența cu un pas. Ține apăsat pentru mers continuu.","sdr:up"),LinearLayout.LayoutParams(dp(58),dp(56)))
         put(panel,dial,2)
+        // The step of − and +, next to them: it follows the band until another one is chosen for that band.
+        val stepChip=ui.chip(""){
+            val key=SdrTuning.stepKey(sdrShown,rxMode);val auto=SdrTuning.autoStep(sdrShown,rxMode)
+            TrDialog(this).setTitle("Pasul butoanelor − și +").setSingleChoiceItems((listOf("Automat: ${SdrTuning.stepLabel(auto)}")+steps.map{SdrTuning.stepLabel(it)}).toTypedArray(),steps.indexOf(chosenStep()?:0)+1){d,i->
+                prefs.edit().apply{if(i==0)remove("sdrStep:$key") else putInt("sdrStep:$key",steps[i-1])}.apply();sdrStepSays?.invoke();d.dismiss()}.setNegativeButton("Renunță",null).show()
+        }.apply{tag="sdr:step"}
+        sdrStepSays={val s="Pas ${SdrTuning.stepLabel(step())}"+(if(chosenStep()==null)" • automat" else " • ales")+(SdrBands.at(sdrShown)?.let{" • ${it.name}"}?:"");if(stepChip.text.toString()!=s)stepChip.text=s}
+        put(panel,stepChip,2)
 
         val modeChips=linkedMapOf<RxMode,Button>();lateinit var modeButton:Button
         fun setMode(m:RxMode){
@@ -1515,8 +1527,6 @@ class MainActivity : Activity() {
         val explain=text("",12f,muted);put(kindOf,explain,4)
         put(kindOf,TrCheck(this).apply{text="Alege singur modul potrivit benzii";tag="sdr:auto";isChecked=prefs.getBoolean("sdrAuto",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("sdrAuto",v).apply()}},2)
         val tone=ui.foldCard(tabs[1],"Acord și ton","sdr:tone")
-        val stepNames=listOf("Automat, după bandă")+steps.map{SdrTuning.stepLabel(it)}
-        ui.labeled(tone,"Pasul butoanelor − și +",PanelForm(this,ui).spinner(stepNames,steps.indexOf(prefs.getInt("sdrStep",0))+1){i->if(i==0)prefs.edit().remove("sdrStep").apply() else prefs.edit().putInt("sdrStep",steps[i-1]).apply()}.apply{tag="sdr:step"})
         put(tone,TrCheck(this).apply{text="La atingerea graficului, potrivește pe canal";isChecked=snapWfm;setOnCheckedChangeListener{_,v->snapWfm=v;prefs.edit().putBoolean("sdrSnapWfm",v).apply()}})
         val tones=listOf("Orice emisie")+TxSignals.ctcss.map{"%.1f Hz".format(Locale.US,it)}
         SdrPlayback.toneFilter=prefs.getFloat("sdrTone",0f).toDouble().let{v->TxSignals.ctcss.firstOrNull{kotlin.math.abs(it-v)<.05}}
@@ -1668,6 +1678,7 @@ class MainActivity : Activity() {
         put(tabs[4],text("Nivelurile sunt relative (dBFS), nu dBm calibrați. WFM este mono. Fără voce digitală DMR, C4FM sau DAB. La HackRF, linia fixă din mijlocul benzii este ascunsă pe grafic.",12f,muted))
 
         sdrSync={
+            sdrStepSays?.invoke()
             bandChips.forEach{(b,v)->ui.mark(v,SdrBands.at(sdrShown)?.name==b.name)};if(fallBar.progress!=(view.fall*100).toInt())fallBar.progress=(view.fall*100).toInt()
             modeChips.forEach{(k,b)->ui.mark(b,k==rxMode)};modeButton.text=SdrBands.modeName(rxMode);explain.text=SdrBands.explain(rxMode);checks.forEach{(b,get)->b.isChecked=get()}
             if(livePicker.selectedItemPosition!=liveMode.ordinal)livePicker.setSelection(liveMode.ordinal);if(rate.selectedItemPosition!=sdrRate)rate.setSelection(sdrRate)

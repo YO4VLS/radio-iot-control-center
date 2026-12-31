@@ -1176,6 +1176,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă fizică: două antene alternate, cel puțin 20 de emisii, într-o zonă cu iGate.
 - [x] APRS: istoricul propagării pe zile și ore, normalul locului și anunț la legături neobișnuit de lungi. Suite JVM și probă pe emulator.
 - [ ] Probă fizică: două săptămâni de recepție, apoi verificarea pragului de „neobișnuit” pe date reale.
+- [x] SDR: buton de pas sub frecvență, automat după bandă; sunetul revine după notificare sau apel; DeX: tastatură fizică fără cea de pe ecran (cererea proprietarului). Suite JVM.
+- [ ] Probă fizică: notificare și apel cu SDR pornit; tastatură în hub, pe DeX, în pagini și ferestre.
+- [ ] Decodoare SDR explicate: AIS, APRS, ADS-B și senzori cu toate câmpurile și canalul, buton spre hartă, hartă cu nave și hartă cu avioane.
+- [ ] DeX: aplicația deschisă simultan pe telefon și pe monitor, cu aceleași sesiuni și aceeași pagină în ambele.
 - [ ] APRS: hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.

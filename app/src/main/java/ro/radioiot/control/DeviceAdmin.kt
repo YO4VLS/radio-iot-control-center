@@ -230,7 +230,7 @@ class DeviceAdminActivity:Activity(){
                 }
             }
         }
-        root.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
+        root.addView(web,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);TypeRule.watch(window.decorView)
         if(target.startsWith("http://"))TrDialog(this).setTitle("Administrare HTTP locală").setMessage("Conexiunea nu este criptată. Nu folosi parole reutilizate sau rețele publice.").setNegativeButton("Renunță"){_,_->finish()}.setPositiveButton("Deschide"){_,_->web.loadUrl(target)}.setOnCancelListener{finish()}.show()
         else web.loadUrl(target)
     }
