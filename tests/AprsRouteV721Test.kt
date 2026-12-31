@@ -18,6 +18,10 @@ object AprsRouteV721Test {
         check(listOf(0, 1, 2).map(AprsRoute::title).toSet().size == 3 && AprsRoute.of(true, true) == 2 && AprsRoute.of(true, false) == 1 && AprsRoute.of(false, true) == 0)
         // Going back and forth sends no extra position.
         val old = BeaconSchedule(5, false); check(old.due(0, null, null)); old.sent(0, null); val back = BeaconSchedule(5, false).follow(old); check(!back.due(60_000, null, null) && back.due(300_000, null, null)); check(BeaconSchedule(5, false).follow(null).due(0, null, null))
+        // The choice shown on the card decides: "only the phone" never looks for a station, whatever the older setting still says.
+        for (way in 0..2) check(AprsRoute.agreed(0, way) == AprsRoute.NET) { "Phone chosen, way $way" }
+        for (use in 1..2) check(AprsRoute.agreed(use, 0) == AprsRoute.RADIO && AprsRoute.agreed(use, 1) == AprsRoute.RADIO && AprsRoute.agreed(use, 2) == AprsRoute.BOTH)
+        for (way in 0..2) check(AprsRoute.agreed(3, way) == way)
         println("PASS: APRS route change")
     }
 }

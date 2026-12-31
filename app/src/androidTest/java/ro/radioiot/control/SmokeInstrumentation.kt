@@ -967,6 +967,12 @@ class SmokeInstrumentation : Instrumentation() {
             // v0.72.1: choosing another way takes the running tracker along. Listening only, against closed local ports: nothing is sent.
             val moving=a.getSharedPreferences("aprs_settings",0);moving.edit().clear().putString("call","N1CALL-9").putString("path","WIDE1-1").putInt("profile",0).putString("isHost","127.0.0.1").putString("isPort","9").putString("tncAddress",Tnc(TncKind.TCP,"127.0.0.1",9,"TNC test").store()).commit()
             click("nav:Acasă");click("module:APRS")
+            // v0.76: "only the phone" was kept together with an older radio way, and the tracker then looked for the station.
+            click("nav:Acasă");moving.edit().putInt("use",0).putInt("trackerWay",1).commit();click("module:APRS")
+            runOnMainSync{check(moving.getInt("trackerWay",-1)==AprsRoute.NET&&(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).selectedItemPosition==AprsRoute.NET){"The old radio way was kept"}}
+            // The same setting changed in the list takes the card along.
+            runOnMainSync{(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).setSelection(1)};click("aprs:tab:Setări");waitFor("Card follows the list"){moving.getInt("use",-1)==1&&moving.getInt("trackerWay",-1)==1}
+            click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
             runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
             click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)
             click("aprs:use:0");waitFor("Move to the internet"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.NET};click("aprs:use:2");waitFor("Back to the radio"){AprsTrackerState.route==AprsRoute.RADIO};check(moving.getString("path","")=="WIDE1-1"){"Radio path lost"}

@@ -309,6 +309,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(where,ui.button("Aplică profilul"){applyProfile(profile.selectedItemPosition)})
         interval=field("Interval minute (2–60)",prefs.getString("interval","5")?:"5").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER};ui.labeled(where,"Trimite poziția la fiecare (minute, 2–60)",interval,"Fix: 15–30 de minute. Mobil: 5 minute. Mai des aglomerează frecvența.")
         smart=check("Trimite inteligent: mai des la viteză și în viraje, mai rar când stai (SmartBeaconing)").apply{tag="aprs:smart";isChecked=prefs.getBoolean("trackerSmart",false);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("trackerSmart",v).apply()}};ui.put(where,smart)
+        // Older settings could keep a radio way under "only the phone": the card said internet and the tracker looked for the station.
+        prefs.getInt("trackerWay",0).coerceIn(0,2).let{w->val fit=AprsRoute.agreed(use(),w);if(fit!=w)prefs.edit().putInt("use",use()).putInt("trackerWay",fit).apply()}
         way=spinner(listOf("Internet (APRS-IS)","Radio (TNC KISS)","Internet și radio, împreună")).apply{tag="aprs:tracker:way";setSelection(prefs.getInt("trackerWay",0).coerceIn(0,2))}
         ui.labeled(where,"Urmărirea folosește",way,"Urmărirea merge și cu ecranul stins. Prin internet ajunge pe hartă fără stație radio. Prin radio folosește stația sau TNC-ul conectat și este auzită de stațiile din jur. Împreună: fiecare parte se reconectează separat, deci rămâi pe hartă și când una cade. Pachetele auzite prin radio nu sunt trimise pe internet.")
         tncLine=ui.text("",13f).apply{tag="aprs:tracker:tnc"};ui.put(where,tncLine)
@@ -317,7 +319,11 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){val was=prefs.getInt("trackerWay",0).coerceIn(0,2)
                 // A running tracker follows; if that is refused, the list shows the old way again.
                 if(was!=i&&AprsTrackerState.active&&AprsTrackerState.route!=i){way.setSelection(was);ui.action("APRS"){moveTracker(i,rfPath(),prefs.getInt("profile",0)==1,interval.text.toString().toIntOrNull()?:0){setWay(i);if(use()!=SDR)prefs.edit().putInt("use",if(i==0)0 else use().coerceAtLeast(1)).apply()}};return}
-                if(was!=i)prefs.edit().putInt("trackerWay",i).apply();showWay();showUse()}};showWay()
+                val fits=AprsRoute.agreed(use(),i)==i
+                if(was!=i)prefs.edit().putInt("use",use()).putInt("trackerWay",i).apply()
+                // The card and the list say the same thing: choosing one takes the other along.
+                if(!fits)chooseUse(if(i==0)0 else 1)
+                showWay();showUse()}};showWay()
         route=spinner(listOf("Radio (stație sau TNC)","Internet (APRS-IS)"));route.setSelection(if(use()==0)1 else 0);ui.labeled(where,"Trimit mesajele prin",route,"Internet: ajung prin rețeaua APRS. Radio: le transmite stația ta și le aud stațiile din jur. Butonul „Trimite acum” urmează alegerea din „Cum folosesc APRS”.")
         lat=field("Latitudine",prefs.getString("fixLat","").orEmpty());lon=field("Longitudine",prefs.getString("fixLon","").orEmpty())
         val fixed=ui.foldCard(where,"Poziție fixă și trimitere cu ecranul deschis","aprs:fixed")

@@ -5,6 +5,8 @@ object AprsRoute {
     const val NET = 0; const val RADIO = 1; const val BOTH = 2
     enum class Step { STAY, STATION, ASK_TX, PASSCODE, MOVE }
     fun of(rf: Boolean, net: Boolean) = if (rf && net) BOTH else if (rf) RADIO else NET
+    /** Way that fits what the owner chose in "Cum folosesc APRS": 0 the phone, 1 and 2 a station, 3 the receiver, which works beside any way. */
+    fun agreed(use: Int, way: Int) = when (use) { 0 -> NET; 1, 2 -> way.coerceAtLeast(RADIO); else -> way }
     /** [publish]: the position is to be sent on the new way. Transmitting is asked once for the same station, path and interval. */
     fun next(now: Int, to: Int, station: Boolean, publish: Boolean, txAllowed: Boolean, passcode: Boolean) = when {
         now == to -> Step.STAY
