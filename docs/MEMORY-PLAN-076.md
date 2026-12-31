@@ -21,6 +21,15 @@ Radtel RT-950 Pro și Xiegu lipsesc: nu am găsit în CHIRP un driver cu aceste 
 - „Emisia iese din benzile de radioamatori” este un avertisment după tabelul din aplicație. Autorizația ta rămâne regula.
 - Se poate anula o singură schimbare, ultima.
 
+## Repetoare din lista ANCOM
+„Adaugă repetoare” arată repetoarele FM din jurul tău, cu corecțiile făcute de tine pe Harta radio. Alegi, apoi ele intră în plan pe numere libere; un canal existent nu se schimbă.
+- Recepția este ieșirea repetorului, emisia este intrarea lui.
+- „După autorizație” pune NFM când lățimea emisiunii din listă este de cel mult 12,5 kHz, altfel FM. Dacă repetorul se aude încet sau distorsionat, alege celălalt mod.
+- Cele mai multe tonuri lipsesc din lista ANCOM. Comentariul spune „ton necunoscut”; completează tonul în canal.
+- Nu sunt alese singure: cele aflate deja în plan, cele notate de tine ca oprite, cele fără frecvență de intrare și cele cu intrarea și ieșirea aparent inversate.
+- „Alege toate” le lasă nealese pe cele de mai sus. Dacă aplicația nu știe unde ești, nimic nu este ales de la început.
+- Repetoarele digitale nu apar: lista nu spune rețeaua.
+
 ## Citirea din Yaesu (CLONE)
 Formatul blocurilor și locul câmpurilor vin din driverele CHIRP `ft817.py`, `ft818.py` și `ft857.py`; manualele Yaesu nu le descriu. Decodarea a fost încercată pe imaginile de probă din CHIRP. Citirea prin cablu a fost încercată **numai cu o stație simulată**.
 

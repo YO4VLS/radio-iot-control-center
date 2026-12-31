@@ -1175,7 +1175,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Tonurile, pasul și puterea UV-K5 citite din EEPROM.
 - [ ] Probă fizică a citirii: FT-857 cu cablul CAT și UV-K5 original.
 - [ ] Scrierea memoriilor în stație, cu recitire și comparație, numai după ce proba de citire este confirmată.
-- [ ] Repetoarele din aplicație și ANCOM adăugate direct în plan.
+- [x] Repetoarele FM din aplicație (lista ANCOM, cu tonurile și corecțiile proprietarului) adăugate direct în plan.
+- [ ] Repetoarele digitale DMR, C4FM și D-STAR în plan: lista ANCOM nu spune rețeaua, codul de culoare sau slotul.
 - [ ] Firmware: identificare, verificare și instalare pe model, la urmă.
 
 ### Versiunea 0.75.0, build 81 — control radio la distanță
