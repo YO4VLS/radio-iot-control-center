@@ -15,6 +15,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - USB Analyzer: cititorul de carduri dintr-un hub apare cu numele lui, nu ca o memorie oarecare.
 - MeshCore și Mesh: un nod cu firmware „Companion BLE” legat prin cablu primește explicația după 20 de secunde, nu după un minut.
 - Diagnostic SDR: jurnalul spune la ce benzi semnalul a fost prea puternic.
+- APRS: cu „Doar telefonul” ales, urmărirea putea porni pe stația radio și rămânea la „Caut stația”. Cauza: calea urmăririi era păstrată separat de alegerea de pe card, iar configurarea pas cu pas nu o actualiza. Acum cele două nu se mai pot contrazice, iar setarea veche greșită se corectează singură.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
 
 ## [0.75.0] — build 81

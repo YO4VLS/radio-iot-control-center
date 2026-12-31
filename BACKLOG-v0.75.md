@@ -1167,6 +1167,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 
 ### Corecții după proba cu 0.75.0
 - [x] Formatare lentă, hub văzut ca memorie, Heltec V3 mut pe cablu, buton de identificare a plăcii. Suite JVM; vezi [docs/PROBE-FIXES-076.md](docs/PROBE-FIXES-076.md).
+- [x] APRS: urmărirea căuta stația deși era ales internetul. Test JVM și pas pe emulator.
+- [ ] Probă pe telefon: „Doar telefonul” → „Pornește urmărirea” fără nicio căutare Bluetooth a stației.
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
 

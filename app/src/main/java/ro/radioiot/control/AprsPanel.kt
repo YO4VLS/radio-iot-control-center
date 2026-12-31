@@ -224,6 +224,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }.onFailure{say(it.message?:"Calea nu a putut fi schimbată")}}
     /** Remembers the way in the page; the listener of the list then finds nothing left to do. */
     private fun setWay(i:Int){prefs.edit().putInt("trackerWay",i).apply();way.setSelection(i)}
+    /** A list on a closed settings page reports nothing, so the way is written here. A running tracker still changes through the list, which may ask first. */
+    private fun pickWay(i:Int){if(AprsTrackerState.active)way.setSelection(i) else setWay(i)}
     /** The conversation list and one conversation, like in a messaging application. */
     private fun talkPages(p:LinearLayout){
         to=AutoCompleteTextView(a).apply{setSingleLine(true);threshold=1;hint="Indicativ, de exemplu YO4VLS-7";tag="aprs:to";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -309,6 +311,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(where,ui.button("Aplică profilul"){applyProfile(profile.selectedItemPosition)})
         interval=field("Interval minute (2–60)",prefs.getString("interval","5")?:"5").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER};ui.labeled(where,"Trimite poziția la fiecare (minute, 2–60)",interval,"Fix: 15–30 de minute. Mobil: 5 minute. Mai des aglomerează frecvența.")
         smart=check("Trimite inteligent: mai des la viteză și în viraje, mai rar când stai (SmartBeaconing)").apply{tag="aprs:smart";isChecked=prefs.getBoolean("trackerSmart",false);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("trackerSmart",v).apply()}};ui.put(where,smart)
+        // Older settings could keep a radio way under "only the phone": the card said internet and the tracker looked for the station.
+        prefs.getInt("trackerWay",0).coerceIn(0,2).let{w->val fit=AprsRoute.agreed(use(),w);if(fit!=w)prefs.edit().putInt("use",use()).putInt("trackerWay",fit).apply()}
         way=spinner(listOf("Internet (APRS-IS)","Radio (TNC KISS)","Internet și radio, împreună")).apply{tag="aprs:tracker:way";setSelection(prefs.getInt("trackerWay",0).coerceIn(0,2))}
         ui.labeled(where,"Urmărirea folosește",way,"Urmărirea merge și cu ecranul stins. Prin internet ajunge pe hartă fără stație radio. Prin radio folosește stația sau TNC-ul conectat și este auzită de stațiile din jur. Împreună: fiecare parte se reconectează separat, deci rămâi pe hartă și când una cade. Pachetele auzite prin radio nu sunt trimise pe internet.")
         tncLine=ui.text("",13f).apply{tag="aprs:tracker:tnc"};ui.put(where,tncLine)
@@ -317,7 +321,11 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){val was=prefs.getInt("trackerWay",0).coerceIn(0,2)
                 // A running tracker follows; if that is refused, the list shows the old way again.
                 if(was!=i&&AprsTrackerState.active&&AprsTrackerState.route!=i){way.setSelection(was);ui.action("APRS"){moveTracker(i,rfPath(),prefs.getInt("profile",0)==1,interval.text.toString().toIntOrNull()?:0){setWay(i);if(use()!=SDR)prefs.edit().putInt("use",if(i==0)0 else use().coerceAtLeast(1)).apply()}};return}
-                if(was!=i)prefs.edit().putInt("trackerWay",i).apply();showWay();showUse()}};showWay()
+                val fits=AprsRoute.agreed(use(),i)==i
+                if(was!=i)prefs.edit().putInt("use",use()).putInt("trackerWay",i).apply()
+                // The card and the list say the same thing: choosing one takes the other along.
+                if(!fits)chooseUse(if(i==0)0 else 1)
+                showWay();showUse()}};showWay()
         route=spinner(listOf("Radio (stație sau TNC)","Internet (APRS-IS)"));route.setSelection(if(use()==0)1 else 0);ui.labeled(where,"Trimit mesajele prin",route,"Internet: ajung prin rețeaua APRS. Radio: le transmite stația ta și le aud stațiile din jur. Butonul „Trimite acum” urmează alegerea din „Cum folosesc APRS”.")
         lat=field("Latitudine",prefs.getString("fixLat","").orEmpty());lon=field("Longitudine",prefs.getString("fixLon","").orEmpty())
         val fixed=ui.foldCard(where,"Poziție fixă și trimitere cu ecranul deschis","aprs:fixed")
@@ -596,7 +604,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun applyProfile(idx:Int){
         path.setText(AprsSetup.path(idx));interval.setText(if(idx==1)"15" else "5");route.setSelection(if(idx==2)1 else 0);tx.isChecked=false;save()
-        val u=if(idx==2)0 else use().let{if(it==0)2 else it};if(u!=use()){prefs.edit().putInt("use",u).apply();if(::way.isInitialized)way.setSelection(if(u==0)0 else 1)}
+        val u=if(idx==2)0 else use().let{if(it==0)2 else it};if(u!=use()){prefs.edit().putInt("use",u).apply();if(::way.isInitialized)pickWay(if(u==0)0 else 1)}
         prefs.edit().putInt("profile",idx).apply();showUse()
         Notice.makeText(a,if(idx>=3)"ARISS: verifică frecvența activă și acordă manual stația; TX oprit." else "Profil selectat; acordul RF rămâne manual.",Notice.LENGTH_LONG).show()
     }
@@ -611,7 +619,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         s.position?.let{(y,x)->val la=String.format(Locale.US,"%.5f",y);val lo=String.format(Locale.US,"%.5f",x);lat.setText(la);lon.setText(lo);prefs.edit().putString("fixLat",la).putString("fixLon",lo).apply()}
         if(s.position==null){lat.setText("");lon.setText("");prefs.edit().remove("fixLat").remove("fixLon").apply()}
         prefs.edit().putInt("use",if(s.internet)0 else use().coerceAtLeast(1)).apply()
-        s.filter?.let{setFilter(it)};way.setSelection(if(s.internet)0 else 1);applyProfile(s.profile);saveConnection();updateMap();showTab(MAP)
+        s.filter?.let{setFilter(it)};pickWay(if(s.internet)0 else 1);applyProfile(s.profile);saveConnection();updateMap();showTab(MAP)
     }
     private fun confirm(title:String,fn:()->Unit){TrDialog(a).setTitle(title).setMessage("APRS nu este privat: datele pot fi retransmise și publicate.").setNegativeButton("Renunță",null).setPositiveButton("Confirm"){_,_->runCatching(fn).onFailure{say("Eroare: "+it.message)}}.show()}
     private fun packet(info:String,rf:Boolean)=AprsPacket(own(),"APZRIO",if(rf)rfPath() else listOf("TCPIP*"),info)
