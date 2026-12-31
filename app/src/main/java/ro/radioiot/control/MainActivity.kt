@@ -1411,14 +1411,16 @@ class MainActivity : Activity() {
         dial.addView(center,LinearLayout.LayoutParams(0,-2,1f))
         dial.addView(stepper("+",true,"Crește frecvența cu un pas. Ține apăsat pentru mers continuu.","sdr:up"),LinearLayout.LayoutParams(dp(58),dp(56)))
         put(panel,dial,2)
+        // A short screen has no room for one more row above the graph: there the step stands first among the buttons under the frequency.
+        val tight=!side&&resources.configuration.screenHeightDp<700
         // The step of − and +, next to them: it follows the band until another one is chosen for that band.
         val stepChip=ui.chip(""){
             val key=SdrTuning.stepKey(sdrShown,rxMode);val auto=SdrTuning.autoStep(sdrShown,rxMode)
             TrDialog(this).setTitle("Pasul butoanelor − și +").setSingleChoiceItems((listOf("Automat: ${SdrTuning.stepLabel(auto)}")+steps.map{SdrTuning.stepLabel(it)}).toTypedArray(),steps.indexOf(chosenStep()?:0)+1){d,i->
                 prefs.edit().apply{if(i==0)remove("sdrStep:$key") else putInt("sdrStep:$key",steps[i-1])}.apply();sdrStepSays?.invoke();d.dismiss()}.setNegativeButton("Renunță",null).show()
         }.apply{tag="sdr:step"}
-        sdrStepSays={val s="Pas ${SdrTuning.stepLabel(step())}"+(if(chosenStep()==null)" • automat" else " • ales")+(SdrBands.at(sdrShown)?.let{" • ${it.name}"}?:"");if(stepChip.text.toString()!=s)stepChip.text=s}
-        put(panel,stepChip,2)
+        sdrStepSays={val s=if(tight)"Pas\n${SdrTuning.stepLabel(step())}" else "Pas ${SdrTuning.stepLabel(step())}"+(if(chosenStep()==null)" • automat" else " • ales")+(SdrBands.at(sdrShown)?.let{" • ${it.name}"}?:"");if(stepChip.text.toString()!=s)stepChip.text=s}
+        if(!tight)put(panel,stepChip,2)
 
         val modeChips=linkedMapOf<RxMode,Button>();lateinit var modeButton:Button
         fun setMode(m:RxMode){
@@ -1438,6 +1440,7 @@ class MainActivity : Activity() {
         }.apply{tag="sdr:mode";contentDescription="Mod de recepție"}
         soundIcon=ModuleIcon(this,"mute",fg);soundButton=LinearLayout(this).apply{gravity=Gravity.CENTER;tag="sdr:sound";isClickable=true;isFocusable=true;background=android.graphics.drawable.InsetDrawable(ui.ripple(ui.surface2,14),dp(3),dp(2),dp(3),dp(2))
             addView(soundIcon,LinearLayout.LayoutParams(dp(23),dp(23)));setOnClickListener{ui.action("Sunet SDR"){SdrPlayback.toggle();refreshSdr()}}}
+        if(tight)controls.addView(stepChip.apply{setPadding(dp(2),dp(4),dp(2),dp(4));maxLines=2},LinearLayout.LayoutParams(0,-1,1.2f))
         controls.addView(player,LinearLayout.LayoutParams(0,-1,1.7f));controls.addView(modeButton,LinearLayout.LayoutParams(0,-1,1.2f));controls.addView(soundButton,LinearLayout.LayoutParams(0,-1,.7f))
         put(panel,controls,2)
 
