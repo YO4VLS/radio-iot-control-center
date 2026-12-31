@@ -6,15 +6,16 @@ import android.media.AudioTrack
 import kotlin.math.*
 
 /** Dedicated bounded PCM writer: USB/DSP never silently discards a partial AudioTrack write. */
-class SdrAudio : AutoCloseable {
+class SdrAudio(val channels:Int=1) : AutoCloseable {
     private val hz=48000
-    private val buffer=AudioTrack.getMinBufferSize(hz,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT)
-    private val baseFrames = maxOf(buffer * 3, 19200) / 2
+    private val layout=if(channels==2)AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+    private val buffer=AudioTrack.getMinBufferSize(hz,layout,AudioFormat.ENCODING_PCM_16BIT)
+    private val baseFrames = maxOf(buffer * 3 / channels, 19200) / 2
     private val policy = PcmBufferPolicy(baseFrames)
     private fun buildTrack(frames: Int) = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setAudioFormat(AudioFormat.Builder().setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-        .setBufferSizeInBytes(frames * 2).setTransferMode(AudioTrack.MODE_STREAM).build()
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(hz).setChannelMask(layout).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+        .setBufferSizeInBytes(frames * 2 * channels).setTransferMode(AudioTrack.MODE_STREAM).build()
     // Some devices cannot allocate the extra headroom. Fall back to the original request.
     private val track = try {
         buildTrack(baseFrames + PcmBufferPolicy.EXTRA_FRAMES).let {
@@ -34,7 +35,7 @@ class SdrAudio : AutoCloseable {
         actualFrames = if (accepted > 0) accepted else runCatching { track.bufferSizeInFrames }.getOrDefault(0)
     }
 
-    private val pipe = PcmPipe()
+    private val pipe = PcmPipe(channels)
     @Volatile private var closed=false
     @Volatile private var failure:String?=null
     @Volatile var writtenFrames=0L;private set
@@ -64,7 +65,7 @@ class SdrAudio : AutoCloseable {
                         pipe.wrote(System.nanoTime()-before)
                         check(n>=0){"AudioTrack write: $n"}
                         if(n==0){if(!started){track.play();started=true}else Thread.sleep(2);continue}
-                        at+=n;writtenFrames+=n;if(!started)primed+=n
+                        at+=n;writtenFrames+=n/channels;if(!started)primed+=n/channels
                     }
                     pipe.recycle(b)
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -81,12 +82,13 @@ class SdrAudio : AutoCloseable {
             }catch(e:Exception){if(!closed)failure=e.message?:"Redare audio eșuată"}
         },"RadioIoT-PCM").apply{isDaemon=true;start()}
     }
-    fun write(samples:ShortArray, volume:Float = 1f){
+    /** For two channels [samples] is the half sum and [side] the half difference. */
+    fun write(samples:ShortArray, volume:Float = 1f, side:ShortArray?=null){
         failure?.let{error(it)};if(closed||samples.isEmpty())return
-        val energy=pipe.push(samples,volume)
+        val energy=pipe.push(samples,side,volume)
         levelDbfs=(10*log10((energy/samples.size).coerceAtLeast(1e-12))).toFloat()
     }
-    fun diagnostics()="PCM ${"%.0f".format(levelDbfs)} dBFS • ${writtenFrames/48} ms trimise • pierderi $droppedFrames • underrun ${runCatching{track.underrunCount}.getOrNull()?:"indisponibil"}" +
+    fun diagnostics()=(if(channels==2)"stereo • " else "")+"PCM ${"%.0f".format(levelDbfs)} dBFS • ${writtenFrames/48} ms trimise • pierderi $droppedFrames • underrun ${runCatching{track.underrunCount}.getOrNull()?:"indisponibil"}" +
         " • AudioTrack limită ${actualFrames.takeIf { it > 0 }?.let { "${it/48} ms" } ?: "indisponibilă"}" +
         (if (resizeFailed) " (reglaj indisponibil)" else "") +
         " • rest estimat ${pendingMs?.let { "$it ms" } ?: "indisponibil"}" +

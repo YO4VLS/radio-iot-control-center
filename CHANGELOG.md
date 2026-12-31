@@ -30,6 +30,10 @@ This is the live changelog; archived version notes and files are unchanged.
 - APRS: profiluri de antenă și putere în „Cât de departe ajung”. Fiecare poziție păstrează profilul cu care a fost trimisă, iar două antene se compară numai pe emisii apropiate în timp și loc, cu un prag statistic strict.
 - APRS: un pachet repetat de un digipeater care nu își scrie indicativul apărea ca „auzit direct”. Acum scrie „digipeater necunoscut”.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
+- SDR: lățimea filtrului se alege din Sunet → Filtru sau se trage cu degetul de marginile lui de pe grafic, pentru fiecare mod în parte.
+- SDR: posturile FM se aud stereo. Când semnalul este slab, sunetul trece treptat pe mono. Înregistrările rămân mono. Neverificat încă pe un post real.
+- SDR: „Caută posturi” găsește posturile FM din 87,5–108 MHz și, la cerere, le citește numele prin RDS. [Detalii](docs/SDR-LISTEN-076.md)
+- SDR, FM larg cu stereo pornit: filtrul audio nou taie pilotul de 19 kHz și resturile de peste el.
 
 ## [0.75.0] — build 81
 - Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.

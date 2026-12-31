@@ -5011,3 +5011,39 @@ Prea puține încercări: {}	Too few attempts: {}
 {}: te-a auzit de {} ori, până la {}	{}: heard you {} times, up to {}
 {}: te-a auzit de {} ori	{}: heard you {} times
 Poziția ta	Your position
+Filtru	Filter
+Stereo la posturile FM	Stereo for FM stations
+La un post slab, sunetul trece treptat pe mono, ca să nu fâșâie.	With a weak station the sound fades to mono, to avoid hiss.
+În acest mod filtrul este fix.	In this mode the filter is fixed.
+Pentru altă lățime, mărește graficul cu două degete și trage de marginile galbene ale filtrului. Cu APRS, AIS sau un decodor pornit se folosește filtrul obișnuit.	For another width, zoom the graph with two fingers and drag the yellow edges of the filter. With APRS, AIS or a decoder on, the usual filter is used.
+Obișnuit	Usual
+Foarte îngust	Very narrow
+Larg	Wide
+Post slab	Weak station
+Vecin puternic	Strong neighbour
+Muzică	Music
+Voce îngustă	Narrow voice
+Telegrafie	Telegraphy
+Posturi FM	FM stations
+Caută posturi	Find stations
+Oprește căutarea	Stop the search
+Citește numele	Read the names
+Trece prin toată banda 87,5–108 MHz în aproximativ zece secunde, fără sunet.	Goes through the whole 87.5–108 MHz band in about ten seconds, without sound.
+Posturi păstrate: {}. Atinge unul ca să îl asculți.	Stations kept: {}. Tap one to listen.
+Caut posturi FM…	Searching for FM stations…
+Caut posturi FM: {} din {}	Searching for FM stations: {} of {}
+Citesc numele…	Reading the names…
+Citesc numele: {} din {}	Reading the names: {} of {}
+Nume citite: {} din {}.	Names read: {} of {}.
+Posturi găsite: {}.	Stations found: {}.
+Părți de bandă fără imagine: {}.	Parts of the band without a picture: {}.
+Niciun post găsit. Verifică antena și sensibilitatea.	No station found. Check the antenna and the gain.
+Nu a venit nicio imagine de la receptor.	No picture came from the receiver.
+Căutare oprită.	Search stopped.
+Căutare oprită: ai schimbat frecvența sau reglajele.	Search stopped: you changed the frequency or the settings.
+Receptorul s-a oprit.	The receiver stopped.
+Receptorul nu a primit frecvența nouă.	The receiver did not take the new frequency.
+Căutarea este deja pornită.	The search is already running.
+Driverul extern nu poate muta banda în timpul recepției. Folosește receptorul prin USB sau rețeaua.	The external driver cannot move the band during reception. Use the receiver by USB or the network.
+Alege cel puțin 1 MHz la Receptor → Reglaje fine.	Choose at least 1 MHz in Receiver → Fine settings.
+Oprește întâi înregistrarea.	Stop the recording first.

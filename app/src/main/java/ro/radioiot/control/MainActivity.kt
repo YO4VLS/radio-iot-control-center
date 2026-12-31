@@ -218,6 +218,8 @@ class MainActivity : Activity() {
     private var typing=false
     private var sdrStepSays:(()->Unit)?=null
     private var sdrBar:SdrLevelBar?=null
+    /** Filter width and station search on the open page. */
+    private var sdrExtra:(()->Unit)?=null
     private var soundButton:LinearLayout?=null;private var soundIcon:ModuleIcon?=null
     private fun refreshSdr(){
         val state=SdrPlayback.snapshot;val c=state.config;val on=state.active&&c!=null
@@ -232,9 +234,10 @@ class MainActivity : Activity() {
         soundButton?.let{val t=if(on&&state.playing)"Sunet pornit" else "Sunet oprit";if(it.contentDescription!=t){it.contentDescription=t;soundIcon?.kind=if(on&&state.playing)"sound" else "mute"};val use=on&&c?.mode!=RxMode.SPECTRUM;if(it.isEnabled!=use){it.isEnabled=use;it.alpha=if(use)1f else .45f}}
         lastSdrActive=state.active;sdrBar?.show(if(on)state.level else null,SdrPlayback.squelch)
         val band=SdrBands.at(sdrShown)?.name;val level=listOfNotNull("MHz",band,(if(on)state.level else null)?.let{String.format(Locale.US,"%.0f dBFS",it)},
-            if(on&&c?.mode==RxMode.NFM)state.tone?.let{String.format(Locale.US,"ton %.1f Hz",it)} else null,if(on&&c?.mode==RxMode.NFM)SdrPlayback.toneFilter?.takeIf{it!=state.tone}?.let{String.format(Locale.US,"aștept tonul %.1f",it)} else null).joinToString(" · ")
+            if(on&&c?.mode==RxMode.WFM&&state.stereo)"stereo" else null,if(on&&c?.mode==RxMode.NFM)state.tone?.let{String.format(Locale.US,"ton %.1f Hz",it)} else null,if(on&&c?.mode==RxMode.NFM)SdrPlayback.toneFilter?.takeIf{it!=state.tone}?.let{String.format(Locale.US,"aștept tonul %.1f",it)} else null).joinToString(" · ")
         sdrLevel?.let{if(it.text.toString()!=level)it.text=level}
         if(sdrTick++%12==0)sdrDevices?.invoke()
+        sdrView?.let{it.channel=SdrFilter.of(it.mode,SdrPlayback.filters)};sdrExtra?.invoke()
     }
     /** One line that says what happens and, when nothing is heard, why. */
     private fun sdrPlain(state:SdrSnapshot){
@@ -242,8 +245,10 @@ class MainActivity : Activity() {
         val s=if("flux" !in first)first else when{
             state.overload&&state.rf!=null->state.rf
             state.rds.isNotBlank()->state.rds
+            c.mode==RxMode.SPECTRUM&&FmSearch.status!=null->FmSearch.status!!
             c.mode==RxMode.SPECTRUM->if(c.adsb||c.ook)"Decodez. Rezultatele sunt la Decodoare." else "Numai spectru. Alege un mod ca să auzi."
             c.mode==RxMode.NFM_DATA->"Mod pentru decodoare. Rezultatele sunt la Decodoare."
+            FmSearch.status!=null->FmSearch.status!!
             !state.playing->"Recepția merge, sunetul este oprit."
             sdrMuted()->"Volumul telefonului este la zero."
             SdrPlayback.squelch>-100f&&(state.level?:0f)<SdrPlayback.squelch->"Liniște: semnalul este sub pragul squelch."
@@ -444,7 +449,7 @@ class MainActivity : Activity() {
         safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
         safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
-        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrStepSays=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;trafficSays=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
+        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrStepSays=null;sdrBar=null;sdrExtra=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;trafficSays=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
         safeClose("Consolă TCP"){tcpPanel?.close()};tcpPanel=null
     }
     override fun onResume() {
@@ -1436,6 +1441,13 @@ class MainActivity : Activity() {
         view.onTune={hz->tuneTo(if(snapWfm)SdrBands.snap(hz,rxMode) else hz)}
         view.onShift={to,last->shiftBand(to,last)}
         view.onStep={up->tuneTo(SdrTuning.move(sdrShown,step(),up))}
+        SdrPlayback.filters=SdrFilter.parse(prefString("sdrFilters",""));SdrPlayback.stereo=prefs.getBoolean("sdrStereo",true)
+        /** A filter for the mode on the screen; null brings back the usual one. */
+        fun useFilter(r:IntRange?,keep:Boolean=true){val m=view.mode
+            SdrPlayback.filters=if(r==null||r==SdrBands.channel(m))SdrPlayback.filters-m else SdrPlayback.filters+(m to r)
+            view.channel=SdrFilter.of(m,SdrPlayback.filters);sdrExtra?.invoke();if(keep)prefs.edit().putString("sdrFilters",SdrFilter.format(SdrPlayback.filters)).apply()}
+        view.channel=SdrFilter.of(rxMode,SdrPlayback.filters)
+        view.onEdge={upper,to,last->SdrFilter.drag(view.mode,view.channel,upper,to)?.let{useFilter(it,last)}}
 
         val controls=row()
         player=ui.button("▶ Pornește",ButtonKind.PRIMARY){playerAction()}.apply{tag="sdr:play";maxLines=1;setPadding(dp(4),dp(10),dp(4),dp(10))}
@@ -1510,6 +1522,19 @@ class MainActivity : Activity() {
         ui.rows(hear,listOf(ui.chip("Reglează acum"){val l=SdrPlayback.snapshot.takeIf{it.active}?.level;if(l==null)Notice.makeText(this,"Pornește recepția pe o frecvență liberă, apoi apasă din nou.",Notice.LENGTH_LONG).show() else squelchBar.progress=(kotlin.math.ceil(l+5.0).toInt()+100).coerceIn(1,80)}.apply{tag="sdr:squelch:auto"},ui.chip("Squelch oprit"){squelchBar.progress=0}),2,2)
         put(hear,button("Sari la cel mai puternic semnal"){view.peakInView()?.let{(hz,_)->view.onTune?.invoke(hz)}?:Notice.makeText(this,"Pornește întâi recepția.",Notice.LENGTH_LONG).show()}.apply{tag="sdr:peak"},4)
         put(hear,text("„Reglează acum” pune pragul puțin peste zgomot. Apasă-l când nu vorbește nimeni. Pragul apare galben pe bara de semnal.",12f,muted),6)
+        // Width of the filter: ready-made ones here, any other by dragging its edges on the graph.
+        val width=card(tabs[1],"Filtru");val widthSays=text("",14f).apply{tag="sdr:filter"};put(width,widthSays,2)
+        val widthChips=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};put(width,widthChips,0);val widthButtons=ArrayList<Pair<Button,IntRange>>();var widthFor:RxMode?=null
+        val widthNote=text("",12f,muted);put(width,widthNote,4)
+        put(width,TrCheck(this).apply{text="Stereo la posturile FM";tag="sdr:stereo";isChecked=SdrPlayback.stereo;setOnCheckedChangeListener{_,v->SdrPlayback.stereo=v;prefs.edit().putBoolean("sdrStereo",v).apply()}},2)
+        put(width,text("La un post slab, sunetul trece treptat pe mono, ca să nu fâșâie.",12f,muted),4)
+        fun showWidth(){val m=view.mode;val now=SdrFilter.of(m,SdrPlayback.filters);val fixed=SdrFilter.limits(m)==null
+            if(widthFor!=m){widthFor=m;widthChips.removeAllViews();widthButtons.clear()
+                SdrFilter.presets(m).forEachIndexed{i,(n,r)->widthButtons+=ui.chip(n){useFilter(r)}.apply{tag="sdr:filter:$i"} to r}
+                ui.rows(widthChips,widthButtons.map{it.first},2,2)
+                widthNote.text=if(fixed)"În acest mod filtrul este fix." else "Pentru altă lățime, mărește graficul cu două degete și trage de marginile galbene ale filtrului. Cu APRS, AIS sau un decodor pornit se folosește filtrul obișnuit."}
+            val t=if(fixed)SdrBands.modeName(m) else "${SdrBands.modeName(m)}: ${SdrFilter.label(m,now)}";if(widthSays.text.toString()!=t)widthSays.text=t
+            widthButtons.forEach{(b,r)->if(b.isSelected!=(r==now))ui.mark(b,r==now)}}
         val gains=card(tabs[1],"Sensibilitate")
         fun hackGain(){val s=SdrPlayback.snapshot;val c=s.config;if(s.active&&c!=null)SdrPlayback.change(c.copy(lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,rtlSmart=rtlSmart,gain=if(sdrGain.isBlank())null else ((sdrGain.toDoubleOrNull()?:0.0)*10).toInt()))}
         val rtlGain=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val rtlSlider=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=if(sdrGain.isBlank())View.GONE else View.VISIBLE}
@@ -1580,6 +1605,17 @@ class MainActivity : Activity() {
         val go=card(tabs[0],"Unde mergi?")
         val bandChips=SdrBands.quick.map{b->b to ui.chip(b.name){liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;tuneTo(b.start,b.mode)}.apply{tag="sdr:goto:${b.name}";contentDescription="${b.name}, ${SdrTuning.mhz(b.low)}–${SdrTuning.mhz(b.high)} MHz"}}
         ui.rows(go,bandChips.map{it.second},3,2);put(go,button("Scriu eu frecvența"){askFrequency()}.apply{tag="sdr:write"},4)
+        // FM broadcast stations found by the receiver itself.
+        FmSearch.load(this);val fm=card(tabs[0],"Posturi FM");val fmSays=text("",13f,muted).apply{tag="sdr:fm:says"}
+        val fmFind=ui.chip("Caută posturi"){if(FmSearch.status!=null)FmSearch.stop() else FmSearch.refusal()?.let{Notice.makeText(this,it,Notice.LENGTH_LONG).show()}?:FmSearch.scan(this);refreshSdr()}.apply{tag="sdr:fm:find"}
+        val fmNames=ui.chip("Citește numele"){FmSearch.refusal()?.let{Notice.makeText(this,it,Notice.LENGTH_LONG).show()}?:FmSearch.names(this);refreshSdr()}.apply{tag="sdr:fm:names"}
+        ui.rows(fm,listOf(fmFind,fmNames),2,2);put(fm,fmSays,2);val fmList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="sdr:fm:list"};put(fm,fmList,0);var fmShown:List<FmStation>?=null
+        fun showFm(){val run=FmSearch.status;val l=FmSearch.stations
+            val t=run?:FmSearch.result.ifEmpty{if(l.isEmpty())"Trece prin toată banda 87,5–108 MHz în aproximativ zece secunde, fără sunet." else "Posturi păstrate: ${l.size}. Atinge unul ca să îl asculți."};if(fmSays.text.toString()!=t)fmSays.text=t
+            val w=if(run!=null)"Oprește căutarea" else "Caută posturi";if(fmFind.text.toString()!=w)fmFind.text=w
+            fmNames.visibility=if(l.isEmpty()||run!=null)View.GONE else View.VISIBLE
+            if(fmShown!=l){fmShown=l;fmList.removeAllViews();ui.rows(fmList,l.map{s->ui.chip("%.1f".format(Locale.US,s.hz/1e6)+"\n"+s.name.ifEmpty{"${s.db.toInt()} dB"}){FmSearch.stop();liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;tuneTo(s.hz,RxMode.WFM)}.apply{tag="sdr:fm:${s.hz}"}},3,2)}}
+        sdrExtra={showWidth();showFm()};sdrExtra?.invoke()
         val mem=card(tabs[0],"Memorii")
         fun recall(m:SdrMemory)=tuneTo(m.hz,m.mode)
         val memList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -1916,7 +1952,7 @@ class MainActivity : Activity() {
           "MeshCore / APRS" to "Companion BLE/USB/TCP cu mesaje, canale, hartă, telemetrie și locația telefonului; bridge, Telegram, camere cu parolă și administrarea la distanță a repetoarelor rămân. Trackerul APRS prin radio în fundal este nou, de testat cu TNC real. Istoricul de stații, trasee și mesaje se păstrează între sesiuni; iGate bidirecțional rămâne. Configurarea pas cu pas și trecerile ISS sunt în ecranul APRS.",
           "Radio / Firmware" to "Programarea universală, flash pe alte modele, recovery și instalarea firmware automat nu sunt implementate. Verifică fiecare revizie. Control TX/PTT al stațiilor la distanță nu este activat.",
           "Rețea / IoT" to "API routere proprietare, baze oficiale complete cu actualizare automată, monitorizare automată / SSH, player video și control IoT extins rămân. Importul HA nu este scanare live.",
-          "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, stereo WFM, VFO virtuale, calibrare și control instrumente: rămân în backlog."
+          "SDR Online / Instrumente" to "Client IQ pentru alte protocoale, VFO virtuale, calibrare și control instrumente: rămân în backlog."
         ).forEach{card(body,it.first,it.second)}
     }
 }

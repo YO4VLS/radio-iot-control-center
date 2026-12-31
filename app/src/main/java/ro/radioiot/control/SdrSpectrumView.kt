@@ -37,11 +37,23 @@ class SdrSpectrumView(context: Context) : View(context) {
     /** Shown in the middle while there is no data. */
     var hint = ""; set(v) { if (field != v) { field = v; invalidate() } }
     var mode = RxMode.SPECTRUM; set(v) { if (field != v) { field = v; invalidate() } }
+    /** Edges of the channel filter, relative to the tuned frequency. */
+    var channel: IntRange = 0..0; set(v) { if (field != v) { field = v; invalidate() } }
+    /** An edge was dragged: which one, where to, and whether the finger was lifted. */
+    var onEdge: ((Boolean, Int, Boolean) -> Unit)? = null
+    private var edge = 0
+    /** 1 upper, -1 lower, 0 none. Only when the filter is wide enough on the screen to tell its edges from its middle. */
+    private fun edgeAt(px: Float): Int {
+        if (onEdge == null || channel.first == channel.last) return 0
+        val l = x(selected + channel.first.toDouble()); val r = x(selected + channel.last.toDouble()); if (r - l < 36 * d) return 0
+        val inside = min(12 * d, (r - l) / 4)
+        return if (px > r - inside && px < r + 14 * d) 1 else if (px < l + inside && px > l - 14 * d) -1 else 0
+    }
     /** Share of the height given to the waterfall; the scale between the two pictures can be dragged. */
     var fall = .32f; set(v) { val n = v.coerceIn(0f, .7f); if (field != n) { field = n; invalidate() } }
     var onFall: ((Float) -> Unit)? = null
     private val split get() = if (fall < .06f) height - 19 * d else (height - 19 * d) * (1 - fall)
-    private var resizing = false
+    private var resizing = false; private var edgeMoved = false
     private var downX = 0f; private var lastX = 0f; private var dragging = false; private var scaled = false
     var onTune: ((Long) -> Unit)? = null
     /** The window was dragged past the received band: new centre wanted and whether the finger was lifted. False when it cannot move. */
@@ -129,6 +141,17 @@ class SdrSpectrumView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y > split - 6 * d && event.y < split + 25 * d) { resizing = true; parent?.requestDisallowInterceptTouchEvent(true); return true }
         if (resizing) { when (event.actionMasked) { MotionEvent.ACTION_MOVE -> fall = 1 - event.y / (height - 19 * d); MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { resizing = false; onFall?.invoke(fall); parent?.requestDisallowInterceptTouchEvent(false) } }; return true }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) { edge = if (event.y < split) edgeAt(event.x) else 0; edgeMoved = false; if (edge != 0) { downX = event.x; parent?.requestDisallowInterceptTouchEvent(true); return true } }
+        if (edge != 0 && event.pointerCount > 1) { edge = 0; val down = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_DOWN }; pinch.onTouchEvent(down); down.recycle(); scaled = true }
+        if (edge != 0) {
+            fun to() = (hzAt(event.x) - selected).roundToInt()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> { if (abs(event.x - downX) > 4 * d) edgeMoved = true; if (edgeMoved) onEdge?.invoke(edge > 0, to(), false) }
+                MotionEvent.ACTION_UP -> { if (edgeMoved) onEdge?.invoke(edge > 0, to(), true) else { onTune?.invoke(hzAt(event.x).roundToLong()); performClick() }; edge = 0; parent?.requestDisallowInterceptTouchEvent(false) }
+                MotionEvent.ACTION_CANCEL -> { edge = 0; parent?.requestDisallowInterceptTouchEvent(false) }
+            }
+            return true
+        }
         pinch.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = event.x; lastX = event.x; dragging = false; scaled = false; parent?.requestDisallowInterceptTouchEvent(true) }
@@ -174,8 +197,10 @@ class SdrSpectrumView(context: Context) : View(context) {
         val values = ArrayList<Pair<Float, String>>()
         while (db > scale.low) { val y = bottom - (bottom - top) * (db - scale.low) / range; if (y > 30 * d && y < bottom - 6 * d) { paint.color = GRID; canvas.drawRect(0f, y, w, y + d * .7f, paint); values += y to "$db" }; db -= stepDb }
         // The part that is heard.
-        val ch = SdrBands.channel(mode); val mid = x(selected.toDouble())
-        if (ch.first != ch.last) { val l = x(selected + ch.first.toDouble()); val r = max(x(selected + ch.last.toDouble()), l + 3 * d); paint.color = CHANNEL; canvas.drawRect(l, 0f, r, bottom, paint) }
+        val ch = channel; val mid = x(selected.toDouble())
+        if (ch.first != ch.last) { val l = x(selected + ch.first.toDouble()); val r = max(x(selected + ch.last.toDouble()), l + 3 * d); paint.color = CHANNEL; canvas.drawRect(l, 0f, r, bottom, paint)
+            // Handles: these edges can be dragged.
+            if (onEdge != null && r - l >= 36 * d) for (at in listOf(l, r)) { paint.color = WARN; canvas.drawRoundRect(at - 2 * d, bottom * .4f, at + 2 * d, bottom * .6f, 2 * d, 2 * d, paint) } }
         spectrum?.let { v ->
             trace(v, bottom, top); line.color = TRACE; canvas.drawPath(path, line)
             if (area.shader == null || areaFor != bottom) { areaFor = bottom; area.shader = LinearGradient(0f, top, 0f, bottom, 0x9938D6C9.toInt(), 0x1038D6C9, Shader.TileMode.CLAMP) }

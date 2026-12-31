@@ -255,6 +255,10 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{find(a.window.decorView){it.tag=="sdr:mode:AM"}!!.performClick()};until{SdrPlayback.snapshot.config?.mode==RxMode.AM&&SdrPlayback.snapshot.level!=null}
             check(SdrPlayback.snapshot.id==first&&(find(a.window.decorView){it.tag=="sdr:play"} as TextView).text.contains("Oprește")){"Mode change restarted the receiver"}
             check(SdrTuning.inBand(SdrPlayback.tuned,118500000L,250000)){"Tuned outside the moved band: ${SdrPlayback.tuned}"}
+            // v0.76: a filter reaches the running receiver, stereo is asked for in WFM, and a slow receiver refuses the station search.
+            runOnMainSync{find(a.window.decorView){it.tag=="sdr:filter:2"}!!.performClick();check(SdrPlayback.filters[RxMode.AM]== -3_500..3_500){"Filter not chosen: ${SdrPlayback.filters}"};check((find(a.window.decorView){it.tag=="sdr:filter"} as TextView).text.contains("7 kHz")){"Filter width not shown"}
+                find(a.window.decorView){it.tag=="sdr:filter:0"}!!.performClick();check(SdrPlayback.filters.isEmpty()){"Usual filter not restored"}
+                find(a.window.decorView){it.tag=="sdr:fm:find"}!!.performClick();check(FmSearch.status==null&&!SdrPlayback.searching){"Search started on a narrow band"}}
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
             check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
