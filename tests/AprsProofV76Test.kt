@@ -19,8 +19,8 @@ object AprsProofV76Test {
         // Another station, another text or the internet copy prove nothing about this radio packet.
         check(p.server(server("qAR,N1GATE", from = "N1CALL"), t + 1_000) == null && p.server(server("qAR,N1GATE", "!altceva"), t + 1_000) == null && p.server(server("TCPIP*,qAC,T2TEST"), t + 1_000) == null)
         // The own station hears the digipeater: the repeater was reached, the server not yet.
-        check(!p.air(AprsPacket(me, "APZRIO", listOf("WIDE1-1"), info), t + 1_500)) { "Not repeated by anyone" }
-        check(p.air(AprsPacket(me, "APZRIO", listOf("N1DIG*", "WIDE1*", "WIDE2-1"), info), t + 2_000) && "N1DIG" in p.words(true, t + 3_000) && p.last(true)!!.arrival == null)
+        check(null == p.air(AprsPacket(me, "APZRIO", listOf("WIDE1-1"), info), t + 1_500)) { "Not repeated by anyone" }
+        check(p.air(AprsPacket(me, "APZRIO", listOf("N1DIG*", "WIDE1*", "WIDE2-1"), info), t + 2_000) != null && "N1DIG" in p.words(true, t + 3_000) && p.last(true)!!.arrival == null)
         check(p.server(server("N1DIG*,WIDE2-1,qAR,N1GATE"), t + 3_000) != null); p.words(true, t + 9_000).let { check("ajuns la server în 3 s" in it && "N1GATE" in it && "N1DIG" in it) { it } }
         check(p.score(true) == 1 to 1 && !p.waiting(true, t + 4_000))
         // Direct reception by the gateway is said as such.

@@ -1810,7 +1810,7 @@ class MainActivity : Activity() {
         if(requestCode==LabPanel.CSV){ui.action("Diagrama antenei"){labPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SatPanel.IMPORT){ui.action("Elemente orbitale"){satPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SondeExport.GPX){if(resultCode==RESULT_OK)data?.data?.let{SondeExport.save(this,it)};return}
-        if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}
+        if(requestCode==AprsExport.GPX||requestCode==AprsExport.CSV||requestCode==AprsExport.REACH){if(resultCode==RESULT_OK)data?.data?.let{AprsExport.save(this,requestCode,it)};return}
         if(requestCode==EmPanel.NET_OUT){ui.action("Export EmComm"){emPanel?.fileResult(resultCode,data)};return}
         if(requestCode==BackupPanel.OUT||requestCode==BackupPanel.IN){ui.action("Copie de siguranță"){backupPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==IdentityDatabasePanel.IMPORT){identityDbPanel?.fileResult(resultCode,data);return}

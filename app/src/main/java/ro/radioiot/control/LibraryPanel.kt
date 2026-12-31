@@ -28,7 +28,7 @@ class Stored(val key: String, val name: String, val about: String, val files: (C
             plain("terrain", "Relief", "Înălțimile folosite de laborator. Se descarcă din nou la nevoie.", true) { f(it, "terrain") },
             plain("cache", "Prognoze și rapoarte recente", "Meteo și propagare. Se descarcă din nou.", true) { c -> c.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("met-") || it.name.startsWith("prop-") } },
             plain("lists", "Liste descărcate", "Receptoare online și locuri din lume. Se descarcă din nou, la cererea ta.", true) { f(it, "sdr-directory.json", "places-world.tsv") },
-            Stored("aprs", "Istoric APRS", "Stații, trasee și mesaje primite, inclusiv traseul tău.", { f(it, "aprs") }, { AprsStore.clear() }),
+            Stored("aprs", "Istoric APRS", "Stații, trasee și mesaje primite, inclusiv traseul tău și jurnalul recepțiilor.", { f(it, "aprs") }, { AprsStore.clear() }),
             plain("signal", "Măsurători de semnal", "Hărțile de semnal Wi-Fi și mobil făcute de tine.", false) { f(it, "signal") },
             Stored("logs", "Jurnalul aplicației", "Ajută la găsirea problemelor. Dacă ai o problemă nerezolvată, trimite-l înainte.", { f(it, "logs") }, { AppLog.clear(it) }),
             Stored("mesh", "Mesaje MeshCore și Meshtastic", "Câte un fișier pentru fiecare nod. Se șterg din paginile lor.", { c -> c.filesDir.listFiles().orEmpty().filter { it.name.startsWith("meshcore-") || it.name.startsWith("meshtastic-") } }, null),

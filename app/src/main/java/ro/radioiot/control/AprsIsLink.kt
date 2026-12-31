@@ -35,5 +35,8 @@ class AprsIsLink(private val packet:(AprsPacket)->Unit,private val status:(Strin
         if(!verified||closed||line.length>512||line.any{it=='\r'||it=='\n'})return false;val out=output?:return false
         return runCatching{writer.execute{try{out.write(line);out.write("\r\n");out.flush()}catch(e:Exception){status("APRS-IS scriere eșuată");close()}};true}.getOrDefault(false)
     }
+    /** Changes the filter of an open connection; it sends no packet, so it needs no passcode. */
+    fun ask(filter:String){val out=output;if(closed||out==null||filter.length>200||filter.any{it=='\r'||it=='\n'})return
+        runCatching{writer.execute{try{out.write("#filter $filter\r\n");out.flush()}catch(e:Exception){status("APRS-IS scriere eșuată");close()}}}}
     fun close(){closed=true;verified=false;output=null;runCatching{socket?.close()};pool.shutdownNow();writer.shutdownNow()}
 }

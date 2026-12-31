@@ -208,10 +208,11 @@ class SmokeInstrumentation : Instrumentation() {
             // v0.76: the server shows the own radio packet with its digipeater and gateway; the application reads it on a second, receive-only connection.
             val asked=java.util.concurrent.LinkedBlockingQueue<String>();val proofServer=java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))
             Thread{runCatching{while(true){val sock=proofServer.accept();Thread{runCatching{val i=sock.getInputStream().bufferedReader();val o=sock.getOutputStream();o.write("# mock\r\n".toByteArray());asked.add(i.readLine());o.write("# logresp N0CALL unverified, server test\r\n".toByteArray())
-                while(true){val f=frames.poll(20,java.util.concurrent.TimeUnit.SECONDS)?:break;Thread.sleep(1000);o.write((f.copy(path=listOf("N1DIG*","WIDE2-1","qAR","N1GATE")).line()+"\r\n").toByteArray())}}}.apply{isDaemon=true;start()}}}}.apply{isDaemon=true;start()}
+                while(true){val f=frames.poll(20,java.util.concurrent.TimeUnit.SECONDS)?:break;Thread.sleep(1000);o.write((f.copy(path=listOf("N1DIG*","WIDE2-1","qAR","N1GATE")).line()+"\r\n").toByteArray());check(i.readLine()=="#filter b/N0CALL/N1DIG");o.write("N1DIG>APRS,TCPIP*,qAC,T2TEST:!4510.00N/02510.00E#\r\n".toByteArray())}}}.apply{isDaemon=true;start()}}}}.apply{isDaemon=true;start()}
             try{
-                frames.clear();runOnMainSync{AprsTrackerState.start(a,config.copy(host="127.0.0.1",port=proofServer.localPort,publish=true,watch=true))};until("no proof connection",15){AprsTrackerState.verified(true)&&AprsCheck.ready};fix()
+                frames.clear();runOnMainSync{AprsReach.clear();AprsTrackerState.start(a,config.copy(host="127.0.0.1",port=proofServer.localPort,publish=true,watch=true))};until("no proof connection",15){AprsTrackerState.verified(true)&&AprsCheck.ready};fix()
                 until("radio packet not confirmed",15){AprsCheck.proof.last(true)?.arrival?.let{it.radio&&it.gate=="N1GATE"&&it.digis==listOf("N1DIG")}==true}
+                until("receiver not located",15){AprsReach.log.best()?.let{it.call=="N1DIG"&&it.km in 20.0..26.0}==true}
                 check(asked.poll()?.let{"pass -1" in it&&"filter b/N0CALL" in it}==true){"Proof connection login"}
                 runOnMainSync{AprsTrackerState.stop(a)};until("proof connection left open",6){!AprsTrackerState.active&&!AprsCheck.ready}
             }finally{proofServer.close()}
@@ -983,7 +984,7 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check(moving.getInt("trackerWay",-1)==AprsRoute.NET&&(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).selectedItemPosition==AprsRoute.NET){"The old radio way was kept"}}
             // The same setting changed in the list takes the card along.
             click("aprs:tab:Setări");click("aprs:set:position");runOnMainSync{(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).setSelection(1)};waitFor("Card follows the list"){moving.getInt("use",-1)==1&&moving.getInt("trackerWay",-1)==1}
-            click("aprs:back:position");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
+            click("aprs:back:position");click("aprs:set:reach");shows("aprs:reach","CINE M-A AUZIT");click("aprs:back:reach");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
             runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
             click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)
             click("aprs:use:0");waitFor("Move to the internet"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.NET};click("aprs:use:2");waitFor("Back to the radio"){AprsTrackerState.route==AprsRoute.RADIO};check(moving.getString("path","")=="WIDE1-1"){"Radio path lost"}

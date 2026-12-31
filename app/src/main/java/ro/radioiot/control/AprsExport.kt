@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 
 /** Files with the own track and the messages, written only where the user chooses. */
 object AprsExport {
-    const val GPX = 7982; const val CSV = 7983
+    const val GPX = 7982; const val CSV = 7983; const val REACH = 7984
     private fun xml(s: String) = s.filter { it >= ' ' }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     /** GPX 1.1, one track segment for every uninterrupted part, times in UTC. */
     fun gpx(points: List<OwnPoint>, name: String, version: String): String {
@@ -32,15 +32,15 @@ object AprsExport {
     }
     fun intent(kind: Int): Intent {
         val day = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").withZone(ZoneId.systemDefault()).format(Instant.now())
-        return Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(if (kind == GPX) "application/gpx+xml" else "text/csv").putExtra(Intent.EXTRA_TITLE, if (kind == GPX) "traseu-aprs-$day.gpx" else "mesaje-aprs-$day.csv")
+        return Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(if (kind == GPX) "application/gpx+xml" else "text/csv").putExtra(Intent.EXTRA_TITLE, if (kind == GPX) "traseu-aprs-$day.gpx" else if (kind == REACH) "receptii-aprs-$day.csv" else "mesaje-aprs-$day.csv")
     }
     /** Works from the stored history, so it does not matter whether the APRS screen still exists after the file was chosen. */
     fun save(a: Activity, kind: Int, to: Uri) {
         AprsStore.open(a); val b = AprsStore.book; val me = AprsProtocol.normalize(a.getSharedPreferences("aprs_settings", Activity.MODE_PRIVATE).getString("call", "").orEmpty())
-        val text = if (kind == GPX) gpx(b.ownTrack, "APRS $me".trim(), appVersion(a)) else csv(b, me, ZoneId.systemDefault()); val app = a.applicationContext
+        val text = if (kind == GPX) gpx(b.ownTrack, "APRS $me".trim(), appVersion(a)) else if (kind == REACH) AprsReach.log.csv(ZoneId.systemDefault()) else csv(b, me, ZoneId.systemDefault()); val app = a.applicationContext
         val io = Executors.newSingleThreadExecutor(); io.execute {
             val r = runCatching { app.contentResolver.openOutputStream(to, "wt")?.use { it.write(text.toByteArray()) } ?: error("Fișier indisponibil") }
-            a.runOnUiThread { Notice.makeText(app, r.fold({ if (kind == GPX) "Traseu exportat" else "Mesaje exportate" }, { "Export nereușit: ${it.message}" }), Notice.LENGTH_LONG).show() }
+            a.runOnUiThread { Notice.makeText(app, r.fold({ if (kind == GPX) "Traseu exportat" else if (kind == REACH) "Jurnal exportat" else "Mesaje exportate" }, { "Export nereușit: ${it.message}" }), Notice.LENGTH_LONG).show() }
         }; io.shutdown()
     }
 }

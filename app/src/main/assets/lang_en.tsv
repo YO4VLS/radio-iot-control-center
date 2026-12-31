@@ -871,7 +871,7 @@ Meteo și propagare. Se descarcă din nou.	Weather and propagation. Downloaded a
 Liste descărcate	Downloaded lists
 Receptoare online și locuri din lume. Se descarcă din nou, la cererea ta.	Online receivers and places around the world. Downloaded again when you ask.
 Istoric APRS	APRS history
-Stații, trasee și mesaje primite, inclusiv traseul tău.	Stations, tracks and messages received, including your track.
+Stații, trasee și mesaje primite, inclusiv traseul tău și jurnalul recepțiilor.	Stations, tracks and messages received, including your track and the reception log.
 Măsurători de semnal	Signal measurements
 Hărțile de semnal Wi-Fi și mobil făcute de tine.	The Wi-Fi and mobile signal maps you made.
 Jurnalul aplicației	App log
@@ -1972,7 +1972,7 @@ Traseul meu (GPX)	My track (GPX)
 Mesajele (CSV)	Messages (CSV)
 Șterge jurnalul și istoricul	Delete the log and history
 Ștergi istoricul APRS?	Delete the APRS history?
-Se șterg stațiile, traseele, mesajele și traseul tău, inclusiv cele salvate din sesiunile anterioare.	Stations, tracks, messages and your track are deleted, including those saved from earlier sessions.
+Se șterg stațiile, traseele, mesajele, traseul tău și jurnalul recepțiilor, inclusiv cele salvate din sesiunile anterioare.	Stations, tracks, messages, your track and the reception log are deleted, including those saved from earlier sessions.
 Păstrează stațiile, traseele și mesajele între sesiuni	Keep stations, tracks and messages between sessions
 Istoricul, inclusiv traseul tău GPS din timpul urmăririi, rămâne numai pe acest telefon și nu intră în copia de siguranță. Stațiile și traseele se păstrează 7 zile, mesajele 30 de zile.	The history, including your GPS track while tracking, stays only on this phone and is not part of the backup. Stations and tracks are kept for 7 days, messages for 30 days.
 Urmărirea merge în fundal; conexiunile, iGate și trimiterea periodică deschise din pagină se opresc la ieșire. Un pachet predat stației este confirmat numai când îl repetă un digipeater. Emisia KISS trebuie verificată pe stația ta. Harta de bază merge fără internet; străzile vin de pe OpenStreetMap.	Tracking runs in the background; the connections, iGate and periodic sending opened from the page stop when you leave it. A packet handed to the radio is confirmed only when a digipeater repeats it. KISS transmission must be checked on your radio. The base map works without internet; the streets come from OpenStreetMap.
@@ -4713,3 +4713,23 @@ Aplicația citește serverul APRS, cu indicativul tău, ca să vadă dacă pache
 Verifică pe internet dacă pachetele mele ajung la server	Check over the internet whether my packets reach the server
 Se aplică la următoarea pornire a urmăririi.	Applies the next time tracking starts.
 Pentru verificare se deschide o a doua conexiune, numai pentru citire. Merge și când emiți prin stație, dacă telefonul are internet.	The check opens a second, read-only connection. It also works when you transmit through the station, if the phone has internet.
+ajuns la server în {} s, repetat de un digipeater necunoscut, preluat de iGate-ul {}	reached the server in {} s, repeated by an unknown digipeater, gated by iGate {}
+Cât de departe ajung	How far I reach
+Numai recepții radio dovedite: cine te-a auzit și pe cine ai auzit fără digipeater. Se păstrează un an, numai pe acest telefon.	Proven radio receptions only: who heard you, and whom you heard without a digipeater. Kept for one year, only on this phone.
+Exportă jurnalul (CSV)	Export the log (CSV)
+Prin digipeater, distanța este până la el, nu până la iGate: atât a ajuns stația ta. Distanța apare după ce se află poziția stației care te-a auzit. Lipsa confirmării nu dovedește lipsa acoperirii.	Through a digipeater, the distance is to it, not to the iGate: that is how far your station reached. The distance appears once the position of the station that heard you is known. Missing confirmation does not prove missing coverage.
+M-a auzit {}, la {} km	Heard by {}, at {} km
+Am auzit {}, la {} km	I heard {}, at {} km
+Încă nicio recepție dovedită	No proven reception yet
+CINE M-A AUZIT	WHO HEARD ME
+PE CINE AM AUZIT DIRECT	WHOM I HEARD DIRECTLY
+Record: {}, la {} km, {}	Record: {}, at {} km, {}
+Ultimele 7 zile: {} din {} ajunse la server	Last 7 days: {} of {} reached the server
+Ultimul an: {} din {} ajunse la server	Last year: {} of {} reached the server
+{}: poziție încă necunoscută, de {} ori	{}: position not known yet, {} times
+{}: {} km, de {} ori	{}: {} km, {} times
+{}: {} km spre {}, de {} ori	{}: {} km towards {}, {} times
+{}: {} km spre {}, de {} ori, stație aeriană	{}: {} km towards {}, {} times, airborne station
+Încă nicio poziție trimisă prin radio.	No position sent by radio yet.
+Încă nicio stație. Este nevoie de recepție radio și de poziția ta.	No station yet. Radio reception and your position are needed.
+Jurnal exportat	Log exported

@@ -1171,7 +1171,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă pe telefon: „Doar telefonul” → „Pornește urmărirea” fără nicio căutare Bluetooth a stației.
 - [x] APRS: confirmarea sosirii la server, cu iGate și digipeatere; suite JVM și server simulat pe emulator.
 - [ ] Probă fizică: Radtel RT-950 Pro, pachet confirmat de un iGate real; vezi [docs/APRS-PROOF-076.md](docs/APRS-PROOF-076.md).
-- [ ] APRS: jurnal al recepțiilor păstrat între porniri, distanță până la iGate, profiluri de antenă și putere, hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
+- [x] APRS: jurnal al recepțiilor păstrat un an, distanță și record în ambele sensuri, export CSV. Suite JVM și probă pe emulator.
+- [ ] APRS: profiluri de antenă și putere, hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
 
