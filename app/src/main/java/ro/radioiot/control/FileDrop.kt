@@ -18,7 +18,7 @@ object FileDrop {
         Goal("Hartă radio", RadioMapPanel.IN, "Locuri pentru harta radio", setOf("csv", "json", "kml", "gpx")),
         Goal("Unelte radioamator", HamToolsPanel.ADIF_IN, "Legături în jurnalul QSO (ADIF)", setOf("adi", "adif")),
         Goal("Sateliți și QO-100", SatPanel.IMPORT, "Lista de sateliți; o înlocuiește pe cea de acum", setOf("tle", "txt", "csv")),
-        Goal("Radio Manager", RadioManagerPanel.CSV_IN, "Canale CHIRP; înlocuiesc planul de acum", setOf("csv")),
+        Goal("Radio Manager", RadioManagerPanel.CSV_IN, "Canale CHIRP; se compară cu planul de acum", setOf("csv")),
         Goal("Radio Manager", RadioManagerPanel.BACKUP_IN, "Backup de canale pentru UV-K5", setOf("bin")),
         Goal("Radio Manager", RadioManagerPanel.FLASH_IN, "Firmware RAW pentru UV-K5, numai verificare", setOf("bin", "raw")),
         Goal("Firmware", FirmwarePanel.FILE_REQUEST, "Firmware ESP, numai verificare", setOf("bin", "btf")),

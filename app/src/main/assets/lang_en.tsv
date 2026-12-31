@@ -4453,7 +4453,7 @@ Sunet pentru decodoare	Sound for the decoders
 Locuri pentru harta radio	Places for the radio map
 Legături în jurnalul QSO (ADIF)	Contacts for the QSO log (ADIF)
 Lista de sateliți; o înlocuiește pe cea de acum	Satellite list; it replaces the current one
-Canale CHIRP; înlocuiesc planul de acum	CHIRP channels; they replace the current plan
+Canale CHIRP; se compară cu planul de acum	CHIRP channels; compared with the present plan
 Backup de canale pentru UV-K5	Channel backup for UV-K5
 Firmware RAW pentru UV-K5, numai verificare	RAW firmware for UV-K5, check only
 Firmware ESP, numai verificare	ESP firmware, check only
@@ -4545,3 +4545,91 @@ rigctld a refuzat PTT: {}	rigctld refused PTT: {}
 Ține apăsat pentru emisie	Hold to transmit
 EMISIE	TRANSMITTING
 Instalează rigctld pe calculatorul conectat prin CAT. Acces numai LAN/Tailscale; rigctld nu autentifică în mod implicit. Comenzile depind de model și firmware. Butoanele de aici nu pornesc emisia.	Install rigctld on the computer connected through CAT. Access only over LAN/Tailscale; rigctld has no sign-in by default. The commands depend on the model and firmware. The buttons here do not transmit.
+Memorii • CSV CHIRP	Memories • CHIRP CSV
+Planul stă în telefon. Nimic de aici nu ajunge singur în stație.	The plan stays in the phone. Nothing here reaches the station by itself.
+Caută nume, frecvență, ton sau comentariu	Search name, frequency, tone or comment
+Verifică pentru	Check for
+Orice stație	Any station
+Canal nou	New channel
+Import CSV	Import CSV
+Export CSV	Export CSV
+Planul este gol	The plan is empty
+Anulează ultima schimbare	Undo the last change
+Planul dinainte este la loc	The previous plan is back
+Canal ales pentru stație	Channel chosen for the station
+Atinge un canal ca să îl editezi sau să îl alegi pentru stație.	Touch a channel to edit it or to choose it for the station.
+{} canale • fără erori	{} channels • no errors
+{} canale • {} cu erori	{} channels • {} with errors
+{} canale • {} găsite • fără erori	{} channels • {} found • no errors
+{} canale • {} găsite • {} cu erori	{} channels • {} found • {} with errors
+Dublează	Duplicate
+Mută la alt număr	Move to another number
+Șterge canalul	Delete the channel
+Canal șters: {}	Channel deleted: {}
+Dacă numărul este ocupat, canalele schimbă locurile	If the number is taken, the channels change places
+Scrie un număr întreg	Enter a whole number
+Canalul {} este acum {}	Channel {} is now {}
+− sub recepție	− below receive
++ peste recepție	+ above receive
+Altă frecvență de emisie	Another transmit frequency
+Numai recepție	Receive only
+Decalaj sau frecvență de emisie, MHz	Shift or transmit frequency, MHz
+CTCSS la emisie	CTCSS on transmit
+CTCSS la emisie și recepție	CTCSS on transmit and receive
+DCS la emisie și recepție	DCS on transmit and receive
+Diferit la emisie și recepție	Different on transmit and receive
+CTCSS inversat	Reversed CTCSS
+DCS inversat	Reversed DCS
+Se scanează	Scanned
+Se sare la scanare	Skipped when scanning
+Canal prioritar	Priority channel
+Recepție, MHz	Receive, MHz
+Emisie -> recepție	Transmit -> receive
+CTCSS la emisie, Hz	CTCSS on transmit, Hz
+CTCSS la recepție, Hz	CTCSS on receive, Hz
+Cod DCS	DCS code
+Cod DCS la recepție	DCS code on receive
+Polaritate DCS, emisie și recepție	DCS polarity, transmit and receive
+Putere, de exemplu 5W	Power, for example 5W
+Scrie frecvența în MHz	Enter the frequency in MHz
+Scrie decalajul în MHz	Enter the shift in MHz
+Numărul {} este ocupat	Number {} is taken
+Canal salvat în telefon: {}	Channel saved in the phone: {}
+Limitele modelului sunt cele din driverul CHIRP, nu din manual.	The limits of the model are those in the CHIRP driver, not in the manual.
+Aceleași setări	The same settings
+Nicio problemă găsită	No problem found
+Verificarea planului	Plan check
+Verificare: {}	Check: {}
+Scurtează numele	Shorten the names
+Numele au cel mult {} semne, fără diacritice	The names have at most {} signs, without diacritics
+Renumerotează planul	Renumber the plan
+Primul număr	First number
+Plan renumerotat de la {}	Plan renumbered from {}
+Ordonează după frecvență și renumerotează	Sort by frequency and renumber
+Ordonează după nume și renumerotează	Sort by name and renumber
+Renumerotează fără goluri	Renumber without gaps
+Șterge cele {} canale găsite	Delete the {} channels found
+Golește planul	Empty the plan
+Ștergi {} canale?	Delete {} channels?
+Le poți aduce înapoi cu „Anulează ultima schimbare”.	You can bring them back with “Undo the last change”.
+{} canale șterse	{} channels deleted
+Niciun canal valid	No valid channel
+Fișierul nu conține canale.	The file has no channels.
+{} canale în fișier	{} channels in the file
+Față de planul de acum: {} noi, {} schimbate, {} lipsesc, {} la fel	Compared with the present plan: {} new, {} changed, {} missing, {} the same
+Liniile de comentariu din fișier nu se păstrează.	Comment lines in the file are not kept.
+Înlocuiește planul	Replace the plan
+Adaugă la plan	Add to the plan
+Import: {} canale	Import: {} channels
+Toate canalele sunt deja în plan	All channels are already in the plan
+{} canale adăugate, {} cu alt număr	{} channels added, {} with another number
+Atinge întâi un canal din planul de mai jos	First touch a channel in the plan below
+Atinge întâi un canal din planul de mai sus	First touch a channel in the plan above
+Acordă VFO la canalul ales	Tune the VFO to the chosen channel
+Scrie canalul ales în UV-K5	Write the chosen channel to the UV-K5
+Numele are {} semne; încap {}	The name has {} signs; {} fit
+Modul {} nu există	Mode {} does not exist
+Numărul trebuie să fie {}	The number must be {}
+Emisia pe {} MHz iese din benzile de radioamatori	Transmitting on {} MHz is outside the amateur bands
+Recepția pe {} MHz nu este acoperită	Receiving on {} MHz is not covered
+Emisia pe {} MHz nu este acoperită	Transmitting on {} MHz is not covered
