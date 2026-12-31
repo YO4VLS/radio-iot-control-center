@@ -150,7 +150,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(moved)scroll.scrollTo(0,0);if(i==HEARD)refreshStations();if(i==PEOPLE)showBuddies();if(i==MAP)updateMap();showTalk();showUse()
     }
     private fun hideKeyboard(){(a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)}
-    private fun openSub(k:String?){keepSettings();sub=k;show();scroll.scrollTo(0,0);showUse()}
+    private fun openSub(k:String?){keepSettings();sub=k;pollReach();show();scroll.scrollTo(0,0);showUse()}
     private fun keepSettings(){save();saveConnection();updateMap()}
     private fun chooseAge(){
         val ages=listOf(null,30,60,360)
@@ -267,7 +267,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             val c=ui.col().apply{visibility=View.GONE};val head=page.line();head.addView(page.icon("back","Înapoi la setări","aprs:back:$key"){openSub(null)});head.addView(ui.text(title,19f,true),LinearLayout.LayoutParams(0,-2,1f));ui.put(c,head,8);subs[key]=c;ui.put(settings,c,0);return c
         }
         val me=sub("me","Stația mea");val where=sub("position","Trimiterea poziției");val internet=sub("internet","Internet");val radio=sub("radio","Stația radio sau TNC-ul");val route0=sub("path","Calea pachetelor radio")
-        val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
+        reachPage(sub("reach","Cât de departe ajung"));val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
 
         // My station
         ui.put(me,ui.button("Reia configurarea pas cu pas",ButtonKind.NORMAL){startSetup()}.apply{tag="aprs:setup:again"})
@@ -359,7 +359,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         log=ui.text("",12f).apply{setTextIsSelectable(true)};journal.addView(ScrollView(a).apply{addView(log);isNestedScrollingEnabled=true;setOnTouchListener{v,_->v.parent.requestDisallowInterceptTouchEvent(true);false}},LinearLayout.LayoutParams(-1,ui.dp(200)))
         ui.put(journal,ui.button("Copiază jurnal"){(a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("APRS",log.text))}.apply{tag="aprs:log:copy"})
         ui.rows(journal,listOf(ui.button("Traseul meu (GPX)"){export(AprsExport.GPX)}.apply{tag="aprs:gpx"},ui.button("Mesajele (CSV)"){export(AprsExport.CSV)}.apply{tag="aprs:csv"}),2)
-        ui.put(journal,ui.button("Șterge jurnalul și istoricul"){TrDialog(a).setTitle("Ștergi istoricul APRS?").setMessage("Se șterg stațiile, traseele, mesajele și traseul tău, inclusiv cele salvate din sesiunile anterioare.").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->log.text="";AprsTrackerState.clearHistory();AprsStore.clear();updateMessages();refreshStations()}.show()})
+        ui.put(journal,ui.button("Șterge jurnalul și istoricul"){TrDialog(a).setTitle("Ștergi istoricul APRS?").setMessage("Se șterg stațiile, traseele, mesajele, traseul tău și jurnalul recepțiilor, inclusiv cele salvate din sesiunile anterioare.").setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->log.text="";AprsTrackerState.clearHistory();AprsStore.clear();updateMessages();refreshStations()}.show()})
         ui.put(journal,check("Păstrează stațiile, traseele și mesajele între sesiuni").apply{tag="aprs:keep";isChecked=prefs.getBoolean("keepHistory",true);setOnCheckedChangeListener{_,on->AprsStore.keep(a,on)}})
         ui.put(journal,ui.text("Istoricul, inclusiv traseul tău GPS din timpul urmăririi, rămâne numai pe acest telefon și nu intră în copia de siguranță. Stațiile și traseele se păstrează 7 zile, mesajele 30 de zile.",12f))
         ui.put(more,ui.text("Urmărirea merge în fundal; conexiunile, iGate și trimiterea periodică deschise din pagină se opresc la ieșire. Un pachet predat stației este confirmat numai când îl repetă un digipeater. Emisia KISS trebuie verificată pe stația ta. Harta de bază merge fără internet; străzile vin de pe OpenStreetMap.",13f))
@@ -600,7 +600,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun export(kind:Int){
         val gpx=kind==AprsExport.GPX
-        if(if(gpx)book.ownTrack.isEmpty() else book.incoming.isEmpty()&&book.outgoing.isEmpty()){Notice.makeText(a,if(gpx)"Niciun traseu: se înregistrează cât timp trackerul rulează cu GPS" else "Niciun mesaj de exportat",Notice.LENGTH_LONG).show();return}
+        if(if(kind==AprsExport.REACH)AprsReach.log.shots.isEmpty()&&AprsReach.log.heard.isEmpty() else if(gpx)book.ownTrack.isEmpty() else book.incoming.isEmpty()&&book.outgoing.isEmpty()){Notice.makeText(a,if(gpx)"Niciun traseu: se înregistrează cât timp trackerul rulează cu GPS" else if(kind==AprsExport.REACH)"Jurnalul este gol" else "Niciun mesaj de exportat",Notice.LENGTH_LONG).show();return}
         val go={runCatching{a.startActivityForResult(AprsExport.intent(kind),kind)}.onFailure{Notice.makeText(a,"Nu există aplicație pentru salvarea fișierelor",Notice.LENGTH_LONG).show()};Unit}
         // Leaving the screen closes the connections opened here, as before; the background tracker is not affected.
         if(link==null&&isLink==null)go() else TrDialog(a).setTitle("Exporți acum?").setMessage("Alegerea fișierului închide conexiunile deschise din acest ecran. Trackerul de fundal continuă.").setNegativeButton("Renunță",null).setPositiveButton("Continuă"){_,_->go()}.show()
@@ -660,7 +660,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun receive(p:AprsPacket,rf:Boolean,at:Long=System.currentTimeMillis(),refresh:Boolean=true,autoActions:Boolean=true){
         append("RX ${if(rf)"RF" else "IS"} "+AprsText.show(p.line()))
         if(autoActions)AprsWx.readings(p,at).forEach(WeatherData::add);AprsWx.telemetry(p.info)?.let{append("Telemetrie: "+it)}
-        if(autoActions&&rf)AprsCheck.proof.air(p,at)
+        if(autoActions&&rf)AprsCheck.air(p,at)
+        if(autoActions)AprsReach.packet(p,rf,ownMapPoint()?.pos?.let{it.lat to it.lon},at,runCatching{own()}.getOrNull())
         book.add(p,rf,at,runCatching{own()}.getOrNull());AprsStore.changed();if(autoActions)AprsBuddies.heard(a,p,rf,at)
         if(refresh)refreshStations()
         if(AprsMapPoint.deleted(p))return
@@ -911,7 +912,24 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         main.postDelayed({if(locationListener===listener){cancelGps();append("GPS timeout — introdu manual coordonatele")}},30000)
     }
 
-    private lateinit var proofText:TextView
+    private lateinit var proofText:TextView;private lateinit var reachText:TextView
+    private fun reachPage(p:LinearLayout){
+        ui.put(p,ui.text("Numai recepții radio dovedite: cine te-a auzit și pe cine ai auzit fără digipeater. Se păstrează un an, numai pe acest telefon.",13f))
+        reachText=ui.text("",14f).apply{tag="aprs:reach";setTextIsSelectable(true)};ui.put(p,reachText,10)
+        ui.put(p,ui.button("Exportă jurnalul (CSV)"){export(AprsExport.REACH)}.apply{tag="aprs:reach:csv"})
+        ui.put(p,ui.text("Prin digipeater, distanța este până la el, nu până la iGate: atât a ajuns stația ta. Distanța apare după ce se află poziția stației care te-a auzit. Lipsa confirmării nu dovedește lipsa acoperirii.",12f))
+    }
+    private fun km(v:Double)=if(v<10)AprsFacts.number(v)+" km" else "${Math.round(v)} km"
+    private fun pollReach(){
+        if(!::reachText.isInitialized)return;val l=AprsReach.log;val now=System.currentTimeMillis();val best=l.best();val far=l.farthest()
+        values["reach"]?.let{val s=if(best!=null)"M-a auzit ${best.call}, la ${km(best.km)}" else if(far!=null)"Am auzit ${far.first}, la ${km(far.second.km)}" else "Încă nicio recepție dovedită";if(it.text.toString()!=s)it.text=s}
+        if(sub!="reach")return;val day=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.ROOT);val out=ArrayList<String>()
+        out+="CINE M-A AUZIT";if(best!=null)out+="Record: ${best.call}, la ${km(best.km)}, ${day.format(best.at)}"
+        for((name,from) in listOf("Ultimele 7 zile" to now-7*86_400_000L,"Ultimul an" to 0L)){val (yes,all)=l.score(from);if(all>0)out+="$name: $yes din $all ajunse la server"}
+        l.receivers().take(20).forEach{out+="${it.call}: "+(it.km?.let(::km)?:"poziție încă necunoscută")+", de ${it.count} ori"};if(l.shots.isEmpty())out+="Încă nicio poziție trimisă prin radio."
+        out+="";out+="PE CINE AM AUZIT DIRECT";l.heard.entries.sortedByDescending{it.value.km}.take(20).forEach{(c,x)->out+="$c: ${km(x.km)} spre ${AprsFacts.direction(x.azimuth)}, de ${x.count} ori"+(if(x.air)", stație aeriană" else "")};if(l.heard.isEmpty())out+="Încă nicio stație. Este nevoie de recepție radio și de poziția ta."
+        val s=out.joinToString("\n");if(reachText.text.toString()!=s)reachText.text=s
+    }
     /** Under the map: whether the last packet of each way arrived. A touch opens the list. */
     private fun pollProof(){
         val t=AprsTrackerState;val here=link?.ready==true||isLink?.verified==true;val host=prefs.getString("isHost","euro.aprs2.net").orEmpty();val port=prefs.getString("isPort","14580").orEmpty().toIntOrNull()?:0
@@ -928,7 +946,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun trackerSays(s:String){trackerStatus.text=s;trackerStatus.visibility=if(s.isBlank())View.GONE else View.VISIBLE}
     private fun pollTracker(){
         if(!::trackerStatus.isInitialized||!::log.isInitialized)return
-        pollProof()
+        pollProof();pollReach()
         val st=AprsTrackerState
         val sent=if(st.lastQueuedAt>0)java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(st.lastQueuedAt)) else "—"
         val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Ultima poziție ${if(st.sentAt(true)>st.sentAt(false))"predată stației" else "trimisă spre internet"}: $sent" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status

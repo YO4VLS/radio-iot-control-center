@@ -12,6 +12,12 @@
 - Repetoarele de voce nu raportează ce aud; pentru ele nu există confirmare.
 - Pachetele emise din pagina de emisie HackRF și balizele trimise de stație singură nu sunt urmărite.
 
+## Jurnalul „Cât de departe ajung”
+- Emisie: distanța este până la prima stație care a auzit pachetul (iGate sau digipeater), după poziția pe care o anunță ea. APRS-IS nu are istoric, deci poziția poate veni la următoarea ei baliză.
+- Un digipeater care nu își scrie indicativul (`WIDE1*`) nu primește distanță și nu contează la record.
+- Recepție: numai pachete fără digipeater, cu poziția expeditorului. Baloanele și aeronavele apar în listă, dar nu la record. Peste 3000 km poziția este considerată greșită.
+- Cel mult 1000 de poziții trimise și 500 de stații, un an, în `aprs/reach.json`. Urmează setarea de păstrare a istoricului APRS.
+
 ## Probă pe aparate reale
 1. „Stație Radtel” → „Pornește urmărirea” → „Trimite poziția”. Telefonul are internet.
 2. Sub hartă apare „Radio: aștept confirmarea serverului”, apoi iGate-ul sau „neconfirmat de server” după un minut.

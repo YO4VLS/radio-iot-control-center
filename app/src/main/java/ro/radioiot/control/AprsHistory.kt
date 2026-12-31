@@ -102,18 +102,18 @@ object AprsStore {
     private val main by lazy { Handler(Looper.getMainLooper()) }; private val later = Runnable { flush() }
     fun open(c: Context) {
         if (loaded) return; loaded = true; enabled = c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getBoolean("keepHistory", true)
-        val f = File(c.filesDir, "aprs/history.json"); file = f; if (!enabled) return
+        val f = File(c.filesDir, "aprs/history.json"); file = f; AprsReach.open(c, enabled); if (!enabled) return
         runCatching { if (f.exists()) { book.read(f.readText()); book.prune(System.currentTimeMillis()) } }.onFailure { book.clear(); f.renameTo(File(f.path + ".bad")); AppLog.event(c, "APRS", "Istoric ilizibil, pus deoparte: ${it.message}") }
     }
     fun changed() { if (!dirty) { dirty = true; if (loaded && enabled) main.postDelayed(later, 30_000) } }
     fun flush() {
-        val f = file ?: return; if (!dirty || !enabled) return; dirty = false; main.removeCallbacks(later); book.prune(System.currentTimeMillis()); val text = book.write()
+        AprsReach.flush(); val f = file ?: return; if (!dirty || !enabled) return; dirty = false; main.removeCallbacks(later); book.prune(System.currentTimeMillis()); val text = book.write()
         io.execute { runCatching { f.parentFile?.mkdirs(); val t = File(f.path + ".new"); t.writeText(text); if (!t.renameTo(f)) t.delete() } }
     }
     fun keep(c: Context, on: Boolean) {
-        c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).edit().putBoolean("keepHistory", on).apply(); enabled = on
+        c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).edit().putBoolean("keepHistory", on).apply(); enabled = on; AprsReach.keep(on)
         if (on) { dirty = true; flush() } else { main.removeCallbacks(later); dirty = false; erase() }
     }
-    fun clear() { book.clear(); dirty = false; main.removeCallbacks(later); erase() }
+    fun clear() { AprsReach.clear(); book.clear(); dirty = false; main.removeCallbacks(later); erase() }
     private fun erase() { val f = file ?: return; io.execute { f.delete(); File(f.path + ".bad").delete() } }
 }
