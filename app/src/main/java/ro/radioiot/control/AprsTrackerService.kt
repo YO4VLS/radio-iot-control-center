@@ -13,7 +13,9 @@ import java.util.Locale
 data class TrackerConfig(val call:String,val host:String,val port:Int,val pass:String,val filter:String,
     val minutes:Int,val symbol:String,val comment:String,val publish:Boolean,val smart:Boolean=false,val rf:TrackerRf?=null,
     /** Internet side; together with [rf] both run at the same time, each with its own connection and schedule. */
-    val net:Boolean=rf==null){
+    val net:Boolean=rf==null,
+    /** Reads the server on a second connection to learn whether own packets arrived; see [AprsCheck]. */
+    val watch:Boolean=false){
     fun validate(){
         require(AprsProtocol.validCall(call)&&call.any(Char::isDigit)&&call.any(Char::isLetter)){"Indicativ autorizat necesar"}
         require(minutes in 2..60&&symbol.length==2){"Interval/simbol invalid"}
@@ -92,7 +94,7 @@ object AprsTrackerState {
     }
     fun clearHistory(){recent.clear();messages.clear();positions.clear();receivedMessages=0}
     internal fun record(p:AprsPacket,radio:Boolean=false){
-        if(radio&&p.source==call){val via=AprsPath.digipeater(p)?:return;heardVia=via;heardAt=System.currentTimeMillis()}
+        if(radio&&p.source==call){AprsCheck.proof.air(p,System.currentTimeMillis());val via=AprsPath.digipeater(p)?:return;heardVia=via;heardAt=System.currentTimeMillis()}
         val e=TrackerEvent(++seq,p,System.currentTimeMillis(),radio)
         AprsStore.book.add(p,radio,e.time,call);AprsStore.changed();service?.let{AprsBuddies.heard(it,p,radio,e.time)}
         AprsWx.readings(p,e.time).forEach(WeatherData::add);recent.addLast(e);while(recent.size>500)recent.removeFirst()
@@ -124,7 +126,7 @@ object AprsTrackerState {
                 action=AprsTrackerService.START
                 putExtra("call",c.call);putExtra("host",c.host);putExtra("port",c.port);putExtra("pass",c.pass)
                 putExtra("filter",c.filter);putExtra("minutes",c.minutes);putExtra("symbol",c.symbol)
-                putExtra("comment",c.comment);putExtra("publish",c.publish);putExtra("smart",c.smart);putExtra("net",c.net)
+                putExtra("comment",c.comment);putExtra("publish",c.publish);putExtra("smart",c.smart);putExtra("net",c.net);putExtra("watch",c.watch)
                 c.rf?.let{putExtra("tnc",it.tnc.store());putExtra("path",it.path.joinToString(","));putExtra("fixed",it.fixed)}
             }
             context.startForegroundService(i)
@@ -154,6 +156,8 @@ class AprsTrackerService:Service(){
     private var net:Side?=null;private var radio:Side?=null
     /** Kept after a way is left, for the case when it is used again. */
     private var netSent:BeaconSchedule?=null;private var radioSent:BeaconSchedule?=null
+    /** Last position given to the station. */
+    private var byRadio:AprsSent?=null
     private var wake:PowerManager.WakeLock?=null
     private var lastNotification=""
     private var listening=false
@@ -173,6 +177,7 @@ class AprsTrackerService:Service(){
     private fun step(){
         val c=config?:return
         val now=SystemClock.elapsedRealtime()
+        if(c.watch&&c.publish){AprsCheck.want(this,c.host,c.port,c.call);AprsCheck.late()} else AprsCheck.drop(this)
         val r=radio
         if(c.rf!=null&&r!=null){
             val ready=kiss?.ready==true
@@ -196,10 +201,16 @@ class AprsTrackerService:Service(){
             if(!AprsTrackerState.verified(onRadio))continue
             val speed=loc.speed.toDouble().takeIf{loc.hasSpeed()&&(!loc.hasSpeedAccuracy()||loc.speedAccuracyMetersPerSecond<=3f)}
             val bearing=loc.bearing.toDouble().takeIf{loc.hasBearing()&&(!loc.hasBearingAccuracy()||loc.bearingAccuracyDegrees<=30f)}
-            if(!side.schedule.due(now,speed,bearing))continue
+            val due=side.schedule.due(now,speed,bearing)
+            // With both ways and the check on, the radio goes first; the internet sends only what no gateway brought.
+            if(!onRadio&&c.watch&&c.rf!=null)when(AprsProof.net(due,AprsTrackerState.verified(true),AprsTrackerState.sentAt(true),AprsTrackerState.sentAt(false),byRadio?.arrival!=null,System.currentTimeMillis())){
+                AprsProof.Net.WAIT->continue
+                AprsProof.Net.SKIP->{side.schedule.sent(now,bearing);continue}
+                AprsProof.Net.SEND->{}
+            } else if(!due)continue
             val info=AprsProtocol.beacon(loc.latitude,loc.longitude,c.symbol[0],c.symbol[1],c.comment)
             if(send(AprsPacket(c.call,"APZRIO",if(onRadio)c.rf!!.path else listOf("TCPIP*"),info))){
-                AprsTrackerState.sent(onRadio);side.schedule.sent(now,bearing)
+                AprsTrackerState.sent(onRadio);side.schedule.sent(now,bearing);if(onRadio)byRadio=AprsCheck.proof.last(true)
                 if(onRadio)AppLog.event(this,"APRS","Beacon pus în coada KISS (scriere și RF neconfirmate)")
             }
         }}
@@ -213,7 +224,7 @@ class AprsTrackerService:Service(){
             val c=TrackerConfig(intent.getStringExtra("call").orEmpty(),intent.getStringExtra("host").orEmpty(),
                 intent.getIntExtra("port",0),intent.getStringExtra("pass").orEmpty(),intent.getStringExtra("filter").orEmpty(),
                 intent.getIntExtra("minutes",0),intent.getStringExtra("symbol").orEmpty(),intent.getStringExtra("comment").orEmpty(),intent.getBooleanExtra("publish",false),intent.getBooleanExtra("smart",false),
-                intent.getStringExtra("tnc")?.let{TrackerRf(Tnc.parse(it)?:error("TNC invalid"),AprsPath.parse(intent.getStringExtra("path").orEmpty()),intent.getBooleanExtra("fixed",false))},intent.getBooleanExtra("net",false))
+                intent.getStringExtra("tnc")?.let{TrackerRf(Tnc.parse(it)?:error("TNC invalid"),AprsPath.parse(intent.getStringExtra("path").orEmpty()),intent.getBooleanExtra("fixed",false))},intent.getBooleanExtra("net",false),intent.getBooleanExtra("watch",false))
             c.validate()
             require(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Permisiune GPS precis necesară"}
             val lm=getSystemService(LocationManager::class.java)
@@ -292,11 +303,11 @@ class AprsTrackerService:Service(){
             // Only our own packets, only on the confirmed path, only when transmission was allowed for this session.
             if(c.rf==null||!c.publish||p.path!=c.rf.path)return false
             val raw=AprsProtocol.encode(p);if(raw.size>180)return false
-            return kiss?.takeIf{it.canSend}?.send(KissDecoder.encode(raw))==true
+            return (kiss?.takeIf{it.canSend}?.send(KissDecoder.encode(raw))==true).also{if(it)AprsCheck.sent(true,p)}
         }
         // Explicit Internet-only path; no RF or iGate forwarding from the tracker.
         if(!c.net)return false
-        return link?.send(p.line())==true
+        return (link?.send(p.line())==true).also{if(it)AprsCheck.sent(false,p)}
     }
     private fun notification(message:String):Notification{
         val open=PendingIntent.getActivity(this,7614,Intent(this,MainActivity::class.java).apply{
@@ -312,11 +323,11 @@ class AprsTrackerService:Service(){
     }
     private fun updateNotification(){
         val s=AprsTrackerState
-        val message="${s.status} · ${s.gpsStatus} · "+(if(s.publish&&s.verified)(if(s.rf&&s.net)"Beacon și emisie permise" else if(s.rf)"Emisie permisă" else "Beacon permis") else if(s.publish)(if(s.rf)"Aștept TNC-ul" else "Beacon: aștept verificare") else "RX fără beacon")+(if(s.heardAt>0)" · repetat de ${s.heardVia}" else "")+" · mesaje ${s.receivedMessages}"
+        val message="${s.status} · ${s.gpsStatus} · "+(if(s.publish&&s.verified)(if(s.rf&&s.net)"Beacon și emisie permise" else if(s.rf)"Emisie permisă" else "Beacon permis") else if(s.publish)(if(s.rf)"Aștept TNC-ul" else "Beacon: aștept verificare") else "RX fără beacon")+(if(config?.watch==true&&s.publish&&s.lastQueuedAt>0)AprsCheck.proof.words(s.rf,System.currentTimeMillis()).let{if(it.isEmpty())"" else " · $it"} else if(s.heardAt>0)" · repetat de ${s.heardVia}" else "")+" · mesaje ${s.receivedMessages}"
         if(message!=lastNotification){lastNotification=message;getSystemService(NotificationManager::class.java).notify(NOTIFICATION,notification(message))}
     }
     override fun onDestroy(){
-        main.removeCallbacksAndMessages(null);net?.let{it.generation++};radio?.let{it.generation++};link?.close();link=null;kiss?.close();kiss=null;config=null
+        main.removeCallbacksAndMessages(null);net?.let{it.generation++};radio?.let{it.generation++};link?.close();link=null;kiss?.close();kiss=null;config=null;AprsCheck.drop(this)
         AprsStore.flush();wake?.let{runCatching{it.release()}};wake=null
         if(listening)runCatching{getSystemService(LocationManager::class.java).removeUpdates(gps)}
         if(AprsTrackerState.service===this){
