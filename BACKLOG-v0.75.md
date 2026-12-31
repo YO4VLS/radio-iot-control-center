@@ -1172,7 +1172,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] APRS: confirmarea sosirii la server, cu iGate și digipeatere; suite JVM și server simulat pe emulator.
 - [ ] Probă fizică: Radtel RT-950 Pro, pachet confirmat de un iGate real; vezi [docs/APRS-PROOF-076.md](docs/APRS-PROOF-076.md).
 - [x] APRS: jurnal al recepțiilor păstrat un an, distanță și record în ambele sensuri, export CSV. Suite JVM și probă pe emulator.
-- [ ] APRS: profiluri de antenă și putere, hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
+- [x] APRS: profiluri de antenă și putere, cu comparație pe perechi. Suite JVM și probă pe emulator.
+- [ ] Probă fizică: două antene alternate, cel puțin 20 de emisii, într-o zonă cu iGate.
+- [ ] APRS: istoricul propagării, hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
 

@@ -18,6 +18,13 @@
 - Recepție: numai pachete fără digipeater, cu poziția expeditorului. Baloanele și aeronavele apar în listă, dar nu la record. Peste 3000 km poziția este considerată greșită.
 - Cel mult 1000 de poziții trimise și 500 de stații, un an, în `aprs/reach.json`. Urmează setarea de păstrare a istoricului APRS.
 
+## Compararea antenelor și a puterilor
+- Profilul (antenă și putere) este scris de utilizator; aplicația nu îl măsoară și nu schimbă nimic în stație.
+- O pereche are două poziții vecine, trimise cu profiluri diferite, la cel mult 20 de minute și 200 m. Fiecare poziție intră într-o singură pereche.
+- Contează numai perechile în care a ajuns una singură. Testul exact McNemar trebuie să dea sub 1%, deci cel puțin 8 astfel de perechi. Pragul este strict pentru că rezultatul se vede după fiecare emisie.
+- Rata fiecărui profil are intervalul Wilson de 95%. Ratele a două profiluri nu se compară direct, pentru că au fost obținute în locuri diferite.
+- Rezultatul este valabil pentru locul, ora și iGate-urile din probă. APRS-IS nu transmite nivelul semnalului.
+
 ## Probă pe aparate reale
 1. „Stație Radtel” → „Pornește urmărirea” → „Trimite poziția”. Telefonul are internet.
 2. Sub hartă apare „Radio: aștept confirmarea serverului”, apoi iGate-ul sau „neconfirmat de server” după un minut.

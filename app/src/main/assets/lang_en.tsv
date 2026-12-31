@@ -4733,3 +4733,28 @@ Ultimul an: {} din {} ajunse la server	Last year: {} of {} reached the server
 Încă nicio poziție trimisă prin radio.	No position sent by radio yet.
 Încă nicio stație. Este nevoie de recepție radio și de poziția ta.	No station yet. Radio reception and your position are needed.
 Jurnal exportat	Log exported
+Alege antena și puterea	Choose antenna and power
+Cum compar două antene	How to compare two antennas
+Alege profilul înainte să emiți; aplicația îl scrie lângă fiecare poziție. Nu poate măsura sau schimba nici antena, nici puterea.	Choose the setup before transmitting; the app writes it next to each position. It can neither measure nor change the antenna or the power.
+Stai pe loc, pornește urmărirea prin stație la 2 minute, fără trimitere inteligentă, și schimbă antena după fiecare emisie, alegând de fiecare dată profilul. Oprește emisia cât umbli la antenă.	Stay in place, start tracking through the station every 2 minutes, without smart sending, and change the antenna after each transmission, choosing the setup every time. Keep the transmitter off while you handle the antenna.
+Se compară numai emisiile vecine, la cel mult 20 de minute și 200 m. Altfel ar câștiga locul mai bun, nu antena. Sunt necesare cel puțin 8 perechi în care a ajuns numai una dintre ele.	Only neighbouring transmissions are compared, at most 20 minutes and 200 m apart. Otherwise the better place would win, not the antenna. At least 8 pairs in which only one arrived are needed.
+Pentru putere, folosește aceeași antenă în ambele profiluri.	To compare power, use the same antenna in both setups.
+Cu ce emit acum	What I transmit with now
+Fără profil	No setup
+Șterge un profil	Delete a setup
+Ce profil ștergi?	Which setup do you delete?
+Antenă și putere	Antenna and power
+Antena, de exemplu Nagoya 771	Antenna, for example Nagoya 771
+Puterea setată în stație, în W	Power set in the station, in W
+Scrie numele antenei și puterea, între 0,01 și 1500 W.	Write the name of the antenna and the power, between 0.01 and 1500 W.
+Emit cu: niciun profil ales	Transmitting with: no setup chosen
+Emit cu: {}	Transmitting with: {}
+ANTENE ȘI PUTERI	ANTENNAS AND POWERS
+COMPARAȚIE	COMPARISON
+Ajunse: {} din {}, dintre care direct {}	Arrived: {} of {}, of which directly {}
+Rata reală probabilă: între {}% și {}%	Likely true rate: between {}% and {}%
+Rata reală probabilă: între {}% și {}%, cel mai departe {} km	Likely true rate: between {}% and {}%, farthest {} km
+Perechi: {}; a ajuns numai prima: {}; numai a doua: {}	Pairs: {}; only the first arrived: {}; only the second: {}
+Mai bună în aceste condiții: prima	Better in these conditions: the first
+Mai bună în aceste condiții: a doua	Better in these conditions: the second
+Diferența nu este dovedită. Mai fă perechi.	The difference is not proven. Make more pairs.
