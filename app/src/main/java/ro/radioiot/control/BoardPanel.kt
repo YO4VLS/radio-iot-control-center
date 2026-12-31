@@ -18,16 +18,16 @@ class BoardPanel(private val a: Activity, private val usb: UsbManager, private v
     private val prefs = a.getSharedPreferences("board_check", Context.MODE_PRIVATE); private var root: LinearLayout? = null; private var live: LinearLayout? = null; private var remote: LinearLayout? = null
     private var family = BoardFamily.entries.getOrElse(prefs.getInt("family", 0)) { BoardFamily.RASPBERRY }; private var model = prefs.getInt("model", 0)
     private var work: Thread? = null; private var step = ""; private var stepText: TextView? = null; private var fault = ""; private var faultUsb = ""; private var ssh: BoardSsh? = null; @Volatile private var closed = false
-    private val soc = HashMap<String, Int>(); private var esp: List<Finding> = emptyList(); private var info: Map<String, List<String>>? = null; private var effort: List<Finding> = emptyList(); private var host = prefs.getString("host", "").orEmpty(); private var user = prefs.getString("user", "").orEmpty()
+    private var absent: List<String> = emptyList(); private val soc = HashMap<String, Int>(); private var esp: List<Finding> = emptyList(); private var info: Map<String, List<String>>? = null; private var effort: List<Finding> = emptyList(); private var host = prefs.getString("host", "").orEmpty(); private var user = prefs.getString("user", "").orEmpty()
     private val chosen get() = BoardGuide.models(family).let { it.getOrElse(model) { _ -> it[0] } }
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
     private fun findings(p: LinearLayout, l: List<Finding>) = l.forEach { ui.put(p, ui.text(it.title, 15f, true).apply { setTextColor(when (it.level) { Level.GOOD -> pal.good; Level.INFO -> ui.fg; Level.CHECK -> pal.warn; Level.BAD -> pal.danger }) }, 2); if (it.detail.isNotEmpty()) look.note(p, it.detail) }
     fun hide() { root = null; live = null; remote = null; stepText = null }
     fun close() { LinkBook.drop(this); closed = true; hide(); ssh?.stop(); work?.interrupt(); a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    fun changed() { val on = usb.deviceList.keys; soc.keys.retainAll(on); drawUsb() }
+    fun changed() { val on = usb.deviceList.keys; soc.keys.retainAll(on); if (absent.isNotEmpty()) { absent = emptyList(); again() } else drawUsb() }
     val running get() = work?.isAlive == true
 
-    fun render(p: LinearLayout) { root = p; val c = ui.card(p, "Ce placă ai?"); c.tag = "board:pick"
+    fun render(p: LinearLayout) { root = p; val c = ui.card(p, "Ce placă ai?"); c.tag = "board:pick"; ui.put(c, ui.button("Identifică placa conectată", ButtonKind.PRIMARY) { identify() }.apply { tag = "board:identify" }, 4); absent.forEach { look.note(c, it, pal.warn) }
         val chips = ArrayList<Button>(); BoardFamily.entries.forEach { f -> chips += ui.chip(f.text, f == family) { if (f != family) { family = f; model = 0; save(); again() } }.apply { tag = "board:family:${f.name}" } }; ui.rows(c, chips, if (a.resources.configuration.screenWidthDp >= 700) 5 else 2, 8)
         val l = BoardGuide.models(family); ui.labeled(c, "Model", form.spinner(l.map { it.name }, model) { i -> if (i != model) { model = i; save(); again() } }.apply { tag = "board:model" }); look.fact(c, "Procesor", chosen.chip)
         val s = ui.card(p, "1. Prin USB, fără card"); s.tag = "board:usb"; BoardGuide.steps(chosen).forEachIndexed { i, t -> look.note(s, "${i + 1}. $t") }; live = ui.col().also { ui.put(s, it, 0) }; drawUsb()
@@ -35,11 +35,16 @@ class BoardPanel(private val a: Activity, private val usb: UsbManager, private v
             else { look.note(m, "Măsoară tensiune continuă, cu sonda neagră pe GND."); look.note(m, "Pinul 5V sau VIN: între 4,75 și 5,25 V când placa este legată la USB. Pinul 3V3: aproximativ 3,3 V."); look.note(m, "Dacă ai 5 V, dar lipsesc cei 3,3 V, stabilizatorul plăcii este defect sau există un scurtcircuit.") }
         if (family == BoardFamily.RASPBERRY || family == BoardFamily.ORANGE || family == BoardFamily.OTHER) { card(p); network(p) }
     }
+    /** Chooses the family and model from what is on USB now. Nothing is sent to the board. */
+    private fun identify() { val l = usb.deviceList.values.sortedBy { it.deviceName }; val hit = l.mapNotNull { d -> BoardGuide.pick(d.vendorId, d.productId, d.productName.orEmpty())?.let { d to it } }
+        absent = if (hit.isEmpty()) BoardGuide.missing(l.map { UsbIdentify.of(it.vendorId, it.productId, it.manufacturerName.orEmpty(), it.productName.orEmpty(), UsbHistory.classes(it)).name }) else emptyList()
+        hit.firstOrNull()?.let { (_, k) -> family = k.first; model = k.second; save() }
+        AppLog.note("PLACĂ", "identificare: " + (if (l.isEmpty()) "nimic pe USB" else l.joinToString { SdrCatalog.id(it.vendorId, it.productId) }) + " • " + (hit.firstOrNull()?.let { (_, k) -> BoardGuide.models(k.first)[k.second].name } ?: "nicio placă")); again() }
     private fun save() = prefs.edit().putInt("family", family.ordinal).putInt("model", model).apply()
     private fun again() { val p = root ?: return; p.post { if (root === p && !closed) { p.removeAllViews(); render(p) } } }
 
     // USB ----------------------------------------------------------------------------------------------------
-    private fun drawUsb() { val p = live ?: return; p.removeAllViews(); val l = usb.deviceList.values.sortedBy { it.deviceName }.mapNotNull { d -> BoardGuide.seen(d.vendorId, d.productId)?.let { d to it } }
+    private fun drawUsb() { val p = live ?: return; p.removeAllViews(); val l = usb.deviceList.values.sortedBy { it.deviceName }.mapNotNull { d -> BoardGuide.seen(d.vendorId, d.productId, d.productName.orEmpty())?.let { d to it } }
         if (l.isEmpty()) { ui.put(p, ui.text(if (chosen.way == BoardWay.CARD) "Continuă cu multimetrul și cardul." else "Aștept placa…", 15f, true).apply { tag = "board:wait" }, 4); BoardGuide.nothing(chosen).takeIf { it.isNotEmpty() }?.let { look.note(p, it) }
             usb.deviceList.values.firstOrNull()?.let { look.note(p, "Pe USB este altceva: ${UsbIdentify.of(it.vendorId, it.productId, it.manufacturerName.orEmpty(), it.productName.orEmpty(), UsbHistory.classes(it)).name}.") } }
         l.forEach { (d, s) -> show(p, d, s) }

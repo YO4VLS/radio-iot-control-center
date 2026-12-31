@@ -55,7 +55,7 @@ class MeshSlot(val index: Int) {
         began = SystemClock.elapsedRealtime(); status = if (searching) "Caut din nou nodul…" else "Mă conectez…"; val g = generation; MeshHub.awake()
         try { link = make!!(MeshEvents({ status = "Verific nodul…"; node.begin(); MeshHub.redraw() }, { MeshHub.awake(); node.frame(it) }, { status = it; MeshHub.changed(this) }, { if (g == generation) down(it) })) }
         catch (e: Exception) { down(e.message ?: "Legătura nu poate fi deschisă"); return }
-        MeshHub.main.postDelayed({ if (g == generation && link != null && !node.ready) down("Nodul nu a răspuns. Poate nu este MeshCore Companion sau PIN-ul nu a fost confirmat.") }, 60_000)
+        MeshHub.main.postDelayed({ if (g == generation && link != null && !node.ready) down(if (kind == "USB") MeshConnect.SILENT_USB else "Nodul nu a răspuns. Poate nu este MeshCore Companion sau PIN-ul nu a fost confirmat.") }, if (kind == "USB") 20_000 else 60_000)
         MeshHub.tick()
     }
     private fun down(why: String) {

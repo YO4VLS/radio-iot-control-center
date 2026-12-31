@@ -77,6 +77,8 @@ object UsbIdentify {
         K(0x2e8a, 0x000f, "Raspberry Pi RP2350, mod programare", "Placă de dezvoltare", "", Sure.CONFIRMED), K(0x1f3a, 0xefe8, "Placă cu procesor Allwinner, mod FEL", "Placă care așteaptă pornirea prin USB", "", Sure.CONFIRMED),
         K(0x0a5c, 0x2763, "Raspberry Pi Zero, Zero W, 1 sau CM1, fără card", "Placă care așteaptă pornirea prin USB", "", Sure.CONFIRMED), K(0x0a5c, 0x2764, "Raspberry Pi Zero 2 W, 3A+ sau CM3, fără card", "Placă care așteaptă pornirea prin USB", "", Sure.CONFIRMED),
         K(0x0a5c, 0x2711, "Raspberry Pi 4, 400 sau CM4, mod USB", "Placă care așteaptă pornirea prin USB", "", Sure.CONFIRMED), K(0x0a5c, 0x2712, "Raspberry Pi 5, 500 sau CM5, mod USB", "Placă care așteaptă pornirea prin USB", "", Sure.CONFIRMED),
+        K(0x05e3, 0x0764, "Cititor de carduri Genesys", "Cititor de carduri SD / microSD", "stocare", Sure.LIKELY, "Multe hub-uri USB-C au un astfel de cititor. Apare ca „USB Storage” și fără card în el."),
+        K(0x239a, 0x4405, "Heltec T114", "Nod mesh", "Mesh", Sure.LIKELY), K(0x2886, 0x1667, "Heltec T114", "Nod mesh", "Mesh", Sure.LIKELY),
         K(0x0483, 0xdf11, "STM32, mod programare (DFU)", "Placă în mod programare", "Firmware", Sure.CONFIRMED), K(0x0483, 0x5740, "STM32, port serial virtual", "Aparat cu port serial", "Instrumente RF", note = "NanoVNA, tinySA și multe alte aparate folosesc același cod."))
     private val makers = mapOf(0x0bda to "Realtek", 0x152d to "JMicron", 0x174c to "ASMedia", 0x0781 to "SanDisk", 0x0951 to "Kingston", 0x04e8 to "Samsung", 0x058f to "Alcor", 0x05e3 to "Genesys Logic", 0x090c to "Silicon Motion", 0x13fe to "Phison", 0x0930 to "Toshiba", 0x1058 to "Western Digital", 0x0bc2 to "Seagate", 0x04c5 to "Fujitsu", 0x0d8c to "C-Media", 0x1f3a to "Allwinner", 0x2207 to "Rockchip", 0x1b8e to "Amlogic", 0x0a5c to "Broadcom", 0x2341 to "Arduino", 0x239a to "Adafruit", 0x2e8a to "Raspberry Pi", 0x303a to "Espressif", 0x0483 to "STMicroelectronics", 0x1546 to "u-blox", 0x10c4 to "Silicon Labs", 0x0403 to "FTDI", 0x1a86 to "WCH", 0x067b to "Prolific", 0x04d8 to "Microchip", 0x2109 to "VIA Labs")
     fun maker(vid: Int) = makers[vid].orEmpty()
@@ -88,7 +90,7 @@ object UsbIdentify {
         val s = own.lowercase(Locale.ROOT)
         when { "nanovna" in s || "tinysa" in s -> return UsbIdentity(own, "Instrument RF", chip, Sure.LIKELY, "Instrumente RF")
             "digirig" in s -> return UsbIdentity(own, "Interfață pentru stație", chip, Sure.LIKELY, "Radio Manager")
-            listOf("meshtastic", "meshcore", "heltec", "rak4631", "t-echo", "t-beam", "lilygo").any { it in s } -> return UsbIdentity(own, "Nod mesh", chip, Sure.LIKELY, "Mesh")
+            listOf("meshtastic", "meshcore", "heltec", "ht-n5262", "rak4631", "t-echo", "t-beam", "lilygo").any { it in s } -> return UsbIdentity(own, "Nod mesh", chip, Sure.LIKELY, "Mesh")
             listOf("yaesu", "icom", "kenwood", "xiegu", "elecraft").any { it in s } -> return UsbIdentity(own, "Stație radio sau interfața ei", chip, Sure.LIKELY, "Radio Manager") }
         known.firstOrNull { it.vid == vid && it.pid == pid }?.let { return UsbIdentity(if (own.isNotEmpty()) own else it.name, it.role, it.name, it.sure, it.page, it.note) }
         fun has(c: Int): Boolean { return classes.any { it.first == c } }; val named = if (own.isNotEmpty()) own else ""

@@ -29,6 +29,8 @@ object MeshProbe {
 /** Opens a node of either network. Used by the common page, so the owner does not have to know the firmware. */
 object MeshConnect {
     private val main = Handler(Looper.getMainLooper()); @Volatile private var probe = 0
+    /** In the MeshCore 1.19 sources for Heltec V3 and T114 the Bluetooth build has no USB interface; the USB build is a separate one. */
+    const val SILENT_USB = "Nodul nu răspunde pe cablu. Dacă are firmware MeshCore „Companion BLE”, este normal: acela ascultă numai prin Bluetooth. Conectează-l prin Bluetooth sau instalează varianta „Companion USB”."
     var status = ""; private set
     private const val FULL = "Sunt deja conectate două noduri de acest fel. Deconectează unul."
     private fun taken(place: String) = MeshHub.slots.any { it.busy && it.where == place } || MeshtasticHub.slots.any { it.busy && it.where == place }
@@ -48,7 +50,7 @@ object MeshConnect {
     fun usbAuto(m: UsbManager, d: UsbDevice, changed: () -> Unit) { if (taken(d.deviceName)) { status = "Nodul este deja conectat"; changed(); return }
         val g = ++probe; status = "Aflu ce fel de nod este…"; changed()
         Thread({ var why = ""; val k = try { val w = CompanionUsb(UsbBinaryPort.open(m, d, 115200, user = "nodul mesh")); try { MeshProbe.which(w, 14_000, SystemClock::elapsedRealtime) { g != probe } } finally { runCatching { w.close() } } } catch (e: Exception) { why = e.message ?: e.javaClass.simpleName; null }
-            main.post { if (g == probe) { AppLog.note("MESH", "recunoaștere pe USB: ${k?.title ?: "nimic"} $why"); status = if (k != null) usb(m, d, k) ?: "" else if (why.isNotEmpty()) "Portul USB nu a putut fi deschis: $why" else "Placa nu a răspuns nici ca MeshCore, nici ca Meshtastic. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio."; changed() } } }, "RadioIoT-meshprobe").start() }
+            main.post { if (g == probe) { AppLog.note("MESH", "recunoaștere pe USB: ${k?.title ?: "nimic"} $why"); status = if (k != null) usb(m, d, k) ?: "" else if (why.isNotEmpty()) "Portul USB nu a putut fi deschis: $why" else "Placa nu a răspuns pe cablu nici ca MeshCore, nici ca Meshtastic. Un nod MeshCore cu firmware „Companion BLE” ascultă numai prin Bluetooth. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio."; changed() } } }, "RadioIoT-meshprobe").start() }
     fun cancel() { probe++; status = "" }
 }
 

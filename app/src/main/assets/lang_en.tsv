@@ -3573,7 +3573,21 @@ Sunt deja conectate două noduri de acest fel. Deconectează unul.	Two nodes of 
 Nodul este deja conectat	The node is already connected
 Aflu ce fel de nod este…	Finding out what kind of node it is…
 Portul USB nu a putut fi deschis: {}	The USB port could not be opened: {}
-Placa nu a răspuns nici ca MeshCore, nici ca Meshtastic. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio.	The board answered neither as MeshCore nor as Meshtastic. A MeshCore repeater does not connect to the phone like a companion; it is administered over radio.
+Nodul nu răspunde pe cablu. Dacă are firmware MeshCore „Companion BLE”, este normal: acela ascultă numai prin Bluetooth. Conectează-l prin Bluetooth sau instalează varianta „Companion USB”.	The node does not answer on the cable. If it has the MeshCore “Companion BLE” firmware, this is normal: that one listens only over Bluetooth. Connect it over Bluetooth or install the “Companion USB” build.
+Identifică placa conectată	Identify the connected board
+Telefonul nu vede nimic pe USB.	The phone sees nothing on USB.
+Telefonul vede numai: {}. Nu este o placă.	The phone sees only: {}. It is not a board.
+Aplicația poate recunoaște numai ce anunță Android. Încearcă un cablu sigur de date, apoi leagă placa direct la telefon, fără hub.	The application can recognize only what Android reports. Try a cable that surely carries data, then connect the board directly to the phone, without a hub.
+La Heltec T114 și alte plăci nRF52840, apasă RESET de două ori repede: placa intră în modul de programare și ar trebui să apară.	On Heltec T114 and other nRF52840 boards, press RESET twice quickly: the board enters programming mode and should appear.
+Placa este în modul de programare	The board is in programming mode
+Programul de pornire răspunde și poate primi un firmware.	The bootloader answers and can receive a firmware.
+Programul de pe ea pornește și răspunde prin USB.	The program on it starts and answers over USB.
+Cu mufă USB pe placă (și Heltec V3)	With a USB socket on the board (also Heltec V3)
+Cititor de carduri SD / microSD	SD / microSD card reader
+Cititor de carduri Genesys	Genesys card reader
+Multe hub-uri USB-C au un astfel de cititor. Apare ca „USB Storage” și fără card în el.	Many USB-C hubs have such a reader. It appears as “USB Storage” even without a card in it.
+Un hub cu cititor de carduri apare ca „USB Storage”, chiar și fără card. Dacă nu vrei întrebarea la fiecare hub, bifează căsuța din ea sau oprește „Ține minte aparatele”.	A hub with a card reader appears as “USB Storage”, even without a card. If you do not want the question for every hub, tick the box in it or turn off “Remember the devices”.
+Placa nu a răspuns pe cablu nici ca MeshCore, nici ca Meshtastic. Un nod MeshCore cu firmware „Companion BLE” ascultă numai prin Bluetooth. Un repetor MeshCore nu se leagă la telefon ca un companion; se administrează prin radio.	The board answered on the cable neither as MeshCore nor as Meshtastic. A MeshCore node with “Companion BLE” firmware listens only over Bluetooth. A MeshCore repeater does not connect to the phone like a companion; it is administered over radio.
 Publicat	Published
 Abonare	Subscribing
 regiune nealeasă	region not chosen

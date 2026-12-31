@@ -35,9 +35,9 @@ object BoardGuide {
         aw("Orange Pi / Mini", "A20", 0x1651), aw("Orange Pi 2", "H3", 0x1680), aw("Orange Pi 3 / 3 LTS", "H6", 0x1728), rk("3B", "RK3566", 0x350a), rk("4 / 4B / 4 LTS", "RK3399", 0x330c), rk("RK3399", "RK3399", 0x330c), aw("4A", "T527", 0x1890), aw("4 Pro", "A733"),
         rk("5 / 5B / 5 Pro", "RK3588S", 0x350b), rk("5 Plus / 5 Max / 5 Ultra", "RK3588", 0x350b), rk("CM4", "RK3566", 0x350a), rk("CM5", "RK3588S", 0x350b), aw("R1", "H2+ sau H3", 0x1680), rk("R1 Plus / LTS", "RK3328", 0x320c),
         BoardModel("RV2 / R2S", "Ky X1 (RISC-V)", BoardWay.CARD), BoardModel("Alt model", "vezi textul de pe procesor", BoardWay.FEL))
-    private val esp = listOf(BoardModel("Cu mufă USB pe placă", "se citește din placă", BoardWay.ESP), BoardModel("Fără USB (ESP-01, ESP32-CAM)", "se citește din placă", BoardWay.ESP, port = "adaptor"))
+    private val esp = listOf(BoardModel("Cu mufă USB pe placă (și Heltec V3)", "se citește din placă", BoardWay.ESP), BoardModel("Fără USB (ESP-01, ESP32-CAM)", "se citește din placă", BoardWay.ESP, port = "adaptor"))
     private val pico = listOf(BoardModel("Pico / Pico W", "RP2040", BoardWay.BOOTSEL, setOf(0x0003)), BoardModel("Pico 2 / Pico 2 W", "RP2350", BoardWay.BOOTSEL, setOf(0x000f)), BoardModel("Altă placă cu RP2040 sau RP2350", "RP2040 sau RP2350", BoardWay.BOOTSEL, setOf(0x0003, 0x000f)))
-    private val other = listOf(BoardModel("Banana Pi, NanoPi, Radxa, Odroid", "se citește din placă", BoardWay.FEL), BoardModel("Arduino, STM32, nRF52", "după codul USB", BoardWay.OTHER))
+    private val other = listOf(BoardModel("Banana Pi, NanoPi, Radxa, Odroid", "se citește din placă", BoardWay.FEL), BoardModel("Arduino, STM32, nRF52", "după codul USB", BoardWay.OTHER), BoardModel("Heltec T114, RAK4631 (nRF52840)", "nRF52840", BoardWay.OTHER))
     fun models(f: BoardFamily) = when (f) { BoardFamily.RASPBERRY -> raspberry; BoardFamily.ORANGE -> orange; BoardFamily.ESP -> esp; BoardFamily.PICO -> pico; BoardFamily.OTHER -> other }
 
     fun steps(m: BoardModel): List<String> {
@@ -68,9 +68,20 @@ object BoardGuide {
         vid == 0x0483 && pid == 0xdf11 -> BoardSeen("Procesorul răspunde", "STM32", "Este în modul de programare DFU.", kind = BoardFamily.OTHER)
         vid == 0x2341 || vid == 0x2a03 -> BoardSeen("Placa răspunde prin USB", "Arduino", "La modelele cu cip USB separat, acesta poate răspunde chiar dacă procesorul principal este defect.", kind = BoardFamily.OTHER)
         vid == 0x1d6b && pid == 0x0104 || vid == 0x0525 && pid in setOf(0xa4a2, 0xa4a7) -> BoardSeen("Placa a pornit Linux", "", "Se prezintă ca dispozitiv USB din sistemul pornit de pe card sau din memorie.", kind = BoardFamily.OTHER)
+        nrf(vid, pid) -> if (pid == 0x0029 || pid == 0x002a) BoardSeen("Placa este în modul de programare", heltec(vid, pid, product), "Programul de pornire răspunde și poate primi un firmware.", kind = BoardFamily.OTHER) else BoardSeen("Placa rulează un program", heltec(vid, pid, product), "Programul de pe ea pornește și răspunde prin USB.", kind = BoardFamily.OTHER)
         vid in setOf(0x10c4, 0x1a86, 0x0403) -> BoardSeen("Adaptorul USB-serial răspunde", UsbIdentify.maker(vid), "Este doar cipul de legătură. Citește placa pentru a vedea dacă și procesorul răspunde.", false, BoardFamily.ESP, true)
         else -> null
     }
+    /** Codes from the MeshCore and Meshtastic board files. Adafruit's own nRF52840 boards share most of them, so only the product text or a code of its own names the T114. */
+    private fun nrf(vid: Int, pid: Int) = vid == 0x239a && pid in setOf(0x0029, 0x002a, 0x8029, 0x802a, 0x4405) || vid == 0x2886 && pid == 0x1667
+    private fun heltec(vid: Int, pid: Int, product: String) = if (pid == 0x4405 || vid == 0x2886 || "n5262" in product.lowercase()) "nRF52840, Heltec T114" else "nRF52840"
+    /** The family and model to open for a device that answered; null when the code says nothing about a board. */
+    fun pick(vid: Int, pid: Int, product: String): Pair<BoardFamily, Int>? { val s = seen(vid, pid, product) ?: return null; val l = models(s.kind)
+        return s.kind to if (nrf(vid, pid)) l.indexOfFirst { it.chip == "nRF52840" } else if (vid == 0x2341 || vid == 0x2a03 || vid == 0x0483) l.indexOfFirst { "Arduino" in it.name }.coerceAtLeast(0) else l.indexOfFirst { pid in it.ids }.coerceAtLeast(0) }
+    /** What to try when the phone sees no board; [others] are the names of the devices it does see. */
+    fun missing(others: List<String>): List<String> = listOf(if (others.isEmpty()) "Telefonul nu vede nimic pe USB." else "Telefonul vede numai: ${others.joinToString()}. Nu este o placă.",
+        "Aplicația poate recunoaște numai ce anunță Android. Încearcă un cablu sigur de date, apoi leagă placa direct la telefon, fără hub.",
+        "La Heltec T114 și alte plăci nRF52840, apasă RESET de două ori repede: placa intră în modul de programare și ar trebui să apară.")
     /** Compares the chip that answered with the chosen model; null when nothing can be said. */
     fun matches(m: BoardModel, vid: Int, pid: Int, soc: Int?): Boolean? { val got = if (vid == AW) soc else if (vid == PI || vid == RK || vid == 0x2e8a) pid else null; return if (got == null || m.ids.isEmpty()) null else got in m.ids }
 

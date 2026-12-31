@@ -5,10 +5,11 @@ package ro.radioiot.control
  * size disturbs the disk again, the next try waits four times longer.
  */
 internal class DiskPieces(private val most: Int = 65536, private val least: Int = 4096) {
-    var size = most
+    /** Some card readers refuse 64 KB every time and then stay silent for half a minute, so the largest size is tried only after 64 MB went well. */
+    var size = minOf(most, 32768)
         private set
     private var calm = 0L
-    private var need = 256L
+    private var need = 2048L
     private var trying = false
     fun failed() { size = maxOf(least, size / 2); calm = 0; if (trying) need = minOf(need * 4, 1L shl 20); trying = false }
     /** Small transfers say nothing about the large ones, so they are not counted. */
