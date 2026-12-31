@@ -431,6 +431,15 @@ class SmokeInstrumentation : Instrumentation() {
                 click("nav:group:IoT");click("module:Home Assistant");click("nav:Acasă")
                 click("nav:group:Instrumente");click("module:USB Analyzer");click("nav:Acasă")
             }
+            // Ships and aircraft: one simulated of each, on the map page, without a receiver.
+            Traffic.book.add(TrafficNews(false,"4A0001","TEST01","avion mare",'^',45.0,25.0,430.0,90.0,35000,facts=listOf("Altitudine" to "35000 ft (10668 m)")),1_090_000_000L,System.currentTimeMillis())
+            Traffic.book.add(TrafficNews(true,"264000001","TESTNAVA","cargou",'s',44.1,28.7,9.5,90.0,facts=listOf("Destinație" to "TEST")),162_025_000L,System.currentTimeMillis())
+            click("nav:group:Radio");click("module:Nave și avioane");waitFor("aircraft row"){find(viewRoot()){it.tag=="traffic:row:4A0001"}!=null}
+            click("traffic:row:4A0001");waitFor("aircraft card"){(find(viewRoot()){it.tag=="traffic:name"} as? TextView)?.text?.toString()=="TEST01"}
+            click("traffic:ships");waitFor("ship row"){find(viewRoot()){it.tag=="traffic:row:264000001"}!=null&&find(viewRoot()){it.tag=="traffic:row:4A0001"}==null}
+            click("traffic:row:264000001");waitFor("ship card"){(find(viewRoot()){it.tag=="traffic:name"} as? TextView)?.text?.toString()=="TESTNAVA"}
+            click("traffic:clear");waitFor("empty list"){find(viewRoot()){it.tag=="traffic:row:264000001"}==null}
+            runOnMainSync{Traffic.book.clear(false);TrafficPanel.ships=false};click("nav:Acasă")
             // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
             click("module:SDR")
             runOnMainSync{

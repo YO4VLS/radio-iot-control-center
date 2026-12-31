@@ -4793,3 +4793,185 @@ automat	automatic
 Tastatură	Keyboard
 Ascunde tastatura de pe ecran când este conectată una fizică	Hide the on-screen keyboard when a physical one is connected
 Dacă nu mai poți scrie, debifează: unele huburi și mouse-uri se prezintă greșit ca tastaturi. Pe ecranul telefonului, cu DeX pornit, tastatura de pe ecran rămâne.	If you can no longer type, clear this box: some hubs and mice wrongly present themselves as keyboards. On the phone screen, while DeX is running, the on-screen keyboard stays.
+Nave și avioane	Ships and aircraft
+AIS și ADS-B prin receptorul tău: hartă și detalii	AIS and ADS-B with your receiver: map and details
+Avioane	Aircraft
+Nave	Ships
+Avion	Aircraft
+Navă	Ship
+Avioane\npe hartă	Aircraft\non the map
+Nave\npe hartă	Ships\non the map
+APRS\npe hartă	APRS\non the map
+Ascult navele pe AIS 1 și AIS 2.	Listening to ships on AIS 1 and AIS 2.
+Ascult avioanele pe 1090 MHz.	Listening to aircraft on 1090 MHz.
+Ascult navele pe AIS 1 și AIS 2	Listening to ships on AIS 1 and AIS 2
+Ascult avioanele pe 1090 MHz	Listening to aircraft on 1090 MHz
+Încă nu s-a auzit nimic.	Nothing heard yet.
+Receptorul ascultă altceva acum. Pornirea de aici îl mută.	The receiver is listening to something else now. Starting here moves it.
+Recepția este oprită.	Reception is stopped.
+▶ Ascultă navele	▶ Listen to ships
+▶ Ascultă avioanele	▶ Listen to aircraft
+Nave și marcaje: {}	Ships and marks: {}
+Avioane: {}	Aircraft: {}
+cu poziție: {}	with position: {}
+Portocaliu: avioane	Orange: aircraft
+Turcoaz: nave	Turquoise: ships
+Roșu: alarmă	Red: alarm
+Nu a transmis încă poziția.	No position transmitted yet.
+Traseul apare după mai multe poziții.	The track appears after several positions.
+Ce se vede aici și ce nu	What is shown here and what is not
+Golește lista	Clear the list
+Fel	Kind
+Țara înregistrării	Country of registration
+Adresă ICAO	ICAO address
+Unde este	Where it is
+la sol	on the ground
+Poziție primită	Position received
+Prima auzire	First heard
+fără poziție încă	no position yet
+spre {}	to {}
+Întoarcere	Turn
+Cap	Heading
+Dimensiuni	Size
+Ora stației	Station time
+Număr IMO	IMO number
+Indicativ radio	Radio callsign
+Destinație	Destination
+Sosire estimată	Estimated arrival
+Pescaj	Draught
+Mesaj de siguranță	Safety message
+Marcaj	Mark
+Atenție	Attention
+marcajul nu este la locul lui	the mark is off position
+marcaj virtual, fără semn pe apă	virtual mark, nothing on the water
+Fabricant	Manufacturer
+Nava de care ține	Parent ship
+netransmisă	not transmitted
+Viteză la sol	Ground speed
+Înălțime GNSS	GNSS height
+transmisă, neinterpretată	transmitted, not interpreted
+codată Gillham, neinterpretată	Gillham coded, not interpreted
+Viteză față de aer (TAS)	True airspeed (TAS)
+Viteză indicată (IAS)	Indicated airspeed (IAS)
+Urcă sau coboară	Climb or descent
+zbor orizontal	level flight
+urcă {}	climbing {}
+coboară {}	descending {}
+Cod transponder	Squawk
+Urgență	Emergency
+Altitudine aleasă	Selected altitude
+Presiune reglată	Pressure setting
+Cap ales	Selected heading
+{}°/min spre dreapta	{}°/min to the right
+{}°/min spre stânga	{}°/min to the left
+peste 102 kn	over 102 kn
+în mers, cu motorul	under way using engine
+la ancoră	at anchor
+fără comandă	not under command
+manevră limitată	restricted manoeuvrability
+limitată de pescaj	constrained by her draught
+acostată	moored
+eșuată	aground
+pescuiește	fishing
+în mers, cu vele	under way sailing
+transponder de salvare activ	search and rescue transponder active
+Transponder de salvare activ	Search and rescue transponder active
+Transponder de căutare și salvare (SART)	Search and rescue transponder (SART)
+Om la apă (MOB)	Man overboard (MOB)
+Radiobaliză de urgență (EPIRB)	Emergency beacon (EPIRB)
+stație de coastă	coast station
+semn de navigație	aid to navigation
+aeronavă de căutare și salvare	search and rescue aircraft
+vehicul cu efect de sol	wing in ground craft
+navă rapidă	high speed craft
+navă de pasageri	passenger ship
+cargou	cargo ship
+tanc petrolier sau chimic	tanker
+alt tip de navă	other type of ship
+{}, marfă periculoasă categoria {}	{}, hazardous cargo category {}
+navă de pescuit	fishing vessel
+remorcher cu tractare	towing vessel
+remorcher cu tractare lungă	vessel with a long tow
+dragă sau lucrări subacvatice	dredging or underwater work
+operațiuni cu scafandri	diving operations
+navă militară	military ship
+velier	sailing vessel
+ambarcațiune de agrement	pleasure craft
+pilotină	pilot vessel
+navă de căutare și salvare	search and rescue vessel
+remorcher	tug
+navă de serviciu portuar	port tender
+navă antipoluare	anti-pollution vessel
+navă a autorităților	law enforcement vessel
+transport medical	medical transport
+navă necombatantă	noncombatant ship
+punct de referință	reference point
+structură fixă în larg	fixed offshore structure
+lumină	light
+lumină cu sectoare	light with sectors
+aliniament, lumina din față	leading line, front light
+aliniament, lumina din spate	leading line, rear light
+navă-far sau platformă	light vessel or rig
+avion ușor	light aircraft
+avion mic	small aircraft
+avion mare	large aircraft
+avion mare cu turbulență puternică	large aircraft with strong wake
+avion greu	heavy aircraft
+avion de mare performanță	high performance aircraft
+elicopter	helicopter
+planor	glider
+balon sau dirijabil	balloon or airship
+parașutist	parachutist
+ultraușor sau parapantă	ultralight or paraglider
+dronă	drone
+vehicul spațial	space vehicle
+vehicul de urgență la sol	emergency ground vehicle
+vehicul de serviciu la sol	service ground vehicle
+obstacol fix	fixed obstacle
+urgență generală	general emergency
+Urgență generală	General emergency
+urgență medicală	medical emergency
+Urgență medicală	Medical emergency
+combustibil minim	minimum fuel
+Combustibil minim	Minimum fuel
+fără comunicații radio	no radio communications
+Fără comunicații radio	No radio communications
+intervenție ilegală	unlawful interference
+Intervenție ilegală	Unlawful interference
+aeronavă căzută	downed aircraft
+Aeronavă căzută	Downed aircraft
+Cod 7500: deturnare	Squawk 7500: hijacking
+Cod 7600: legătura radio pierdută	Squawk 7600: radio failure
+Cod 7700: urgență	Squawk 7700: emergency
+telecomandă sau senzor cu protocol necunoscut	remote control or sensor with unknown protocol
+Apar numai navele și avioanele pe care le aude receptorul tău acum	Only ships and aircraft heard by your own receiver are shown
+Lista nu este completă și nu se cere nimic de pe internet.	The list is not complete and nothing is requested from the internet.
+Un avion apare pe hartă după două mesaje de poziție apropiate în timp	An aircraft appears on the map after two position messages close in time
+Unele avioane nu își transmit poziția	Some aircraft do not transmit their position
+O navă își transmite numele și destinația la câteva minute, deci detaliile apar treptat.	A ship transmits its name and destination every few minutes, so details appear gradually.
+Numele, destinația și starea unei nave sunt scrise de echipaj și pot fi greșite	The name, destination and status of a ship are typed by the crew and may be wrong
+Datele nu sunt pentru navigație sau pentru evitarea coliziunilor.	The data is not for navigation or collision avoidance.
+Un avion dispare din listă după 10 minute fără semnal, o navă după o oră	An aircraft leaves the list after 10 minutes without signal, a ship after one hour
+Pentru avioane ajută o antenă pentru 1090 MHz cu vedere spre cer, iar pentru nave una pentru 162 MHz, aproape de apă.	For aircraft, a 1090 MHz antenna with a view of the sky helps; for ships, one for 162 MHz, close to the water.
+baliză babord	port hand beacon
+geamandură babord	port hand buoy
+baliză șenal preferat, babord	preferred channel beacon, port
+geamandură șenal preferat, babord	preferred channel buoy, port
+baliză tribord	starboard hand beacon
+geamandură tribord	starboard hand buoy
+baliză șenal preferat, tribord	preferred channel beacon, starboard
+geamandură șenal preferat, tribord	preferred channel buoy, starboard
+baliză cardinală nord	north cardinal beacon
+geamandură cardinală nord	north cardinal buoy
+baliză cardinală est	east cardinal beacon
+geamandură cardinală est	east cardinal buoy
+baliză cardinală sud	south cardinal beacon
+geamandură cardinală sud	south cardinal buoy
+baliză cardinală vest	west cardinal beacon
+geamandură cardinală vest	west cardinal buoy
+baliză pericol izolat	isolated danger beacon
+geamandură pericol izolat	isolated danger buoy
+baliză ape sigure	safe water beacon
+geamandură ape sigure	safe water buoy
+baliză marcaj special	special mark beacon
+geamandură marcaj special	special mark buoy

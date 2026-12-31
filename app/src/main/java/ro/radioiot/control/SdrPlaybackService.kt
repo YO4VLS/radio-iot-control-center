@@ -401,7 +401,7 @@ class SdrPlaybackService:Service(){
                 val emit:(String)->Unit={message->journal=(journal+"\n"+message).takeLast(32000)}
                 var rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null
                 var blockEndMs = 0L
-                fun newAis() = if(config.ais && mode == RxMode.NFM) AisDecoder { message ->
+                fun newAis() = if(config.ais && mode == RxMode.NFM) AisDecoder({ Traffic.book.add(it, tuned, System.currentTimeMillis()) }) { message ->
                     decoded.count("AIS",blockEndMs);emit(aisJournal(message, tuned, config.source, blockEndMs))
                 } else null
                 var ais = newAis()
@@ -416,15 +416,21 @@ class SdrPlaybackService:Service(){
                     val offset=(tuned-center).toDouble()
                     val aprs=c.aprs&&m==RxMode.NFM;val dtmf=c.dtmf&&m!=RxMode.SPECTRUM;val sondes=c.live==LiveMode.RS41&&c.live.required==m
                     pcmDecoders.use(if(!aprs&&!dtmf&&!sondes)null else{{buildList<(ShortArray)->Unit>{
-                        if(aprs)add(AfskAprs({f->SdrAprs.add(f)?.let{h->main.post{SdrAprs.store(this@SdrPlaybackService,h)}}},texts("APRS","CRC valid"))::feed)
+                        if(aprs)add(AfskAprs({f->SdrAprs.add(f)?.let{h->main.post{SdrAprs.store(this@SdrPlaybackService,h)}}},texts("APRS","CRC valid").let{say->{raw:String->say(Traffic.aprs(raw))}})::feed)
                         if(dtmf)add(DtmfDecoder(texts("DTMF"))::feed)
                         // Writes at most every 20 seconds; the list can be long.
                         if(sondes)add{SondeStore.save(this@SdrPlaybackService,System.currentTimeMillis())}
                     }}})
-                    iqDecoders.use(if(!c.adsb&&!c.ook)null else{{buildList<(ByteArray)->Unit>{
-                        if(c.adsb)add(AdsbDecoder(texts("ADS-B","CRC valid"))::feed)
+                    // The two AIS channels are 50 kHz apart; the second one is received here, from the same samples.
+                    val twin=if(c.ais&&m==RxMode.NFM)when(hz){161_975_000L->162_025_000L;162_025_000L->161_975_000L;else->null}?.takeIf{abs(it-center)<c.rate*.4} else null
+                    val twinOffset=((twin?:0L)-center).toDouble()
+                    if(c.adsb)Traffic.book.here=LabPanel.fixed?:Station.locator(this@SdrPlaybackService).takeIf{HamMath.validLocator(it)}?.let(HamMath::center)
+                    iqDecoders.use(if(!c.adsb&&!c.ook&&twin==null)null else{{buildList<(ByteArray)->Unit>{
+                        if(twin!=null){val other=AisDecoder({Traffic.book.add(it,twin,System.currentTimeMillis())}){message->System.currentTimeMillis().let{decoded.count("AIS",it);heardTexts.add(aisJournal(message,twin,c.source,it))}}
+                            val radio=SdrDemodulator(c.rate,RxMode.NFM,twinOffset,null,other);add{radio.process(it,1f)}}
+                        if(c.adsb)add(AdsbDecoder({Traffic.book.add(it,1_090_000_000L,System.currentTimeMillis())},texts("ADS-B","CRC valid"))::feed)
                         if(c.ook){
-                            add(OokDecoder(c.rate,.01,texts("OOK"))::feed)
+                            add(OokDecoder(c.rate,.01,texts("OOK").let{say->{code:String->say("telecomandă sau senzor cu protocol necunoscut • $code")}})::feed)
                             val sensorTexts=texts("Senzor")
                             val sensors=WeatherRadio(c.rate,offset){f->sensorTexts(f.line());WeatherChoice.radio(f,System.currentTimeMillis())}
                             add{sensors.feed(it)}
