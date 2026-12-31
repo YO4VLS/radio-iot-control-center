@@ -78,7 +78,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         runCatching{beacon(false)}.onFailure{append("Beacon periodic oprit: "+it.message);periodic=false}
         if(periodic)main.postDelayed(this,((interval.text.toString().toLongOrNull()?:5).coerceIn(2,60))*60000)
     }}
-    fun close(){LinkBook.drop(this);active=false;iss?.close();iss=null;setup=null;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
+    fun close(){LinkBook.drop(this);active=false;iss?.close();iss=null;setup=null;coverMap?.close();coverMap=null;inlineMap?.close();inlineMap=null;stationLists.clear();mapDialog?.dismiss();mapDialog=null;pause();main.removeCallbacksAndMessages(null);usbReceiver?.let{runCatching{a.unregisterReceiver(it)}};usbReceiver=null;usbPending=null}
     /** Back inside the module: closes what is on top, then returns to the map. */
     fun back():Boolean{when{guiding->showTab(MAP);tab==MAP&&sheetKey!=null->closeSheet();tab==TALK&&talk!=null->openTalk(null);tab==SETUP&&sub!=null->openSub(null);tab!=MAP->showTab(MAP);else->return false};return true}
     fun pause(){AprsCheck.drop(this);waiting=null;finder?.close();beaconLocator?.stop();locator?.stop();hereLocator?.stop();periodic=false;main.removeCallbacks(trackerPoll);main.removeCallbacks(ticker);disconnectRf();disconnectIs();cancelGps();if(::tx.isInitialized)tx.isChecked=false;if(::retry.isInitialized)retry.isChecked=false;if(::igate.isInitialized)igate.isChecked=false;AprsStore.flush()}
@@ -150,7 +150,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(moved)scroll.scrollTo(0,0);if(i==HEARD)refreshStations();if(i==PEOPLE)showBuddies();if(i==MAP)updateMap();showTalk();showUse()
     }
     private fun hideKeyboard(){(a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)}
-    private fun openSub(k:String?){keepSettings();sub=k;pollReach();trendAt=0;pollTrend();show();scroll.scrollTo(0,0);showUse()}
+    private fun openSub(k:String?){keepSettings();sub=k;pollReach();trendAt=0;pollTrend();coverAt=0;pollCover();show();scroll.scrollTo(0,0);showUse()}
     private fun keepSettings(){save();saveConnection();updateMap()}
     private fun chooseAge(){
         val ages=listOf(null,30,60,360)
@@ -267,7 +267,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             val c=ui.col().apply{visibility=View.GONE};val head=page.line();head.addView(page.icon("back","Înapoi la setări","aprs:back:$key"){openSub(null)});head.addView(ui.text(title,19f,true),LinearLayout.LayoutParams(0,-2,1f));ui.put(c,head,8);subs[key]=c;ui.put(settings,c,0);return c
         }
         val me=sub("me","Stația mea");val where=sub("position","Trimiterea poziției");val internet=sub("internet","Internet");val radio=sub("radio","Stația radio sau TNC-ul");val route0=sub("path","Calea pachetelor radio")
-        reachPage(sub("reach","Cât de departe ajung"));trendPage(sub("trend","Istoricul propagării"));val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
+        reachPage(sub("reach","Cât de departe ajung"));coverPage(sub("cover","Harta de acoperire"));trendPage(sub("trend","Istoricul propagării"));val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
 
         // My station
         ui.put(me,ui.button("Reia configurarea pas cu pas",ButtonKind.NORMAL){startSetup()}.apply{tag="aprs:setup:again"})
@@ -942,6 +942,35 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         r.forEach{out+="${f.format(it.at)}: ${it.call}, ${km(it.km)}, față de ${km(it.usual)} normal"};if(r.isEmpty())out+="Încă niciuna."
         val s=out.joinToString("\n");if(trendText.text.toString()!=s)trendText.text=s
     }
+    private var coverMap:AprsMapView?=null;private lateinit var coverText:TextView;private lateinit var coverPick:TextView;private lateinit var coverRig:Button;private var coverSize=1.0;private var coverWith:String?=null;private var coverAt=0L;private var coverAreas=emptyList<AprsArea>();private var coverCell:Pair<Double,Double>?=null
+    private fun coverPage(p:LinearLayout){
+        ui.put(p,ui.text("De unde te-a auzit cineva când ai trimis poziția prin radio. Locurile fără pătrat nu sunt testate.",13f))
+        val map=AprsMapView(a,{q->val r=AprsReach.log.receivers().firstOrNull{it.call==q.key};coverCell=null;coverPick.text=if(q.own)"Poziția ta" else if(r==null)q.label else "${r.call}: te-a auzit de ${r.count} ori"+(r.km?.let{", până la ${km(it)}"}?:"")},prefs.getBoolean("mapOnline",false));coverMap=map
+        map.tap={y,x->ui.action("Harta de acoperire"){coverCell=y to x;showCell()}}
+        val f=MapFrame(a,ui,map,"Verde ✓ auzit • Portocaliu ~ uneori • Roșu ✕ neauzit • Gri ? puține încercări","Harta de acoperire",false,{prefs.edit().putBoolean("mapOnline",true).apply()}){b->locateMe(map,b)}
+        f.view.tag="aprs:cover:map";ui.put(p,f.view,8);f.view.layoutParams=f.view.layoutParams.apply{height=ui.dp(400)}
+        coverPick=ui.text("Atinge un pătrat ca să vezi cine te-a auzit de acolo.",14f).apply{tag="aprs:cover:cell";setTextIsSelectable(true)};ui.put(p,coverPick,8)
+        val row=ArrayList<Button>();fun mark(){row.forEachIndexed{i,b->ui.mark(b,AprsCover.sizes[i]==coverSize)}}
+        AprsCover.sizes.forEachIndexed{i,s->row+=ui.chip(AprsFacts.number(s)+" km",s==coverSize){coverSize=s;mark();coverAt=0;pollCover();showCell()}.apply{tag="aprs:cover:size:$i"}};ui.rows(p,row,4);mark()
+        coverRig=ui.button("Toate antenele",ButtonKind.NORMAL){chooseCover()}.apply{tag="aprs:cover:rig"};ui.put(p,coverRig,4)
+        coverText=ui.text("",14f).apply{tag="aprs:cover";setTextIsSelectable(true)};ui.put(p,coverText,8)
+        ui.explained(p,"Cum citesc harta","„Auzit” înseamnă că un iGate sau un digipeater a primit cel puțin jumătate dintre pozițiile trimise din acel pătrat. „Uneori” înseamnă mai puțin de jumătate.\n\n„Neauzit” apare după cel puțin ${AprsCover.TRIES} poziții fără răspuns. Nu dovedește că nu există acoperire: pachetele se pot ciocni, iar iGate-ul sau internetul lui poate fi oprit.\n\nPentru o hartă bună, trimite des prin radio pe drum și treci prin același loc în zile diferite. Pătratele mari au mai multe încercări, deci sunt mai sigure, dar mai puțin exacte.\n\nHarta arată acoperirea APRS a stației tale, nu pe cea a repetoarelor de voce.")
+        ui.put(p,ui.text("Locurile se păstrează un an, numai pe acest telefon, și se șterg odată cu istoricul APRS.",12f))
+    }
+    private fun chooseCover(){val l=(AprsReach.log.shots.map{it.rig}+AprsReach.log.past.keys.map{it.second}).filter{it.isNotEmpty()}.distinct()
+        TrDialog(a).setTitle("Cu ce antenă și putere").setItems((listOf("Toate antenele")+l).toTypedArray()){_,i->coverWith=l.getOrNull(i-1);coverRig.text=coverWith?:"Toate antenele";coverAt=0;pollCover();showCell()}.setNegativeButton("Renunță",null).show()}
+    private fun showCell(){val (y,x)=coverCell?:return;val q=coverAreas.firstOrNull{it.has(y,x)};val f=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.ROOT)
+        coverPick.text=if(q==null)"Loc netestat: nu ai trimis nicio poziție prin radio de aici." else{val (lo,hi)=AprsRig.range(q.yes,q.all)
+            listOfNotNull("Auzite: ${q.yes} din ${q.all}","Rata reală probabilă: între $lo% și $hi%",q.calls.take(5).takeIf{it.isNotEmpty()}?.let{"Te-a auzit: ${it.joinToString(", ")}"},q.km?.let{"Cel mai departe: ${q.far}, la ${km(it)}"},"Ultima încercare: ${f.format(q.last)}").joinToString("\n")}}
+    private fun pollCover(){
+        if(!::coverText.isInitialized)return;val now=System.currentTimeMillis();if(now-coverAt<10_000)return;coverAt=now;val l=AprsReach.log;val r=AprsCover.areas(l,coverSize,coverWith);coverAreas=r
+        fun n(v:AprsArea.Level)=r.count{it.level==v}
+        val good=n(AprsArea.Level.HEARD);val some=n(AprsArea.Level.SOMETIMES)
+        val s=if(r.isEmpty())"Nicio zonă testată" else "Auzit din ${good+some} din ${r.size} zone testate";values["cover"]?.let{if(it.text.toString()!=s)it.text=s};if(sub!="cover")return
+        val out=if(r.isEmpty())"Nicio zonă testată. Pornește urmărirea prin stația radio, cu trimiterea poziției și cu internetul pornit pe telefon, apoi mergi prin zonă." else "Zone de ${AprsFacts.number(coverSize)} km\nAuzite: $good\nAuzite uneori: $some\nNeauzite: ${n(AprsArea.Level.SILENT)}\nPrea puține încercări: ${n(AprsArea.Level.FEW)}"
+        if(coverText.text.toString()!=out)coverText.text=out
+        val map=coverMap?:return;map.areas=r;map.setPoints(l.receivers().mapNotNull{x->l.place(x.call)?.let{AprsMapPoint(x.call,x.call,AprsPosition(it.first,it.second,'/',if(x.gateway)'&' else '#'),"RF",now)}}+listOfNotNull(ownMapPoint()?.copy(trail=emptyList())))
+    }
     private lateinit var rigText:TextView
     private fun rigs()=AprsRig.parse(prefs.getString("rigs","[]").orEmpty())
     private fun useRig(label:String){AprsReach.use(a,label);AppLog.note("APRS",if(label.isEmpty())"Fără profil de antenă" else "Emit cu: $label");pollReach()}
@@ -988,7 +1017,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun trackerSays(s:String){trackerStatus.text=s;trackerStatus.visibility=if(s.isBlank())View.GONE else View.VISIBLE}
     private fun pollTracker(){
         if(!::trackerStatus.isInitialized||!::log.isInitialized)return
-        pollProof();pollReach();pollTrend()
+        pollProof();pollReach();pollTrend();pollCover()
         val st=AprsTrackerState
         val sent=if(st.lastQueuedAt>0)java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(st.lastQueuedAt)) else "—"
         val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Ultima poziție ${if(st.sentAt(true)>st.sentAt(false))"predată stației" else "trimisă spre internet"}: $sent" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status

@@ -1000,6 +1000,12 @@ class SmokeInstrumentation : Instrumentation() {
             click("aprs:rig:add");waitFor("Setup form"){rigBox()!=null}
             runOnMainSync{val w=rigBox()!!;(find(w){it.tag=="aprs:rig:name"} as TextView).text="Nagoya 771";(find(w){it.tag=="aprs:rig:watts"} as TextView).text="0,5";find(w){it.id==android.R.id.button1}!!.performClick()};waitForIdleSync();shows("aprs:rig","Nagoya 771 · 0,5 W")
             runOnMainSync{check(AprsReach.rig=="Nagoya 771 · 0,5 W"&&moving.getString("rigNow","")==AprsReach.rig){"Setup not chosen"};AprsReach.use(a,"")};click("aprs:back:reach")
+            // Coverage: a heard and a silent place, then the answer under the map for the place that was touched.
+            val coverAt=System.currentTimeMillis();runOnMainSync{val l=AprsReach.log;l.shots+=AprsShot(coverAt-900_000,44.1,23.1,true,"N1GATE","N1GATE");for(i in 1..3)l.shots+=AprsShot(coverAt-900_000+i,44.2,23.1,true)}
+            click("aprs:set:cover");shows("aprs:cover","Neauzite: 1");click("aprs:cover:size:3")
+            runOnMainSync{val m=find(viewRoot()){it is AprsMapView&&it.isShown} as AprsMapView;check(m.areas.any{it.has(44.1,23.1)&&it.yes>=1}){"Heard place is missing"};m.tap!!(44.1,23.1)};shows("aprs:cover:cell","N1GATE")
+            runOnMainSync{(find(viewRoot()){it is AprsMapView&&it.isShown} as AprsMapView).tap!!(10.0,10.0)};shows("aprs:cover:cell","netestat")
+            runOnMainSync{AprsReach.log.shots.removeAll{it.lat==44.1||it.lat==44.2}};click("aprs:back:cover")
             click("aprs:set:trend");shows("aprs:trend","Încă niciuna.");click("aprs:trend:1");shows("aprs:trend","Încă niciuna.");click("aprs:back:trend");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
             runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
             click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)

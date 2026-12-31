@@ -18,6 +18,13 @@
 - Recepție: numai pachete fără digipeater, cu poziția expeditorului. Baloanele și aeronavele apar în listă, dar nu la record. Peste 3000 km poziția este considerată greșită.
 - Cel mult 1000 de poziții trimise și 500 de stații, un an, în `aprs/reach.json`. Urmează setarea de păstrare a istoricului APRS.
 
+## Harta de acoperire
+- APRS → Setări → „Harta de acoperire”. Pătrate de 0,5, 1, 2 sau 5 km, după locul din care ai emis.
+- ✓ auzit: cel puțin jumătate dintre poziții au fost primite de un iGate sau un digipeater; ~ uneori: mai puține; ✕ neauzit: cel puțin 3 poziții, niciuna primită; ? una sau două poziții fără răspuns. Fără pătrat: netestat. Pragurile sunt reguli ale aplicației.
+- Emisiile făcute fără internet pe telefon nu intră ca „neauzit”, pentru că nu pot fi verificate.
+- Pozițiile care ies din lista de 1000 se adună pe pătrate de 0,5 km și antene (cel mult 5000), un an. La mărimile mai mari ele contează după mijlocul pătratului mic.
+- „Neauzit” nu dovedește lipsa acoperirii: pachetele se pot ciocni, iar iGate-ul poate fi oprit.
+
 ## Compararea antenelor și a puterilor
 - Profilul (antenă și putere) este scris de utilizator; aplicația nu îl măsoară și nu schimbă nimic în stație.
 - O pereche are două poziții vecine, trimise cu profiluri diferite, la cel mult 20 de minute și 200 m. Fiecare poziție intră într-o singură pereche.

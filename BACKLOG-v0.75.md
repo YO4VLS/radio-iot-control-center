@@ -1181,8 +1181,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Decodoare SDR explicate: AIS, APRS, ADS-B și senzori cu toate câmpurile și canalul, buton spre hartă, hartă cu nave și hartă cu avioane. Cod și teste cu mesaje publice; vezi [detalii](docs/SHIPS-PLANES-076.md).
 - [ ] Probă reală AIS (ambele canale) și ADS-B: comparație cu o hartă publică pentru aceeași navă și același avion.
 - [ ] AIS: tipurile 6, 8, 15–17, 20, 22, 23, 25, 26 rămân numai cu antet; ADS-B: altitudine Gillham și înălțime GNSS neinterpretate.
-- [ ] DeX: aplicația deschisă simultan pe telefon și pe monitor, cu aceleași sesiuni și aceeași pagină în ambele.
-- [ ] APRS: hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
+- [x] DeX: aplicația deschisă simultan pe telefon și pe monitor — abandonată la decizia proprietarului (31.12.2026). Aplicația se mută pe ecranul pe care este deschisă, ca înainte. Încercarea este în PR #109, închis fără integrare.
+- [x] APRS: hartă confirmat / neconfirmat / netestat, pe zone de 0,5–5 km și pe antene. Suite JVM și probă pe emulator.
+- [ ] Probă fizică: hartă de acoperire pe un drum cunoscut, cu iGate în zonă, de două ori în zile diferite.
+- [ ] APRS: comparația hărții de acoperire cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
 
