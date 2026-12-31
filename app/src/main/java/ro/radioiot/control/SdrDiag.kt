@@ -69,7 +69,7 @@ object SdrDiag {
                 else when (m.test) { SdrTest.RTL -> rtl(usb, d, x) { x = it }; SdrTest.HACKRF, SdrTest.VERSION -> hack(usb, d, x) { x = it }; SdrTest.NONE -> {} } }
             catch (e: InterruptedException) { x = x.copy(error = "Oprit de tine înainte de final.") }
             catch (e: Throwable) { x = x.copy(error = (e.message ?: e.javaClass.simpleName).trimEnd('.') + ".") }
-            val f = SdrAdvice.findings(x, latest(app)); time = System.currentTimeMillis(); if (!stop) remember(app, x, f); AppLog.event(app, "DIAGNOSTIC SDR", "${SdrAdvice.name(x)} • ${SdrAdvice.word(SdrAdvice.verdict(f))}" + f.filter { it.level == Level.CHECK || it.level == Level.BAD }.joinToString("") { " • " + it.title } + if (x.error.isEmpty()) "" else " • ${x.error}")
+            val f = SdrAdvice.findings(x, latest(app)); time = System.currentTimeMillis(); if (!stop) remember(app, x, f); AppLog.event(app, "DIAGNOSTIC SDR", "${SdrAdvice.name(x)} • ${SdrAdvice.word(SdrAdvice.verdict(f))}" + f.filter { it.level == Level.CHECK || it.level == Level.BAD }.joinToString("") { " • " + it.title + if (it.title == "Semnal prea puternic") ": " + it.detail else "" } + if (x.error.isEmpty()) "" else " • ${x.error}")
             result = x; running = false; main.post { changed?.invoke() } }, "RadioIoT-sdr-diag").start() }
 
     private fun probeRates(usb: UsbManager, d: UsbDevice, model: SdrModel, save: (List<SdrRateProbe>) -> Unit) {

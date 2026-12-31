@@ -1165,6 +1165,11 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
 
+### Corecții după proba cu 0.75.0
+- [x] Formatare lentă, hub văzut ca memorie, Heltec V3 mut pe cablu, buton de identificare a plăcii. Suite JVM; vezi [docs/PROBE-FIXES-076.md](docs/PROBE-FIXES-076.md).
+- [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
+- [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
+
 ### În lucru pentru 0.76 — programarea stațiilor
 - [x] Editor de memorii în telefon: listă, căutare, câmpuri CHIRP complete, ordonare, renumerotare, anulare. Suite JVM și probă pe emulator.
 - [x] CSV CHIRP: citire tolerantă cu raport, previzualizare (înlocuire sau adăugare), export cu toate valorile cerute. Scris după sursa CHIRP; fișierul exportat nu a fost încă deschis în CHIRP.

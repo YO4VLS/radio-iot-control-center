@@ -740,6 +740,7 @@ class SmokeInstrumentation : Instrumentation() {
             reading.set(false);waitFor("Disk task ended"){!DiskJob.running&&DiskService.instance==null};click("module:USB Analyzer");click("usb:tab1");runOnMainSync{check(find(viewRoot()){it.tag=="disk:kept"}!=null){"Kept disk result"};assertHealthy()}
             // Board check: every family opens, a stored network report is shown and the SSH algorithms used on Android exist. Nothing is contacted.
             click("usb:tab3");for(f in listOf("ORANGE","ESP","PICO","OTHER","RASPBERRY")){click("board:family:$f");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it.tag=="board:wait"}!=null){"Waiting for a board: $f"};assertHealthy()}}
+            click("board:identify");waitForIdleSync();runOnMainSync{check(find(viewRoot()){it is android.widget.TextView&&it.text.contains("RESET")}!=null){"Nothing on USB is explained"};assertHealthy()}
             runOnMainSync{check(find(viewRoot()){it.tag=="board:password"}!=null&&find(viewRoot()){it.tag=="board:check"}!=null){"Network test"}}
             // The SSH client starts a real handshake with a local socket; its offer must contain algorithms every current OpenSSH accepts.
             java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1")).use{server->val offer=java.util.concurrent.CompletableFuture<String>()

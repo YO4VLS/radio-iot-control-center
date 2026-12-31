@@ -10,6 +10,11 @@ This is the live changelog; archived version notes and files are unchanged.
 - Radio Manager: repetoarele FM din lista ANCOM se adaugă direct în plan, după distanță, bandă sau localitate, cu decalajul, tonul cunoscut și corecțiile tale. Cele cu tonul lipsă, autorizația expirată sau intrarea și ieșirea inversate sunt marcate în comentariu.
 - UV-K5: tonurile CTCSS și DCS, pasul și puterea citite din stație apar acum în plan. Până acum lipseau din export.
 - Verificarea planului pentru FT-857/897 primește frecvențe până la 164 MHz și refuză în nume semnele `\ { | }`, ca driverul CHIRP.
+- USB Analyzer: formatarea nu mai pierde peste un minut la cititoarele de carduri care refuză blocurile de 64 KB. Cauza a fost găsită în jurnalul unei probe reale; durata nouă nu a fost încă măsurată pe aparat. [Detalii](docs/PROBE-FIXES-076.md)
+- USB Analyzer: buton „Identifică placa conectată”, care alege singur familia și modelul sau spune ce vede telefonul. Recunoaște plăcile nRF52840, inclusiv Heltec T114.
+- USB Analyzer: cititorul de carduri dintr-un hub apare cu numele lui, nu ca o memorie oarecare.
+- MeshCore și Mesh: un nod cu firmware „Companion BLE” legat prin cablu primește explicația după 20 de secunde, nu după un minut.
+- Diagnostic SDR: jurnalul spune la ce benzi semnalul a fost prea puternic.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
 
 ## [0.75.0] — build 81

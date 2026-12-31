@@ -68,6 +68,12 @@ object BoardCheckV67Test {
         ok(BoardRemote.effortFindings(BoardRemote.parse("@@heat\n-\n@@memtest\n65536 0\n@@heat\n-\n@@end")).let { x -> x.size == 2 && x.all { it.level == Level.GOOD } }, "no thermometer")
         ok(BoardSsh.target("raspberrypi.local") == ("raspberrypi.local" to 22) && BoardSsh.target(" 192.0.2.7:2222 ") == ("192.0.2.7" to 2222) && BoardSsh.target("a b") == null && BoardSsh.target("-oProxy") == null && BoardSsh.target("x:99999") == null, "address"); ok(BoardSsh.quote("a'b") == "'a'\\''b'", "quote")
         for (bad in listOf("sudo", "Serial", "address", "hostname", " dd ")) ok(bad !in BoardRemote.look && bad !in BoardRemote.effort, "script asks $bad")
+        // Boards from the owner's test.
+        ok(BoardGuide.seen(0x239a, 0x8029, "HT-n5262")!!.let { it.alive && "T114" in it.chip } && BoardGuide.seen(0x239a, 0x8029, "Feather nRF52840")!!.chip == "nRF52840" && "programare" in BoardGuide.seen(0x239a, 0x0029)!!.title && BoardGuide.seen(0x239a, 0x1234) == null, "nRF52840")
+        fun named(v: Int, p: Int, t: String = "") = BoardGuide.pick(v, p, t)?.let { (f, i) -> BoardGuide.models(f)[i].name }.orEmpty()
+        ok("T114" in named(0x239a, 0x4405) && "Heltec V3" in named(0x10c4, 0xea60) && named(0x2e8a, 0x000f) == "Pico 2 / Pico 2 W" && "Arduino" in named(0x2341, 0x43) && named(0x05e3, 0x0764) == "", "identified")
+        ok("nimic" in BoardGuide.missing(emptyList())[0] && "Cititor" in BoardGuide.missing(listOf("Cititor"))[0], "nothing found")
+        val hub = UsbIdentify.of(0x05e3, 0x0764, "Generic", "USB Storage", listOf(Triple(8, 6, 0x50))); ok("Cititor de carduri" in hub.role && hub.page == "stocare" && "fără card" in hub.note, "reader in a hub $hub")
         println("BoardCheckV67Test: $n checks PASSED")
     }
 }
