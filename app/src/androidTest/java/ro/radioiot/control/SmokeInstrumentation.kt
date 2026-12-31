@@ -604,9 +604,10 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{val x=find(viewRoot()){it.tag=="tx:arm"} as android.widget.CheckBox;x.performClick()
                 // Voice is push-to-talk by touch; the short-press option makes the button react to a click.
                 find(viewRoot()){it is android.widget.CheckBox&&it.text.startsWith("PTT prin")}!!.performClick()};set("tx:call","N0CALL");set("tx:freq","145.900");click("tx:start");shows("tx:status","banda transponderului");click("tx:stop")
-            // Pass alert: the next pass is announced once, through the same path as the alarm.
+            // Pass alert: the next pass is announced once, through the same path as the alarm. It is taken from the orbit the application reads,
+            // and not from the limit of 5 degrees, where a few seconds decide whether the pass counts.
             if(android.os.Build.VERSION.SDK_INT>=33)uiAutomation.grantRuntimePermission(a.packageName,android.Manifest.permission.POST_NOTIFICATIONS)
-            val clock=System.currentTimeMillis();val place=HamMath.center("KN34");val pass=SatMath.passes(Sgp4(orbit.copy(id=44909,epochMs=clock)),clock,36,place.first,place.second,5.0).first{it.start>clock+60_000}
+            val clock=System.currentTimeMillis();val place=HamMath.center("KN34");val pass=SatMath.passes(Sgp4(OrbitData.parse(java.io.File(satDir,"gp.csv").readText()).first{it.id==44909}),clock,36,place.first,place.second,5.0).first{it.start>clock+60_000&&it.maxElevation>8}
             homePrefs.edit().putString("satAlerts","44909").putInt("satAlertMin",5).putBoolean("satAlertQuiet",false).putInt("satAlertLead",((pass.start-clock)/60_000+3).toInt()).remove("satNotified").commit()
             repeat(2){val done=java.util.concurrent.CountDownLatch(1);SatAlerts.refresh(a){done.countDown()};check(done.await(20,java.util.concurrent.TimeUnit.SECONDS)){"Alert calculation did not finish"}};Thread.sleep(500)
             val notes=a.getSystemService(android.app.NotificationManager::class.java);val posted=notes.activeNotifications.filter{it.tag=="sat"};check(posted.size==1&&posted[0].notification.extras.getString("android.title")?.startsWith("RS-44")==true){"Pass alert: ${posted.size}"};notes.cancel("sat",44909)
