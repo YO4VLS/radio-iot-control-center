@@ -73,6 +73,7 @@ class MainActivity : Activity() {
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
             Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
+            Module("Nave și avioane","AIS și ADS-B prin receptorul tău: hartă și detalii","map"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
             Module("Propagare live","Cine pe cine aude acum, DX Cluster","globe"),
             Module("EmComm și VARA","Mesaje de urgență, evidența rețelei, modem VARA","alert")
@@ -128,6 +129,8 @@ class MainActivity : Activity() {
     private var hfPanel:HfPanel?=null
     private var labPanel:LabPanel?=null
     private var mapPanel:RadioMapPanel?=null
+    private var trafficPanel:TrafficPanel?=null
+    private var trafficSays:TextView?=null
     private var propPanel:PropPanel?=null
     private var digiPanel:DigiPanel?=null
     private var sondePanel:SondePanel?=null
@@ -222,7 +225,7 @@ class MainActivity : Activity() {
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,c.title);lastFrame=null;lastSdrId=state.id}
             if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it,state.frameCenter)};lastFrame=state.frame}
             sdrView?.tune(SdrPlayback.tuned);sdrView?.mode=c.mode;showFrequency(SdrPlayback.tuned)
-            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().lines().takeLast(14).joinToString("\n").ifEmpty{NOTHING_YET};if(it.text.toString()!=t)it.text=t}
+            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().lines().takeLast(14).joinToString("\n").ifEmpty{NOTHING_YET};if(it.text.toString()!=t)it.text=t};sayTraffic()
         }else if(lastSdrActive&&!sdrDemo&&!sdrIsSweep)sdrMessage(state.status)
         val running=on||sdrDemo||sdrIsSweep
         player?.let{val t=if(running)"■ Oprește" else "▶ Pornește";if(it.text.toString()!=t){it.text=t;sdrView?.hint=if(running)"" else "Apasă ▶ Pornește"}}
@@ -430,7 +433,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Trecere"){passPanel?.close()};passPanel=null;safeClose("Înregistrări"){libraryPanel?.close()};libraryPanel=null;safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
-        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
+        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Nave și avioane"){trafficPanel?.close()};trafficPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
         safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
@@ -441,7 +444,7 @@ class MainActivity : Activity() {
         safeClose("MQTT — închidere"){mqttPanel?.close()};mqttPanel=null
         safeClose("USB Serial — închidere"){serialPanel?.close()};serialPanel=null
         safeClose("IoT — închidere"){toolsPanel?.close()};toolsPanel=null
-        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrStepSays=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
+        safeClose("SDR — închidere"){stopLocalSdr();sdrPollHandler.removeCallbacks(sdrPoll);sdrUsbReceiver?.let{unregisterReceiver(it)};sdrUsbReceiver=null;sdrUsbPending=null;sweepPending=null};sdrView=null;sdrDevices=null;sdrSync=null;sdrStepSays=null;sdrBar=null;soundButton=null;soundIcon=null;sdrStatus=null;sdrActionStatus=null;decoderLog=null;trafficSays=null;player=null;rdsLabel=null;sdrDisplay=null;sdrLevel=null;lastSdrId=-1L;lastFrame=null
         safeClose("Consolă TCP"){tcpPanel?.close()};tcpPanel=null
     }
     override fun onResume() {
@@ -862,6 +865,7 @@ class MainActivity : Activity() {
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}
+                "Nave și avioane" -> {trafficPanel=TrafficPanel(this,body,::trafficReceiver);trafficPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}
                 "Ascultă trecerea" -> {passPanel=PassPanel(this,body,footer,::passReceiver,::navigate);passPanel?.render()}
                 "Înregistrări și spațiu" -> {libraryPanel=LibraryPanel(this,body);libraryPanel?.render()}
@@ -1538,6 +1542,8 @@ class MainActivity : Activity() {
 
         // 3. Decoders
         val got=card(tabs[2],"Primite");decoderLog=text(NOTHING_YET,13f,accent).apply{setTextIsSelectable(true);tag="sdr:results"};put(got,decoderLog!!)
+        trafficSays=text("",14f).apply{tag="sdr:traffic"};put(got,trafficSays!!,4);sayTraffic()
+        ui.rows(got,listOf(ui.chip("Avioane\npe hartă"){TrafficPanel.ships=false;navigate("Nave și avioane")}.apply{tag="sdr:map:planes"},ui.chip("Nave\npe hartă"){TrafficPanel.ships=true;navigate("Nave și avioane")}.apply{tag="sdr:map:ships"},ui.chip("APRS\npe hartă"){navigate("APRS")}.apply{tag="sdr:map:aprs"}),3,2)
         put(got,ui.chip("Copiază tot"){val t=SdrPlayback.snapshot.journal.trim();if(t.isEmpty())Notice.makeText(this,"Încă nu este nimic de copiat.",Notice.LENGTH_SHORT).show() else{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodoare",t));Notice.makeText(this,"Copiat.",Notice.LENGTH_SHORT).show()}}.apply{tag="sdr:results:copy"},0)
         val dec=card(tabs[2],"Ce vrei să primești?")
         fun preset(hz:Long,mode:RxMode,rate:Int?=null,set:()->Unit){decodeAprs=false;decodeAdsb=false;decodeOok=false;decodeAis=false;liveMode=LiveMode.OFF;set();listen(hz,mode,rate)}
@@ -1712,6 +1718,16 @@ class MainActivity : Activity() {
         decodeAprs=true;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=!SdrPlayback.snapshot.active
         listen(SdrAprs.HZ,RxMode.NFM);return null
     }
+    /** Ships or aircraft with the connected receiver while their page stays open. Returns what is missing, or null. */
+    private fun trafficReceiver(on:Boolean,ships:Boolean):String?{
+        if(!on){stopSdr();return null}
+        if(receiver()==null)return "Niciun receptor conectat. Leagă un HackRF, un PortaPack în modul HackRF sau un RTL-SDR prin USB."
+        if(SdrDiag.running)return "Diagnosticul SDR folosește receptorul. Așteaptă finalul sau oprește-l."
+        decodeAprs=false;decodeAdsb=!ships;decodeAis=ships;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=!SdrPlayback.snapshot.active
+        if(ships)listen(161_975_000L,RxMode.NFM) else listen(1_090_000_000L,RxMode.SPECTRUM,3);return null
+    }
+    /** The last ships and aircraft in words, above the technical journal. */
+    private fun sayTraffic(){val v=trafficSays?:return;val s=Traffic.book.recent(5,System.currentTimeMillis()).joinToString("\n"){(if(it.ship)"Navă" else "Avion")+" • ${it.title} • "+Traffic.line(it)};if(v.text.toString()!=s)v.text=s;v.visibility=if(s.isEmpty())View.GONE else View.VISIBLE}
     /** The receiver for a satellite pass; the page stays open. Returns what is missing, or null. */
     private fun passReceiver(on:Boolean,hz:Long,mode:RxMode):String?{
         if(!on){stopSdr();return null}

@@ -1178,7 +1178,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Probă fizică: două săptămâni de recepție, apoi verificarea pragului de „neobișnuit” pe date reale.
 - [x] SDR: buton de pas sub frecvență, automat după bandă; sunetul revine după notificare sau apel; DeX: tastatură fizică fără cea de pe ecran (cererea proprietarului). Suite JVM.
 - [ ] Probă fizică: notificare și apel cu SDR pornit; tastatură în hub, pe DeX, în pagini și ferestre.
-- [ ] Decodoare SDR explicate: AIS, APRS, ADS-B și senzori cu toate câmpurile și canalul, buton spre hartă, hartă cu nave și hartă cu avioane.
+- [x] Decodoare SDR explicate: AIS, APRS, ADS-B și senzori cu toate câmpurile și canalul, buton spre hartă, hartă cu nave și hartă cu avioane. Cod și teste cu mesaje publice; vezi [detalii](docs/SHIPS-PLANES-076.md).
+- [ ] Probă reală AIS (ambele canale) și ADS-B: comparație cu o hartă publică pentru aceeași navă și același avion.
+- [ ] AIS: tipurile 6, 8, 15–17, 20, 22, 23, 25, 26 rămân numai cu antet; ADS-B: altitudine Gillham și înălțime GNSS neinterpretate.
 - [ ] DeX: aplicația deschisă simultan pe telefon și pe monitor, cu aceleași sesiuni și aceeași pagină în ambele.
 - [ ] APRS: hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.

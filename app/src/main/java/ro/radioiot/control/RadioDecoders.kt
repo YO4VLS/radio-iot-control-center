@@ -59,14 +59,14 @@ object ModeS {
         val extra=when(tc){
             in 1..4->{val charset="#ABCDEFGHIJKLMNOPQRSTUVWXYZ##### ###############0123456789######";"indicativ "+(0..7).map{charset[bits(40+6*it,6)]}.joinToString("").trim().replace("#","")}
             in 9..18->{val a=bits(40,12);if(a and 16!=0)"altitudine ${(((a and 0xfe0) shr 1) or (a and 15))*25-1000} ft" else "altitudine Gillham neinterpretată"}
-            19->"mesaj viteză (brut)"
+            5,6,7,8,19,28,29->AdsbWords.read(b)?.let{n->(n.facts.map{"${it.first}: ${it.second}"}+listOfNotNull(n.alarm?.takeIf{it.isNotEmpty()})).joinToString(" • ")}?.takeIf{it.isNotEmpty()}?:"tip $tc"
             else->"tip $tc"
         }
         return "ICAO $id • $extra • DF$df / CRC valid"
     }
 }
-/** Experimental 2.4 MS/s preamble detector. No CPR position decoding or correction. */
-class AdsbDecoder(private val emit:(String)->Unit){
+/** Experimental 2.4 MS/s preamble detector, without error correction. [news] gets every valid message, [emit] the text without repeats. */
+class AdsbDecoder(private val news:(TrafficNews)->Unit={},private val emit:(String)->Unit){
     private var tail=FloatArray(0);private var last=mutableMapOf<String,Long>()
     private var mag=FloatArray(0);private val data=ByteArray(14)
     /** Mean power between two moments, with the samples at both ends counted by the covered part. */
@@ -96,7 +96,7 @@ class AdsbDecoder(private val emit:(String)->Unit){
                         if(bit==4&&(data[0].toInt() and 255) shr 3 !in 17..18)break
                     }
                     if((data[0].toInt() and 255) shr 3 !in 17..18)continue
-                    val text=ModeS.decode(data)?:continue;val now=System.nanoTime();if(last.size>200)last.clear();if(now-(last[text]?:0)>2_000_000_000){last[text]=now;emit(text)};i+=270;break
+                    val text=ModeS.decode(data)?:continue;AdsbWords.read(data)?.let(news);val now=System.nanoTime();if(last.size>200)last.clear();if(now-(last[text]?:0)>2_000_000_000){last[text]=now;emit(text)};i+=270;break
                 }
             };i++
         }
