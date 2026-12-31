@@ -36,13 +36,13 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR, FM larg cu stereo pornit: filtrul audio nou taie pilotul de 19 kHz și resturile de peste el.
 - Modul nou „Spectru panoramic”: benzi întregi, până la 300 MHz, pe un singur grafic, lipite din bucăți. Pentru TV (470–694 MHz) și DAB (174–240 MHz) arată canalele care au formă de semnal digital. Nu decodează. [Detalii](docs/SDR-PANORAMA-076.md)
 - DAB: scanarea blocurilor 5A–13F merge și cu pagina închisă, păstrează ce s-a auzit și anunță un bloc nou după două treceri la rând.
-- SDR: „★ Memorii” și „+ ★” (salvare rapidă) sunt deasupra graficului, iar numele unei memorii de pe grafic se poate atinge.
+- SDR: „★ Memorii” și „+ ★” (salvare rapidă) sunt sus, pe grafic, iar numele unei memorii de pe grafic se poate atinge.
 - SDR: rotița mausului pe frecvență schimbă cifra de sub cursor; lângă cifre mută cu un pas.
 - SDR: rezultatele decodoarelor stau într-o fereastră cu înălțime fixă, cu „Golește lista” lângă „Copiază tot”. Cele mai noi sunt sus.
 - FT8, WSPR și CW: banda sau canalul de 0–3 kHz se vede în timpul decodării.
 - Diagnostice: „Șterge tot jurnalul” este sus, lângă copiere.
 - Jurnal: starea normală a sunetului SDR („rest estimat indisponibil”) nu mai este notată ca problemă.
-- APRS: vechime de 3 ore la filtre. Codul APRS se completează singur pentru indicativul tău salvat, dacă păstrarea lui este pornită. Cheia aprs.fi se poate pune direct din fișa indicativului.
+- APRS: vechime de 3 ore la filtre. Codul APRS se completează singur pentru indicativul tău salvat, dacă păstrarea lui este pornită; se salvează numai după ce îl confirmi. Cheia aprs.fi se poate pune direct din fișa indicativului.
 - Hărți: butonul de mărire ține minte singur starea și arată sensul următor. Defectul semnalat pe DeX nu a fost reprodus; dimensiunile se notează acum în jurnal.
 
 ## [0.75.0] — build 81

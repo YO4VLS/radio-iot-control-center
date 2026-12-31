@@ -1402,10 +1402,11 @@ class MainActivity : Activity() {
         var memOpen:()->Unit={};var memQuick:()->Unit={}
         // The message has its own line, so that it never covers the signals.
         val graph=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(7,11,24));
-            // Saved frequencies and one-tap saving, always at hand above the graph.
-            addView(LinearLayout(this@MainActivity).apply{gravity=Gravity.CENTER_VERTICAL;addView(sdrStatus,LinearLayout.LayoutParams(0,-2,1f))
-                fun small(s:String,name:String,key:String,f:()->Unit)=ui.chip(s){f()}.apply{contentDescription=name;tooltipText=name;tag=key;minHeight=dp(40);minimumHeight=dp(40);setPadding(dp(12),0,dp(12),0)}
-                addView(small("★ Memorii","Alege o frecvență salvată","sdr:mem:open"){memOpen()},LinearLayout.LayoutParams(-2,dp(44)));addView(small("+ ★","Salvează frecvența de acum","sdr:mem:quick"){memQuick()},LinearLayout.LayoutParams(-2,dp(44)))},LinearLayout.LayoutParams(-1,-2));addView(view,LinearLayout.LayoutParams(-1,0,1f))}
+            addView(sdrStatus,LinearLayout.LayoutParams(-1,-2))
+            // Saved frequencies and one-tap saving, over the upper corner of the graph, so that its height stays.
+            addView(android.widget.FrameLayout(this@MainActivity).apply{addView(view,android.widget.FrameLayout.LayoutParams(-1,-1))
+                fun small(s:String,name:String,key:String,f:()->Unit)=ui.chip(s){f()}.apply{contentDescription=name;tooltipText=name;tag=key;alpha=.85f;minHeight=dp(40);minimumHeight=dp(40);setPadding(dp(12),0,dp(12),0)}
+                addView(LinearLayout(this@MainActivity).apply{addView(small("★ Memorii","Alege o frecvență salvată","sdr:mem:open"){memOpen()},LinearLayout.LayoutParams(-2,dp(44)));addView(small("+ ★","Salvează frecvența de acum","sdr:mem:quick"){memQuick()},LinearLayout.LayoutParams(-2,dp(44)))},android.widget.FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))},LinearLayout.LayoutParams(-1,0,1f))}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(side){content.orientation=LinearLayout.HORIZONTAL
             graph.background=ui.shape(Color.rgb(7,11,24),16);graph.clipToOutline=true

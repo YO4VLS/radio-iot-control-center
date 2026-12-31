@@ -291,7 +291,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         val area=field("Filtru server",prefs.getString("isFilter","").orEmpty().let{if(it==OLD_FILTER)"" else it})
         ui.labeled(internet,"Codul APRS, passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Aplicația îl completează singură după ce confirmi că indicativul este al tău și îl ține minte.")
         ui.put(internet,ui.button("Completează codul pentru indicativul meu"){askPasscode("Folosește codul"){}}.apply{tag="aprs:pass:auto"})
-        keepPass=check("Ține minte passcode-ul pe acest telefon, criptat").apply{tag="aprs:pass:keep";isChecked=prefs.getBoolean("passKeep",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("passKeep",v).apply();if(v)savePass() else vault.forget();showUse()}};ui.put(internet,keepPass!!)
+        keepPass=check("Ține minte passcode-ul pe acest telefon, criptat").apply{tag="aprs:pass:keep";isChecked=prefs.getBoolean("passKeep",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("passKeep",v).apply();if(v)savePass(true) else vault.forget();showUse()}};ui.put(internet,keepPass!!)
         ui.labeled(internet,"Ce zonă primesc (filtru)",area,"Gol: 100 km în jurul tău, după poziția telefonului. r/45.0/25.0/100 înseamnă stațiile aflate la cel mult 100 km de punctul 45.0 N, 25.0 E. O zonă mare aduce mult trafic.")
         ui.labeled(internet,"Server",ih,"Calculatorul prin care primești stațiile. euro.aprs2.net alege automat un server din Europa.");ui.labeled(internet,"Port",ip,"14580 este portul obișnuit, cu filtru. Schimbă-l numai dacă serverul cere altul.")
         saveConnection={prefs.edit().putString("isHost",ih.text.toString()).putString("isPort",ip.text.toString()).putString("isFilter",area.text.toString()).apply()};setFilter={area.setText(it)}
@@ -418,7 +418,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun use()=prefs.getInt("use",if(prefs.getInt("trackerWay",0)==0)0 else 1).coerceIn(0,SDR)
     private var finder:RadioFinder?=null;private var beaconLocator:StationLocator?=null;private var allowing=false;private var passField:EditText?=null;private var passOwner="";private var keepPass:CheckBox?=null;private val vault by lazy{AprsPasscode(a)}
     /** Writes the passcode only when the owner ticked the box; a refused write is reported, never replaced by plain text. */
-    private fun savePass(){val p=passField?.text?.toString().orEmpty().trim();if(keepPass?.isChecked==true&&AprsPasscode.valid(p)&&!vault.keep(call.text.toString(),p))say("Passcode-ul nu a putut fi păstrat criptat; rămâne numai în memorie.")}
+    /** A code filled in by the application is not stored until the owner confirms or asks for it. */
+    private fun savePass(given:Boolean=false){val o=AprsPasscode.owner(call.text.toString());if(!given&&!vault.kept(o)&&passField?.text?.toString()?.trim()==AprsPasscode.of(o))return;val p=passField?.text?.toString().orEmpty().trim();if(keepPass?.isChecked==true&&AprsPasscode.valid(p)&&!vault.keep(call.text.toString(),p))say("Passcode-ul nu a putut fi păstrat criptat; rămâne numai în memorie.")}
     /** Empty means around the phone: the last position, then the fixed one, then the locator. */
     private fun zone(typed:String):String{
         if(typed.isNotBlank())return typed.trim();val m=a.getSystemService(LocationManager::class.java)
@@ -510,7 +511,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     /** The code kept for this callsign; the one of the owner's own callsign is worked out without asking. Any other callsign starts as receive only. */
     private fun codeFor(o:String)=vault.load(o)?:(if(prefs.getBoolean("passKeep",true)&&o.isNotEmpty()&&o==Station.base(Station.call(a)))AprsPasscode.of(o) else null)?:"-1"
-    private fun usePasscode(v:String){passField?.setText(v);sessionPass=v;savePass();showUse()}
+    private fun usePasscode(v:String){passField?.setText(v);sessionPass=v;savePass(true);showUse()}
     private fun typePasscode(yes:String,then:()->Unit){
         val f=field("Codul APRS","",true);val box=LinearLayout(a).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(f,LinearLayout.LayoutParams(-1,-2))}
         val d=TrDialog(a).setTitle("Codul APRS").setMessage("Numai cifre, cel mult șase.").setView(box).setNegativeButton("Renunță",null).setPositiveButton(yes,null).show()
