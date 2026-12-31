@@ -4633,3 +4633,29 @@ Numărul trebuie să fie {}	The number must be {}
 Emisia pe {} MHz iese din benzile de radioamatori	Transmitting on {} MHz is outside the amateur bands
 Recepția pe {} MHz nu este acoperită	Receiving on {} MHz is not covered
 Emisia pe {} MHz nu este acoperită	Transmitting on {} MHz is not covered
+Yaesu FT-857 / FT-817 • CLONE 9600 8N1	Yaesu FT-857 / FT-817 • CLONE 9600 8N1
+Yaesu • citește memoriile (CLONE)	Yaesu • read the memories (CLONE)
+Stația își trimite toată memoria, iar telefonul doar confirmă blocurile primite. De aici nu se poate scrie în stație.	The station sends its whole memory and the phone only acknowledges the blocks it receives. Nothing can be written to the station from here.
+1. Oprește stația și leagă cablul la mufa {}.\n2. Mai sus alege profilul CLONE și conectează cablul USB.\n3. Pornește stația ținând apăsate MODE < și MODE >. Pe ecran apare CLONE MODE.\n4. Apasă „Citește memoria” aici, apoi tasta {} pe stație, în cel mult 90 de secunde.\n\nNu apăsa tasta {}: pune stația să aștepte date.	1. Turn the station off and connect the cable to the {} jack.\n2. Above, choose the CLONE profile and connect the USB cable.\n3. Turn the station on while holding MODE < and MODE >. CLONE MODE appears on its display.\n4. Press “Read the memory” here, then the {} key on the station within 90 seconds.\n\nDo not press the {} key: it makes the station wait for data.
+Nicio memorie citită	No memory read
+Citește memoria	Read the memory
+Conectează întâi cablul cu profilul CLONE	Connect the cable with the CLONE profile first
+Port USB neconectat	USB port not connected
+Aștept stația: apasă tasta {}	Waiting for the station: press the {} key
+Citesc memoria stației…	Reading the station's memory…
+Am primit {} blocuri	{} blocks received
+Memoria stației a fost citită	The station's memory was read
+Citire oprită. {}	Reading stopped. {}
+Oprește citirea	Stop reading
+Salvează copia BIN	Save the BIN copy
+Pune canalele în plan	Put the channels in the plan
+Deschide o copie BIN sau IMG	Open a BIN or IMG copy
+{} • {} canale • {} octeți	{} • {} channels • {} bytes
+Citește întâi memoria stației	Read the station's memory first
+Salvează întâi copia BIN	Save the BIN copy first
+Copie deschisă	Copy opened
+Stația nu are memorii folosite.	The station has no memories in use.
+{} canale în stație	{} channels in the station
+Memorii din {}	Memories from {}
+{} canale nu au putut fi citite:	{} channels could not be read:
+{} linii nu au putut fi citite:	{} lines could not be read:

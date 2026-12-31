@@ -184,8 +184,24 @@ object K5Protocol{
             val mode=if(flags and 0x10!=0){if(narrow)"NAM" else "AM"}else if(narrow)"NFM" else "FM"
             val name=b.copyOfRange(0xf50+n*16,0xf50+n*16+16).takeWhile{(it.toInt() and 255) in 32..126}.toByteArray().toString(Charsets.US_ASCII).trim()
             val duplex=if(offset==0L)"" else if(flags and 3==1)"+" else if(flags and 3==2){if(offset==hz)"off" else "-"} else ""
-            RadioChannel(n+1,name,hz,mode,duplex,if(duplex=="off")0 else offset,"UV-K5 • export de bază; tonurile nu sunt interpretate").takeIf{runCatching{it.check()}.isSuccess}
+            RadioChannel(n+1,name,hz,mode,duplex,if(duplex=="off")0 else offset,if(b[at+12].toInt() and 1!=0&&b[at+12].toInt()!=-1)"Frecvențe inversate în stație" else "",extras(b,at)).takeIf{runCatching{it.check()}.isSuccess}
         }
+    }
+    private val steps=listOf("2.50","5.00","6.25","10.00","12.50","25.00")
+    /** Tones, step and power. The places are the same in the CHIRP driver and in the open firmware of DualTachyon. */
+    private fun extras(b:ByteArray,at:Int):Map<String,String>{
+        fun u(i:Int)=b[at+i].toInt() and 255
+        fun side(type:Int,code:Int):Pair<String,String>?=when(type){1->MemoryPlan.tones.getOrNull(code)?.let{"Tone" to it};2,3->MemoryPlan.codes.getOrNull(code)?.let{"DTCS" to it};else->null}
+        val rt=u(10) and 15;val tt=u(10) shr 4;val rx=side(rt,u(8));val tx=side(tt,u(9));val m=LinkedHashMap<String,String>()
+        when{tx==null&&rx==null->m["Tone"]=""
+            tx!=null&&tx.first=="Tone"&&rx==null->{m["Tone"]="Tone";m["rToneFreq"]=tx.second}
+            tx!=null&&tx==rx&&tx.first=="Tone"->{m["Tone"]="TSQL";m["cToneFreq"]=tx.second}
+            tx!=null&&tx==rx->{m["Tone"]="DTCS";m["DtcsCode"]=tx.second}
+            else->{m["Tone"]="Cross";m["CrossMode"]="${tx?.first.orEmpty()}->${rx?.first.orEmpty()}";tx?.let{m[if(it.first=="Tone")"rToneFreq" else "DtcsCode"]=it.second};rx?.let{m[if(it.first=="Tone")"cToneFreq" else "RxDtcsCode"]=it.second}}
+        }
+        m["DtcsPolarity"]=(if(tt==3)"R" else "N")+(if(rt==3)"R" else "N");steps.getOrNull(u(14))?.let{m["TStep"]=it}
+        // An empty byte means the values of a new channel, high power among them.
+        m["Power"]=if(u(12)==255)"5.0W" else listOf("1.5W","3.0W","5.0W").getOrElse(u(12) shr 2 and 3){"5.0W"};return m
     }
     fun sha(b:ByteArray)=MessageDigest.getInstance("SHA-256").digest(b).joinToString(""){"%02x".format(it.toInt() and 255)}
 }

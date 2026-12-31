@@ -6,6 +6,9 @@ This is the live changelog; archived version notes and files are unchanged.
 - Radio Manager: editor nou de memorii, cu listă, căutare, toate câmpurile CHIRP (CTCSS, DCS, tonuri diferite, pas, scanare, putere), ordonare, renumerotare, mutare, dublare și anularea ultimei schimbări. Planul rămâne în telefon; nicio scriere nouă în stație.
 - Radio Manager: verificarea planului pentru FT-857/897, FT-817/818 și UV-K5 original, cu scurtarea numelor. Limitele sunt cele din driverele CHIRP, neverificate în manuale.
 - CSV CHIRP: canalele create în aplicație aveau câmpuri goale pe care CHIRP le refuză; acum se scriu cu valorile lui implicite. Importul primește canalul 0, comentarii, toate modurile CHIRP și fișiere cu punct și virgulă, arată liniile greșite fără să le piardă pe celelalte și cere confirmare înainte să schimbe planul.
+- Radio Manager: citirea memoriilor din FT-857/897, FT-817 și FT-818 prin modul CLONE. Copia BIN se salvează întâi, apoi canalele se compară cu planul. Aplicația trimite numai confirmarea blocurilor; nu poate scrie în aceste stații. Se deschid și copii `.img` făcute cu CHIRP. Neverificat pe stații reale.
+- UV-K5: tonurile CTCSS și DCS, pasul și puterea citite din stație apar acum în plan. Până acum lipseau din export.
+- Verificarea planului pentru FT-857/897 primește frecvențe până la 164 MHz și refuză în nume semnele `\ { | }`, ca driverul CHIRP.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
 
 ## [0.75.0] — build 81

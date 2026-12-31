@@ -1171,8 +1171,10 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] Verificare pentru FT-857/897, FT-817/818 și UV-K5 original, după driverele CHIRP.
 - [ ] Probă: export din telefon deschis în CHIRP pe PC și invers; vezi [docs/MEMORY-PLAN-076.md](docs/MEMORY-PLAN-076.md).
 - [ ] Limite pentru Radtel RT-950 Pro și Xiegu: în CHIRP nu există driver cu aceste nume; e nevoie de manual sau de un fișier exportat din programul producătorului.
-- [ ] Citirea memoriilor din stație, cu copie de siguranță obligatorie, comparație și abia apoi scriere cu recitire.
-- [ ] Tonurile UV-K5 citite din EEPROM (acum nu sunt interpretate).
+- [x] Citirea memoriilor din FT-857/897, FT-817 și FT-818 prin CLONE, cu copie BIN obligatorie și comparație cu planul. Suită JVM cu stație simulată; decodarea comparată cu imaginile de probă din CHIRP.
+- [x] Tonurile, pasul și puterea UV-K5 citite din EEPROM.
+- [ ] Probă fizică a citirii: FT-857 cu cablul CAT și UV-K5 original.
+- [ ] Scrierea memoriilor în stație, cu recitire și comparație, numai după ce proba de citire este confirmată.
 - [ ] Repetoarele din aplicație și ANCOM adăugate direct în plan.
 - [ ] Firmware: identificare, verificare și instalare pe model, la urmă.
 

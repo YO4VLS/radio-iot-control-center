@@ -14,7 +14,7 @@ import java.util.Locale
 
 /** Explicit per-model programming; no generic flash and no PTT. */
 class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
-    companion object{const val CSV_IN=7931;const val CSV_OUT=7932;const val BACKUP_OUT=7933;const val BACKUP_IN=7934;const val FLASH_IN=7935}
+    companion object{const val CSV_IN=7931;const val CSV_OUT=7932;const val BACKUP_OUT=7933;const val BACKUP_IN=7934;const val FLASH_IN=7935;const val CLONE_OUT=7937;const val CLONE_IN=7938;val requests=(CSV_IN..FLASH_IN)+CLONE_OUT+CLONE_IN}
     private val ui=PanelUi(a);private val manager=a.getSystemService(UsbManager::class.java)
     private val pool=Executors.newSingleThreadExecutor()
     private val action=a.packageName+".RADIO_MANAGER_USB"
@@ -23,6 +23,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
     private val plan=MemoryEditor(a,{b,n->export=b;file(CSV_OUT,"text/csv",n)},{file(CSV_IN,"*/*")}){if(active)status.text=it}
     private var backup:ByteArray?=null;private var backupSaved=false;private var restored:ByteArray?=null;private var firmwareImage:K5Firmware.Image?=null;private var k5version=""
     private var connectionProfile=""
+    private var clone:YaesuClone.Image?=null;private var cloneSaved=false;@Volatile private var cloning=false;private lateinit var cloneState:TextView
     private lateinit var status:TextView
     private var export:ByteArray?=null
     private fun msg(s:String){a.runOnUiThread{if(active)status.text=s}}
@@ -48,7 +49,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         ui.put(cc,ui.text("CAT Yaesu FT-857 / FT-897; Quansheng UV-K5 original: backup, listă canale, editare selectivă și RAW firmware test. Nu emite, nu modifică limite RF sau calibrarea.",13f))
         val devices=manager.deviceList.values.filter{UsbBinaryPort.supported(it)}
         val d=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,devices.map{"${it.productName?:"USB"} %04X:%04X".format(it.vendorId,it.productId)})};ui.put(cc,d)
-        val profiles=listOf("Yaesu FT-857 / FT-897 • CAT 8N2","Quansheng UV-K5 original • 38400 8N1")
+        val profiles=listOf("Yaesu FT-857 / FT-897 • CAT 8N2","Quansheng UV-K5 original • 38400 8N1","Yaesu FT-857 / FT-817 • CLONE 9600 8N1")
         val profile=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,profiles)};ui.put(cc,profile)
         val baud=Spinner(a).apply{adapter=TrAdapter(a,android.R.layout.simple_spinner_dropdown_item,listOf("4800","9600","38400","115200"))};ui.put(cc,baud)
         ui.put(cc,ui.text("Yaesu: CAT RATE (meniul 019) și CAT/LIN/TUN = CAT. Cablu CAT dedicat, nu RS-232 direct în TTL. Nu utiliza cablu cu RTS/DTR legate la PTT.",12f))
@@ -57,7 +58,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         if(Build.VERSION.SDK_INT>=33)a.registerReceiver(receiver,IntentFilter(action),Context.RECEIVER_NOT_EXPORTED)else a.registerReceiver(receiver,IntentFilter(action))
         ui.put(cc,ui.button("Conectează cablu USB"){if(busy||pending!=null)return@button
             val dev=devices.getOrNull(d.selectedItemPosition)?:run{status.text="Conectează adaptorul și redeschide modulul";return@button}
-            val p=if(profile.selectedItemPosition==0)"yaesu" else "k5";val speed=if(p=="k5")38400 else baud.selectedItem.toString().toInt()
+            val p=listOf("yaesu","k5","clone")[profile.selectedItemPosition.coerceAtLeast(0)];val speed=if(p=="k5")38400 else if(p=="clone")9600 else baud.selectedItem.toString().toInt()
             fun connect(){if(!manager.hasPermission(dev)){status.text="USB refuzat";return}
                 task("Conectare…"){port?.close();port=null;connectionProfile="";backup=null;backupSaved=false;restored=null;k5version=""
                     val opened=UsbBinaryPort.open(manager,dev,speed,if(p=="yaesu")2 else 1,"Radio Manager");if(!active){opened.close();return@task};port=opened;connectionProfile=p;msg("USB conectat • $speed baud • $p")}}
@@ -77,6 +78,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             if(m !in catModes){status.text="Mod incompatibil CAT";return@button};task("Acord CAT…"){show(YaesuCat.apply(frames("yaesu"),c.hz,m))}
         })
         plan.render(root)
+        cloneCard()
         val k5=ui.card(root,"Quansheng UV-K5 original • canale și backup")
         ui.put(k5,ui.text("Citește EEPROM completă 8192 octeți, exportă canale și salvează backup înainte de modificare. Scriere numai în zonele canalelor, nu setări, blocări sau calibrare. Doar firmware OEM 2.01.xx; alte variante rămân nevalidate.",13f))
         ui.put(k5,ui.button("Citește EEPROM și extrage canale"){task("Citesc UV-K5…"){val s=frames("k5");val fw=K5Protocol.hello(s);require(stock(fw)){"Firmware nevalidat: $fw"}
@@ -134,18 +136,39 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
             }.show()
         })
     }
+    private fun cloneCard(){
+        val card=ui.card(root,"Yaesu • citește memoriile (CLONE)")
+        ui.put(card,ui.text("Stația își trimite toată memoria, iar telefonul doar confirmă blocurile primite. De aici nu se poate scrie în stație.",13f))
+        val steps=ui.text("",13f).apply{tag="clone:steps"};val families=YaesuClone.Family.values()
+        val family=PanelForm(a,ui).spinner(families.map{it.label},0){i->val f=families[i];steps.text="1. Oprește stația și leagă cablul la mufa ${if(f==YaesuClone.Family.FT857)"CAT/LINEAR" else "ACC"}.\n2. Mai sus alege profilul CLONE și conectează cablul USB.\n3. Pornește stația ținând apăsate MODE < și MODE >. Pe ecran apare CLONE MODE.\n4. Apasă „Citește memoria” aici, apoi tasta ${f.send} pe stație, în cel mult 90 de secunde.\n\nNu apăsa tasta ${f.receive}: pune stația să aștepte date."}.apply{tag="clone:family"}
+        ui.put(card,family);ui.put(card,steps);cloneState=ui.text("Nicio memorie citită",13f,true).apply{tag="clone:state"};ui.put(card,cloneState)
+        ui.put(card,ui.button("Citește memoria"){if(busy){status.text="Operație în curs";return@button};if(connectionProfile!="clone"){cloneState.text="Conectează întâi cablul cu profilul CLONE";return@button}
+            val p=port?:run{cloneState.text="Port USB neconectat";return@button};val f=families[family.selectedItemPosition];cloning=true;cloneState.text="Aștept stația: apasă tasta ${f.send}";a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            task("Citesc memoria stației…"){val wire=object:RadioWire{override fun write(data:ByteArray)=p.write(data);override fun read(timeout:Int)=p.read(timeout)}
+                try{val im=YaesuClone.read(wire,f,active={active&&cloning}){n,_->a.runOnUiThread{if(active)cloneState.text="Am primit $n blocuri"}};a.runOnUiThread{if(active){status.text="Memoria stației a fost citită";took(im,false);saveClone()}}}
+                catch(e:Exception){a.runOnUiThread{if(active)cloneState.text="Citire oprită. ${e.message}"};throw e}finally{cloning=false}}
+        }.apply{tag="clone:read"})
+        ui.put(card,ui.button("Oprește citirea"){cloning=false})
+        ui.put(card,ui.button("Salvează copia BIN"){saveClone()}.apply{tag="clone:save"})
+        ui.put(card,ui.button("Pune canalele în plan"){toPlan()}.apply{tag="clone:plan"})
+        ui.put(card,ui.button("Deschide o copie BIN sau IMG"){file(CLONE_IN,"*/*")})
+    }
+    private fun took(im:YaesuClone.Image,saved:Boolean){clone=im;cloneSaved=saved;val n=YaesuClone.channels(im).channels.size;cloneState.text="${im.model.label} • $n canale • ${im.bytes.size} octeți"}
+    private fun saveClone(){val im=clone?:run{cloneState.text="Citește întâi memoria stației";return};export=im.bytes.copyOf();file(CLONE_OUT,"application/octet-stream","Yaesu_${im.model.label.filter{it.isLetterOrDigit()||it=='-'}}_${java.text.SimpleDateFormat("yyyyMMdd_HHmm",Locale.US).format(java.util.Date())}.bin")}
+    private fun toPlan(){val im=clone?:run{cloneState.text="Citește întâi memoria stației";return};if(!cloneSaved){cloneState.text="Salvează întâi copia BIN";return};plan.offer(YaesuClone.channels(im),im.model.label)}
     fun fileResult(request:Int,result:Int,data:Intent?){
         val uri=data?.data?:return;if(result!=Activity.RESULT_OK||!active)return
-        if(request in listOf(CSV_OUT,BACKUP_OUT)){
-            val b=export?:return;export=null;task("Salvez…"){a.contentResolver.openOutputStream(uri)?.use{it.write(b)}?:error("Fișier indisponibil");a.runOnUiThread{if(active){if(request==BACKUP_OUT)backupSaved=true;status.text="Salvat • ${b.size} octeți"}}};return
+        if(request in listOf(CSV_OUT,BACKUP_OUT,CLONE_OUT)){
+            val b=export?:return;export=null;task("Salvez…"){a.contentResolver.openOutputStream(uri)?.use{it.write(b)}?:error("Fișier indisponibil");a.runOnUiThread{if(active){if(request==BACKUP_OUT)backupSaved=true;status.text="Salvat • ${b.size} octeți";if(request==CLONE_OUT&&clone?.bytes?.contentEquals(b)==true){cloneSaved=true;toPlan()}}}};return
         }
         task("Citesc fișier…"){
-            val limit=when(request){CSV_IN->1024*1024;BACKUP_IN->8192;else->K5Firmware.LIMIT}
+            val limit=when(request){CSV_IN->1024*1024;BACKUP_IN->8192;CLONE_IN->16384;else->K5Firmware.LIMIT}
             val input=a.contentResolver.openInputStream(uri)?:error("Fișier indisponibil")
             val b=input.use{stream->val out=java.io.ByteArrayOutputStream();val temp=ByteArray(8192);while(true){val n=stream.read(temp);if(n<0)break;if(n==0)continue;require(out.size()+n<=limit){"Fișier prea mare"};out.write(temp,0,n)};out.toByteArray()}
             when(request){
                 CSV_IN->{val c=ChannelCsv.read(b.toString(Charsets.UTF_8));a.runOnUiThread{if(active)plan.offer(c)}}
                 BACKUP_IN->{require(b.size==8192);a.runOnUiThread{if(active){restored=b;status.text="Backup ales • SHA-256 ${K5Protocol.sha(b)}"}}}
+                CLONE_IN->{val im=YaesuClone.open(YaesuClone.strip(b))?:error("nu este o copie FT-857, FT-817 sau FT-818");a.runOnUiThread{if(active){status.text="Copie deschisă";took(im,true);toPlan()}}}
                 FLASH_IN->{val image=K5Firmware.inspect(b);a.runOnUiThread{if(active){firmwareImage=image;status.text="RAW ${image.version} • ${b.size} octeți\nSHA-256 ${image.sha}"}}}
             }
         }

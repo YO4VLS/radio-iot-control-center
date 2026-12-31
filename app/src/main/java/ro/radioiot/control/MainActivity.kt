@@ -1815,7 +1815,7 @@ class MainActivity : Activity() {
         if(requestCode==BackupPanel.OUT||requestCode==BackupPanel.IN){ui.action("Copie de siguranță"){backupPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==IdentityDatabasePanel.IMPORT){identityDbPanel?.fileResult(resultCode,data);return}
         if(requestCode==AudioDecoderPanel.WAV||requestCode==AudioDecoderPanel.PNG){audioDecoder?.fileResult(requestCode,resultCode,data);return}
-        if(requestCode in RadioManagerPanel.CSV_IN..RadioManagerPanel.FLASH_IN){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}
+        if(requestCode in RadioManagerPanel.requests){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==NetworkPanel.IMPORT_REQUEST){ui.action("Import inventar rețea"){networkPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SdImagePanel.REQUEST){ui.action("Selectare imagine SD"){sdImagePanel?.fileResult(resultCode,data)};return}
         if(requestCode==FirmwarePanel.FILE_REQUEST){ui.action("Selectare firmware"){firmwarePanel?.fileResult(resultCode,data)};return}
