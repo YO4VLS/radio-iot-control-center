@@ -14,7 +14,7 @@ object SdrAprs {
     /** [frame] is an AX.25 frame whose checksum was already verified and removed. */
     @Synchronized fun add(frame: ByteArray, time: Long = System.currentTimeMillis()): Heard? { val p = AprsProtocol.decode(frame) ?: return null; val h = Heard(++seq, p, time); list.addLast(h); while (list.size > LIMIT) list.removeFirst(); lastAt = time; return h }
     /** Into the common history at once, also while the APRS page is closed. The page reads the packet again with the same time, which changes nothing. Main thread only. */
-    fun store(c: Context, h: Heard) { AprsStore.open(c); val me = AprsProtocol.normalize(c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getString("call", "").orEmpty()); AprsStore.book.add(h.packet, true, h.time, me.takeIf { it.isNotBlank() }); AprsStore.changed() }
+    fun store(c: Context, h: Heard) { AprsStore.open(c); val me = AprsProtocol.normalize(c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getString("call", "").orEmpty()); AprsStore.book.add(h.packet, true, h.time, me.takeIf { it.isNotBlank() }); AprsReach.packet(h.packet, true, AprsTrackerState.freshFix()?.let { it.latitude to it.longitude }, h.time, me); AprsStore.changed() }
     @Synchronized fun after(cursor: Long): List<Heard> = list.filter { it.seq > cursor }
     /** The receiver runs and looks for packets. */
     val listening get() = SdrPlayback.snapshot.let { it.active && it.config?.aprs == true }

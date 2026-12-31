@@ -829,7 +829,7 @@ Rămas:
 - [ ] Probă pe telefon: conectarea la un nod DX Cluster real, cu și fără anunțuri automate; „Semnalul meu” după o emisie reală.
 - [ ] Noduri DX Cluster din România: de aflat adrese actuale.
 - [x] Alertă când apare un indicativ urmărit sau când se deschide 6 m ori 2 m (v0.56).
-- [ ] Legături APRS directe neobișnuit de lungi, ca semn de propagare troposferică.
+- [x] Legături APRS directe neobișnuit de lungi, ca semn de propagare troposferică.
 
 ## v0.61.0 (build 66) — acasă și pe drum, 27 decembrie 2026
 Propuneri aprobate de proprietar: „Da, începe v0.61 cu aceste trei funcții”. Implementat, verificat prin teste și ecrane simulate:
@@ -1174,7 +1174,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] APRS: jurnal al recepțiilor păstrat un an, distanță și record în ambele sensuri, export CSV. Suite JVM și probă pe emulator.
 - [x] APRS: profiluri de antenă și putere, cu comparație pe perechi. Suite JVM și probă pe emulator.
 - [ ] Probă fizică: două antene alternate, cel puțin 20 de emisii, într-o zonă cu iGate.
-- [ ] APRS: istoricul propagării, hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
+- [x] APRS: istoricul propagării pe zile și ore, normalul locului și anunț la legături neobișnuit de lungi. Suite JVM și probă pe emulator.
+- [ ] Probă fizică: două săptămâni de recepție, apoi verificarea pragului de „neobișnuit” pe date reale.
+- [ ] APRS: hartă confirmat / neconfirmat / netestat, comparație cu Longley-Rice (NTIA ITM).
 - [ ] Probă fizică: durata formatării prin același hub și Heltec T114 legat direct la telefon.
 - [ ] RTL-SDR V4: proba de 30 de minute pe 439,075 MHz; până acum numai 48 s pe 3,573 MHz, fără pierderi, dar cu suprasarcină RF.
 

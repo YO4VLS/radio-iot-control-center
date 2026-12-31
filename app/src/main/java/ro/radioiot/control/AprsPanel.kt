@@ -150,7 +150,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         if(moved)scroll.scrollTo(0,0);if(i==HEARD)refreshStations();if(i==PEOPLE)showBuddies();if(i==MAP)updateMap();showTalk();showUse()
     }
     private fun hideKeyboard(){(a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)}
-    private fun openSub(k:String?){keepSettings();sub=k;pollReach();show();scroll.scrollTo(0,0);showUse()}
+    private fun openSub(k:String?){keepSettings();sub=k;pollReach();trendAt=0;pollTrend();show();scroll.scrollTo(0,0);showUse()}
     private fun keepSettings(){save();saveConnection();updateMap()}
     private fun chooseAge(){
         val ages=listOf(null,30,60,360)
@@ -267,7 +267,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             val c=ui.col().apply{visibility=View.GONE};val head=page.line();head.addView(page.icon("back","Înapoi la setări","aprs:back:$key"){openSub(null)});head.addView(ui.text(title,19f,true),LinearLayout.LayoutParams(0,-2,1f));ui.put(c,head,8);subs[key]=c;ui.put(settings,c,0);return c
         }
         val me=sub("me","Stația mea");val where=sub("position","Trimiterea poziției");val internet=sub("internet","Internet");val radio=sub("radio","Stația radio sau TNC-ul");val route0=sub("path","Calea pachetelor radio")
-        reachPage(sub("reach","Cât de departe ajung"));val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
+        reachPage(sub("reach","Cât de departe ajung"));trendPage(sub("trend","Istoricul propagării"));val space=sub("iss","Stația Spațială (ISS)","Treceri, rapoarte și profil");val more=sub("more","Avansat","iGate, filtre, jurnal, export GPX și CSV")
 
         // My station
         ui.put(me,ui.button("Reia configurarea pas cu pas",ButtonKind.NORMAL){startSetup()}.apply{tag="aprs:setup:again"})
@@ -923,6 +923,25 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         ui.put(p,ui.text("Prin digipeater, distanța este până la el, nu până la iGate: atât a ajuns stația ta. Distanța apare după ce se află poziția stației care te-a auzit. Lipsa confirmării nu dovedește lipsa acoperirii.",12f))
     }
     private fun km(v:Double)=if(v<10)AprsFacts.number(v)+" km" else "${Math.round(v)} km"
+    private lateinit var trendText:TextView;private lateinit var dayBars:AprsBars;private lateinit var hourBars:AprsBars;private var trendTx=false;private var trendAt=0L
+    private fun trendPage(p:LinearLayout){
+        ui.put(p,ui.text("Legături directe prin radio, fără digipeater la recepție. La emisie, distanța este până la prima stație care te-a auzit.",13f))
+        val row=ArrayList<Button>();fun mark(){row.forEachIndexed{i,b->ui.mark(b,(i==1)==trendTx)}}
+        listOf("Pe cine am auzit","Cine m-a auzit").forEachIndexed{i,t->row+=ui.chip(t,i==0){trendTx=i==1;mark();trendAt=0;pollTrend()}.apply{tag="aprs:trend:$i"}};ui.rows(p,row,2);mark()
+        dayBars=AprsBars(a,"Cea mai mare distanță pe zi").apply{tag="aprs:trend:days"};ui.put(p,dayBars,10);hourBars=AprsBars(a,"Distanța obișnuită după ora zilei").apply{tag="aprs:trend:hours"};ui.put(p,hourBars,10)
+        trendText=ui.text("",14f).apply{tag="aprs:trend";setTextIsSelectable(true)};ui.put(p,trendText,10)
+        ui.explained(p,"Ce este o legătură neobișnuită","Aplicația învață ce distanțe sunt normale pe o rază de 20 km în jurul tău, din ultimele 30 de zile. Are nevoie de cel puțin 20 de ore cu recepție, în 5 zile diferite.\n\nO legătură este neobișnuită dacă depășește normalul cu cel puțin 50% și 30 km. Este o regulă a aplicației, nu o măsurătoare a propagării.\n\nPoate fi propagare troposferică, dar și un loc mai înalt, o antenă mai bună sau o poziție greșită a celeilalte stații.\n\nUn loc gol în grafic înseamnă că nu s-a auzit nimic sau că aplicația nu asculta.")
+        ui.put(p,ui.text("Anunțul se alege din Setări → Alerte: „Legătură APRS neobișnuit de lungă”.",12f))
+    }
+    private fun pollTrend(){
+        if(!::trendText.isInitialized)return;val now=System.currentTimeMillis();if(now-trendAt<10_000)return;trendAt=now;val l=AprsReach.log;val me=ownMapPoint()?.pos;val u=me?.let{l.usual(trendTx,now,it.lat,it.lon)}
+        val normal=if(u==null)"Este nevoie de poziția ta" else if(u.km!=null)"Normal aici: până la ${km(u.km)}" else "Se adună date: ${u.hours} din ${AprsReachLog.ENOUGH} de ore, ${u.days} din ${AprsReachLog.DAYS} zile"
+        values["trend"]?.let{if(it.text.toString()!=normal)it.text=normal};if(sub!="trend")return
+        val z=java.time.ZoneId.systemDefault();dayBars.show(l.byDay(trendTx,now,30,z),"Încă nicio legătură directă");hourBars.show(l.byHour(trendTx,now,z).mapIndexed{h,v->AprsDay("%02d:00".format(Locale.ROOT,h),v)},"Încă nicio legătură directă")
+        val f=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.ROOT);val out=arrayListOf(normal,"","LEGĂTURI NEOBIȘNUIT DE LUNGI");val r=l.rare.filter{it.tx==trendTx}.asReversed().take(20)
+        r.forEach{out+="${f.format(it.at)}: ${it.call}, ${km(it.km)}, față de ${km(it.usual)} normal"};if(r.isEmpty())out+="Încă niciuna."
+        val s=out.joinToString("\n");if(trendText.text.toString()!=s)trendText.text=s
+    }
     private lateinit var rigText:TextView
     private fun rigs()=AprsRig.parse(prefs.getString("rigs","[]").orEmpty())
     private fun useRig(label:String){AprsReach.use(a,label);AppLog.note("APRS",if(label.isEmpty())"Fără profil de antenă" else "Emit cu: $label");pollReach()}
@@ -969,7 +988,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun trackerSays(s:String){trackerStatus.text=s;trackerStatus.visibility=if(s.isBlank())View.GONE else View.VISIBLE}
     private fun pollTracker(){
         if(!::trackerStatus.isInitialized||!::log.isInitialized)return
-        pollProof();pollReach()
+        pollProof();pollReach();pollTrend()
         val st=AprsTrackerState
         val sent=if(st.lastQueuedAt>0)java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(java.util.Date(st.lastQueuedAt)) else "—"
         val status=if(st.active||st.starting)"${st.status} • ${st.gpsStatus} • "+(if(st.publish&&st.verified)if(st.lastQueuedAt>0)"Ultima poziție ${if(st.sentAt(true)>st.sentAt(false))"predată stației" else "trimisă spre internet"}: $sent" else "Beacon: aștept GPS" else if(st.publish)(if(st.rf)"Beacon: aștept TNC-ul" else "Beacon: aștept verificare") else "Beacon oprit")+(if(st.heardAt>0)" • repetat de ${st.heardVia}" else "")+" • mesaje: ${st.receivedMessages}" else st.status
