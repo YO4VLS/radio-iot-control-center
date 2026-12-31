@@ -205,6 +205,16 @@ class SmokeInstrumentation : Instrumentation() {
                 fix();Thread.sleep(3500);check(lines.isEmpty()&&frames.isEmpty()){"Extra position after return"}
                 runOnMainSync{AprsTrackerState.stop(a)};until("no stop after move",5){!AprsTrackerState.active}
             }finally{isServer.close()}
+            // v0.76: the server shows the own radio packet with its digipeater and gateway; the application reads it on a second, receive-only connection.
+            val asked=java.util.concurrent.LinkedBlockingQueue<String>();val proofServer=java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))
+            Thread{runCatching{while(true){val sock=proofServer.accept();Thread{runCatching{val i=sock.getInputStream().bufferedReader();val o=sock.getOutputStream();o.write("# mock\r\n".toByteArray());asked.add(i.readLine());o.write("# logresp N0CALL unverified, server test\r\n".toByteArray())
+                while(true){val f=frames.poll(20,java.util.concurrent.TimeUnit.SECONDS)?:break;Thread.sleep(1000);o.write((f.copy(path=listOf("N1DIG*","WIDE2-1","qAR","N1GATE")).line()+"\r\n").toByteArray())}}}.apply{isDaemon=true;start()}}}}.apply{isDaemon=true;start()}
+            try{
+                frames.clear();runOnMainSync{AprsTrackerState.start(a,config.copy(host="127.0.0.1",port=proofServer.localPort,publish=true,watch=true))};until("no proof connection",15){AprsTrackerState.verified(true)&&AprsCheck.ready};fix()
+                until("radio packet not confirmed",15){AprsCheck.proof.last(true)?.arrival?.let{it.radio&&it.gate=="N1GATE"&&it.digis==listOf("N1DIG")}==true}
+                check(asked.poll()?.let{"pass -1" in it&&"filter b/N0CALL" in it}==true){"Proof connection login"}
+                runOnMainSync{AprsTrackerState.stop(a)};until("proof connection left open",6){!AprsTrackerState.active&&!AprsCheck.ready}
+            }finally{proofServer.close()}
             // What the tracker heard is on disk after it stopped, and can be read back.
             val saved=java.io.File(a.filesDir,"aprs/history.json");until("history not saved",8){saved.exists()&&runCatching{AprsBook().apply{read(saved.readText())}.stations.containsKey("N1CALL")}.getOrDefault(false)}
             runOnMainSync{AprsStore.clear()};until("history not erased",5){!saved.exists()}

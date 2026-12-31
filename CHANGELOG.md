@@ -16,6 +16,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - MeshCore și Mesh: un nod cu firmware „Companion BLE” legat prin cablu primește explicația după 20 de secunde, nu după un minut.
 - Diagnostic SDR: jurnalul spune la ce benzi semnalul a fost prea puternic.
 - APRS: cu „Doar telefonul” ales, urmărirea putea porni pe stația radio și rămânea la „Caut stația”. Cauza: calea urmăririi era păstrată separat de alegerea de pe card, iar configurarea pas cu pas nu o actualiza. Acum cele două nu se mai pot contrazice, iar setarea veche greșită se corectează singură.
+- APRS: aplicația arată dacă pachetele tale au ajuns la server. Pentru cele radio spune iGate-ul care le-a preluat, digipeaterele care le-au repetat și câte au ajuns din cele trimise. Folosește o a doua conexiune APRS-IS, numai pentru citire, care se poate opri. Neverificat încă pe o stație reală. [Detalii](docs/APRS-PROOF-076.md)
+- APRS: cu „Internet și radio, împreună”, poziția pleacă întâi prin radio, iar internetul o trimite numai dacă nu a ajuns în 35 de secunde. Înainte, copia de pe internet o putea ascunde pe cea radio.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
 
 ## [0.75.0] — build 81

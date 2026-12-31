@@ -4689,3 +4689,27 @@ Niciunul	None
 deja în plan	already in the plan
 intrarea și ieșirea par inversate	input and output seem swapped
 tonul nu este în listă	the tone is not in the list
+ajuns la server în {} s	reached the server in {} s
+ajuns la server în {} s, auzit direct de iGate-ul {}	reached the server in {} s, heard directly by iGate {}
+ajuns la server în {} s, repetat de {}, preluat de iGate-ul {}	reached the server in {} s, repeated by {}, gated by iGate {}
+repetat de {}; aștept serverul	repeated by {}; waiting for the server
+repetat de {}; la server nu a ajuns nicio copie	repeated by {}; no copy reached the server
+repetat de {}; sosirea la server nu s-a putut verifica	repeated by {}; arrival at the server could not be checked
+nu s-a putut verifica, fără legătură cu serverul	could not be checked, no connection to the server
+aștept confirmarea serverului	waiting for the server to confirm
+neconfirmat de server	not confirmed by the server
+Radio: {}	Radio: {}
+Internet: {}	Internet: {}
+Ajunse la server: {} din {}	Reached the server: {} of {}
+Au ajuns pachetele?	Did the packets arrive?
+Serverul arată prima copie primită a fiecărui pachet: iGate-ul care a preluat-o din radio și digipeaterele care au repetat-o.	The server shows the first copy received of each packet: the iGate that took it from the radio and the digipeaters that repeated it.
+„Repetat” apare și când stația ta aude digipeaterul.	“Repeated” also appears when your own station hears the digipeater.
+„Neconfirmat” nu înseamnă că nu te-a auzit nimeni: poate nu este niciun iGate în zonă sau pachetul s-a suprapus cu altul.	“Not confirmed” does not mean nobody heard you: there may be no iGate nearby, or the packet collided with another one.
+Repetoarele de voce nu raportează ce aud, deci aplicația nu poate confirma că ai ajuns la ele.	Voice repeaters do not report what they hear, so the app cannot confirm that you reached them.
+Poziția a fost predată stației. Aștept confirmarea serverului.	The position was handed to the station. Waiting for the server to confirm.
+Poziția a fost trimisă spre internet. Aștept confirmarea serverului.	The position was sent to the internet. Waiting for the server to confirm.
+Poziția pleacă întâi prin radio; dacă în 35 de secunde nu ajunge la server, o trimite telefonul prin internet.	The position goes by radio first; if it does not reach the server within 35 seconds, the phone sends it over the internet.
+Aplicația citește serverul APRS, cu indicativul tău, ca să vadă dacă pachetele ajung.	The app reads the APRS server, with your callsign, to see whether the packets arrive.
+Verifică pe internet dacă pachetele mele ajung la server	Check over the internet whether my packets reach the server
+Se aplică la următoarea pornire a urmăririi.	Applies the next time tracking starts.
+Pentru verificare se deschide o a doua conexiune, numai pentru citire. Merge și când emiți prin stație, dacă telefonul are internet.	The check opens a second, read-only connection. It also works when you transmit through the station, if the phone has internet.
