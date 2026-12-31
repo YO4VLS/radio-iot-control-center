@@ -4975,3 +4975,39 @@ baliză ape sigure	safe water beacon
 geamandură ape sigure	safe water buoy
 baliză marcaj special	special mark beacon
 geamandură marcaj special	special mark buoy
+Harta de acoperire	Coverage map
+De unde te-a auzit cineva când ai trimis poziția prin radio	From where somebody heard you when you sent your position by radio
+Locurile fără pătrat nu sunt testate.	Places without a square are not tested.
+Verde ✓ auzit	Green ✓ heard
+Portocaliu ~ uneori	Orange ~ sometimes
+Roșu ✕ neauzit	Red ✕ not heard
+Gri ? puține încercări	Grey ? few attempts
+Atinge un pătrat ca să vezi cine te-a auzit de acolo.	Touch a square to see who heard you from there.
+Toate antenele	All antennas
+Cu ce antenă și putere	With which antenna and power
+Cum citesc harta	How to read the map
+„Auzit” înseamnă că un iGate sau un digipeater a primit cel puțin jumătate dintre pozițiile trimise din acel pătrat	“Heard” means that an iGate or a digipeater received at least half of the positions sent from that square
+„Uneori” înseamnă mai puțin de jumătate.	“Sometimes” means less than half.
+„Neauzit” apare după cel puțin {} poziții fără răspuns	“Not heard” appears after at least {} positions without an answer
+Nu dovedește că nu există acoperire: pachetele se pot ciocni, iar iGate-ul sau internetul lui poate fi oprit.	It does not prove that there is no coverage: packets can collide, and the iGate or its internet may be off.
+Pentru o hartă bună, trimite des prin radio pe drum și treci prin același loc în zile diferite	For a good map, transmit often by radio on the road and pass through the same place on different days
+Pătratele mari au mai multe încercări, deci sunt mai sigure, dar mai puțin exacte.	Large squares hold more attempts, so they are more reliable but less precise.
+Harta arată acoperirea APRS a stației tale, nu pe cea a repetoarelor de voce.	The map shows the APRS coverage of your station, not that of voice repeaters.
+Locurile se păstrează un an, numai pe acest telefon, și se șterg odată cu istoricul APRS.	Places are kept for one year, only on this phone, and are deleted together with the APRS history.
+Loc netestat: nu ai trimis nicio poziție prin radio de aici.	Untested place: you have not sent any position by radio from here.
+Auzite: {} din {}	Heard: {} of {}
+Te-a auzit: {}	Heard you: {}
+Cel mai departe: {}, la {}	Farthest: {}, at {}
+Ultima încercare: {}	Last attempt: {}
+Nicio zonă testată	No area tested
+Nicio zonă testată.	No area tested.
+Auzit din {} din {} zone testate	Heard from {} of {} tested areas
+Pornește urmărirea prin stația radio, cu trimiterea poziției și cu internetul pornit pe telefon, apoi mergi prin zonă.	Start tracking through the radio station, with position sending on and the phone connected to the internet, then travel through the area.
+Zone de {} km	Areas of {} km
+Auzite: {}	Heard: {}
+Auzite uneori: {}	Heard sometimes: {}
+Neauzite: {}	Not heard: {}
+Prea puține încercări: {}	Too few attempts: {}
+{}: te-a auzit de {} ori, până la {}	{}: heard you {} times, up to {}
+{}: te-a auzit de {} ori	{}: heard you {} times
+Poziția ta	Your position

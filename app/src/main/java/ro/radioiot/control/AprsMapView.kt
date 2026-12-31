@@ -60,6 +60,10 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
     /** Distance circles in kilometres, the antenna beam (direction, width, length) and one direct line, drawn under the stations. */
     class Overlay(val center:Pair<Double,Double>,val rings:List<Double>,val beam:Triple<Double,Double,Double>?=null,val to:Pair<Double,Double>?=null,val lines:List<Triple<Double,Double,Int>> = emptyList())
     var overlay:Overlay?=null;set(value){field=value;invalidate()}
+    /** Coloured squares under the stations, each with a sign, so that the meaning does not depend on colours. */
+    var areas:List<AprsArea> = emptyList();set(value){field=value;if(!fitted&&value.isNotEmpty()&&width>0)fit();invalidate()}
+    /** A touch away from stations and tracks gives the latitude and longitude. */
+    var tap:((Double,Double)->Unit)?=null
     /** A long press gives the latitude and longitude under the finger. */
     var hold:((Double,Double)->Unit)?=null
     /** The touched place of a track: station and position in its track. */
@@ -92,16 +96,17 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
             if(!pinch.isInProgress){cx=AprsMercator.wrap(cx+dx/world);cy=(cy+dy/world).coerceIn(0.0,1.0);fitted=true;invalidate()}
             return true
         }
-        override fun onLongPress(e:MotionEvent){val f=hold?:return;performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);val y=AprsMercator.lat((cy+(e.y-height/2.0)/world).coerceIn(0.0,1.0));f(y,AprsMercator.lon(AprsMercator.wrap(cx+(e.x-width/2.0)/world)))}
+        override fun onLongPress(e:MotionEvent){val f=hold?:return;performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);give(e,f)}
         override fun onDoubleTap(e:MotionEvent):Boolean{zoomAt(1,e.x,e.y);return true}
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
             val p=points.minByOrNull{(screenX(it)-e.x).pow(2)+(screenY(it)-e.y).pow(2)}
             if(p!=null&&hypot(screenX(p)-e.x,screenY(p)-e.y)<=32*density){selected=p.key;touched=null;select(p);invalidate()}
             // Away from every symbol, the nearest track within a finger width answers.
-            else points.filter{it.trail.size>1}.mapNotNull{q->AprsTrack.nearest(lineOf(q),e.x,e.y)?.let{q to it}}.minByOrNull{it.second.first}?.takeIf{it.second.first<=20*density}?.let{(q,hit)->selected=q.key;touched=q.key to hit.second;select(q);invalidate()}
+            else points.filter{it.trail.size>1}.mapNotNull{q->AprsTrack.nearest(lineOf(q),e.x,e.y)?.let{q to it}}.minByOrNull{it.second.first}?.takeIf{it.second.first<=20*density}.let{h->if(h!=null){val(q,hit)=h;selected=q.key;touched=q.key to hit.second;select(q);invalidate()} else tap?.let{f->give(e,f)}}
             performClick();return true
         }
     })
+    private fun give(e:MotionEvent,f:(Double,Double)->Unit)=f(AprsMercator.lat((cy+(e.y-height/2.0)/world).coerceIn(0.0,1.0)),AprsMercator.lon(AprsMercator.wrap(cx+(e.x-width/2.0)/world)))
     override fun performClick():Boolean{super.performClick();return true}
     override fun onTouchEvent(event:MotionEvent):Boolean{
         parent?.requestDisallowInterceptTouchEvent(true)
@@ -114,8 +119,8 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         if(!fitted&&points.isNotEmpty()&&width>0)fit()
         invalidate()
     }
-    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);keepTouched();if(!fitted&&points.isNotEmpty())fit()}
-    fun fit()=fit(points.map{it.pos})
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){super.onSizeChanged(w,h,oldw,oldh);keepTouched();if(!fitted&&(points.isNotEmpty()||areas.isNotEmpty()))fit()}
+    fun fit()=fit(points.map{it.pos}+areas.flatMap{listOf(AprsPosition(it.south,it.west,'/','.'),AprsPosition(it.north,it.east,'/','.'))})
     /** Brings the whole observed track of a station on the screen; false when it has a single position. */
     fun fitTrail(key:String):Boolean{val p=points.firstOrNull{it.key==key}?:return false;if(p.trail.size<2)return false;selected=key;fit(p.trail);return true}
     /** Brings all the given positions on the screen. */
@@ -179,6 +184,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         val missing=visible.any{cache.get(it)==null}
         val note=if(!online||!missing)"" else if(trouble.isEmpty())"Se încarcă detaliile" else "Fără detalii: $trouble"
         if(note.isNotEmpty()){paint.textSize=12*density;val w=paint.measureText(note);paint.color=0xe9101c27.toInt();c.drawRoundRect(RectF(8*density,height-44*density,w+20*density,height-22*density),6*density,6*density,paint);paint.color=Color.WHITE;c.drawText(note,14*density,height-29*density,paint)}
+        if(areas.isNotEmpty())drawAreas(c)
         overlay?.let{drawOverlay(c,it)}
         for(p in points)if(p.trail.size>1){
             val path=Path();p.trail.forEachIndexed{i,t->
@@ -223,6 +229,16 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         val aw=paint.measureText(attr)+10*density
         paint.color=0xe9101c27.toInt();c.drawRect(width-aw,height-18*density,width.toFloat(),height.toFloat(),paint)
         paint.color=Color.WHITE;c.drawText(attr,width-aw+5*density,height-4*density,paint)
+    }
+    private fun drawAreas(c:Canvas){
+        for(q in areas){
+            val l=(width/2.0+AprsMercator.diff(AprsMercator.x(q.west),cx)*world).toFloat();val r=l+((q.east-q.west)/360*world).toFloat();val t=(height/2.0+(AprsMercator.y(q.north)-cy)*world).toFloat();val b=(height/2.0+(AprsMercator.y(q.south)-cy)*world).toFloat()
+            if(r<0||l>width||b<0||t>height)continue
+            // From far away a square is still a visible dot.
+            val grow=max(0f,(4*density-(r-l))/2);val box=RectF(l-grow,t-grow,r+grow,b+grow);val colour=when(q.level){AprsArea.Level.HEARD->0x1f9e78;AprsArea.Level.SOMETIMES->0xe8a02c;AprsArea.Level.SILENT->0xd84a4a;AprsArea.Level.FEW->0x7b8794}
+            paint.style=Paint.Style.FILL;paint.color=colour or(0x78 shl 24);c.drawRect(box,paint);paint.style=Paint.Style.STROKE;paint.strokeWidth=density;paint.color=colour or(0xff shl 24);c.drawRect(box,paint);paint.style=Paint.Style.FILL
+            if(r-l>=18*density){paint.textSize=min(20*density,(r-l)*.6f);paint.isFakeBoldText=true;val s=q.level.mark;val x=(l+r)/2-paint.measureText(s)/2;val y=(t+b)/2+paint.textSize*.35f;paint.color=Color.WHITE;paint.style=Paint.Style.STROKE;paint.strokeWidth=3*density;c.drawText(s,x,y,paint);paint.style=Paint.Style.FILL;paint.color=0xff101c27.toInt();c.drawText(s,x,y,paint);paint.isFakeBoldText=false}
+        }
     }
     private fun drawOverlay(c:Canvas,o:Overlay){
         fun at(q:Pair<Double,Double>)=PointF((width/2.0+AprsMercator.diff(AprsMercator.x(q.second),cx)*world).toFloat(),(height/2.0+(AprsMercator.y(q.first)-cy)*world).toFloat())

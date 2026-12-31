@@ -13,7 +13,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** One own position sent by radio. [gate] is empty while nothing confirmed it; [first] is the station that heard it, empty when that one did not sign. */
-data class AprsShot(val at: Long, val lat: Double, val lon: Double, val watched: Boolean, val gate: String = "", val first: String = "", val digis: Int = 0, val hidden: Boolean = false, val rig: String = "") { val confirmed get() = gate.isNotEmpty() }
+data class AprsShot(val at: Long, val lat: Double, val lon: Double, val watched: Boolean, val gate: String = "", val first: String = "", val digis: Int = 0, val hidden: Boolean = false, val rig: String = "") { val confirmed get() = gate.isNotEmpty(); /** Some station received it, even if the server did not. */ val heard get() = confirmed || first.isNotEmpty(); /** Its fate is known or was looked for. */ val checked get() = watched || heard }
 /** Station heard here without any digipeater; [km] is the largest distance, with its moment and direction. */
 data class AprsFar(val count: Int, val last: Long, val km: Double, val at: Long, val azimuth: Int, val lat: Double, val lon: Double, val air: Boolean)
 /** Who received an own packet by radio, and how far away it is, when its position is known. */
@@ -27,11 +27,16 @@ data class AprsBest(val call: String, val km: Double, val at: Long)
 class AprsReachLog {
     val hours = ArrayList<AprsHour>(); val rare = ArrayList<AprsRare>(); private var fresh: AprsRare? = null; private val now = HashSet<String>()
     val shots = ArrayList<AprsShot>(); val heard = LinkedHashMap<String, AprsFar>(); private val places = LinkedHashMap<String, Pair<Double, Double>>()
+    /** Positions that no longer fit in [shots], by place and setup, so that the coverage map does not forget them. */
+    val past = LinkedHashMap<Pair<AprsCover.Cell, String>, AprsPast>()
+    private fun gather(s: AprsShot) { if (!s.checked) return; val k = AprsCover.cell(s.lat, s.lon, AprsCover.FINE) to s.rig; val o = past.remove(k); val h = reach(s); val farther = h?.km != null && h.km > (o?.km ?: -1.0)
+        past[k] = AprsPast((o?.yes ?: 0) + if (s.heard) 1 else 0, (o?.all ?: 0) + 1, if (farther) h!!.call else o?.call?.ifEmpty { null } ?: h?.call.orEmpty(), if (farther) h!!.km else o?.km, maxOf(o?.last ?: 0, s.at)); while (past.size > PLACES) past.remove(past.keys.first()) }
+    fun place(call: String) = places[call]
     /** Adds a sent position, or completes it when more is known about it. [rig] is what was in use when it left. */
     fun put(s: AprsSent, rig: String = ""): Boolean {
         if (!s.radio) return false; val p = AprsProtocol.position(AprsPacket(s.call, "APZRIO", emptyList(), s.info)) ?: return false; val a = s.arrival; val hop = a?.digis?.firstOrNull()
         val n = AprsShot(s.at, p.lat, p.lon, s.watched || a != null, a?.gate.orEmpty(), if (a == null) s.repeated.takeIf(AprsProtocol::validCall).orEmpty() else if (a.hidden) "" else hop ?: a.gate, a?.digis?.size ?: 0, a?.hidden == true, rig)
-        val i = shots.indexOfLast { it.at == s.at }; if (i >= 0) { val m = n.copy(rig = shots[i].rig); if (shots[i] == m) return false; shots[i] = m } else { shots += n; while (shots.size > SHOTS) shots.removeAt(0) }; return true
+        val i = shots.indexOfLast { it.at == s.at }; if (i >= 0) { val m = n.copy(rig = shots[i].rig); if (shots[i] == m) return false; shots[i] = m } else { shots += n; while (shots.size > SHOTS) gather(shots.removeAt(0)) }; return true
     }
     /** Remembers where the gateways and digipeaters of this log are. */
     fun seen(p: AprsPacket, at: Long): Boolean { if (shots.none { it.first == p.source } || !own(p)) return false; val q = AprsProtocol.position(p) ?: return false; if (places[p.source] == q.lat to q.lon) return false; places[p.source] = q.lat to q.lon; while (places.size > 300) places.remove(places.keys.first()); return true }
@@ -86,14 +91,15 @@ class AprsReachLog {
     fun farthest() = heard.entries.filter { !it.value.air }.maxByOrNull { it.value.km }?.toPair()
     /** The position belongs to the sender: objects, items and third-party packets speak about somebody else. */
     private fun own(p: AprsPacket) = p.info.firstOrNull()?.let { it in "!=/@'`" } == true
-    fun prune(now: Long) { shots.removeAll { now - it.at > KEEP }; heard.values.removeAll { now - it.last > KEEP }; hours.removeAll { now - it.hour * HOUR > KEEP }; rare.removeAll { now - it.at > KEEP } }
-    fun clear() { shots.clear(); heard.clear(); places.clear(); hours.clear(); rare.clear(); fresh = null; now.clear() }
+    fun prune(now: Long) { past.values.removeAll { now - it.last > KEEP }; shots.removeAll { now - it.at > KEEP }; heard.values.removeAll { now - it.last > KEEP }; hours.removeAll { now - it.hour * HOUR > KEEP }; rare.removeAll { now - it.at > KEEP } }
+    fun clear() { shots.clear(); past.clear(); heard.clear(); places.clear(); hours.clear(); rare.clear(); fresh = null; now.clear() }
 
     fun write(): String = JSONObject().put("schema", 1)
         .put("sent", JSONArray().also { a -> shots.forEach { a.put(JSONArray().put(it.at).put(it.lat).put(it.lon).put(if (it.watched) 1 else 0).put(it.gate).put(it.first).put(it.digis).put(if (it.hidden) 1 else 0).put(it.rig)) } })
         .put("heard", JSONArray().also { a -> heard.forEach { (c, x) -> a.put(JSONArray().put(c).put(x.count).put(x.last).put(x.km).put(x.at).put(x.azimuth).put(x.lat).put(x.lon).put(if (x.air) 1 else 0)) } })
         .put("hours", JSONArray().also { a -> hours.forEach { a.put(JSONArray().put(it.hour).put(it.lat).put(it.lon).put(it.stations).put(it.call).put(it.km)) } })
         .put("rare", JSONArray().also { a -> rare.forEach { a.put(JSONArray().put(it.at).put(if (it.tx) 1 else 0).put(it.call).put(it.km).put(it.usual)) } })
+        .put("past", JSONArray().also { a -> past.forEach { (k, x) -> a.put(JSONArray().put(k.first.row).put(k.first.col).put(k.second).put(x.yes).put(x.all).put(x.call).put(x.km ?: -1.0).put(x.last)) } })
         .put("places", JSONArray().also { a -> places.forEach { (c, x) -> a.put(JSONArray().put(c).put(x.first).put(x.second)) } }).toString()
     fun read(text: String) {
         val o = JSONObject(text); require(o.getInt("schema") == 1) { "Jurnal necunoscut" }; clear()
@@ -102,6 +108,7 @@ class AprsReachLog {
         each("heard") { heard[it.getString(0)] = AprsFar(it.getInt(1), it.getLong(2), it.getDouble(3), it.getLong(4), it.getInt(5), it.getDouble(6), it.getDouble(7), it.getInt(8) == 1) }
         each("hours") { hours += AprsHour(it.getLong(0), it.getDouble(1), it.getDouble(2), it.getInt(3), it.getString(4), it.getDouble(5)) }
         each("rare") { rare += AprsRare(it.getLong(0), it.getInt(1) == 1, it.getString(2), it.getDouble(3), it.getDouble(4)) }
+        each("past") { past[AprsCover.Cell(it.getInt(0), it.getInt(1)) to it.getString(2)] = AprsPast(it.getInt(3), it.getInt(4), it.getString(5), it.getDouble(6).takeIf { d -> d >= 0 }, it.getLong(7)) }
         each("places") { places[it.getString(0)] = it.getDouble(1) to it.getDouble(2) }
     }
     fun state(s: AprsShot) = if (s.confirmed) "ajuns la server" else if (s.first.isNotEmpty()) "repetat, fără confirmare de la server" else if (s.watched) "neconfirmat" else "neverificat"
@@ -111,7 +118,7 @@ class AprsReachLog {
             heard.map { (c, x) -> x.at to listOf("recepționat direct", c, n(x.km, 1), "${x.azimuth}", "", "", "", "0", "de ${x.count} ori", "") }
         return "\uFEFFdata,sens,statia,km,azimut,latitudinea mea,longitudinea mea,igate,digipeatere,stare,antena si puterea\r\n" + rows.sortedBy { it.first }.joinToString("") { (at, r) -> (listOf(f.format(Instant.ofEpochMilli(at))) + r).joinToString(",", postfix = "\r\n") { AprsExport.cell(it) } }
     }
-    companion object { const val SHOTS = 1000; const val STATIONS = 500; const val HOURS = 2000; private const val HOUR = 3_600_000L; /** Kilometres around a place that count as the same place. */ const val AROUND = 20.0; const val ENOUGH = 20; const val DAYS = 5; const val KEEP = 365 * 86_400_000L; /** Farther than any known direct contact on this band: a wrong position. */ const val MAX = 3000.0 }
+    companion object { const val SHOTS = 1000; const val PLACES = 5000; const val STATIONS = 500; const val HOURS = 2000; private const val HOUR = 3_600_000L; /** Kilometres around a place that count as the same place. */ const val AROUND = 20.0; const val ENOUGH = 20; const val DAYS = 5; const val KEEP = 365 * 86_400_000L; /** Farther than any known direct contact on this band: a wrong position. */ const val MAX = 3000.0 }
 }
 
 /** The one log of the process, on this phone only, never in backups. It follows the choice to keep the APRS history. */

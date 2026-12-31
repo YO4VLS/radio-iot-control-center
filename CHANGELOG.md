@@ -24,6 +24,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - DeX: cu tastatură fizică, cea de pe ecran nu se mai deschide peste pagină. Opțiune în Setări → Accesibilitate.
 - SDR: pagină nouă „Nave și avioane”, cu hartă, listă și fișă pentru fiecare: nume, fel, viteză, drum, destinație, altitudine, urcare, cod transponder, alarme și canalul pe care s-a auzit. Ambele canale AIS se primesc deodată. Pozițiile ADS-B sunt acum calculate. Neverificat încă cu semnale reale. [Detalii](docs/SHIPS-PLANES-076.md)
 - SDR → Primite: navele, avioanele și pachetele APRS sunt scrise în cuvinte, cu butoane spre hartă. Un cod necunoscut de telecomandă sau senzor este numit ca atare.
+- APRS: pagină nouă „Harta de acoperire”: din ce locuri te-a auzit un iGate sau un digipeater, unde nu, și unde încercările sunt prea puține. Se poate filtra după antenă. Locurile rămân un an, și peste cele 1000 de poziții din listă. [Detalii](docs/APRS-PROOF-076.md)
 - APRS: pagină nouă „Istoricul propagării”: cea mai mare distanță pe zi, distanța obișnuită după oră și legăturile neobișnuit de lungi, cu anunț opțional.
 - APRS: cu urmărirea pornită și pagina APRS deschisă, un pachet auzit direct era numărat de două ori în jurnalul recepțiilor. Stațiile auzite prin SDR intră acum în jurnal și cu pagina închisă.
 - APRS: profiluri de antenă și putere în „Cât de departe ajung”. Fiecare poziție păstrează profilul cu care a fost trimisă, iar două antene se compară numai pe emisii apropiate în timp și loc, cu un prag statistic strict.
