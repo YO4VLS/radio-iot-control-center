@@ -915,18 +915,41 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private lateinit var proofText:TextView;private lateinit var reachText:TextView
     private fun reachPage(p:LinearLayout){
         ui.put(p,ui.text("Numai recepții radio dovedite: cine te-a auzit și pe cine ai auzit fără digipeater. Se păstrează un an, numai pe acest telefon.",13f))
+        rigText=ui.text("",15f,true).apply{tag="aprs:rig"};ui.put(p,rigText,8)
+        ui.rows(p,listOf(ui.button("Alege antena și puterea"){chooseRig()}.apply{tag="aprs:rig:choose"},ui.button("Adaugă"){addRig()}.apply{tag="aprs:rig:add"}),2)
+        ui.explained(p,"Cum compar două antene","Alege profilul înainte să emiți; aplicația îl scrie lângă fiecare poziție. Nu poate măsura sau schimba nici antena, nici puterea.\n\nStai pe loc, pornește urmărirea prin stație la 2 minute, fără trimitere inteligentă, și schimbă antena după fiecare emisie, alegând de fiecare dată profilul. Oprește emisia cât umbli la antenă.\n\nSe compară numai emisiile vecine, la cel mult 20 de minute și 200 m. Altfel ar câștiga locul mai bun, nu antena. Sunt necesare cel puțin 8 perechi în care a ajuns numai una dintre ele.\n\nPentru putere, folosește aceeași antenă în ambele profiluri.")
         reachText=ui.text("",14f).apply{tag="aprs:reach";setTextIsSelectable(true)};ui.put(p,reachText,10)
         ui.put(p,ui.button("Exportă jurnalul (CSV)"){export(AprsExport.REACH)}.apply{tag="aprs:reach:csv"})
         ui.put(p,ui.text("Prin digipeater, distanța este până la el, nu până la iGate: atât a ajuns stația ta. Distanța apare după ce se află poziția stației care te-a auzit. Lipsa confirmării nu dovedește lipsa acoperirii.",12f))
     }
     private fun km(v:Double)=if(v<10)AprsFacts.number(v)+" km" else "${Math.round(v)} km"
+    private lateinit var rigText:TextView
+    private fun rigs()=AprsRig.parse(prefs.getString("rigs","[]").orEmpty())
+    private fun useRig(label:String){AprsReach.use(a,label);AppLog.note("APRS",if(label.isEmpty())"Fără profil de antenă" else "Emit cu: $label");pollReach()}
+    private fun chooseRig(){
+        val l=rigs();if(l.isEmpty()){addRig();return}
+        TrDialog(a).setTitle("Cu ce emit acum").setItems((l.map{it.label}+"Fără profil").toTypedArray()){_,i->useRig(l.getOrNull(i)?.label.orEmpty())}
+            .setNeutralButton("Șterge un profil"){_,_->TrDialog(a).setTitle("Ce profil ștergi?").setItems(l.map{it.label}.toTypedArray()){_,i->prefs.edit().putString("rigs",AprsRig.format(l-l[i])).apply();if(AprsReach.rig==l[i].label)useRig("")}.setNegativeButton("Renunță",null).show()}
+            .setNegativeButton("Renunță",null).show()
+    }
+    private fun addRig(){
+        val name=field("Antena, de exemplu Nagoya 771").apply{tag="aprs:rig:name";filters=arrayOf(android.text.InputFilter.LengthFilter(30))};val watts=field("Puterea setată în stație, în W").apply{tag="aprs:rig:watts";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;keyListener=android.text.method.DigitsKeyListener.getInstance("0123456789.,")}
+        val box=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(name,LinearLayout.LayoutParams(-1,-2));addView(watts,LinearLayout.LayoutParams(-1,-2))}
+        TrDialog(a).setTitle("Antenă și putere").setView(box).setNegativeButton("Renunță",null).setPositiveButton("Salvează"){_,_->
+            val r=AprsRig.of(name.text.toString(),watts.text.toString());if(r==null)say("Scrie numele antenei și puterea, între 0,01 și 1500 W.") else{val l=rigs();if(l.none{it.label==r.label})prefs.edit().putString("rigs",AprsRig.format((l+r).takeLast(20))).apply();useRig(r.label)}}.show()
+    }
     private fun pollReach(){
         if(!::reachText.isInitialized)return;val l=AprsReach.log;val now=System.currentTimeMillis();val best=l.best();val far=l.farthest()
         values["reach"]?.let{val s=if(best!=null)"M-a auzit ${best.call}, la ${km(best.km)}" else if(far!=null)"Am auzit ${far.first}, la ${km(far.second.km)}" else "Încă nicio recepție dovedită";if(it.text.toString()!=s)it.text=s}
+        val rig=if(AprsReach.rig.isEmpty())"Emit cu: niciun profil ales" else "Emit cu: ${AprsReach.rig}";if(rigText.text.toString()!=rig)rigText.text=rig
         if(sub!="reach")return;val day=java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.ROOT);val out=ArrayList<String>()
         out+="CINE M-A AUZIT";if(best!=null)out+="Record: ${best.call}, la ${km(best.km)}, ${day.format(best.at)}"
         for((name,from) in listOf("Ultimele 7 zile" to now-7*86_400_000L,"Ultimul an" to 0L)){val (yes,all)=l.score(from);if(all>0)out+="$name: $yes din $all ajunse la server"}
         l.receivers().take(20).forEach{out+="${it.call}: "+(it.km?.let(::km)?:"poziție încă necunoscută")+", de ${it.count} ori"};if(l.shots.isEmpty())out+="Încă nicio poziție trimisă prin radio."
+        val rs=l.rigs();if(rs.isNotEmpty()){out+="";out+="ANTENE ȘI PUTERI"
+            rs.take(8).forEach{val (x,y)=AprsRig.range(it.yes,it.all);out+=it.rig;out+="Ajunse: ${it.yes} din ${it.all}, dintre care direct ${it.direct}";out+="Rata reală probabilă: între $x% și $y%"+(it.km?.let{k->", cel mai departe ${km(k)}"}?:"")}
+            l.duels().take(3).forEach{d->out+="";out+="COMPARAȚIE";out+=d.a;out+=d.b;out+="Perechi: ${d.pairs}; a ajuns numai prima: ${d.onlyA}; numai a doua: ${d.onlyB}"
+                out+=if(d.winner!=null)"Mai bună în aceste condiții: ${if(d.winner==d.a)"prima" else "a doua"}" else "Diferența nu este dovedită. Mai fă perechi."}}
         out+="";out+="PE CINE AM AUZIT DIRECT";l.heard.entries.sortedByDescending{it.value.km}.take(20).forEach{(c,x)->out+="$c: ${km(x.km)} spre ${AprsFacts.direction(x.azimuth)}, de ${x.count} ori"+(if(x.air)", stație aeriană" else "")};if(l.heard.isEmpty())out+="Încă nicio stație. Este nevoie de recepție radio și de poziția ta."
         val s=out.joinToString("\n");if(reachText.text.toString()!=s)reachText.text=s
     }

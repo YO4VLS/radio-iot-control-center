@@ -984,7 +984,12 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check(moving.getInt("trackerWay",-1)==AprsRoute.NET&&(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).selectedItemPosition==AprsRoute.NET){"The old radio way was kept"}}
             // The same setting changed in the list takes the card along.
             click("aprs:tab:Setări");click("aprs:set:position");runOnMainSync{(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).setSelection(1)};waitFor("Card follows the list"){moving.getInt("use",-1)==1&&moving.getInt("trackerWay",-1)==1}
-            click("aprs:back:position");click("aprs:set:reach");shows("aprs:reach","CINE M-A AUZIT");click("aprs:back:reach");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
+            click("aprs:back:position");click("aprs:set:reach");shows("aprs:reach","CINE M-A AUZIT")
+            // A setup is written by the owner and stays chosen.
+            fun rigBox()=windows().firstOrNull{w->find(w){it.tag=="aprs:rig:name"}!=null}
+            click("aprs:rig:add");waitFor("Setup form"){rigBox()!=null}
+            runOnMainSync{val w=rigBox()!!;(find(w){it.tag=="aprs:rig:name"} as TextView).text="Nagoya 771";(find(w){it.tag=="aprs:rig:watts"} as TextView).text="0,5";find(w){it.id==android.R.id.button1}!!.performClick()};waitForIdleSync();shows("aprs:rig","Nagoya 771 · 0,5 W")
+            runOnMainSync{check(AprsReach.rig=="Nagoya 771 · 0,5 W"&&moving.getString("rigNow","")==AprsReach.rig){"Setup not chosen"};AprsReach.use(a,"")};click("aprs:back:reach");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
             runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
             click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)
             click("aprs:use:0");waitFor("Move to the internet"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.NET};click("aprs:use:2");waitFor("Back to the radio"){AprsTrackerState.route==AprsRoute.RADIO};check(moving.getString("path","")=="WIDE1-1"){"Radio path lost"}
