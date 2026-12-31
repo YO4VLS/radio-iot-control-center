@@ -1061,7 +1061,13 @@ class SmokeInstrumentation : Instrumentation() {
                 val x=f.left+(p[0]-o[0]+press.width/2f)*f.scale;val y=f.top+(p[1]-o[1]+press.height/2f)*f.scale;val t=android.os.SystemClock.uptimeMillis()
                 for((k,what) in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP).withIndex()){val e=android.view.MotionEvent.obtain(t,t+k*60,what,x,y,0);e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN;v.dispatchTouchEvent(e);e.recycle()}}
             try{wait("a touch did not arrive"){taps==1}}catch(e:IllegalStateException){var why="";runOnMainSync{val p=IntArray(2);press.getLocationOnScreen(p);val o=IntArray(2);a.window.decorView.getLocationOnScreen(o)
-                why="button ${p.toList()} ${press.width}x${press.height}, felt $felt, attached ${press.isAttachedToWindow}, main ${o.toList()} ${a.window.decorView.width}x${a.window.decorView.height}\n${picture!!.describe()}"};error("${e.message}: $why\n${AppLog.tail(a).lines().filter{"DOUĂ" in it}.joinToString("\n")}")}
+                why="button ${p.toList()} ${press.width}x${press.height}, felt $felt, attached ${press.isAttachedToWindow}, main ${o.toList()} ${a.window.decorView.width}x${a.window.decorView.height}\n${picture!!.describe()}"};
+                // Who covered or stopped the window: Android's own record, then whether asking again brings it back.
+                val events=shell("logcat -d -b events -v time -t 4000").lines().filter{l->listOf("wm_stop","wm_pause","wm_resume","wm_restart","wm_create","wm_finish","wm_destroy","wm_set_resumed","wm_task_to_front","wm_on_stop","wm_on_paused","wm_on_resume","wm_on_top_resumed","wm_focused_root","wm_make_invisible","wm_add_to_stopping","screen_toggled","power_screen").any{it in l}}.takeLast(45).joinToString("\n"){it.take(230)}
+                val stack=shell("dumpsys activity activities").lines().filter{l->"Display #" in l||"* Task{" in l||"* Hist" in l||"ResumedActivity" in l||"isSleeping" in l}.take(40).joinToString("\n"){it.trim().take(200)}
+                val states=displays.displays.joinToString{"${it.displayId}: stare ${it.state}"}
+                runOnMainSync{Mirror.start(a)};Thread.sleep(3000);var again="";runOnMainSync{again="după redeschidere: imagine ${(Mirror.second.get()?.window?.decorView?.let{v->find(v){it is MirrorView}} as? MirrorView)?.live}"}
+                error("${e.message}: $why\necrane $states • $again\nEVENIMENTE\n$events\nSTIVA\n$stack\n${AppLog.tail(a).lines().filter{"DOUĂ" in it}.joinToString("\n")}")}
             runOnMainSync{field.requestFocus();val t=android.os.SystemClock.uptimeMillis();for(what in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))w.dispatchKeyEvent(android.view.KeyEvent(t,t,what,android.view.KeyEvent.KEYCODE_7,0))}
             wait("a key did not arrive"){field.text.toString()=="7"}
             runOnMainSync{w.onBackPressed()};wait("back did not close the dialog"){dialog?.isShowing==false}
