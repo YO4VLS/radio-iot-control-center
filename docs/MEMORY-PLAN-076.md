@@ -1,6 +1,6 @@
 # Planul de memorii (0.76)
 
-Editorul din Radio Manager ține canalele în telefon și citește sau scrie CSV CHIRP. **Nu trimite nimic în stație.** Cardurile vechi pentru CAT și UV-K5 folosesc numai canalul pe care îl alegi, cu aceleași confirmări ca înainte.
+Editorul din Radio Manager ține canalele în telefon și citește sau scrie CSV CHIRP. **Nu trimite nimic în stație.** Cardul CLONE numai citește. Cardurile vechi pentru CAT și UV-K5 folosesc numai canalul pe care îl alegi, cu aceleași confirmări ca înainte.
 
 ## De unde vin regulile
 - Coloanele, valorile implicite, tonurile CTCSS, codurile DCS, modurile și pașii: sursa publică CHIRP, `chirp_common.py` și `generic_csv.py`, revizia `6b872c1` ([depozit](https://github.com/kk7ds/chirp)).
@@ -17,11 +17,28 @@ Radtel RT-950 Pro și Xiegu lipsesc: nu am găsit în CHIRP un driver cu aceste 
 
 ## Ce trebuie știut
 - Dacă puterea lipsește, exportul scrie `50W`, valoarea implicită din CHIRP. La copierea într-un model, verifică puterea.
-- Canalele citite din UV-K5 nu au tonurile interpretate. Nu scrie înapoi în stație, prin CHIRP, un plan exportat din această citire: tonurile s-ar pierde.
+- Un plan salvat din UV-K5 cu 0.75 sau mai vechi nu are tonurile. Citește din nou stația înainte să îl folosești.
 - „Emisia iese din benzile de radioamatori” este un avertisment după tabelul din aplicație. Autorizația ta rămâne regula.
 - Se poate anula o singură schimbare, ultima.
 
+## Citirea din Yaesu (CLONE)
+Formatul blocurilor și locul câmpurilor vin din driverele CHIRP `ft817.py`, `ft818.py` și `ft857.py`; manualele Yaesu nu le descriu. Decodarea a fost încercată pe imaginile de probă din CHIRP. Citirea prin cablu a fost încercată **numai cu o stație simulată**.
+
+1. Oprește stația. Leagă cablul: CAT/LINEAR la FT-857/897, ACC la FT-817/818.
+2. În Radio Manager alege profilul „CLONE 9600 8N1” și conectează cablul USB.
+3. Pornește stația ținând apăsate MODE < și MODE >. Trebuie să apară CLONE MODE.
+4. Apasă „Citește memoria”, apoi pe stație tasta **C** la FT-857/897 sau **A** la FT-817/818. Cealaltă tastă pune stația să aștepte date; nu o folosi.
+5. Salvează copia BIN când ți se cere. Abia apoi canalele se pot pune în plan.
+
+- Singurul octet trimis de telefon este confirmarea unui bloc întreg (`06`). La o eroare nu se mai confirmă nimic; oprește stația și ia-o de la capăt.
+- Modelul se află din lungimea blocurilor: FT-817 și FT-818 cer aceleași apăsări, dar au altă așezare a memoriei.
+- Aplicația nu alimentează cablul prin RTS sau DTR, ca să nu pornească emisia la cablurile CAT cu PTT. Un cablu care are nevoie de ele nu va răspunde.
+- În plan intră canalele 1–200. VFO, HOME, QMB, limitele de scanare și canalele de 60 m rămân numai în copia BIN.
+- La canalele cu frecvențe diferite, coloana Offset ține frecvența de emisie, ca în CHIRP. Modul de emisie diferit nu are loc în CSV.
+- UV-K5: tonurile, pasul și puterea sunt citite după CHIRP și după [firmware-ul liber DualTachyon](https://github.com/DualTachyon/uv-k5-firmware). „Frecvențe inversate în stație” apare în comentariu.
+
 ## Probă
+0. Citește stația de două ori și compară cele două liste cu ecranul stației, pe câteva canale cu ton, decalaj și nume.
 1. Exportă în CHIRP de pe PC un plan existent, importă-l în telefon și compară câteva canale cu ton, DCS și decalaj.
 2. Creează în telefon un canal nou, exportă planul și deschide-l în CHIRP. Nu trebuie să lipsească niciun rând.
 3. Deschide fișierul într-un tabel setat pe română, salvează-l cu punct și virgulă și importă-l din nou.

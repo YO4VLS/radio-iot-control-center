@@ -19,11 +19,11 @@ object MemoryPlan {
 
     /** What a model can keep. [banned] are signs its display does not take. */
     class Target(val label: String, val numbers: IntRange, val nameMax: Int, val modes: Set<String>, val toneModes: Set<String>, val crossModes: Set<String>, val duplexes: Set<String>, val bands: List<LongRange>, val banned: String = "")
-    private val yaesuBands = listOf(100_000L..56_000_000L, 76_000_000L..154_000_000L, 420_000_000L..470_000_000L)
+    private fun yaesuBands(top: Long) = listOf(100_000L..56_000_000L, 76_000_000L..top, 420_000_000L..470_000_000L)
     private val yaesuModes = setOf("LSB", "USB", "CW", "CWR", "AM", "FM", "DIG", "PKT", "NCW", "NCWR", "NFM"); private val plain = setOf("", "Tone", "TSQL", "DTCS")
     val targets = listOf(
-        Target("Yaesu FT-857 / FT-897", 1..200, 8, yaesuModes, plain + "Cross", crossModes.toSet(), setOf("", "-", "+", "split"), yaesuBands, "\\"),
-        Target("Yaesu FT-817 / FT-818", 1..200, 8, yaesuModes, plain, emptySet(), setOf("", "-", "+", "split"), yaesuBands, "\\"),
+        Target("Yaesu FT-857 / FT-897", 1..200, 8, yaesuModes, plain + "Cross", crossModes.toSet(), setOf("", "-", "+", "split"), yaesuBands(164_000_000L), "\\{|}"),
+        Target("Yaesu FT-817 / FT-818", 1..200, 8, yaesuModes, plain, emptySet(), setOf("", "-", "+", "split"), yaesuBands(154_000_000L), "\\"),
         Target("Quansheng UV-K5 original", 1..200, 10, setOf("FM", "NFM", "AM", "NAM"), plain + "Cross", crossModes.toSet() - "Tone->", setOf("", "-", "+", "off"), listOf(50_000_000L..76_000_000L, 108_000_000L..600_000_000L)))
 
     /** Transmit frequency, or null when the channel only receives. */

@@ -83,12 +83,13 @@ class MemoryEditor(private val a: Activity, private val export: (ByteArray, Stri
             else -> TrDialog(a).setTitle("Ștergi ${found.size} canale?").setMessage("Le poți aduce înapoi cu „Anulează ultima schimbare”.").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> replace(channels - found.toSet(), "${found.size} canale șterse") }.show() } }.setNegativeButton("Închide", null).show() }
 
     /** Shows what a file would change before anything is changed. */
-    fun offer(r: ChannelCsv.Read) { if (r.channels.isEmpty()) { TrDialog(a).setTitle("Niciun canal valid").setMessage(r.problems.take(10).joinToString("\n").ifEmpty { "Fișierul nu conține canale." }).setPositiveButton("Închide", null).show(); return }
-        val d = MemoryPlan.diff(channels, r.channels); val o = ArrayList<String>(); o += "${r.channels.size} canale în fișier"
+    /** [from] is the station the channels came from; null for a file. */
+    fun offer(r: ChannelCsv.Read, from: String? = null) { if (r.channels.isEmpty()) { TrDialog(a).setTitle("Niciun canal valid").setMessage(r.problems.take(10).joinToString("\n").ifEmpty { if (from == null) "Fișierul nu conține canale." else "Stația nu are memorii folosite." }).setPositiveButton("Închide", null).show(); return }
+        val d = MemoryPlan.diff(channels, r.channels); val o = ArrayList<String>(); o += if (from == null) "${r.channels.size} canale în fișier" else "${r.channels.size} canale în stație"
         if (channels.isNotEmpty()) o += "Față de planul de acum: ${d.added.size} noi, ${d.changed.size} schimbate, ${d.gone.size} lipsesc, ${d.same} la fel"
-        if (r.problems.isNotEmpty()) o += "${r.problems.size} linii nu au putut fi citite:\n" + r.problems.take(8).joinToString("\n"); if (r.comments > 0) o += "Liniile de comentariu din fișier nu se păstrează."
+        if (r.problems.isNotEmpty()) o += (if (from == null) "${r.problems.size} linii nu au putut fi citite:" else "${r.problems.size} canale nu au putut fi citite:") + "\n" + r.problems.take(8).joinToString("\n"); if (r.comments > 0) o += "Liniile de comentariu din fișier nu se păstrează."
         d.changed.take(8).let { l -> if (l.isNotEmpty()) o += "Schimbate:\n" + l.joinToString("\n") { (x, y) -> "${x.number}: ${x.name} ${HamBands.mhz(x.hz)} → ${y.name} ${HamBands.mhz(y.hz)}" } }
-        val b = TrDialog(a).setTitle("Import CSV").setMessage(o.joinToString("\n\n")).setNegativeButton("Renunță", null).setPositiveButton(if (channels.isEmpty()) "Importă" else "Înlocuiește planul") { _, _ -> replace(r.channels, "Import: ${r.channels.size} canale") }
+        val b = TrDialog(a).setTitle(from?.let { "Memorii din $it" } ?: "Import CSV").setMessage(o.joinToString("\n\n")).setNegativeButton("Renunță", null).setPositiveButton(if (channels.isEmpty()) "Importă" else "Înlocuiește planul") { _, _ -> replace(r.channels, "Import: ${r.channels.size} canale") }
         if (channels.isNotEmpty()) b.setNeutralButton("Adaugă la plan") { _, _ -> try { val (l, n, m) = MemoryPlan.add(channels, r.channels); if (n == 0) say("Toate canalele sunt deja în plan") else replace(l, "$n canale adăugate, $m cu alt număr") } catch (e: IllegalStateException) { form.toast(e.message ?: "Plan plin") } }; b.show() }
     private companion object { const val PAGE = 30 }
 }
