@@ -143,7 +143,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
     private fun choosePreset() { val l = HamBands.spots.filter { it.tx != null }
         TrDialog(a).setTitle("Frecvențe uzuale").setItems(l.map { "${HamBands.mhz(it.hz)} • ${it.name}" }.toTypedArray()) { _, i -> val s = l[i]; kind = s.tx!!; modulation = TxGuide.modulation(s); draft = TxDraft(s.hz, kind, modulation); redraw() }.setNegativeButton("Închide", null).show() }
     private fun chooseChannel() {
-        val l = runCatching { ChannelCsv.import(a.getSharedPreferences("radio_channels", Activity.MODE_PRIVATE).getString("csv", "").orEmpty()) }.getOrDefault(emptyList()).filter { it.duplex != "off" && it.mode in listOf("FM", "NFM", "AM", "USB", "LSB") }
+        val l = runCatching { ChannelCsv.read(a.getSharedPreferences("radio_channels", Activity.MODE_PRIVATE).getString("csv", "").orEmpty()).channels }.getOrDefault(emptyList()).filter { it.duplex != "off" && it.mode in listOf("FM", "NFM", "AM", "USB", "LSB") }
         if (l.isEmpty()) { form.toast("Importă întâi canale sau repetoare (CSV CHIRP) în Radio Manager"); return }
         TrDialog(a).setTitle("Canale din Radio Manager").setItems(l.map { "${it.name.ifBlank { "Canal ${it.number}" }} • ${HamBands.mhz(it.hz)} ${it.duplex}${if (it.duplex.isEmpty()) "" else HamBands.mhz(it.offset)}" }.toTypedArray()) { _, i -> draft = channelDraft(l[i]); redraw() }.setNegativeButton("Închide", null).show()
     }
@@ -242,6 +242,7 @@ class TxPanel(private val a: Activity, private val root: LinearLayout, private v
 /** Transmit side of a CHIRP channel: repeater shift and CTCSS. */
 fun channelDraft(c: RadioChannel): TxDraft {
     val hz = when (c.duplex) { "+" -> c.hz + c.offset; "-" -> c.hz - c.offset; "split" -> c.offset; else -> c.hz }
-    val tone = if (c.fields["Tone"].orEmpty() in listOf("Tone", "TSQL")) c.fields[if (c.fields["Tone"] == "TSQL") "cToneFreq" else "rToneFreq"]?.toDoubleOrNull()?.takeIf { it in TxSignals.ctcss } else null
+    val row = ChannelCsv.row(c); val kind = row["Tone"]; val sent = if (kind == "TSQL") "cToneFreq" else if (kind == "Tone" || kind == "Cross" && row["CrossMode"].orEmpty().startsWith("Tone->")) "rToneFreq" else null
+    val tone = sent?.let { row[it] }?.toDoubleOrNull()?.takeIf { it in TxSignals.ctcss }
     return TxDraft(hz, TxKind.VOICE, when (c.mode) { "USB" -> TxModulation.USB; "LSB" -> TxModulation.LSB; "AM" -> TxModulation.AM; else -> TxModulation.FM }, tone = tone)
 }

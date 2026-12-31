@@ -1165,6 +1165,17 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] PR #54–#65 integrate. Verificarea cumulativă a sursei c6fc265 a trecut pe JVM și emulatoare API 35 și 37.
 - [ ] Verificarea buildului 76, instalarea peste o copie semnată compatibil și probele fizice din secțiunile anterioare. Păstrează datele existente.
 
+### În lucru pentru 0.76 — programarea stațiilor
+- [x] Editor de memorii în telefon: listă, căutare, câmpuri CHIRP complete, ordonare, renumerotare, anulare. Suite JVM și probă pe emulator.
+- [x] CSV CHIRP: citire tolerantă cu raport, previzualizare (înlocuire sau adăugare), export cu toate valorile cerute. Scris după sursa CHIRP; fișierul exportat nu a fost încă deschis în CHIRP.
+- [x] Verificare pentru FT-857/897, FT-817/818 și UV-K5 original, după driverele CHIRP.
+- [ ] Probă: export din telefon deschis în CHIRP pe PC și invers; vezi [docs/MEMORY-PLAN-076.md](docs/MEMORY-PLAN-076.md).
+- [ ] Limite pentru Radtel RT-950 Pro și Xiegu: în CHIRP nu există driver cu aceste nume; e nevoie de manual sau de un fișier exportat din programul producătorului.
+- [ ] Citirea memoriilor din stație, cu copie de siguranță obligatorie, comparație și abia apoi scriere cu recitire.
+- [ ] Tonurile UV-K5 citite din EEPROM (acum nu sunt interpretate).
+- [ ] Repetoarele din aplicație și ANCOM adăugate direct în plan.
+- [ ] Firmware: identificare, verificare și instalare pe model, la urmă.
+
 ### Versiunea 0.75.0, build 81 — control radio la distanță
 - [ ] Instalare semnată peste 0.74.0 și toate [probele fizice](docs/PROBE-075.md).
 - [x] Starea stației numai prin citire, două sesiuni independente (Yaesu și Xiegu), prin rigctld sau USB direct, cu reconectare și în lista conexiunilor. Teste JVM cu stații simulate și probă pe emulator prin rețea.

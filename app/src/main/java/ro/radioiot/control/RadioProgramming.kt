@@ -5,7 +5,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
-import kotlin.math.roundToLong
 
 /** Framed radio serial transport with bounded reads. Never sends PTT. */
 interface RadioWire{
@@ -51,48 +50,80 @@ object YaesuCat{
     }
 }
 data class RadioChannel(val number:Int,val name:String,val hz:Long,val mode:String,val duplex:String="",val offset:Long=0,val comment:String="",val fields:Map<String,String> = emptyMap()){
-    fun check(){require(number in 1..9999&&name.length<=32&&hz in 100000..1766000000&&mode in listOf("FM","NFM","WFM","AM","NAM","USB","LSB","CW","CWR","DIG","PKT","DV","DMR")&&duplex in listOf("","+","-","off","split")&&offset in 0..1766000000&&comment.length<=512){"Canal invalid"}}
+    fun check(){
+        require(number in 0..ChannelCsv.LAST){"Număr de canal 0–${ChannelCsv.LAST}"};require(name.length<=64&&comment.length<=512){"Nume sau comentariu prea lung"}
+        require(hz in 100000..10_000_000_000){"Frecvență în afara intervalului 0.1–10000 MHz"};require(mode in MemoryPlan.modes){"Mod necunoscut: $mode"}
+        require(duplex in MemoryPlan.duplexes){"Decalaj necunoscut: $duplex"};require(offset in 0..10_000_000_000){"Decalaj invalid"}
+    }
 }
-/** CHIRP-compatible CSV, keeps additional source columns (tones, step etc.) intact. */
+/** CSV as CHIRP writes and reads it. Columns it does not know are kept. One bad line does not lose the others. */
 object ChannelCsv{
-    private val columns=listOf("Location","Name","Frequency","Duplex","Offset","Tone","rToneFreq","cToneFreq","DtcsCode","DtcsPolarity","RxDtcsCode","CrossMode","Mode","TStep","Skip","Power","Comment")
+    const val LAST=9999
+    private val columns=listOf("Location","Name","Frequency","Duplex","Offset","Tone","rToneFreq","cToneFreq","DtcsCode","DtcsPolarity","RxDtcsCode","CrossMode","Mode","TStep","Skip","Power","Comment","URCALL","RPT1CALL","RPT2CALL","DVCODE")
+    /** CHIRP refuses a line with these left empty; the values are its own defaults. */
+    private val defaults=mapOf("rToneFreq" to "88.5","cToneFreq" to "88.5","DtcsCode" to "023","DtcsPolarity" to "NN","RxDtcsCode" to "023","CrossMode" to "Tone->Tone","TStep" to "5.00","Power" to "50W")
+    private val numbers=listOf("rToneFreq","cToneFreq","TStep","Power")
+    class Read(val channels:List<RadioChannel>,val problems:List<String>,val comments:Int)
+    private class Row(val line:Int,val cells:List<String>)
     private fun quote(s:String)=if(s.any{it in ",\r\n\""})"\""+s.replace("\"","\"\"")+"\"" else s
-    private fun mhz(hz:Long)=String.format(Locale.US,"%.6f",hz/1e6)
-    private fun parseRows(s:String):List<List<String>>{
-        require(s.length<=1024*1024);val rows=mutableListOf<List<String>>();val row=mutableListOf<String>();val field=StringBuilder()
-        var i=0;var quoted=false;var closed=false
+    private fun mhz(hz:Long)="%d.%06d".format(Locale.US,hz/1000000,hz%1000000)
+    /** Exact, unlike a floating point number. */
+    private fun hz(text:String):Long{
+        val s=text.trim().replace(',','.');if(s.isEmpty())return 0
+        val (n,scale)=when{s.endsWith("kHz",true)->s.dropLast(3) to 3;s.endsWith("MHz",true)->s.dropLast(3) to 6;else->s to 6}
+        val v=n.trim();require(v.length<=20&&v.matches(Regex("[0-9]*\\.?[0-9]*"))&&v.any(Char::isDigit)){"frecvență invalidă „${text.take(20)}”"}
+        return try{java.math.BigDecimal(v).movePointRight(scale).longValueExact()}catch(e:ArithmeticException){throw IllegalArgumentException("frecvență invalidă „${text.take(20)}”")}
+    }
+    private fun parseRows(s:String,separator:Char,comment:()->Unit):List<Row>{
+        val rows=mutableListOf<Row>();val row=mutableListOf<String>();val field=StringBuilder()
+        var i=0;var quoted=false;var closed=false;var line=1;var start=1
         fun endField(){row.add(field.toString());field.setLength(0);closed=false}
-        fun endRow(){endField();if(row.any{it.isNotBlank()})rows.add(row.toList());row.clear();require(rows.size<=2001)}
+        fun endRow(){endField();if(row.any{it.isNotBlank()})rows.add(Row(start,row.toList()));row.clear();line++;start=line;require(rows.size<=2001){"Cel mult 2000 de canale"}}
         while(i<s.length){val c=s[i++]
-            if(quoted){if(c=='"'){if(i<s.length&&s[i]=='"'){field.append('"');i++}else{quoted=false;closed=true}}else field.append(c)}
-            else when(c){'"'->{require(field.isEmpty()&&!closed){"Ghilimele CSV invalide"};quoted=true}
-                ','->endField()
+            if(c=='#'&&!quoted&&row.isEmpty()&&field.isEmpty()&&!closed){comment();while(i<s.length&&s[i]!='\n')i++;i++;line++;start=line;continue}
+            if(quoted){if(c=='"'){if(i<s.length&&s[i]=='"'){field.append('"');i++}else{quoted=false;closed=true}}else{if(c=='\n')line++;field.append(c)}}
+            else when(c){'"'->{require(field.isEmpty()&&!closed){"Ghilimele CSV invalide, linia $line"};quoted=true}
+                separator->endField()
                 '\r'->{if(i<s.length&&s[i]=='\n')i++;endRow()}
                 '\n'->endRow()
-                else->{require(!closed){"Text după ghilimele CSV"};field.append(c)}
+                else->{require(!closed){"Text după ghilimele CSV, linia $line"};field.append(c)}
             }
-            require(field.length<=4096)
+            require(field.length<=4096){"Câmp prea lung, linia $line"}
         }
         require(!quoted){"CSV incomplet"};if(field.isNotEmpty()||row.isNotEmpty())endRow()
         return rows
     }
-    fun import(s:String):List<RadioChannel>{
-        val rows=parseRows(s.removePrefix("\uFEFF"));require(rows.isNotEmpty()){"CSV gol"};val h=rows.first()
-        require(h.distinct().size==h.size&&h.containsAll(listOf("Location","Name","Frequency","Mode"))){"Cap CSV CHIRP necesar"}
-        val data=rows.drop(1).map{row->
-            require(row.size==h.size){"Număr coloane CSV invalid"};val m=h.zip(row).toMap()
-            fun hz(k:String,default:String)=((m[k].orEmpty().ifBlank{default}).toDouble()*1e6).roundToLong()
-            RadioChannel(m.getValue("Location").toInt(),m.getValue("Name"),hz("Frequency","0"),m.getValue("Mode").uppercase(),m["Duplex"].orEmpty(),hz("Offset","0"),m["Comment"].orEmpty(),m).also{it.check()}
-        }
-        require(data.map{it.number}.distinct().size==data.size){"Locații duplicate"}
-        return data
+    /** Spreadsheets set to Romanian save with semicolons and decimal commas; both are understood. */
+    fun read(text:String):Read{
+        require(text.length<=1024*1024){"Fișier prea mare"};val s=text.removePrefix("\uFEFF");var comments=0
+        val head=s.lineSequence().firstOrNull{it.isNotBlank()&&!it.startsWith("#")}?:error("CSV gol")
+        val separator=listOf(',',';','\t').maxByOrNull{c->head.count{it==c}}!!
+        val rows=parseRows(s,separator){comments++};require(rows.isNotEmpty()){"CSV gol"};val h=rows.first().cells.map{it.trim()}
+        require(h.filter{it.isNotEmpty()}.let{it.distinct().size==it.size}&&h.containsAll(listOf("Location","Frequency"))){"Cap CSV CHIRP necesar"}
+        val out=LinkedHashMap<Int,RadioChannel>();val problems=mutableListOf<String>()
+        for(r in rows.drop(1))try{
+            require(r.cells.size>=h.size){"are ${r.cells.size} coloane, nu ${h.size}"};require(r.cells.drop(h.size).all{it.isBlank()}){"are coloane în plus"}
+            val m=LinkedHashMap<String,String>();h.zip(r.cells).forEach{(k,v)->if(k.isNotEmpty())m[k]=v};numbers.forEach{k->m[k]?.let{m[k]=it.trim().replace(',','.')}}
+            val f=hz(m.getValue("Frequency"));if(f==0L)continue
+            // CHIRP uses the only tone column for both directions.
+            if("cToneFreq" !in h)m["rToneFreq"]?.let{m["cToneFreq"]=it}else if("rToneFreq" !in h)m["cToneFreq"]?.let{m["rToneFreq"]=it}
+            val mode=m["Mode"].orEmpty().trim().ifEmpty{"FM"}
+            val c=RadioChannel(m.getValue("Location").trim().toIntOrNull()?:throw IllegalArgumentException("număr de canal invalid"),m["Name"].orEmpty().trimEnd(),f,MemoryPlan.modes.firstOrNull{it.equals(mode,true)}?:mode,m["Duplex"].orEmpty().trim(),hz(m["Offset"].orEmpty()),m["Comment"].orEmpty(),m);c.check()
+            require(c.number !in out){"canalul ${c.number} apare de două ori; am păstrat primul"};out[c.number]=c
+        }catch(e:IllegalArgumentException){problems+="Linia ${r.line}: ${e.message}"}
+        return Read(out.values.toList(),problems,comments)
+    }
+    /** For text that has to be whole. */
+    fun import(s:String):List<RadioChannel> = read(s).also{require(it.problems.isEmpty()){it.problems.first()}}.channels
+    /** All columns of [c] as they are written. */
+    fun row(c:RadioChannel):Map<String,String>{
+        val m=LinkedHashMap<String,String>();columns.forEach{k->m[k]=c.fields[k].orEmpty().ifBlank{defaults[k].orEmpty()}};c.fields.forEach{(k,v)->if(k !in m)m[k]=v}
+        for(k in listOf("rToneFreq","cToneFreq"))m.getValue(k).toDoubleOrNull()?.let{m[k]="%.1f".format(Locale.US,it)};m.getValue("TStep").toDoubleOrNull()?.let{m["TStep"]="%.2f".format(Locale.US,it)};for(k in listOf("DtcsCode","RxDtcsCode"))m[k]=m.getValue(k).trim().padStart(3,'0')
+        m["Location"]=c.number.toString();m["Name"]=c.name;m["Frequency"]=mhz(c.hz);m["Mode"]=c.mode;m["Duplex"]=c.duplex;m["Offset"]=mhz(c.offset);m["Comment"]=c.comment;return m
     }
     fun export(channels:List<RadioChannel>):String{
-        val h=(columns+channels.flatMap{it.fields.keys}).distinct()
-        return (listOf(h.joinToString(","){quote(it)})+channels.sortedBy{it.number}.map{c->
-            c.check();val m=c.fields+mapOf("Location" to c.number.toString(),"Name" to c.name,"Frequency" to mhz(c.hz),"Mode" to c.mode,"Duplex" to c.duplex,"Offset" to mhz(c.offset),"Comment" to c.comment)
-            h.joinToString(","){quote(m[it].orEmpty())}
-        }).joinToString("\r\n",postfix="\r\n")
+        val rows=channels.sortedBy{it.number}.map{it.check();row(it)};val h=(columns+rows.flatMap{it.keys}).distinct()
+        return (listOf(h.joinToString(","){quote(it)})+rows.map{m->h.joinToString(","){quote(m[it].orEmpty())}}).joinToString("\r\n",postfix="\r\n")
     }
 }
 /** Original implementation of documented UV-K5 UART framing / commands.
