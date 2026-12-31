@@ -5144,3 +5144,100 @@ Am găsit semnal DAB, dar prea slab ca să citesc numele.	DAB signal found, but 
 Niciun semnal DAB pe blocul {}.	No DAB signal on block {}.
 Niciun multiplex DAB în cele {} de blocuri.	No DAB multiplex in the {} blocks.
 Multiplex DAB pe {}: {}	DAB multiplex on {}: {}
+Ce semnal este?	What signal is this?
+Analizează semnalul	Analyse the signal
+■ Oprește analiza	■ Stop the analysis
+Analiză oprită.	Analysis stopped.
+Măsor… {}%	Measuring… {}%
+Măsoară circa trei secunde semnalul pe care ești acordat: lățime, modulație, ritm. Nu decodează conținutul.	Measures the tuned signal for about three seconds: width, modulation, rhythm. It does not decode the content.
+Pornește întâi recepția și acordează receptorul pe semnal.	Start reception first and tune to the signal.
+Oprește întâi căutarea sau scanarea.	Stop the search or the scan first.
+Măsurarea nu s-a terminat. Telefonul nu ține pasul cu banda aleasă sau ai schimbat frecvența.	The measurement did not finish. The phone cannot keep up with the chosen band or you changed the frequency.
+Nu seamănă cu nimic din listă. Măsurătorile de mai sus rămân valabile.	It does not match anything on the list. The measurements above remain valid.
+Deschide scannerul DAB	Open the DAB scanner
+Pornește decodorul	Start the decoder
+Ascultă în {}	Listen in {}
+foarte probabil	very likely
+probabil	likely
+posibil	possible
+Niciun semnal peste zgomot aici. Dacă emite rar, încearcă din nou când apare pe spectru.	No signal above the noise here. If it transmits rarely, try again when it appears on the spectrum.
+Purtătoare fără modulație	Carrier without modulation
+Purtătoare pornită și oprită (OOK, telegrafie sau impulsuri)	Carrier switched on and off (OOK, telegraphy or pulses)
+Modulație de amplitudine (AM)	Amplitude modulation (AM)
+Modulație de frecvență analogică (FM)	Analogue frequency modulation (FM)
+FM cu două tonuri audio, 1200 și 2200 Hz	FM with two audio tones, 1200 and 2200 Hz
+Date prin deplasare de frecvență, 2 niveluri (FSK, GFSK, GMSK)	Frequency-shift data, 2 levels (FSK, GFSK, GMSK)
+Date prin deplasare de frecvență, 4 niveluri (4FSK, C4FM)	Frequency-shift data, 4 levels (4FSK, C4FM)
+Frecvență care urcă sau coboară continuu (chirp)	Frequency that rises or falls continuously (chirp)
+Date prin fază, 2 stări (BPSK)	Phase data, 2 states (BPSK)
+Date prin fază, 4 stări (QPSK sau π/4-DQPSK)	Phase data, 4 states (QPSK or π/4-DQPSK)
+Date prin fază, 8 stări (8PSK)	Phase data, 8 states (8PSK)
+Emisie digitală largă, probabil cu multe purtătoare (OFDM)	Wide digital signal, probably with many carriers (OFDM)
+Modulație nerecunoscută	Modulation not recognised
+Centru {} MHz	Centre {} MHz
+lățime {}	width {}
+Ritm {} simboluri/s	Rate {} symbols/s
+Deviație ±{}	Deviation ±{}
+Emite {}% din timp	Transmits {}% of the time
+salve de {} ms	bursts of {} ms
+salve de {} ms la {} ms	bursts of {} ms every {} ms
+4FSK la 4800 simboluri/s, în salve la 60 ms	4FSK at 4800 symbols/s, in bursts every 60 ms
+4FSK la 4800 simboluri/s; repetoarele emit continuu	4FSK at 4800 symbols/s; repeaters transmit continuously
+4FSK la 4800 simboluri/s	4FSK at 4800 symbols/s
+4FSK la 4800 simboluri/s; rar în Europa	4FSK at 4800 symbols/s; rare in Europe
+NXDN larg sau M17	Wide NXDN or M17
+dPMR sau NXDN îngust	dPMR or narrow NXDN
+4FSK la 2400 simboluri/s, canal de 6,25 kHz	4FSK at 2400 symbols/s, 6.25 kHz channel
+4FSK la {} simboluri/s	4FSK at {} symbols/s
+AIS (nave)	AIS (ships)
+GMSK la 9600 pe canalul AIS	GMSK at 9600 on the AIS channel
+FSK la {} biți/s cu ±4,5 kHz	FSK at {} bit/s with ±4.5 kHz
+Radiosondă RS41	RS41 radiosonde
+GFSK la 4800 în banda radiosondelor	GFSK at 4800 in the radiosonde band
+Radiosondă DFM, M10 sau M20	DFM, M10 or M20 radiosonde
+FSK în banda radiosondelor	FSK in the radiosonde band
+GMSK la 4800 biți/s, canal îngust	GMSK at 4800 bit/s, narrow channel
+GMSK la 270 833 biți/s	GMSK at 270 833 bit/s
+FSK la 1600 biți/s	FSK at 1600 bit/s
+Pachete de date la 9600 (G3RUH, sateliți, telemetrie)	Data packets at 9600 (G3RUH, satellites, telemetry)
+FSK la 9600 biți/s	FSK at 9600 bit/s
+NAVTEX sau SITOR-B	NAVTEX or SITOR-B
+FSK la 100 biți/s, 170 Hz între tonuri	FSK at 100 bit/s, 170 Hz between the tones
+FSK la {} biți/s	FSK at {} bit/s
+18 000 simboluri/s în canal de 25 kHz; rețele de regulă criptate, conținutul nu se ascultă	18 000 symbols/s in a 25 kHz channel; networks are usually encrypted, the content is not listened to
+VDL Mode 2 (aviație)	VDL Mode 2 (aviation)
+8PSK la 10 500 simboluri/s	8PSK at 10 500 symbols/s
+QPSK la 72 000 simboluri/s	QPSK at 72 000 symbols/s
+Pachete AFSK 1200	AFSK 1200 packets
+tonurile 1200 și 2200 Hz	the 1200 and 2200 Hz tones
+LoRa (Meshtastic, MeshCore, senzori)	LoRa (Meshtastic, MeshCore, sensors)
+chirp de circa {} kHz	chirp of about {} kHz
+Post de radio FM	FM radio station
+are pilotul stereo de 19 kHz	has the 19 kHz stereo pilot
+FM larg	wide FM
+Voce NFM (stație sau repetor)	NFM voice (radio or repeater)
+FM îngust cu ton CTCSS de circa {} Hz	narrow FM with a CTCSS tone of about {} Hz
+FM îngust, fără ritm de date	narrow FM, without a data rhythm
+Voce AM din aviație	Aviation AM voice
+Post de radio AM	AM radio station
+Emisie AM	AM transmission
+purtătoare cu benzi laterale egale	carrier with equal sidebands
+Transpondere de avioane (Mode S, ADS-B)	Aircraft transponders (Mode S, ADS-B)
+impulsuri scurte pe 1090 MHz	short pulses on 1090 MHz
+Senzor, telecomandă sau alarmă	Sensor, remote control or alarm
+purtătoare pornită și oprită în banda aparatelor mici	carrier switched on and off in the small-device band
+Telegrafie (CW)	Telegraphy (CW)
+purtătoare îngustă, manipulată	narrow keyed carrier
+Purtătoare, baliză sau semnal parazit	Carrier, beacon or spurious signal
+o singură linie, fără modulație. Deconectează antena: dacă rămâne, vine din receptor	a single line, without modulation. Disconnect the antenna: if it stays, it comes from the receiver
+DAB sau DAB+	DAB or DAB+
+bloc de 1,5 MHz în banda III	1.5 MHz block in band III
+Televiziune DVB-T2	DVB-T2 television
+este mai lată decât banda recepționată	it is wider than the received band
+Rețea mobilă sau altă legătură de date	Mobile network or another data link
+emisie lată cu multe purtătoare	wide signal with many carriers
+Voce SSB sau mod digital HF	SSB voice or HF digital mode
+ocupă o singură bandă laterală	uses a single sideband
+AIS (nave), salvă slabă	AIS (ships), weak burst
+canal AIS	AIS channel
+Semnal slab: rezultatul este orientativ. Îmbunătățește recepția și repetă.	Weak signal: the result is only a hint. Improve reception and repeat.

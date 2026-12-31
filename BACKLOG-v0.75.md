@@ -1297,5 +1297,6 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] SDR: frecvența se schimbă cu rotița mausului.
 - [x] SDR: lățime de bandă reglabilă, cu revenire la cea obișnuită.
 - [x] FT8, WSPR și CW: banda vizibilă în timpul decodării.
-- [ ] SDR: analiza unui semnal necunoscut (lățime, modulație probabilă, ritm, ce ar putea fi).
+- [x] SDR: analiza unui semnal necunoscut (lățime, modulație probabilă, ritm, ce ar putea fi). De probat pe semnale reale.
+- [ ] Analizor de semnale: fișiere I/Q înregistrate, salve rare (așteptare până apare semnalul), FSK cu mai mult de 4 tonuri.
 - [ ] SDR: voce DMR, C4FM, P25 și alte moduri digitale, inclusiv TETRA. Condițiile sunt în docs/DIGITAL-VOICE-072.md; numai emisii necriptate.
