@@ -26,7 +26,8 @@ enum class AlertKind(val id: String, val label: String, val detail: String, val 
     FOLLOW("aprs_follow", "Indicativ urmărit", "Când este auzit pe APRS un indicativ pe care îl urmărești.", 2, "APRS"),
     PROP_DX("prop_dx", "Indicativ urmărit pe unde scurte", "Din rapoarte și DX Cluster. Le pornești în Propagare live.", 2, "Propagare live"),
     PROP_OPEN("prop_open", "Distanțe mari pe 6 m, 2 m, 70 cm", "Posibile deschideri ale benzilor înalte. Le pornești în Propagare live.", 2, "Propagare live"),
-    APRS_FAR("aprs_far", "Legătură APRS neobișnuit de lungă", "Directă, prin radio, față de ce este normal în zona ta.", 1, "APRS")
+    APRS_FAR("aprs_far", "Legătură APRS neobișnuit de lungă", "Directă, prin radio, față de ce este normal în zona ta.", 1, "APRS"),
+    DAB("dab_new", "Posibil multiplex DAB nou", "Cât timp rulează scanarea benzii DAB din Spectru panoramic.", 2, "Spectru panoramic")
 }
 
 /** 0 = off, 1 = shown without sound, 2 = with sound. */

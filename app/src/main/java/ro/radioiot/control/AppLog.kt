@@ -57,7 +57,7 @@ object AppLog {
     fun withoutPackets(s: String) = if ('>' in s) s.lines().filterNot { packet.containsMatchIn(it) }.joinToString("\n") else s
     // Remove only the successful counter, so an unrelated failure on the same line survives.
     private val errorCount = Regex("""\b[1-9][0-9]*\s+erori\b""")
-    private val noFailure = Regex("""\b(?:0\s+(?:eșuate|failed|erori)|fără erori|nicio eroare|nu există erori|poziție indisponibilă)\b""")
+    private val noFailure = Regex("""\b(?:0\s+(?:eșuate|failed|erori)|fără erori|nicio eroare|nu există erori|poziție indisponibilă|underrun indisponibil|(?:rest estimat|audiotrack limită) indisponibilă?)(?![a-zăâîșț])""")
     fun soundsLikeFailure(s: String): Boolean {
         val t = noFailure.replace(s.lowercase(Locale.ROOT), " ").trim()
         return t !in emptyValues && (failure.any { it in t } || errorCount.containsMatchIn(t))

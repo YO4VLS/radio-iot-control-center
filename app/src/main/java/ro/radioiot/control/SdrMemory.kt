@@ -11,6 +11,8 @@ data class SdrMemory(val name: String, val hz: Long, val mode: RxMode) {
             SdrMemory(p[2].ifBlank { SdrTuning.display(hz) }, hz, mode)
         }.take(LIMIT)
         fun format(items: List<SdrMemory>) = items.joinToString("\n") { "${it.hz}|${it.mode.name}|${it.name.replace(Regex("[\r\n]+"), " ").trim()}" }
+        /** A name for a frequency saved with one tap. */
+        fun quickName(hz: Long) = listOfNotNull(SdrBands.at(hz)?.name, String.format(java.util.Locale.ROOT, "%.4f", hz / 1e6).trimEnd('0').trimEnd('.').replace('.', ',')).joinToString(" ")
         /** Same frequency and mode replaces the older entry. */
         fun add(items: List<SdrMemory>, item: SdrMemory) = (items.filterNot { it.hz == item.hz && it.mode == item.mode } + item).sortedBy { it.hz }.takeLast(LIMIT)
     }

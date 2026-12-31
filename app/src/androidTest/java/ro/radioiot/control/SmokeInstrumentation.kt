@@ -258,7 +258,10 @@ class SmokeInstrumentation : Instrumentation() {
             // v0.76: a filter reaches the running receiver, stereo is asked for in WFM, and a slow receiver refuses the station search.
             runOnMainSync{find(a.window.decorView){it.tag=="sdr:filter:2"}!!.performClick();check(SdrPlayback.filters[RxMode.AM]== -3_500..3_500){"Filter not chosen: ${SdrPlayback.filters}"};check((find(a.window.decorView){it.tag=="sdr:filter"} as TextView).text.contains("7 kHz")){"Filter width not shown"}
                 find(a.window.decorView){it.tag=="sdr:filter:0"}!!.performClick();check(SdrPlayback.filters.isEmpty()){"Usual filter not restored"}
-                find(a.window.decorView){it.tag=="sdr:fm:find"}!!.performClick();check(FmSearch.status==null&&!SdrPlayback.searching){"Search started on a narrow band"}}
+                find(a.window.decorView){it.tag=="sdr:fm:find"}!!.performClick();check(FmSearch.status==null&&!SdrPlayback.searching){"Search started on a narrow band"}
+                check(PanoSearch.refusal()!=null){"Panoramic scan accepted a narrow band"}
+                // One tap saves the frequency; the wheel turns a digit.
+                find(a.window.decorView){it.tag=="sdr:mem:quick"}!!.performClick();check(a.getSharedPreferences("radio_iot",0).getString("sdrMemories","").orEmpty().isNotBlank()){"Quick memory not saved"}}
             val id=SdrPlayback.snapshot.id
             runOnMainSync{if(SdrPlayback.snapshot.playing)SdrPlayback.toggle();find(a.window.decorView){it.tag=="nav:Acasă"}?.performClick()}
             check(SdrPlayback.snapshot.active&&SdrPlayback.snapshot.id==id){"Navigation stopped SDR"}
@@ -313,7 +316,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","Mesh","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB Analyzer","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Spectru panoramic","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -443,7 +446,13 @@ class SmokeInstrumentation : Instrumentation() {
             click("traffic:ships");waitFor("ship row"){find(viewRoot()){it.tag=="traffic:row:264000001"}!=null&&find(viewRoot()){it.tag=="traffic:row:4A0001"}==null}
             click("traffic:row:264000001");waitFor("ship card"){(find(viewRoot()){it.tag=="traffic:name"} as? TextView)?.text?.toString()=="TESTNAVA"}
             click("traffic:clear");waitFor("empty list"){find(viewRoot()){it.tag=="traffic:row:264000001"}==null}
+            // The size button of the map works in both directions.
+            fun tall()=find(viewRoot()){it.tag=="traffic:map"}!!.height
+            val small=tall();click("map:size");waitFor("larger map"){tall()>small};click("map:size");waitFor("smaller map"){tall()==small}
             runOnMainSync{Traffic.book.clear(false);TrafficPanel.ships=false};click("nav:Acasă")
+            // Panoramic scan without a receiver: the page opens, explains what is missing and shows a simulated DAB history.
+            click("module:Spectru panoramic");click("pano:band:1");click("pano:band:6");click("pano:band:0");click("pano:start")
+            waitFor("panoramic status"){(find(viewRoot()){it.tag=="pano:status"} as? TextView)?.text?.isNotBlank()==true};runOnMainSync{check(PanoSearch.status==null){"Scan started without a receiver"}};click("nav:Acasă")
             // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
             click("module:SDR")
             runOnMainSync{
@@ -724,7 +733,7 @@ class SmokeInstrumentation : Instrumentation() {
             targetContext.getSharedPreferences("radio_iot",0).edit().putInt("digiMode",0).putInt("digiSort",0).commit()
             click("nav:Acasă");click("module:FT8, WSPR și CW");runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString()=="DL1ABC  CQ"}!=null){"FT8 station list"}}
             click("digi:CW");runOnMainSync{check(find(viewRoot()){it.tag=="digi:cw"}!=null){"CW text"}};waitForIdleSync()
-            runOnMainSync{check((find(viewRoot()){it.tag=="digi:band:28060000"}?.height?:0)>30*a.resources.displayMetrics.density){"The last, incomplete button row is hidden"}};click("digi:band:14060000")
+            runOnMainSync{check((find(viewRoot()){it.tag=="digi:band:28060000"}?.height?:0)>30*a.resources.displayMetrics.density){"The last, incomplete button row is hidden"}};click("digi:view:channel");click("digi:view:band");click("digi:band:14060000")
             runOnMainSync{assertHealthy();check(sdrShows("14.06")){"CW preset frequency"};check(!SdrPlayback.snapshot.active);DigiStore.clear()}
             // Codes: a code made by the application is read back from its picture; the scanner opens and closes with or without a camera.
             click("nav:Acasă");click("module:Coduri QR");set("code:text","https://example.org/etichetă");click("code:make")
@@ -785,6 +794,7 @@ class SmokeInstrumentation : Instrumentation() {
             runOnMainSync{check(find(viewRoot()){it is TextView&&it.text.toString().contains("| NAV |")}!=null){"Event log content is not shown"}}
             runOnMainSync{val c=find(viewRoot()){it.tag=="log:copy"}!!;val first=IntArray(2);c.getLocationOnScreen(first);val p=IntArray(2);find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.getLocationOnScreen(p);check(p[1]==0||first[1]<p[1]){"The copy button is not first"}}
             click("log:copy")
+            runOnMainSync{check(find(viewRoot()){it.tag=="log:clear"}?.isShown==true){"Clear button missing"}}
             // Beta log: a failure shown on the screen, the owner's words and a frozen screen must all be found again in the report.
             waitFor("Phone check did not finish"){find(viewRoot()){it.tag=="log:check:Scriere fișiere"}?.let{(it as TextView).text.startsWith("✓")}==true}
             // A turn of the screen keeps the page: the same field, its text and the connection made on it.

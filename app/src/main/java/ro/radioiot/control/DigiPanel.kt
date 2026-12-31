@@ -5,6 +5,7 @@ import android.content.*
 import android.os.*
 import android.widget.*
 import java.util.Locale
+import kotlin.math.abs
 
 /** FT8, FT4, WSPR and Morse: prepares the receiver and shows who was heard, how far and in which direction. */
 class DigiPanel(private val a: Activity, private val root: LinearLayout, private val prepare: (Long, LiveMode) -> Unit) {
@@ -17,14 +18,28 @@ class DigiPanel(private val a: Activity, private val root: LinearLayout, private
         val cw = listOf(3_560_000L, 7_030_000L, 14_060_000L, 18_086_000L, 21_060_000L, 24_906_000L, 28_060_000L)
         private const val ROWS = 60
     }
-    fun close() { closed = true; main.removeCallbacksAndMessages(null) }
+    fun close() { closed = true; AudioScope.on = false; main.removeCallbacksAndMessages(null) }
     fun render() {
         ui.put(root, ui.text("FT8, WSPR și telegrafie", 26f, true), 10); val c = ui.card(root, "Ce asculți")
         val chips = ArrayList<Button>(); modes.forEachIndexed { i, (_, n) -> chips += ui.chip(n, i == mode) { mode = i; prefs.edit().putInt("digiMode", i).apply(); chips.forEachIndexed { k, b -> ui.mark(b, k == i) }; choose(); draw() }.apply { tag = "digi:$n" } }
         ui.rows(c, chips, 4, 4); note = ui.text("", 13f); ui.put(c, note, 6); bands = ui.col(); ui.put(c, bands, 4); status = ui.text("", 14f).apply { tag = "digi:status" }; ui.put(c, status, 4)
         if (!HamMath.validLocator(own())) { val f = form.field("", caps = true); ui.labeled(c, "Locatorul meu, pentru distanță și direcție (de exemplu KN34)", f); ui.put(c, ui.button("Salvează locatorul") { val v = f.text.toString().trim().uppercase(Locale.ROOT); if (HamMath.validLocator(v)) { Station.setLocator(a, v); form.toast("Locator salvat."); draw() } else form.toast("Locator invalid. Exemplu: KN34 sau KN34BJ.") }, 4) }
-        list = ui.col(); ui.put(root, list, 0); choose(); tick.run()
+        // The band stays visible while the decoder works: the whole received part, or only the channel that is decoded.
+        val v = ui.card(root, "Banda"); view = SdrSpectrumView(a).apply { tag = "digi:band:view"; hint = "Pornește recepția ca să vezi banda"; fall = .55f; onTune = { hz -> if (!this@DigiPanel.channel && modes[this@DigiPanel.mode].first == LiveMode.CW && SdrPlayback.snapshot.active) prepare(hz, LiveMode.CW) } }
+        v.addView(view, LinearLayout.LayoutParams(-1, ui.dp(230)).apply { bottomMargin = ui.dp(6) })
+        val wide = ui.chip("Toată banda") {}; val narrow = ui.chip("Canalul, 0–3 kHz") {}
+        fun pick(c: Boolean) { channel = c; AudioScope.on = c; ui.mark(wide, !c); ui.mark(narrow, c); drawn = null; bandAt = 0L; prefs.edit().putBoolean("digiChannel", c).apply() }
+        wide.tag = "digi:view:band"; narrow.tag = "digi:view:channel"; wide.setOnClickListener { pick(false) }; narrow.setOnClickListener { pick(true) }; ui.rows(v, listOf(wide, narrow), 2, 4)
+        ui.put(v, ui.text("Mărește cu două degete. La CW, atinge un semnal din toată banda ca să îl decodezi.", 12f), 0); pick(prefs.getBoolean("digiChannel", false))
+        list = ui.col(); ui.put(root, list, 0); choose(); tick.run(); picture.run()
     }
+    private lateinit var view: SdrSpectrumView; private var channel = false; private var drawn: FloatArray? = null; private var bandAt = 0L
+    private val picture = object : Runnable { override fun run() { if (closed) return; val s = SdrPlayback.snapshot; val c = s.config
+        if (s.active && c != null) { view.hint = ""
+            if (channel) AudioScope.frame()?.let { f -> val mid = s.tuned + AudioScope.WIDTH / 2; if (bandAt != mid) { bandAt = mid; view.reset(mid, AudioScope.WIDTH, "") ; view.channel = 0..0; view.tune(s.tuned) }; view.frame(f) }
+            else s.frame?.let { f -> if (f !== drawn) { drawn = f; if (bandAt == 0L || view.centerHz != s.frameCenter && abs(view.centerHz - s.frameCenter) > c.rate) { view.reset(s.frameCenter, c.rate, "") }; bandAt = s.frameCenter; view.frame(f, s.frameCenter); view.tune(s.tuned); view.channel = SdrBands.channel(c.mode) } } }
+        else view.hint = "Pornește recepția ca să vezi banda"
+        main.postDelayed(this, 80) } }
     private val tick = object : Runnable { override fun run() { if (closed) return; val s = SdrPlayback.snapshot; val live = s.config?.live
         status.text = if (!s.active) "Receptorul este oprit. Leagă-l prin USB și atinge o bandă: pornește singur." else if (live == null || modes.none { it.first == live }) "Receptorul merge, dar fără acest decodor. Atinge o bandă ca să îl pornesc." else "Ascult ${mhz(s.tuned)} MHz\n" + s.status.lines().filter { l -> " live • " in l || live == LiveMode.CW && l.startsWith("…") }.joinToString("\n")
         val now = System.currentTimeMillis() / 20_000; if (DigiStore.changes != seen || now != minute) { minute = now; draw() }; main.postDelayed(this, 1000) } }
