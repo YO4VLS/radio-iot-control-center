@@ -662,6 +662,7 @@ class SmokeInstrumentation : Instrumentation() {
             set("aprs:setup:call","N1CALL");click("aprs:setup:next");click("aprs:setup:next");set("aprs:setup:place","KN34AB");click("aprs:setup:next");shows("aprs:setup:summary","N1CALL-9")
             check(aprsPrefs.getString("call","").isNullOrBlank()){"Setup saved too early"};click("aprs:setup:next")
             check(aprsPrefs.getString("call","")=="N1CALL-9"&&aprsPrefs.getString("path","")=="WIDE1-1,WIDE2-1"&&!AprsTrackerState.active){"Setup result: ${aprsPrefs.all.keys}"}
+            check(aprsPrefs.getInt("use",-1)>=1&&aprsPrefs.getInt("trackerWay",-1)==AprsRoute.RADIO){"Setup left the old way"}
             // ISS card: without a satellite list it says so; the profile changes only the path.
             for(i in 0 until 40){var ready=false;runOnMainSync{ready=(find(viewRoot()){it.tag=="aprs:iss:next"} as TextView).text.contains("lista de sateliți")};if(ready)break;Thread.sleep(250)}
             // Passcode vault on the real Android Keystore, two-sided tracker choice, AMSAT reports with or without internet.
@@ -971,8 +972,8 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");moving.edit().putInt("use",0).putInt("trackerWay",1).commit();click("module:APRS")
             runOnMainSync{check(moving.getInt("trackerWay",-1)==AprsRoute.NET&&(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).selectedItemPosition==AprsRoute.NET){"The old radio way was kept"}}
             // The same setting changed in the list takes the card along.
-            runOnMainSync{(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).setSelection(1)};click("aprs:tab:Setări");waitFor("Card follows the list"){moving.getInt("use",-1)==1&&moving.getInt("trackerWay",-1)==1}
-            click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
+            click("aprs:tab:Setări");click("aprs:set:position");runOnMainSync{(find(viewRoot()){it.tag=="aprs:tracker:way"} as android.widget.Spinner).setSelection(1)};waitFor("Card follows the list"){moving.getInt("use",-1)==1&&moving.getInt("trackerWay",-1)==1}
+            click("aprs:back:position");click("aprs:use:0");waitFor("Way follows the card"){moving.getInt("use",-1)==0&&moving.getInt("trackerWay",-1)==0};click("nav:Acasă");moving.edit().putString("path","WIDE1-1").putInt("profile",0).commit();click("module:APRS")
             runOnMainSync{AprsTrackerState.start(a,TrackerConfig("N1CALL-9","127.0.0.1",9,"-1","",5,"/>","Test",false))};waitFor("Tracker start"){AprsTrackerState.active}
             click("aprs:tab:Setări");click("aprs:use:2");waitFor("Move to the radio"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.RADIO&&!AprsTrackerState.publish};check(moving.getInt("use",-1)==2)
             click("aprs:use:0");waitFor("Move to the internet"){AprsTrackerState.active&&AprsTrackerState.route==AprsRoute.NET};click("aprs:use:2");waitFor("Back to the radio"){AprsTrackerState.route==AprsRoute.RADIO};check(moving.getString("path","")=="WIDE1-1"){"Radio path lost"}

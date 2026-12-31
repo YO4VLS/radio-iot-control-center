@@ -224,6 +224,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }.onFailure{say(it.message?:"Calea nu a putut fi schimbată")}}
     /** Remembers the way in the page; the listener of the list then finds nothing left to do. */
     private fun setWay(i:Int){prefs.edit().putInt("trackerWay",i).apply();way.setSelection(i)}
+    /** A list on a closed settings page reports nothing, so the way is written here. A running tracker still changes through the list, which may ask first. */
+    private fun pickWay(i:Int){if(AprsTrackerState.active)way.setSelection(i) else setWay(i)}
     /** The conversation list and one conversation, like in a messaging application. */
     private fun talkPages(p:LinearLayout){
         to=AutoCompleteTextView(a).apply{setSingleLine(true);threshold=1;hint="Indicativ, de exemplu YO4VLS-7";tag="aprs:to";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -602,7 +604,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     }
     private fun applyProfile(idx:Int){
         path.setText(AprsSetup.path(idx));interval.setText(if(idx==1)"15" else "5");route.setSelection(if(idx==2)1 else 0);tx.isChecked=false;save()
-        val u=if(idx==2)0 else use().let{if(it==0)2 else it};if(u!=use()){prefs.edit().putInt("use",u).apply();if(::way.isInitialized)way.setSelection(if(u==0)0 else 1)}
+        val u=if(idx==2)0 else use().let{if(it==0)2 else it};if(u!=use()){prefs.edit().putInt("use",u).apply();if(::way.isInitialized)pickWay(if(u==0)0 else 1)}
         prefs.edit().putInt("profile",idx).apply();showUse()
         Notice.makeText(a,if(idx>=3)"ARISS: verifică frecvența activă și acordă manual stația; TX oprit." else "Profil selectat; acordul RF rămâne manual.",Notice.LENGTH_LONG).show()
     }
@@ -617,7 +619,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         s.position?.let{(y,x)->val la=String.format(Locale.US,"%.5f",y);val lo=String.format(Locale.US,"%.5f",x);lat.setText(la);lon.setText(lo);prefs.edit().putString("fixLat",la).putString("fixLon",lo).apply()}
         if(s.position==null){lat.setText("");lon.setText("");prefs.edit().remove("fixLat").remove("fixLon").apply()}
         prefs.edit().putInt("use",if(s.internet)0 else use().coerceAtLeast(1)).apply()
-        s.filter?.let{setFilter(it)};way.setSelection(if(s.internet)0 else 1);applyProfile(s.profile);saveConnection();updateMap();showTab(MAP)
+        s.filter?.let{setFilter(it)};pickWay(if(s.internet)0 else 1);applyProfile(s.profile);saveConnection();updateMap();showTab(MAP)
     }
     private fun confirm(title:String,fn:()->Unit){TrDialog(a).setTitle(title).setMessage("APRS nu este privat: datele pot fi retransmise și publicate.").setNegativeButton("Renunță",null).setPositiveButton("Confirm"){_,_->runCatching(fn).onFailure{say("Eroare: "+it.message)}}.show()}
     private fun packet(info:String,rf:Boolean)=AprsPacket(own(),"APZRIO",if(rf)rfPath() else listOf("TCPIP*"),info)
