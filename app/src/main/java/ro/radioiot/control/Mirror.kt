@@ -118,7 +118,7 @@ internal class MirrorView(private val a: MirrorActivity) : View(a) {
         val at = Array(n) { i -> MotionEvent.PointerCoords().also { e.getPointerCoords(i, it); it.x = o[0] + f.x(e.getX(i)); it.y = o[1] + f.y(e.getY(i)) } }
         return MotionEvent.obtain(e.downTime, e.eventTime, e.action, n, ids, at, e.metaState, e.buttonState, 1f, 1f, e.deviceId, e.edgeFlags, e.source, e.flags) }
     private fun send(root: View, m: MotionEvent, generic: Boolean): Boolean { val p = panes.firstOrNull { it.root === root } ?: return false; m.offsetLocation(-p.at[0].toFloat(), -p.at[1].toFloat())
-        return try { if (generic) root.dispatchGenericMotionEvent(m) else root.dispatchTouchEvent(m) } finally { m.recycle() } }
+        return try { if (generic) root.dispatchGenericMotionEvent(m) else root.dispatchTouchEvent(m).also { if (m.actionMasked != MotionEvent.ACTION_MOVE) sent = "fereastra ${panes.indexOf(p)}, acțiune ${m.actionMasked}, la ${m.x.toInt()},${m.y.toInt()}, primită $it" } } finally { m.recycle() } }
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { val f = fit() ?: return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { requestFocus(); cancel(); if (!f.inside(e.x, e.y)) return false; val o = origin(); target = under(o[0] + f.x(e.x), o[1] + f.y(e.y)); downAt = e.downTime }
@@ -126,6 +126,9 @@ internal class MirrorView(private val a: MirrorActivity) : View(a) {
     override fun onGenericMotionEvent(e: MotionEvent): Boolean { val f = fit() ?: return false; if (!f.inside(e.x, e.y)) return false; val o = origin(); val t = under(o[0] + f.x(e.x), o[1] + f.y(e.y)) ?: return false; return send(t, moved(e, f), true) }
     /** Ends a touch that this window can no longer follow: a held button on the other side is released. */
     fun cancel() { val t = target ?: return; target = null; val now = SystemClock.uptimeMillis(); val m = MotionEvent.obtain(downAt, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0); m.source = InputDevice.SOURCE_TOUCHSCREEN; try { t.dispatchTouchEvent(m) } finally { m.recycle() } }
+    /** The windows found and where the last touch went, for the log and the tests. No page content. */
+    fun describe() = "vedere ${width}x$height • ultima țintă: $sent\n" + panes.joinToString("\n") { p -> val l = params(p.root); "${p.root.javaClass.simpleName} tip ${l?.type} steaguri ${Integer.toHexString(l?.flags ?: 0)} la ${p.at[0]},${p.at[1]} ${p.root.width}x${p.root.height} imagine ${p.shown != null}" }
+    private var sent = "niciuna"
     fun key(e: KeyEvent): Boolean = panes.asReversed().firstOrNull { (params(it.root)?.flags ?: 0) and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 }?.root?.dispatchKeyEvent(e) == true
 }
 

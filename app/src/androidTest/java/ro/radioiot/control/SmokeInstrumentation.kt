@@ -1054,13 +1054,14 @@ class SmokeInstrumentation : Instrumentation() {
             fun colours():Int{val v=picture!!;val b=android.graphics.Bitmap.createBitmap(v.width.coerceAtLeast(1),v.height.coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888);v.draw(android.graphics.Canvas(b));val s=HashSet<Int>();for(y in 0 until b.height step 7)for(x in 0 until b.width step 7)s+=b.getPixel(x,y);return s.size}
             wait("the picture is empty"){colours()>8}
             // A touch in the middle of a button here, given at its place in the picture there.
-            val box=android.widget.LinearLayout(a).apply{orientation=android.widget.LinearLayout.VERTICAL};var taps=0;val field=android.widget.EditText(a);val press=android.widget.Button(a).apply{text="TEST";setOnClickListener{taps++}};box.addView(press,android.widget.LinearLayout.LayoutParams(-1,200));box.addView(field)
+            val box=android.widget.LinearLayout(a).apply{orientation=android.widget.LinearLayout.VERTICAL};var taps=0;val felt=ArrayList<Int>();val field=android.widget.EditText(a);val press=android.widget.Button(a).apply{text="TEST";setOnClickListener{taps++};setOnTouchListener{_,e->felt+=e.actionMasked;false}};box.addView(press,android.widget.LinearLayout.LayoutParams(-1,200));box.addView(field)
             var dialog:android.app.Dialog?=null;runOnMainSync{dialog=android.app.AlertDialog.Builder(a).setView(box).show()}
             wait("dialog is not laid out"){press.isLaidOut&&press.width>0};Thread.sleep(700)
             runOnMainSync{val v=picture!!;val d=a.window.decorView;val f=MirrorFit(v.width,v.height,d.width,d.height);val p=IntArray(2);press.getLocationOnScreen(p);val o=IntArray(2);d.getLocationOnScreen(o)
                 val x=f.left+(p[0]-o[0]+press.width/2f)*f.scale;val y=f.top+(p[1]-o[1]+press.height/2f)*f.scale;val t=android.os.SystemClock.uptimeMillis()
                 for((k,what) in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP).withIndex()){val e=android.view.MotionEvent.obtain(t,t+k*60,what,x,y,0);e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN;v.dispatchTouchEvent(e);e.recycle()}}
-            wait("a touch did not arrive"){taps==1}
+            try{wait("a touch did not arrive"){taps==1}}catch(e:IllegalStateException){var why="";runOnMainSync{val p=IntArray(2);press.getLocationOnScreen(p);val o=IntArray(2);a.window.decorView.getLocationOnScreen(o)
+                why="button ${p.toList()} ${press.width}x${press.height}, felt $felt, attached ${press.isAttachedToWindow}, main ${o.toList()} ${a.window.decorView.width}x${a.window.decorView.height}\n${picture!!.describe()}"};error("${e.message}: $why")}
             runOnMainSync{field.requestFocus();val t=android.os.SystemClock.uptimeMillis();for(what in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))w.dispatchKeyEvent(android.view.KeyEvent(t,t,what,android.view.KeyEvent.KEYCODE_7,0))}
             wait("a key did not arrive"){field.text.toString()=="7"}
             runOnMainSync{w.onBackPressed()};wait("back did not close the dialog"){dialog?.isShowing==false}
