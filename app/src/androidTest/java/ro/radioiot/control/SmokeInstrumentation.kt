@@ -1061,7 +1061,7 @@ class SmokeInstrumentation : Instrumentation() {
                 val x=f.left+(p[0]-o[0]+press.width/2f)*f.scale;val y=f.top+(p[1]-o[1]+press.height/2f)*f.scale;val t=android.os.SystemClock.uptimeMillis()
                 for((k,what) in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP).withIndex()){val e=android.view.MotionEvent.obtain(t,t+k*60,what,x,y,0);e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN;v.dispatchTouchEvent(e);e.recycle()}}
             try{wait("a touch did not arrive"){taps==1}}catch(e:IllegalStateException){var why="";runOnMainSync{val p=IntArray(2);press.getLocationOnScreen(p);val o=IntArray(2);a.window.decorView.getLocationOnScreen(o)
-                why="button ${p.toList()} ${press.width}x${press.height}, felt $felt, attached ${press.isAttachedToWindow}, main ${o.toList()} ${a.window.decorView.width}x${a.window.decorView.height}\n${picture!!.describe()}"};error("${e.message}: $why")}
+                why="button ${p.toList()} ${press.width}x${press.height}, felt $felt, attached ${press.isAttachedToWindow}, main ${o.toList()} ${a.window.decorView.width}x${a.window.decorView.height}\n${picture!!.describe()}"};error("${e.message}: $why\n${AppLog.tail(a).lines().filter{"DOUĂ" in it}.joinToString("\n")}")}
             runOnMainSync{field.requestFocus();val t=android.os.SystemClock.uptimeMillis();for(what in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))w.dispatchKeyEvent(android.view.KeyEvent(t,t,what,android.view.KeyEvent.KEYCODE_7,0))}
             wait("a key did not arrive"){field.text.toString()=="7"}
             runOnMainSync{w.onBackPressed()};wait("back did not close the dialog"){dialog?.isShowing==false}

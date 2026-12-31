@@ -127,18 +127,19 @@ internal class MirrorView(private val a: MirrorActivity) : View(a) {
     /** Ends a touch that this window can no longer follow: a held button on the other side is released. */
     fun cancel() { val t = target ?: return; target = null; val now = SystemClock.uptimeMillis(); val m = MotionEvent.obtain(downAt, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0); m.source = InputDevice.SOURCE_TOUCHSCREEN; try { t.dispatchTouchEvent(m) } finally { m.recycle() } }
     /** The windows found and where the last touch went, for the log and the tests. No page content. */
-    fun describe() = "vedere ${width}x$height • ultima țintă: $sent\n" + panes.joinToString("\n") { p -> val l = params(p.root); "${p.root.javaClass.simpleName} tip ${l?.type} steaguri ${Integer.toHexString(l?.flags ?: 0)} la ${p.at[0]},${p.at[1]} ${p.root.width}x${p.root.height} imagine ${p.shown != null}" }
+    fun describe() = "vedere ${width}x$height • ultima țintă: $sent • ferestre făcute: ${MirrorActivity.made}, aceasta ${if (Mirror.second.get() === a) "curentă" else "veche"}, distrusă ${a.isDestroyed}, ecran ${Mirror.display(a)}, telefon ${Mirror.main?.let(Mirror::display)}\n" +
+        (if (Build.VERSION.SDK_INT >= 29) WindowInspector.getGlobalWindowViews().joinToString("\n", postfix = "\n") { "există ${it.javaClass.simpleName}: atașată ${it.isAttachedToWindow}, fereastră ${it.windowVisibility}, vedere ${it.visibility}, ecran ${it.display?.displayId}, ${it.width}x${it.height}" } else "") + panes.joinToString("\n") { p -> val l = params(p.root); "${p.root.javaClass.simpleName} tip ${l?.type} steaguri ${Integer.toHexString(l?.flags ?: 0)} la ${p.at[0]},${p.at[1]} ${p.root.width}x${p.root.height} imagine ${p.shown != null}" }
     private var sent = "niciuna"
     fun key(e: KeyEvent): Boolean = panes.asReversed().firstOrNull { (params(it.root)?.flags ?: 0) and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 }?.root?.dispatchKeyEvent(e) == true
 }
 
 /** The second screen. Closing it leaves the application as it is. */
 class MirrorActivity : Activity() {
-    private companion object { const val EVERY = 66L; const val SLOW = 500L }
+    internal companion object { /** How many times Android made this window; for the log. */ var made = 0; private set; private const val EVERY = 66L; private const val SLOW = 500L }
     private val handler = Handler(Looper.getMainLooper()); private lateinit var picture: MirrorView; private lateinit var note: android.widget.LinearLayout; private lateinit var says: android.widget.TextView; private var on = false; private var held: Activity? = null
     private val tick = object : Runnable { override fun run() { if (!on) return; val now = SystemClock.uptimeMillis(); picture.step(now); state(); handler.postDelayed(this, if (picture.live) EVERY else SLOW) } }
 
-    override fun onCreate(b: Bundle?) { runCatching { AppTheme.apply(this) }; super.onCreate(b); Mirror.second = WeakReference(this); title = "Radio & IoT • al doilea ecran"
+    override fun onCreate(b: Bundle?) { runCatching { AppTheme.apply(this) }; super.onCreate(b); Mirror.second = WeakReference(this); made++; AppLog.note("DOUĂ ECRANE", "fereastra $made, ecran ${Mirror.display(this)}, ${resources.configuration}"); title = "Radio & IoT • al doilea ecran"
         val ui = PanelUi(this); picture = MirrorView(this).apply { tag = "mirror:picture" }; says = ui.text("", 17f, true).apply { gravity = android.view.Gravity.CENTER; tag = "mirror:state" }
         note = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setBackgroundColor(ui.surface); setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24)); addView(says)
             addView(ui.button("Deschide aplicația pe telefon", ButtonKind.PRIMARY) { if (!Mirror.phone(this@MirrorActivity)) says.text = "Deschide aplicația de pe ecranul telefonului." }.apply { tag = "mirror:phone" }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(18) }) }
