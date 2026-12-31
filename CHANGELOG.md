@@ -34,6 +34,16 @@ This is the live changelog; archived version notes and files are unchanged.
 - SDR: posturile FM se aud stereo. Când semnalul este slab, sunetul trece treptat pe mono. Înregistrările rămân mono. Neverificat încă pe un post real.
 - SDR: „Caută posturi” găsește posturile FM din 87,5–108 MHz și, la cerere, le citește numele prin RDS. [Detalii](docs/SDR-LISTEN-076.md)
 - SDR, FM larg cu stereo pornit: filtrul audio nou taie pilotul de 19 kHz și resturile de peste el.
+- Modul nou „Spectru panoramic”: benzi întregi, până la 300 MHz, pe un singur grafic, lipite din bucăți. Pentru TV (470–694 MHz) și DAB (174–240 MHz) arată canalele care au formă de semnal digital. Nu decodează. [Detalii](docs/SDR-PANORAMA-076.md)
+- DAB: scanarea blocurilor 5A–13F merge și cu pagina închisă, păstrează ce s-a auzit și anunță un bloc nou după două treceri la rând.
+- SDR: „★ Memorii” și „+ ★” (salvare rapidă) sunt deasupra graficului, iar numele unei memorii de pe grafic se poate atinge.
+- SDR: rotița mausului pe frecvență schimbă cifra de sub cursor; lângă cifre mută cu un pas.
+- SDR: rezultatele decodoarelor stau într-o fereastră cu înălțime fixă, cu „Golește lista” lângă „Copiază tot”. Cele mai noi sunt sus.
+- FT8, WSPR și CW: banda sau canalul de 0–3 kHz se vede în timpul decodării.
+- Diagnostice: „Șterge tot jurnalul” este sus, lângă copiere.
+- Jurnal: starea normală a sunetului SDR („rest estimat indisponibil”) nu mai este notată ca problemă.
+- APRS: vechime de 3 ore la filtre. Codul APRS se completează singur pentru indicativul tău salvat, dacă păstrarea lui este pornită. Cheia aprs.fi se poate pune direct din fișa indicativului.
+- Hărți: butonul de mărire ține minte singur starea și arată sensul următor. Defectul semnalat pe DeX nu a fost reprodus; dimensiunile se notează acum în jurnal.
 
 ## [0.75.0] — build 81
 - Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.

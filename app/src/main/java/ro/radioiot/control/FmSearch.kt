@@ -1,8 +1,6 @@
 package ro.radioiot.control
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import kotlin.math.*
 
 data class FmStation(val hz: Long, val db: Float, val name: String = "")
@@ -58,41 +56,17 @@ class FmScan {
     }
 }
 
-/** Runs the search with the receiver that is already on; it does not depend on a page and always gives the sound back. */
-object FmSearch {
-    private val main = Handler(Looper.getMainLooper())
+/** Runs the search with the receiver that is already on. */
+object FmSearch : BandRun("Căutare oprită.") {
     private const val PICTURES = 5; private const val PATIENCE = 4_000L; private const val NAME_MS = 7_000L
-    /** Null when nothing runs. */
-    @Volatile var status: String? = null; private set
-    /** Why the last run stopped, or what it found. */
-    @Volatile var result = ""; private set
     var stations: List<FmStation> = emptyList(); private set
     private var loaded = false
-    private var token = 0
-    private var before: SdrConfig? = null; private var last: SdrConfig? = null; private var heard = false
-    private fun now() = android.os.SystemClock.elapsedRealtime()
 
     fun load(c: Context) { if (loaded) return; loaded = true; stations = FmScan.parse(prefs(c).getString("fmStations", "").orEmpty()) }
     private fun prefs(c: Context) = c.getSharedPreferences("radio_iot", Context.MODE_PRIVATE)
     private fun save(c: Context, l: List<FmStation>) { stations = l; prefs(c).edit().putString("fmStations", FmScan.format(l)).apply() }
-    /** Null when it started, otherwise what is missing. */
-    fun refusal(): String? { val s = SdrPlayback.snapshot; val c = s.config
-        return if (status != null) "Căutarea este deja pornită." else if (!s.active || c == null) "Pornește întâi recepția." else if (c.source == "rtl") "Driverul extern nu poate muta banda în timpul recepției. Folosește receptorul prin USB sau rețeaua."
-        else if (c.rate < 1_000_000) "Alege cel puțin 1 MHz la Receptor → Reglaje fine." else if (SdrPlayback.capture?.stopped == false) "Oprește întâi înregistrarea." else null }
-
-    private fun begin(text: String) { val c = SdrPlayback.snapshot.config!!; before = c.copy(hz = SdrPlayback.tuned); last = null; heard = SdrPlayback.playing; token++; result = ""; status = text; SdrPlayback.searching = true }
-    private fun end(text: String, back: Boolean = true) {
-        val c = before; before = null; last = null; token++; status = null; result = text; SdrPlayback.searching = false
-        if (back && c != null && SdrPlayback.snapshot.active) { SdrPlayback.change(c); if (SdrPlayback.playing && !heard) SdrPlayback.toggle() }
-    }
-    fun stop() { if (status != null) end("Căutare oprită.") }
-    /** False when the receiver stopped or somebody else tuned it; the search then ends and leaves it as it is. */
-    private fun mine(): Boolean { val s = SdrPlayback.snapshot; val l = last
-        if (!s.active) { end("Receptorul s-a oprit.", false); return false }
-        if (l != null && (SdrPlayback.tuned != l.hz || s.config != l)) { end("Căutare oprită: ai schimbat frecvența sau reglajele.", false); return false }
-        return true }
-    private fun go(c: SdrConfig): Boolean { if (SdrPlayback.change(c)) { last = c; return true }; end("Receptorul nu a primit frecvența nouă."); return false }
-    private fun later(ms: Long, mark: Int, f: () -> Unit) { main.postDelayed({ if (mark == token) f() }, ms) }
+    /** Null when it can start, otherwise what is missing. */
+    fun refusal() = missing(1_000_000, "Alege cel puțin 1 MHz la Receptor → Reglaje fine.")
 
     fun scan(app: Context) {
         if (refusal() != null) return; val context = app.applicationContext; begin("Caut posturi FM…"); val mark = token
@@ -103,16 +77,8 @@ object FmSearch {
             if (n > 0 && !mine()) return
             status = "Caut posturi FM: ${n + 1} din ${centers.size}"; val at = centers[n]
             if (!go(base.copy(hz = at, center = at, mode = RxMode.SPECTRUM, adsb = false, ook = false, ais = false, aprs = false, dtmf = false, rds = false, live = LiveMode.OFF))) return
-            val frames = ArrayList<FloatArray>(); val start = now()
-            fun look() {
-                if (!mine()) return; val s = SdrPlayback.snapshot; val f = s.frame
-                // The gain needs a moment to follow the new band.
-                if (f != null && s.frameCenter == at && now() - start > 250 && frames.none { it === f }) frames += f
-                if (frames.size >= PICTURES) { scan.add(frames, at, base.rate); step(n + 1) }
-                else if (now() - start > PATIENCE) { if (frames.isEmpty()) missed++ else scan.add(frames, at, base.rate); step(n + 1) }
-                else later(40, mark, ::look)
-            }
-            later(40, mark, ::look)
+            // The gain needs a moment to follow the new band.
+            pictures(at, PICTURES, 250, PATIENCE, mark) { frames -> if (frames.isEmpty()) missed++ else scan.add(frames, at, base.rate); step(n + 1) }
         }
         step(0)
     }

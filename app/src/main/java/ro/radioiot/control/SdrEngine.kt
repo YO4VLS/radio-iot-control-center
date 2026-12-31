@@ -34,6 +34,15 @@ class SdrFft(val size: Int = 1024) {
             real[i] = (((iq[offset+2*i].toInt() and 255) - 127.5) / 127.5) * window[i]
             imag[i] = (((iq[offset+2*i+1].toInt() and 255) - 127.5) / 127.5) * window[i]
         }
+        transform(result)
+    }
+    /** The same picture for sound; the upper half holds the positive frequencies. */
+    internal fun soundInto(pcm: ShortArray, result: FloatArray) {
+        require(result.size == size && pcm.size >= size)
+        for (i in 0 until size) { real[i] = pcm[i] / 32768.0 * window[i]; imag[i] = 0.0 }
+        transform(result)
+    }
+    private fun transform(result: FloatArray) {
         var j = 0
         for (i in 1 until size) {
             var bit = size shr 1

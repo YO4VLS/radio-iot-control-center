@@ -30,6 +30,11 @@ object SdrTuning {
         val next = if (up) Math.floorDiv(hz, step.toLong()) * step + step else -Math.floorDiv(-hz, step.toLong()) * step - step
         return next.coerceIn(MIN_HZ, MAX_HZ)
     }
+    /** Value in hertz of the digit at [index] in a text made by [display]; null on a separator. */
+    fun place(text: String, index: Int): Long? { if (index !in text.indices || !text[index].isDigit()) return null
+        return (1..text.drop(index + 1).count { it.isDigit() }).fold(1L) { v, _ -> v * 10 } }
+    /** Turns one digit up or down, with the carry of a mechanical counter. */
+    fun turn(hz: Long, place: Long, up: Boolean) = (hz + if (up) place else -place).let { if (it in MIN_HZ..MAX_HZ) it else hz }
     fun stepLabel(step: Int) = when {
         step >= 1_000_000 -> "${step / 1_000_000} MHz"
         step % 1000 == 0 -> "${step / 1000} kHz"

@@ -29,14 +29,18 @@ class MapFrame(private val a: Activity, private val ui: PanelUi, val map: AprsMa
     init {
         view.addView(map, FrameLayout.LayoutParams(-1, -1))
         val tools = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        fun tool(label: String, name: String, op: () -> Unit) { tools.addView(TrButton(a).apply {
+        fun tool(label: String, name: String, op: () -> Unit): Button { val made = TrButton(a).apply {
             text = label; isAllCaps = false; textSize = (if (label.length > 1) 13f else 20f) * AppTheme.scale / 100f; setTextColor(ui.fg); contentDescription = name; tooltipText = name
             background = ui.ripple(ui.surface, 14, ui.muted); stateListAnimator = null; minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
             setOnClickListener { ui.action(area, op) }
-        }, LinearLayout.LayoutParams(ui.dp(52), ui.dp(48)).apply { bottomMargin = ui.dp(6) }) }
+        }; tools.addView(made, LinearLayout.LayoutParams(ui.dp(52), ui.dp(48)).apply { bottomMargin = ui.dp(6) }); return made }
         tool("+", "Mărește") { map.zoomBy(1) }; tool("−", "Micșorează") { map.zoomBy(-1) }; tool("Toate", "Arată toate punctele") { map.fit() }
-        if (!full) { var normal = 0; tool("⤢", "Hartă mai mare sau mai mică") { val lp = view.layoutParams; if (lp != null && lp.height > 0) { if (normal == 0) normal = lp.height
-            lp.height = if (lp.height == normal) maxOf(normal * 5 / 4, (a.resources.displayMetrics.heightPixels * .72f).toInt()) else normal; view.layoutParams = lp; view.post { view.requestRectangleOnScreen(android.graphics.Rect(0, 0, view.width, view.height), false) } } } }
+        if (!full) { var normal = 0; var big = false; lateinit var size: Button
+            size = tool("⤢", "Hartă mai mare") { val lp = view.layoutParams; if (lp != null) { if (!big && lp.height > 0) normal = lp.height
+                if (normal > 0) { big = !big; lp.height = if (big) maxOf(normal * 5 / 4, (a.resources.displayMetrics.heightPixels * .72f).toInt()) else normal; view.layoutParams = lp
+                    size.text = if (big) "⤡" else "⤢"; size.contentDescription = if (big) "Hartă mai mică" else "Hartă mai mare"; size.tooltipText = size.contentDescription
+                    AppLog.note("HARTĂ", "$area: ${if (big) "mărită" else "micșorată"} la ${lp.height} px din ${a.resources.displayMetrics.heightPixels}")
+                    view.post { view.requestRectangleOnScreen(android.graphics.Rect(0, 0, view.width, view.height), true) } } } }.apply { tag = "map:size" } }
         view.addView(tools, FrameLayout.LayoutParams(-2, -2, (if (AppTheme.leftHand) Gravity.START else Gravity.END) or Gravity.TOP).apply { setMargins(ui.dp(8), ui.dp(8), ui.dp(8), 0) })
         view.addView(ui.text(legend, 11f).apply { setTextColor(ui.fg); background = ui.shape(ui.surface, 10); setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4)) },
             FrameLayout.LayoutParams(-2, -2, (if (AppTheme.leftHand) Gravity.END else Gravity.START) or Gravity.TOP).apply { setMargins(ui.dp(if (AppTheme.leftHand) 68 else 8), ui.dp(8), ui.dp(if (AppTheme.leftHand) 8 else 68), 0) })

@@ -153,8 +153,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun openSub(k:String?){keepSettings();sub=k;pollReach();trendAt=0;pollTrend();coverAt=0;pollCover();show();scroll.scrollTo(0,0);showUse()}
     private fun keepSettings(){save();saveConnection();updateMap()}
     private fun chooseAge(){
-        val ages=listOf(null,30,60,360)
-        TrDialog(a).setTitle("Ce stații arată harta").setItems((listOf("Toate, din ultimele 7 zile","Ultimele 30 de minute","Ultima oră","Ultimele 6 ore")+"Alte filtre: sursă, tip, distanță…").toTypedArray()){_,i->
+        val ages=listOf(null,30,60,180,360)
+        TrDialog(a).setTitle("Ce stații arată harta").setItems((listOf("Toate, din ultimele 7 zile","Ultimele 30 de minute","Ultima oră","Ultimele 3 ore","Ultimele 6 ore")+"Alte filtre: sursă, tip, distanță…").toTypedArray()){_,i->
             if(i<ages.size){filter=filter.copy(maxAgeMinutes=ages[i]);labelChips();refreshStations()} else showTab(HEARD)}.setNegativeButton("Închide",null).show()
     }
     /** Under the map: how APRS is used now, one button that starts everything and one that sends the position. */
@@ -284,10 +284,10 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
 
         // Internet
         isStatus=ui.text("Internet deconectat");ui.put(internet,isStatus)
-        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",if(sessionPass!="-1")sessionPass else vault.load(call.text.toString())?:"-1",true);passField=pass;passOwner=AprsPasscode.owner(call.text.toString())
+        val ih=field("Server",prefs.getString("isHost","euro.aprs2.net")?:"euro.aprs2.net");val ip=field("Port",prefs.getString("isPort","14580")?:"14580");val pass=field("Passcode propriu (-1 RX)",if(sessionPass!="-1")sessionPass else codeFor(AprsPasscode.owner(call.text.toString())),true);passField=pass;passOwner=AprsPasscode.owner(call.text.toString())
         call.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,n:Int){};override fun onTextChanged(s:CharSequence?,st:Int,b:Int,n:Int){}
             // The code of one callsign must not follow another one.
-            override fun afterTextChanged(s:android.text.Editable?){val o=AprsPasscode.owner(s.toString());if(o!=passOwner){passOwner=o;sessionPass=vault.load(o)?:"-1";pass.setText(sessionPass)}}})
+            override fun afterTextChanged(s:android.text.Editable?){val o=AprsPasscode.owner(s.toString());if(o!=passOwner){passOwner=o;sessionPass=codeFor(o);pass.setText(sessionPass)}}})
         val area=field("Filtru server",prefs.getString("isFilter","").orEmpty().let{if(it==OLD_FILTER)"" else it})
         ui.labeled(internet,"Codul APRS, passcode (-1 = doar primesc)",pass,"Un număr legat de indicativul tău, cerut de rețeaua APRS ca să poți trimite prin internet. Cu -1 vezi stațiile, dar nu trimiți nimic. Aplicația îl completează singură după ce confirmi că indicativul este al tău și îl ține minte.")
         ui.put(internet,ui.button("Completează codul pentru indicativul meu"){askPasscode("Folosește codul"){}}.apply{tag="aprs:pass:auto"})
@@ -508,6 +508,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         TrDialog(a).setTitle("$me este indicativul tău?").setMessage("Ca să poți trimite, rețeaua APRS cere un cod legat de indicativ. Aplicația îl completează singură"+(if(keepPass?.isChecked==true)" și îl ține minte, criptat, pe acest telefon" else "")+".\n\nContinuă numai dacă $me este al tău și ai autorizație de radioamator.").setNegativeButton("Renunță",null)
             .setNeutralButton("Scriu eu codul"){_,_->typePasscode(yes,then)}.setPositiveButton(yes){_,_->ui.action("APRS"){usePasscode(code);then()}}.show()
     }
+    /** The code kept for this callsign; the one of the owner's own callsign is worked out without asking. Any other callsign starts as receive only. */
+    private fun codeFor(o:String)=vault.load(o)?:(if(prefs.getBoolean("passKeep",true)&&o.isNotEmpty()&&o==Station.base(Station.call(a)))AprsPasscode.of(o) else null)?:"-1"
     private fun usePasscode(v:String){passField?.setText(v);sessionPass=v;savePass();showUse()}
     private fun typePasscode(yes:String,then:()->Unit){
         val f=field("Codul APRS","",true);val box=LinearLayout(a).apply{setPadding(ui.dp(22),ui.dp(8),ui.dp(22),0);addView(f,LinearLayout.LayoutParams(-1,-2))}
@@ -791,11 +793,11 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
             override fun afterTextChanged(s:android.text.Editable?){val q=s?.toString().orEmpty();if(q!=filter.query){filter=filter.copy(query=q);refreshStations()}}
         })};ui.put(parent,search,4)
         fun pick(title:String,names:List<String>,apply:(Int)->Unit){TrDialog(a).setTitle(title).setItems(names.toTypedArray()){_,i->apply(i);refreshStations();labelChips()}.show()}
-        val ages=listOf(null,30,60,360);val distances=listOf(null,10,25,50,100,250)
+        val ages=listOf(null,30,60,180,360);val distances=listOf(null,10,25,50,100,250)
         val chips=listOf(
             ui.chip(""){pick("Sursă",listOf("Toate","RF","Internet (IS)")){filter=filter.copy(source=listOf(null,"RF","IS")[it])}},
             ui.chip(""){pick("Tip stație",AprsCategory.entries.map{it.label.replaceFirstChar(Char::uppercase)}){filter=filter.copy(category=AprsCategory.entries[it])}},
-            ui.chip(""){pick("Ultima recepție",listOf("Oricând","Ultimele 30 minute","Ultima oră","Ultimele 6 ore")){filter=filter.copy(maxAgeMinutes=ages[it])}},
+            ui.chip(""){pick("Ultima recepție",listOf("Oricând","Ultimele 30 minute","Ultima oră","Ultimele 3 ore","Ultimele 6 ore")){filter=filter.copy(maxAgeMinutes=ages[it])}},
             ui.chip(""){pick("Distanță față de mine",listOf("Oricare")+distances.drop(1).map{"Până la $it km"}){filter=filter.copy(maxKm=distances[it])}})
         ui.rows(parent,chips,2,0)
         val count=ui.text("",13f);ui.put(parent,count,6);val list=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;tag="aprs:list"};ui.put(parent,list,4)

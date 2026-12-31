@@ -72,6 +72,7 @@ class MainActivity : Activity() {
             Module("Hartă radio","Repetoare, stații, SDR, locuri","map"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
+            Module("Spectru panoramic","Benzi întregi pe un grafic: TV, DAB, 8–300 MHz","radio"),
             Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
             Module("Nave și avioane","AIS și ADS-B prin receptorul tău: hartă și detalii","map"),
             Module("HF și propagare","Balize, linia gri, frecvențe, buletin NOAA","sun"),
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
     private var trafficSays:TextView?=null
     private var propPanel:PropPanel?=null
     private var digiPanel:DigiPanel?=null
+    private var panoPanel:PanoPanel?=null
     private var sondePanel:SondePanel?=null
     private var emPanel:EmPanel?=null
     private var backupPanel:BackupPanel?=null;private var settingsPanel:SettingsPanel?=null
@@ -227,7 +229,7 @@ class MainActivity : Activity() {
             if(lastSdrId!=state.id){sdrView?.reset(c.center,c.rate,c.title);lastFrame=null;lastSdrId=state.id}
             if(state.frame!==lastFrame){state.frame?.let{sdrView?.frame(it,state.frameCenter)};lastFrame=state.frame}
             sdrView?.tune(SdrPlayback.tuned);sdrView?.mode=c.mode;showFrequency(SdrPlayback.tuned)
-            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().lines().takeLast(14).joinToString("\n").ifEmpty{NOTHING_YET};if(it.text.toString()!=t)it.text=t};sayTraffic()
+            sdrPlain(state);sdrActionStatus?.text=state.status;decoderLog?.let{val t=state.journal.trim().lines().takeLast(40).asReversed().joinToString("\n").ifEmpty{NOTHING_YET};if(it.text.toString()!=t)it.text=t};sayTraffic()
         }else if(lastSdrActive&&!sdrDemo&&!sdrIsSweep)sdrMessage(state.status)
         val running=on||sdrDemo||sdrIsSweep
         player?.let{val t=if(running)"■ Oprește" else "▶ Pornește";if(it.text.toString()!=t){it.text=t;sdrView?.hint=if(running)"" else "Apasă ▶ Pornește"}}
@@ -245,10 +247,10 @@ class MainActivity : Activity() {
         val s=if("flux" !in first)first else when{
             state.overload&&state.rf!=null->state.rf
             state.rds.isNotBlank()->state.rds
-            c.mode==RxMode.SPECTRUM&&FmSearch.status!=null->FmSearch.status!!
+            c.mode==RxMode.SPECTRUM&&BandRun.says!=null->BandRun.says!!
             c.mode==RxMode.SPECTRUM->if(c.adsb||c.ook)"Decodez. Rezultatele sunt la Decodoare." else "Numai spectru. Alege un mod ca să auzi."
             c.mode==RxMode.NFM_DATA->"Mod pentru decodoare. Rezultatele sunt la Decodoare."
-            FmSearch.status!=null->FmSearch.status!!
+            BandRun.says!=null->BandRun.says!!
             !state.playing->"Recepția merge, sunetul este oprit."
             sdrMuted()->"Volumul telefonului este la zero."
             SdrPlayback.squelch>-100f&&(state.level?:0f)<SdrPlayback.squelch->"Liniște: semnalul este sub pragul squelch."
@@ -440,6 +442,7 @@ class MainActivity : Activity() {
         safeClose("HF"){hfPanel?.close()};hfPanel=null
         safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Nave și avioane"){trafficPanel?.close()};trafficPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
+        safeClose("Panoramic"){panoPanel?.close()};panoPanel=null
         safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
         safeClose("Radio Manager"){radioManagerPanel?.close()};radioManagerPanel=null
@@ -875,6 +878,7 @@ class MainActivity : Activity() {
                 "Ascultă trecerea" -> {passPanel=PassPanel(this,body,footer,::passReceiver,::navigate);passPanel?.render()}
                 "Înregistrări și spațiu" -> {libraryPanel=LibraryPanel(this,body);libraryPanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
+                "Spectru panoramic" -> {panoPanel=PanoPanel(this,body,::panoReceiver,::listenOn);panoPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
                 "Propagare live" -> {propPanel=PropPanel(this,body,::listenOn,::decodeOn,::navigate,::lookup);propPanel?.render()}
                 "HF și propagare" -> {hfPanel=HfPanel(this,body,footer,::listenOn,::decodeOn,::prepareTx,::navigate);hfPanel?.render()}
@@ -974,7 +978,7 @@ class MainActivity : Activity() {
         .putExtra(android.content.Intent.EXTRA_TITLE,"jurnal-radio-iot-${java.text.SimpleDateFormat("yyyyMMdd-HHmm",Locale.ROOT).format(java.util.Date())}.txt"),LOG_OUT)
     private fun diagnostics() {
         title("Jurnal beta","Versiune ${appVersion(this)} beta. Jurnalul rămâne pe telefon; îl trimiți numai tu.")
-        put(body,ui.button("Copiază tot jurnalul",ButtonKind.PRIMARY){copyDiagnostics()}.apply{tag="log:copy"},10)
+        ui.rows(body,listOf(ui.button("Copiază tot jurnalul",ButtonKind.PRIMARY){copyDiagnostics()}.apply{tag="log:copy"},ui.button("Șterge tot jurnalul",ButtonKind.NORMAL){clearLog()}.apply{tag="log:clear"}),2,10)
         val problems=AppLog.problems(this);val errors=CrashJournal.read(this)
         val s=card(body,if(problems.isEmpty())"Nicio problemă notată în această versiune" else if(problems.size==1)"O problemă în această versiune" else "${problems.size} feluri de probleme în această versiune")
         fun forget(p:AppLog.Problem)=TrDialog(this).setTitle(if(p.area==AppLog.MINE)"Ștergi nota?" else "Ștergi problema?").setMessage(p.text.take(200)).setNegativeButton("Renunță",null).setPositiveButton("Șterge"){_,_->AppLog.forget(this,p);draw()}.show()
@@ -997,9 +1001,9 @@ class MainActivity : Activity() {
         put(events,text(AppLog.tail(this,120).ifBlank{"Nu există evenimente înregistrate."},12f,muted).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
         val c=card(body,"Erori tehnice")
         put(c,text(errors.ifBlank{"Nu există erori înregistrate."},13f,muted).apply {typeface=Typeface.MONOSPACE;setTextIsSelectable(true)})
-        put(c,button("Golește jurnalul"){TrDialog(this).setTitle("Ștergi jurnalul local?").setMessage("Se șterg problemele, evenimentele și erorile tehnice.").setNegativeButton("Renunță",null)
-            .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);AppLog.clear(this);draw()}.show()})
     }
+    private fun clearLog(){TrDialog(this).setTitle("Ștergi tot jurnalul?").setMessage("Se șterg problemele, notele tale, evenimentele și erorile tehnice. Istoricul din Diagnostice rămâne. Copiază întâi jurnalul, dacă îți mai trebuie.").setNegativeButton("Renunță",null)
+        .setPositiveButton("Șterge"){_,_->CrashJournal.clear(this);AppLog.clear(this);AppLog.deviceHeader(this);draw();Notice.makeText(this,"Jurnal șters. De aici începe proba nouă.",Notice.LENGTH_LONG).show()}.show()}
     private var homePage:HomePage?=null
     private fun openCards():Pair<HomePage,HomeLive>{val p=HomePage(this,ui,::navigate);homePage=p;return p to HomeLive(this,ui).also{homeLive=it}}
     private fun groupOverview(g:Group) {
@@ -1395,8 +1399,13 @@ class MainActivity : Activity() {
         scroll.addOnLayoutChangeListener{v,l,t,r,b,_,_,_,_->v.clipBounds=Rect(0,0,r-l,b-t)}
         view.fall=prefs.getFloat("sdrFall",.32f);view.onFall={prefs.edit().putFloat("sdrFall",it).apply();sdrSync?.invoke()}
         sdrStatus=text("",12f,Color.WHITE).apply{tag="sdr:status";setPadding(dp(14),dp(4),dp(14),dp(4));maxLines=if(resources.configuration.screenHeightDp<700)1 else 2;ellipsize=android.text.TextUtils.TruncateAt.END}
+        var memOpen:()->Unit={};var memQuick:()->Unit={}
         // The message has its own line, so that it never covers the signals.
-        val graph=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(7,11,24));addView(sdrStatus,LinearLayout.LayoutParams(-1,-2));addView(view,LinearLayout.LayoutParams(-1,0,1f))}
+        val graph=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(7,11,24));
+            // Saved frequencies and one-tap saving, always at hand above the graph.
+            addView(LinearLayout(this@MainActivity).apply{gravity=Gravity.CENTER_VERTICAL;addView(sdrStatus,LinearLayout.LayoutParams(0,-2,1f))
+                fun small(s:String,name:String,key:String,f:()->Unit)=ui.chip(s){f()}.apply{contentDescription=name;tooltipText=name;tag=key;minHeight=dp(40);minimumHeight=dp(40);setPadding(dp(12),0,dp(12),0)}
+                addView(small("★ Memorii","Alege o frecvență salvată","sdr:mem:open"){memOpen()},LinearLayout.LayoutParams(-2,dp(44)));addView(small("+ ★","Salvează frecvența de acum","sdr:mem:quick"){memQuick()},LinearLayout.LayoutParams(-2,dp(44)))},LinearLayout.LayoutParams(-1,-2));addView(view,LinearLayout.LayoutParams(-1,0,1f))}
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         if(side){content.orientation=LinearLayout.HORIZONTAL
             graph.background=ui.shape(Color.rgb(7,11,24),16);graph.clipToOutline=true
@@ -1415,6 +1424,12 @@ class MainActivity : Activity() {
             background=ui.ripple(Color.TRANSPARENT,14);setPadding(0,dp(2),0,dp(4));setOnClickListener{ui.action("Frecvență SDR"){askFrequency()}}}
         sdrDisplay=text("",32f,fg,true).apply{typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD);fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.CENTER}
         center.addView(sdrDisplay)
+        // The wheel of a mouse turns the digit under the pointer; beside the digits it moves by one step.
+        center.setOnGenericMotionListener{_,e->
+            val v=if(e.actionMasked==android.view.MotionEvent.ACTION_SCROLL)e.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL) else 0f
+            if(v==0f)false else{val d=sdrDisplay!!;val x=e.x-d.left;val s=d.text.toString()
+                val place=if(x<d.compoundPaddingLeft||x>d.width-d.compoundPaddingRight)null else d.layout?.let{l->val t=x-d.totalPaddingLeft;s.indices.firstOrNull{i->t>=l.getPrimaryHorizontal(i)&&t<(if(i+1<s.length)l.getPrimaryHorizontal(i+1) else l.getLineRight(0))}}?.let{SdrTuning.place(s,it)}
+                tuneTo(if(place!=null)SdrTuning.turn(sdrShown,place,v>0) else SdrTuning.move(sdrShown,step(),v>0));true}}
         sdrLevel=text("MHz",12f,muted).apply{gravity=Gravity.CENTER;fontFeatureSettings="tnum";maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END};center.addView(sdrLevel)
         sdrBar=SdrLevelBar(this);center.addView(sdrBar,LinearLayout.LayoutParams(-1,dp(5)).apply{topMargin=dp(3);leftMargin=dp(10);rightMargin=dp(10)})
         dial.addView(center,LinearLayout.LayoutParams(0,-2,1f))
@@ -1566,10 +1581,12 @@ class MainActivity : Activity() {
             "Oprește sunetul până când se aude tonul ales. Tonul este recunoscut după aproximativ două secunde, deci începutul emisiei nu se aude. Tonul auzit apare lângă nivel, sus.")
 
         // 3. Decoders
-        val got=card(tabs[2],"Primite");decoderLog=text(NOTHING_YET,13f,accent).apply{setTextIsSelectable(true);tag="sdr:results"};put(got,decoderLog!!)
-        trafficSays=text("",14f).apply{tag="sdr:traffic"};put(got,trafficSays!!,4);sayTraffic()
+        val got=card(tabs[2],"Primite");decoderLog=text(NOTHING_YET,13f,accent).apply{setTextIsSelectable(true);tag="sdr:results"};trafficSays=text("",14f).apply{tag="sdr:traffic"};sayTraffic()
+        // The texts scroll in a window of fixed height, so that the buttons under them stay in place.
+        val heardBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(decoderLog);addView(trafficSays)}
+        got.addView(object:ScrollView(this){override fun onInterceptTouchEvent(e:android.view.MotionEvent):Boolean{if(e.actionMasked==android.view.MotionEvent.ACTION_DOWN&&(canScrollVertically(1)||canScrollVertically(-1)))parent.requestDisallowInterceptTouchEvent(true);return super.onInterceptTouchEvent(e)}}.apply{tag="sdr:results:box";addView(heardBox)},LinearLayout.LayoutParams(-1,dp(170)).apply{bottomMargin=dp(6)})
         ui.rows(got,listOf(ui.chip("Avioane\npe hartă"){TrafficPanel.ships=false;navigate("Nave și avioane")}.apply{tag="sdr:map:planes"},ui.chip("Nave\npe hartă"){TrafficPanel.ships=true;navigate("Nave și avioane")}.apply{tag="sdr:map:ships"},ui.chip("APRS\npe hartă"){navigate("APRS")}.apply{tag="sdr:map:aprs"}),3,2)
-        put(got,ui.chip("Copiază tot"){val t=SdrPlayback.snapshot.journal.trim();if(t.isEmpty())Notice.makeText(this,"Încă nu este nimic de copiat.",Notice.LENGTH_SHORT).show() else{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodoare",t));Notice.makeText(this,"Copiat.",Notice.LENGTH_SHORT).show()}}.apply{tag="sdr:results:copy"},0)
+        ui.rows(got,listOf(ui.chip("Copiază tot"){val t=SdrPlayback.snapshot.journal.trim();if(t.isEmpty())Notice.makeText(this,"Încă nu este nimic de copiat.",Notice.LENGTH_SHORT).show() else{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodoare",t));Notice.makeText(this,"Copiat.",Notice.LENGTH_SHORT).show()}}.apply{tag="sdr:results:copy"},ui.chip("Golește lista"){SdrPlayback.clearJournal();heardSince=System.currentTimeMillis();sayTraffic();decoderLog?.text=NOTHING_YET}.apply{tag="sdr:results:clear"}),2,0)
         val dec=card(tabs[2],"Ce vrei să primești?")
         fun preset(hz:Long,mode:RxMode,rate:Int?=null,set:()->Unit){decodeAprs=false;decodeAdsb=false;decodeOok=false;decodeAis=false;liveMode=LiveMode.OFF;set();listen(hz,mode,rate)}
         ui.rows(dec,listOf(
@@ -1606,6 +1623,7 @@ class MainActivity : Activity() {
         val bandChips=SdrBands.quick.map{b->b to ui.chip(b.name){liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;tuneTo(b.start,b.mode)}.apply{tag="sdr:goto:${b.name}";contentDescription="${b.name}, ${SdrTuning.mhz(b.low)}–${SdrTuning.mhz(b.high)} MHz"}}
         ui.rows(go,bandChips.map{it.second},3,2);put(go,button("Scriu eu frecvența"){askFrequency()}.apply{tag="sdr:write"},4)
         // FM broadcast stations found by the receiver itself.
+        put(tabs[0],ui.button("Spectru panoramic: TV, DAB, benzi întregi",ButtonKind.NORMAL){navigate("Spectru panoramic")}.apply{tag="sdr:pano"},8)
         FmSearch.load(this);val fm=card(tabs[0],"Posturi FM");val fmSays=text("",13f,muted).apply{tag="sdr:fm:says"}
         val fmFind=ui.chip("Caută posturi"){if(FmSearch.status!=null)FmSearch.stop() else FmSearch.refusal()?.let{Notice.makeText(this,it,Notice.LENGTH_LONG).show()}?:FmSearch.scan(this);refreshSdr()}.apply{tag="sdr:fm:find"}
         val fmNames=ui.chip("Citește numele"){FmSearch.refusal()?.let{Notice.makeText(this,it,Notice.LENGTH_LONG).show()}?:FmSearch.names(this);refreshSdr()}.apply{tag="sdr:fm:names"}
@@ -1641,6 +1659,12 @@ class MainActivity : Activity() {
                 prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories()
             }.show()
         }.apply{tag="sdr:mem:save"},4)
+        memOpen={val now=if(SdrPlayback.snapshot.active)SdrPlayback.tuned else sdrShown
+            if(memories.isEmpty())Notice.makeText(this,"Nicio memorie încă. „+ ★” salvează frecvența de acum.",Notice.LENGTH_LONG).show()
+            else TrDialog(this).setTitle("Memorii").setSingleChoiceItems(memories.map{"${it.name}\n${SdrTuning.display(it.hz)} ${SdrBands.modeName(it.mode)}"}.toTypedArray(),memories.indexOfFirst{it.hz==now}){d,i->d.dismiss();ui.action("Memorii SDR"){recall(memories[i])}}.setNegativeButton("Renunță",null).show()}
+        memQuick={val hz=sdrShown;val chosen=rxMode;val old=memories.firstOrNull{it.hz==hz&&it.mode==chosen}
+            if(old!=null)Notice.makeText(this,"Este deja salvată: ${old.name}",Notice.LENGTH_SHORT).show()
+            else{val n=SdrMemory.quickName(hz);memories=SdrMemory.add(memories,SdrMemory(n,hz,chosen));prefs.edit().putString("sdrMemories",SdrMemory.format(memories)).apply();showMemories();Notice.makeText(this,"Salvată: $n",Notice.LENGTH_SHORT).show()}}
         put(mem,memList,0);showMemories();view.onMark={i->memories.getOrNull(i)?.let(::recall)}
         put(mem,text("Memoriile aflate în banda recepționată apar cu verde pe spectru. Atinge numele ca să treci pe frecvența și modul lor.",12f,muted),0)
 
@@ -1763,7 +1787,15 @@ class MainActivity : Activity() {
         if(ships)listen(161_975_000L,RxMode.NFM) else listen(1_090_000_000L,RxMode.SPECTRUM,3);return null
     }
     /** The last ships and aircraft in words, above the technical journal. */
-    private fun sayTraffic(){val v=trafficSays?:return;val s=Traffic.book.recent(5,System.currentTimeMillis()).joinToString("\n"){(if(it.ship)"Navă" else "Avion")+" • ${it.title} • "+Traffic.line(it)};if(v.text.toString()!=s)v.text=s;v.visibility=if(s.isEmpty())View.GONE else View.VISIBLE}
+    private var heardSince=0L
+    private fun sayTraffic(){val v=trafficSays?:return;val s=Traffic.book.recent(5,System.currentTimeMillis()).filter{it.last>heardSince}.joinToString("\n"){(if(it.ship)"Navă" else "Avion")+" • ${it.title} • "+Traffic.line(it)};if(v.text.toString()!=s)v.text=s;v.visibility=if(s.isEmpty())View.GONE else View.VISIBLE}
+    /** Starts the receiver without sound and with a band wide enough for the panoramic scan. */
+    private fun panoReceiver():String?{
+        if(receiver()==null)return "Niciun receptor conectat. Leagă un HackRF sau un RTL-SDR prin USB."
+        if(SdrDiag.running)return "Diagnosticul SDR folosește receptorul. Așteaptă finalul sau oprește-l."
+        decodeAprs=false;decodeAdsb=false;decodeAis=false;decodeOok=false;decodeDtmf=false;liveMode=LiveMode.OFF;sdrSilent=true
+        listen(sdrShown,RxMode.SPECTRUM,if(rates[sdrRate]<PanoSearch.RATE)3 else null);return null
+    }
     /** The receiver for a satellite pass; the page stays open. Returns what is missing, or null. */
     private fun passReceiver(on:Boolean,hz:Long,mode:RxMode):String?{
         if(!on){stopSdr();return null}

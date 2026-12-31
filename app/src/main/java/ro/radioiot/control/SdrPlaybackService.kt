@@ -73,6 +73,9 @@ object SdrPlayback {
     @Volatile var filters:Map<RxMode,IntRange> =emptyMap()
     /** Stereo for FM broadcasts, when their pilot is good enough. */
     @Volatile var stereo=true
+    /** Asks the receiver to forget the decoded texts. */
+    @Volatile internal var wipe=false
+    fun clearJournal(){wipe=true;snapshot=snapshot.copy(journal="")}
     /** Set while [FmSearch] moves the receiver: the loudspeaker is silent. */
     @Volatile internal var searching=false
     @Volatile internal var tuned=0L
@@ -479,13 +482,14 @@ class SdrPlaybackService:Service(){
                             val pcm=demod.process(bytes,1f,SdrPlayback.squelch);pcmDecoders.offer(pcm);ctcss?.feed(pcm)
                             // Only the loudspeaker is silenced; decoders and recordings keep the whole signal.
                             val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
-                            RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain{emit(decoded.slot(config.live.name,it,tuned,System.currentTimeMillis()))}}
+                            RadioAudioTap.feed(pcm);AudioScope.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain{emit(decoded.slot(config.live.name,it,tuned,System.currentTimeMillis()))}}
                             if(SdrPlayback.playing){
                                 try{val lanes=if(demod.side!=null)2 else 1;if(audio!=null&&audio.channels!=lanes){audio.close();audio=null};if(audio==null){audio=SdrAudio(lanes);lostBeforeAudio=dropped.get()};val v=if(hushed||SdrPlayback.searching)0f else SdrPlayback.volume;audio.write(pcm,v,demod.side)}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
                             }
                         }
                         iqDecoders.offer(bytes)
+                        if(SdrPlayback.wipe){SdrPlayback.wipe=false;journal=""}
                         while(true)emit(heardTexts.poll()?:break)
                         val now=System.nanoTime()
                         if(now >= nextDisplayCheck) {

@@ -71,8 +71,11 @@ class SdrSpectrumView(context: Context) : View(context) {
     private val low get() = center - rate / 2.0
     private fun markAt(x: Float, y: Float): Int {
         if (onMark == null || y > 74 * d) return -1
+        // The whole name can be touched, not only the line under it.
+        labels.entries.firstOrNull { (_, r) -> x > r.first - 6 * d && x < r.second + 6 * d && y > 24 * d && y < 60 * d }?.let { return it.key.takeIf { k -> k in marks.indices } ?: -1 }
         return marks.indices.minByOrNull { abs(x(marks[it].first.toDouble()) - x) }?.takeIf { abs(x(marks[it].first.toDouble()) - x) < 18 * d } ?: -1
     }
+    private val labels = HashMap<Int, Pair<Float, Float>>()
     fun clearPeak() { maxTrace = null; invalidate() }
     fun peakInView(): Pair<Long, Float>? {
         val v = spectrum ?: return null
@@ -215,11 +218,11 @@ class SdrSpectrumView(context: Context) : View(context) {
         canvas.drawBitmap(waterfall, Rect(0, head, count, head + one), RectF(xl, fallTop, xr, fallTop + one * rowH), paint)
         if (rows > one) canvas.drawBitmap(waterfall, Rect(0, 0, count, rows - one), RectF(xl, fallTop + one * rowH, xr, fallTop + rows * rowH), paint)
         canvas.restore()
-        var free = 0f
+        var free = 0f; labels.clear()
         marks.indices.sortedBy { marks[it].first }.forEach { i -> val at = x(marks[i].first.toDouble()); if (at in 0f..w) {
             paint.color = GOOD; canvas.drawRect(at, 34 * d, at + d, bottom, paint); val name = marks[i].second.take(16); paint.textSize = 12 * d; val tw = paint.measureText(name); val tx = (at + 4 * d).coerceAtMost(w - tw)
             // A name that would cover the previous one is left out; its line stays.
-            if (tx >= free) { write(canvas, name, tx, 46 * d, GOOD, 12f); free = tx + tw + 6 * d } } }
+            if (tx >= free) { write(canvas, name, tx, 46 * d, GOOD, 12f); labels[i] = tx to tx + tw; free = tx + tw + 6 * d } } }
         if (mid in 0f..w) { paint.color = WARN; canvas.drawRect(mid - d * .6f, 0f, mid + d * .6f, bottom, paint); paint.color = 0x66FFC857; canvas.drawRect(mid - d * .4f, fallTop, mid + d * .4f, fallTop + 14 * d, paint) }
         if (spectrum == null && hint.isNotEmpty()) hint.lines().forEachIndexed { i, s -> val size = if (i == 0) 17f else 13f; paint.textSize = size * d; write(canvas, s, (w - paint.measureText(s)) / 2, bottom * .5f + i * 22 * d, if (i == 0) Color.WHITE else TEXT, size) }
         if (source.isNotEmpty()) { paint.textSize = 11 * d; write(canvas, source, w - paint.measureText(source) - 6 * d, height - 7 * d, FAINT) }

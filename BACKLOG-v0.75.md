@@ -1281,3 +1281,20 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Moduri digitale, după docs/DIGITAL-VOICE-072.md: TETRA numai evaluarea sincronizării. Fără vocoder AMBE+2 în APK până la clarificarea brevetelor.
 - [x] Diagnostic mesh pentru nodul propriu, cu recomandări. Teste JVM cu noduri simulate; neprobat pe noduri reale.
 - [x] Demodulator SDR mai rapid, cu sunet identic. Câștigul de baterie pe telefon nu este măsurat.
+
+## Cereri din 31 decembrie 2026 (după proba 0.75.0)
+- [x] Buton „Șterge tot jurnalul” la începutul jurnalului.
+- [x] Spectru panoramic prin scanare succesivă, 8–300 MHz, cu preseturi TV și DAB. De probat pe RTL-SDR și HackRF.
+- [ ] **Parțial:** scanner DAB+ DX. Făcute: 38 de blocuri, mediere, nivel maxim, fundal, istoric, notificare. Lipsește identificarea prin decodare (FIC, numele multiplexului).
+- [ ] Decodare audio DAB+ după identificare.
+- [ ] Televiziune digitală: DVB-T2 are 8 MHz lățime, deci nu încape în RTL-SDR. De evaluat numai identificarea semnalului și, separat, un receptor USB dedicat DVB-T2.
+- [x] APRS: vechime 3 ore; cod APRS completat singur pentru indicativul propriu; cheia aprs.fi din fișa indicativului.
+- [ ] Caută indicativ: cont QRZ.com cerut o singură dată, păstrat criptat, cu reconectare automată; la fel pentru alte site-uri. De verificat ce date dă QRZ XML fără abonament.
+- [ ] **Parțial:** butonul hartă mai mare / mai mică din Nave și avioane. Logica este refăcută, defectul nu a fost reprodus; de confirmat pe DeX.
+- [x] SDR: golirea listei primite, fereastră cu înălțime fixă.
+- [x] SDR: memorii și salvare rapidă deasupra graficului; atingerea numelui memoriei pe grafic.
+- [x] SDR: frecvența se schimbă cu rotița mausului.
+- [x] SDR: lățime de bandă reglabilă, cu revenire la cea obișnuită.
+- [x] FT8, WSPR și CW: banda vizibilă în timpul decodării.
+- [ ] SDR: analiza unui semnal necunoscut (lățime, modulație probabilă, ritm, ce ar putea fi).
+- [ ] SDR: voce DMR, C4FM, P25 și alte moduri digitale, inclusiv TETRA. Condițiile sunt în docs/DIGITAL-VOICE-072.md; numai emisii necriptate.

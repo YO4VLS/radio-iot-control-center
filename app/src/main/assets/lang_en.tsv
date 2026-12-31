@@ -2263,7 +2263,6 @@ Caut poziția	Finding the position
 Centrează harta pe mine	Centre the map on me
 Centrează pe mine	Centre on me
 Arată toate punctele	Show all points
-Hartă mai mare sau mai mică	Larger or smaller map
 Încarci detaliile de pe OpenStreetMap?	Load the details from OpenStreetMap?
 Harta de bază este deja în aplicație. Pentru străzi și localități mici, aplicația va descărca de la OpenStreetMap imaginile zonei afișate, deci serverul vede zona și adresa IP. Poziția ta nu este publicată. Alegerea se păstrează.	The base map is already in the app. For streets and small towns, the app will download from OpenStreetMap the images of the area shown, so the server sees the area and the IP address. Your position is not published. The choice is remembered.
 Încarcă	Load
@@ -5047,3 +5046,75 @@ Căutarea este deja pornită.	The search is already running.
 Driverul extern nu poate muta banda în timpul recepției. Folosește receptorul prin USB sau rețeaua.	The external driver cannot move the band during reception. Use the receiver by USB or the network.
 Alege cel puțin 1 MHz la Receptor → Reglaje fine.	Choose at least 1 MHz in Receiver → Fine settings.
 Oprește întâi înregistrarea.	Stop the recording first.
+Posibil multiplex DAB nou	Possible new DAB multiplex
+Cât timp rulează scanarea benzii DAB din Spectru panoramic.	While the DAB band scan in Panoramic spectrum is running.
+Spectru panoramic	Panoramic spectrum
+Benzi întregi pe un grafic: TV, DAB, 8–300 MHz	Whole bands on one graph: TV, DAB, 8–300 MHz
+Spectru panoramic: TV, DAB, benzi întregi	Panoramic spectrum: TV, DAB, whole bands
+Ultimele 3 ore	Last 3 hours
+Pentru ultima poziție din toată lumea este nevoie de cheia ta aprs.fi	The last position from the whole world needs your aprs.fi key
+O pui o singură dată; rămâne criptată în telefon	You enter it once; it stays encrypted on the phone
+Fără ea, apasă aprs.fi, mai jos.	Without it, tap aprs.fi below.
+Pentru ultima poziție din toată lumea este nevoie de cheia ta aprs.fi. O pui o singură dată; rămâne criptată în telefon. Fără ea, apasă aprs.fi, mai jos.	The last position from the whole world needs your aprs.fi key. You enter it once; it stays encrypted on the phone. Without it, tap aprs.fi below.
+Pune cheia aprs.fi	Add the aprs.fi key
+Cheia aprs.fi	The aprs.fi key
+Pornește recepția ca să vezi banda	Start reception to see the band
+Canalul, 0–3 kHz	The channel, 0–3 kHz
+Mărește cu două degete. La CW, atinge un semnal din toată banda ca să îl decodezi.	Zoom with two fingers. For CW, tap a signal in the whole band to decode it.
+Șterge tot jurnalul	Clear the whole log
+Ștergi tot jurnalul?	Clear the whole log?
+Se șterg problemele, notele tale, evenimentele și erorile tehnice. Istoricul din Diagnostice rămâne. Copiază întâi jurnalul, dacă îți mai trebuie.	Problems, your notes, events and technical errors are deleted. The history in Diagnostics stays. Copy the log first if you still need it.
+Jurnal șters. De aici începe proba nouă.	Log cleared. The new test starts here.
+★ Memorii	★ Memories
+Alege o frecvență salvată	Choose a saved frequency
+Salvează frecvența de acum	Save the current frequency
+Nicio memorie încă. „+ ★” salvează frecvența de acum.	No memory yet. “+ ★” saves the current frequency.
+Este deja salvată: {}	Already saved: {}
+Salvată: {}	Saved: {}
+Hartă mai mare	Larger map
+Hartă mai mică	Smaller map
+FM, 87–108,5 MHz	FM, 87–108.5 MHz
+Aviație, 118–137 MHz	Aviation, 118–137 MHz
+2 m și servicii, 136–174 MHz	2 m and services, 136–174 MHz
+Aviație\n118–137 MHz	Aviation\n118–137 MHz
+2 m și servicii\n136–174 MHz	2 m and services\n136–174 MHz
+Receptorul trece pe rând prin bandă, iar aplicația lipește bucățile într-o singură imagine. Nivelurile sunt relative (dBFS), nu dBm.	The receiver moves through the band and the app joins the pieces into one picture. Levels are relative (dBFS), not dBm.
+Imaginea	The picture
+Alege banda și pornește scanarea	Choose the band and start the scan
+▶ Scanează	▶ Scan
+Ascultă aici	Listen here
+Ce bandă	Which band
+Alt interval	Other range
+Se aplică la următoarea pornire.	Applies at the next start.
+De la, MHz	From, MHz
+Până la, MHz (cel mult 300 MHz lățime)	To, MHz (at most 300 MHz wide)
+Lățimile se așază în jurul frecvenței receptorului.	The widths are placed around the receiver frequency.
+Semnale slabe: mai multe imagini pe pas și mediere între treceri	Weak signals: more pictures per step and averaging between passes
+Arată nivelul maxim de la pornire	Show the highest level since the start
+canalul {}	channel {}
+Scrie un interval între 1 și 6000 MHz, lat de 1–300 MHz.	Enter a range between 1 and 6000 MHz, 1–300 MHz wide.
+Receptorul nu a pornit. Verifică legătura USB.	The receiver did not start. Check the USB connection.
+O trecere durează {} s.	One pass takes {} s.
+Cu RTL-SDR, banda TV cere peste 130 de pași. HackRF la 20 MHz trece de câteva ori mai repede.	With an RTL-SDR the TV band needs more than 130 steps. A HackRF at 20 MHz is several times faster.
+Emisii late găsite	Wide emissions found
+Canale ocupate	Occupied channels
+Nicio emisie mai lată de 300 kHz peste zgomot.	No emission wider than 300 kHz above the noise.
+{} MHz lățime	{} MHz wide
+{} dB peste zgomot	{} dB above the noise
+Niciun canal cu formă de semnal digital.	No channel shaped like a digital signal.
+Recunoscute după lățime și margini, nu decodate. Un semnal foarte puternic din apropiere poate crea canale false.	Recognised by width and edges, not decoded. A very strong nearby signal can create false channels.
+DAB, auzite până acum	DAB, heard so far
+cel mai bun +{} dB	best +{} dB
+prima dată {}	first {}
+ultima {}	last {}
+Notificarea vine după două treceri la rând, cel mult o dată la 6 ore pentru același bloc.	The notification comes after two passes in a row, at most once in 6 hours for the same block.
+Șterge istoricul DAB	Delete the DAB history
+Scanare oprită.	Scan stopped.
+Pentru scanarea panoramică alege cel puțin 2,4 MHz la Receptor → Reglaje fine.	For the panoramic scan choose at least 2.4 MHz in Receiver → Fine settings.
+Scanez {}…	Scanning {}…
+Scanez {}: partea {} din {}	Scanning {}: part {} of {}
+Scanez {}: partea {} din {}, trecerea {}	Scanning {}: part {} of {}, pass {}
+Posibil multiplex DAB pe {}	Possible DAB multiplex on {}
+{} MHz, cu {} dB peste marginea canalului. Recunoscut după formă, nedecodat.	{} MHz, {} dB above the channel edge. Recognised by its shape, not decoded.
+Scanare oprită. Ai schimbat frecvența sau reglajele.	Scan stopped. You changed the frequency or the settings.
+Căutare oprită. Ai schimbat frecvența sau reglajele.	Search stopped. You changed the frequency or the settings.
