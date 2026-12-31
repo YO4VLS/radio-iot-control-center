@@ -52,7 +52,9 @@ data class SdrSnapshot(
     /** Band shown by [frame]; it differs from the wanted one for a moment after a move. */
     val frameCenter:Long=0,
     /** Power in the received channel, dBFS. */
-    val level:Float?=null
+    val level:Float?=null,
+    /** An FM broadcast is heard in stereo now. */
+    val stereo:Boolean=false
 )
 object SdrPlayback {
     @Volatile var snapshot=SdrSnapshot();internal set
@@ -67,6 +69,12 @@ object SdrPlayback {
     @Volatile var squelch=-100f
     /** In NFM only a transmission with this CTCSS tone is heard; null lets everything through. */
     @Volatile var toneFilter:Double?=null
+    /** Channel filters chosen by the user, for each mode; the others are the usual ones. */
+    @Volatile var filters:Map<RxMode,IntRange> =emptyMap()
+    /** Stereo for FM broadcasts, when their pilot is good enough. */
+    @Volatile var stereo=true
+    /** Set while [FmSearch] moves the receiver: the loudspeaker is silent. */
+    @Volatile internal var searching=false
     @Volatile internal var tuned=0L
     @Volatile internal var mode=RxMode.SPECTRUM
     @Volatile internal var playing=false
@@ -405,7 +413,10 @@ class SdrPlaybackService:Service(){
                     decoded.count("AIS",blockEndMs);emit(aisJournal(message, tuned, config.source, blockEndMs))
                 } else null
                 var ais = newAis()
-                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais)
+                // Decoders were tuned for the usual filter; a narrower one is only for the ear.
+                fun chosen()=if(config.ais||config.aprs||config.live!=LiveMode.OFF)null else SdrPlayback.filters[mode]
+                var filter=chosen();var wide=SdrPlayback.stereo
+                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais,wide,filter)
                 var demod=newDemod()
                 fun newCtcss()=if(mode==RxMode.NFM)CtcssDetector{if(config.dtmf)emit(it)} else null
                 var ctcss=newCtcss()
@@ -454,10 +465,13 @@ class SdrPlaybackService:Service(){
                             tuned=newTune;mode=newMode;
                             if(other){live?.close();live=null};if(live==null)live=newLive()
                             rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
-                            ais=newAis();demod=newDemod();ctcss=newCtcss();newDecoders()
+                            ais=newAis();filter=chosen();wide=SdrPlayback.stereo;demod=newDemod();ctcss=newCtcss();newDecoders()
                             live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity();SstvAuto.cut()
                         }
                         lastSeq=block.seq
+                        val asks=chosen()
+                        if(wide!=SdrPlayback.stereo&&mode==RxMode.WFM||asks!=filter&&(asks==null||filter==null)){filter=asks;wide=SdrPlayback.stereo;demod=newDemod();demod?.shift(shift)}
+                        else if(asks!=filter&&asks!=null){filter=asks;demod?.width(asks)}
                         SdrPlayback.capture?.iq(bytes);SdrPlayback.meter?.feed(bytes);guard.feed(bytes,config.rate)
                         if(!warned&&guard.overSeconds>=5){warned=true;AppLog.problem("SDR","suprasarcină RF: convertorul receptorului este plin")}
                         if(System.nanoTime()>=nextShift){nextShift=System.nanoTime()+100_000_000L;shift=SdrPlayback.track?.receive(System.currentTimeMillis(),tuned)?:0.0;demod?.shift(shift)}
@@ -467,7 +481,7 @@ class SdrPlaybackService:Service(){
                             val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
                             RadioAudioTap.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain{emit(decoded.slot(config.live.name,it,tuned,System.currentTimeMillis()))}}
                             if(SdrPlayback.playing){
-                                try{if(audio==null){audio=SdrAudio();lostBeforeAudio=dropped.get()};val v=if(hushed)0f else SdrPlayback.volume;audio.write(pcm,v)}
+                                try{val lanes=if(demod.side!=null)2 else 1;if(audio!=null&&audio.channels!=lanes){audio.close();audio=null};if(audio==null){audio=SdrAudio(lanes);lostBeforeAudio=dropped.get()};val v=if(hushed||SdrPlayback.searching)0f else SdrPlayback.volume;audio.write(pcm,v,demod.side)}
                                 catch(e:Exception){audio?.close();audio=null;main.post{if(current===this){setPlayer(false);SdrPlayback.snapshot=SdrPlayback.snapshot.copy(status="Audio: ${e.message}")}}}
                             }
                         }
@@ -501,7 +515,7 @@ class SdrPlaybackService:Service(){
                             val follow=SdrPlayback.track?.let{t->if(shift!=0.0)"\nDoppler ${t.name}: %+.0f Hz".format(shift) else ""}.orEmpty()
                             text=status+extra+follow+(live?.let{"\n"+it.status()}?:"")}
                             val at=block.center;val f=spectrum.frame(at);val j=journal;val rd=rdsText;val hz=tuned;val heard=ctcss?.current
-                            publish(this){it.copy(tuned=hz,status=text,frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get(),underruns=breaks,cause=cause,rf=rf,overload=guard.state==IqGuard.State.OVERLOAD,decoded=got)}
+                            publish(this){it.copy(tuned=hz,status=text,frame=f,frameCenter=at,level=db,journal=j,rds=rd,tone=heard,playing=SdrPlayback.playing,flow=ms*1e6,lost=dropped.get(),underruns=breaks,cause=cause,rf=rf,overload=guard.state==IqGuard.State.OVERLOAD,decoded=got,stereo=demod?.hasStereo==true)}
                         }
                     }finally{pool.offer(block.data)}
                 }
