@@ -25,6 +25,13 @@
 - Rata fiecărui profil are intervalul Wilson de 95%. Ratele a două profiluri nu se compară direct, pentru că au fost obținute în locuri diferite.
 - Rezultatul este valabil pentru locul, ora și iGate-urile din probă. APRS-IS nu transmite nivelul semnalului.
 
+## Istoricul propagării
+- Pentru fiecare oră cu recepție directă se păstrează numărul de stații și cea mai îndepărtată (cel mult 2000 de ore, un an). Baloanele și aeronavele nu intră.
+- „Normal”: distanța depășită numai într-o oră din 20, pe o rază de 20 km, în ultimele 30 de zile, fără ultimele 24 de ore. Cere 20 de ore în 5 zile diferite.
+- „Neobișnuit”: cel puțin 1,5 × normalul și cel puțin 30 km peste el. Pragurile sunt alegerea aplicației și trebuie verificate pe date reale.
+- O deschidere se anunță o singură dată la 6 ore, sau din nou dacă apare o legătură cu 25% mai lungă. Implicit, anunțul este fără sunet.
+- Nu dovedește propagare troposferică: altitudinea, antena și pozițiile greșite dau același semn.
+
 ## Probă pe aparate reale
 1. „Stație Radtel” → „Pornește urmărirea” → „Trimite poziția”. Telefonul are internet.
 2. Sub hartă apare „Radio: aștept confirmarea serverului”, apoi iGate-ul sau „neconfirmat de server” după un minut.

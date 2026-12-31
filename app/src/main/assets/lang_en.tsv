@@ -4758,3 +4758,28 @@ Perechi: {}; a ajuns numai prima: {}; numai a doua: {}	Pairs: {}; only the first
 Mai bună în aceste condiții: prima	Better in these conditions: the first
 Mai bună în aceste condiții: a doua	Better in these conditions: the second
 Diferența nu este dovedită. Mai fă perechi.	The difference is not proven. Make more pairs.
+Istoricul propagării	Propagation history
+Legături directe prin radio, fără digipeater la recepție. La emisie, distanța este până la prima stație care te-a auzit.	Direct radio links, without a digipeater when receiving. When transmitting, the distance is to the first station that heard you.
+Pe cine am auzit	Whom I heard
+Cine m-a auzit	Who heard me
+Cea mai mare distanță pe zi	Longest distance per day
+Distanța obișnuită după ora zilei	Usual distance by hour of the day
+Ce este o legătură neobișnuită	What an unusual link is
+Aplicația învață ce distanțe sunt normale pe o rază de 20 km în jurul tău, din ultimele 30 de zile. Are nevoie de cel puțin 20 de ore cu recepție, în 5 zile diferite.	The app learns which distances are normal within 20 km around you, from the last 30 days. It needs at least 20 hours with reception, on 5 different days.
+O legătură este neobișnuită dacă depășește normalul cu cel puțin 50% și 30 km. Este o regulă a aplicației, nu o măsurătoare a propagării.	A link is unusual when it exceeds the normal by at least 50% and 30 km. This is a rule of the app, not a measurement of propagation.
+Poate fi propagare troposferică, dar și un loc mai înalt, o antenă mai bună sau o poziție greșită a celeilalte stații.	It can be tropospheric propagation, but also a higher place, a better antenna or a wrong position of the other station.
+Un loc gol în grafic înseamnă că nu s-a auzit nimic sau că aplicația nu asculta.	An empty place in the chart means that nothing was heard or that the app was not listening.
+Anunțul se alege din Setări → Alerte: „Legătură APRS neobișnuit de lungă”.	The notification is chosen in Settings → Alerts: "Unusually long APRS link".
+Este nevoie de poziția ta	Your position is needed
+Normal aici: până la {} km	Normal here: up to {} km
+Se adună date: {} din {} de ore, {} din {} zile	Collecting data: {} of {} hours, {} of {} days
+Încă nicio legătură directă	No direct link yet
+LEGĂTURI NEOBIȘNUIT DE LUNGI	UNUSUALLY LONG LINKS
+{}: {}, {} km, față de {} km normal	{}: {}, {} km, compared to {} km normally
+Încă niciuna.	None yet.
+nicio recepție	no reception
+Legătură APRS neobișnuit de lungă	Unusually long APRS link
+Directă, prin radio, față de ce este normal în zona ta.	Direct, by radio, compared to what is normal in your area.
+{} te-a auzit de la {} km	{} heard you from {} km
+Ai auzit {} de la {} km	You heard {} from {} km
+Aici este normal până la {} km. Poate fi propagare deosebită sau o poziție greșită.	Up to {} km is normal here. It can be special propagation or a wrong position.

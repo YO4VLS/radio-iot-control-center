@@ -25,6 +25,7 @@ data class AprsBest(val call: String, val km: Double, val at: Long)
 
 /** Confirmed radio reach in both directions, kept for a year. Pure; used on the main thread. */
 class AprsReachLog {
+    val hours = ArrayList<AprsHour>(); val rare = ArrayList<AprsRare>(); private var fresh: AprsRare? = null; private val now = HashSet<String>()
     val shots = ArrayList<AprsShot>(); val heard = LinkedHashMap<String, AprsFar>(); private val places = LinkedHashMap<String, Pair<Double, Double>>()
     /** Adds a sent position, or completes it when more is known about it. [rig] is what was in use when it left. */
     fun put(s: AprsSent, rig: String = ""): Boolean {
@@ -48,25 +49,59 @@ class AprsReachLog {
     /** A packet received by radio at [me]. Counted only when it came straight from its sender. */
     fun heard(p: AprsPacket, me: Pair<Double, Double>?, at: Long): Boolean {
         if (me == null || !own(p) || p.path.any { it.endsWith("*") || it.startsWith("q") }) return false; val q = AprsProtocol.position(p) ?: return false
-        val km = AprsProtocol.distance(me.first, me.second, q.lat, q.lon); if (km > MAX) return false; val old = heard.remove(p.source); val air = q.table == '/' && q.symbol in "O^'Xg"
+        val km = AprsProtocol.distance(me.first, me.second, q.lat, q.lon); if (km > MAX || (heard[p.source]?.last ?: 0) >= at) return false; /* The open page hands over again what the tracker received. */ val old = heard.remove(p.source); val air = q.table == '/' && q.symbol in "O^'Xg"
         val far = if (old != null && old.km >= km) old.copy(count = old.count + 1, last = at) else AprsFar((old?.count ?: 0) + 1, at, km, at, Math.round(AprsGeo.bearing(me.first, me.second, q.lat, q.lon)).toInt() % 360, q.lat, q.lon, air)
-        heard[p.source] = far; while (heard.size > STATIONS) heard.remove(heard.keys.first()); return true
+        heard[p.source] = far; while (heard.size > STATIONS) heard.remove(heard.keys.first()); if (!air) hour(p.source, km, me, at); return true
     }
+    private fun hour(call: String, km: Double, me: Pair<Double, Double>, at: Long) {
+        val h = at / HOUR; val o = hours.lastOrNull()?.takeIf { it.hour == h && near(it.lat, it.lon, me) }; if (o == null) now.clear(); now += call
+        if (o == null) { hours += AprsHour(h, me.first, me.second, 1, call, km); while (hours.size > HOURS) hours.removeAt(0) }
+        else hours[hours.size - 1] = o.copy(stations = maxOf(o.stations, now.size), call = if (km > o.km) call else o.call, km = maxOf(km, o.km))
+        compare(false, call, km, at, me.first, me.second)
+    }
+    private fun near(lat: Double, lon: Double, p: Pair<Double, Double>) = AprsProtocol.distance(lat, lon, p.first, p.second) <= AROUND
+    /** Hours of one direction: stations heard here, or, for [tx], those that heard the own packets. */
+    fun links(tx: Boolean): List<AprsHour> = if (!tx) hours else shots.mapNotNull { s -> reach(s)?.let { h -> h.km?.let { AprsHour(s.at / HOUR, s.lat, s.lon, 1, h.call, it) } } }.groupBy { it.hour }.map { (_, l) -> l.maxByOrNull { it.km }!!.copy(stations = l.map { it.call }.distinct().size) }
+    /** Distance exceeded in only one of twenty hours near this place, in the last month. The last day is left out, so that an opening does not become its own normal. */
+    fun usual(tx: Boolean, at: Long, lat: Double, lon: Double): AprsUsual {
+        val l = links(tx).filter { at - it.hour * HOUR in 24 * HOUR..30 * 24 * HOUR && near(it.lat, it.lon, lat to lon) }; val days = l.map { it.hour / 24 }.distinct().size
+        return AprsUsual(l.size, days, if (l.size < ENOUGH || days < DAYS) null else l.map { it.km }.sorted()[(l.size * 95 + 99) / 100 - 1])
+    }
+    private fun compare(tx: Boolean, call: String, km: Double, at: Long, lat: Double, lon: Double) {
+        val last = rare.lastOrNull { it.tx == tx }; if (last != null && at - last.at < 6 * HOUR && km <= last.km * 1.25) return
+        val u = usual(tx, at, lat, lon).km ?: return; if (km < maxOf(u * 1.5, u + 30)) return
+        fresh = AprsRare(at, tx, call, km, u).also { rare += it }; while (rare.size > 50) rare.removeAt(0)
+    }
+    /** Looks again at the packets of the last two hours: the position of a gateway may come late. */
+    fun reached(now: Long) { shots.filter { now - it.at in 0..2 * HOUR }.mapNotNull { s -> reach(s)?.takeIf { it.km != null }?.let { s to it } }.maxByOrNull { it.second.km!! }?.let { (s, h) -> compare(true, h.call, h.km!!, s.at, s.lat, s.lon) } }
+    /** The unusual link found since the last question. */
+    fun news(): AprsRare? = fresh.also { fresh = null }
+    /** Farthest link of each of the last [days] days, oldest first. */
+    fun byDay(tx: Boolean, at: Long, days: Int, zone: ZoneId): List<AprsDay> { fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val best = links(tx).groupBy { day(it.hour * HOUR) }.mapValues { e -> e.value.maxOf { it.km } }
+        val f = DateTimeFormatter.ofPattern("dd.MM"); return (days - 1 downTo 0).map { val x = day(at).minusDays(it.toLong()); AprsDay(f.format(x), best[x]) } }
+    /** Middle value of the farthest links for each hour of the day, over the last month. */
+    fun byHour(tx: Boolean, at: Long, zone: ZoneId): List<Double?> { val l = links(tx).filter { at - it.hour * HOUR in 0..30 * 24 * HOUR }.groupBy { Instant.ofEpochMilli(it.hour * HOUR).atZone(zone).hour }
+        return (0..23).map { h -> l[h]?.map { it.km }?.sorted()?.let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 } } }
     fun farthest() = heard.entries.filter { !it.value.air }.maxByOrNull { it.value.km }?.toPair()
     /** The position belongs to the sender: objects, items and third-party packets speak about somebody else. */
     private fun own(p: AprsPacket) = p.info.firstOrNull()?.let { it in "!=/@'`" } == true
-    fun prune(now: Long) { shots.removeAll { now - it.at > KEEP }; heard.values.removeAll { now - it.last > KEEP } }
-    fun clear() { shots.clear(); heard.clear(); places.clear() }
+    fun prune(now: Long) { shots.removeAll { now - it.at > KEEP }; heard.values.removeAll { now - it.last > KEEP }; hours.removeAll { now - it.hour * HOUR > KEEP }; rare.removeAll { now - it.at > KEEP } }
+    fun clear() { shots.clear(); heard.clear(); places.clear(); hours.clear(); rare.clear(); fresh = null; now.clear() }
 
     fun write(): String = JSONObject().put("schema", 1)
         .put("sent", JSONArray().also { a -> shots.forEach { a.put(JSONArray().put(it.at).put(it.lat).put(it.lon).put(if (it.watched) 1 else 0).put(it.gate).put(it.first).put(it.digis).put(if (it.hidden) 1 else 0).put(it.rig)) } })
         .put("heard", JSONArray().also { a -> heard.forEach { (c, x) -> a.put(JSONArray().put(c).put(x.count).put(x.last).put(x.km).put(x.at).put(x.azimuth).put(x.lat).put(x.lon).put(if (x.air) 1 else 0)) } })
+        .put("hours", JSONArray().also { a -> hours.forEach { a.put(JSONArray().put(it.hour).put(it.lat).put(it.lon).put(it.stations).put(it.call).put(it.km)) } })
+        .put("rare", JSONArray().also { a -> rare.forEach { a.put(JSONArray().put(it.at).put(if (it.tx) 1 else 0).put(it.call).put(it.km).put(it.usual)) } })
         .put("places", JSONArray().also { a -> places.forEach { (c, x) -> a.put(JSONArray().put(c).put(x.first).put(x.second)) } }).toString()
     fun read(text: String) {
         val o = JSONObject(text); require(o.getInt("schema") == 1) { "Jurnal necunoscut" }; clear()
         fun each(k: String, f: (JSONArray) -> Unit) { val a = o.optJSONArray(k) ?: return; for (i in 0 until a.length()) runCatching { f(a.getJSONArray(i)) } }
         each("sent") { shots += AprsShot(it.getLong(0), it.getDouble(1), it.getDouble(2), it.getInt(3) == 1, it.getString(4), it.getString(5), it.getInt(6), it.getInt(7) == 1, it.optString(8)) }
         each("heard") { heard[it.getString(0)] = AprsFar(it.getInt(1), it.getLong(2), it.getDouble(3), it.getLong(4), it.getInt(5), it.getDouble(6), it.getDouble(7), it.getInt(8) == 1) }
+        each("hours") { hours += AprsHour(it.getLong(0), it.getDouble(1), it.getDouble(2), it.getInt(3), it.getString(4), it.getDouble(5)) }
+        each("rare") { rare += AprsRare(it.getLong(0), it.getInt(1) == 1, it.getString(2), it.getDouble(3), it.getDouble(4)) }
         each("places") { places[it.getString(0)] = it.getDouble(1) to it.getDouble(2) }
     }
     fun state(s: AprsShot) = if (s.confirmed) "ajuns la server" else if (s.first.isNotEmpty()) "repetat, fără confirmare de la server" else if (s.watched) "neconfirmat" else "neverificat"
@@ -76,20 +111,23 @@ class AprsReachLog {
             heard.map { (c, x) -> x.at to listOf("recepționat direct", c, n(x.km, 1), "${x.azimuth}", "", "", "", "0", "de ${x.count} ori", "") }
         return "\uFEFFdata,sens,statia,km,azimut,latitudinea mea,longitudinea mea,igate,digipeatere,stare,antena si puterea\r\n" + rows.sortedBy { it.first }.joinToString("") { (at, r) -> (listOf(f.format(Instant.ofEpochMilli(at))) + r).joinToString(",", postfix = "\r\n") { AprsExport.cell(it) } }
     }
-    companion object { const val SHOTS = 1000; const val STATIONS = 500; const val KEEP = 365 * 86_400_000L; /** Farther than any known direct contact on this band: a wrong position. */ const val MAX = 3000.0 }
+    companion object { const val SHOTS = 1000; const val STATIONS = 500; const val HOURS = 2000; private const val HOUR = 3_600_000L; /** Kilometres around a place that count as the same place. */ const val AROUND = 20.0; const val ENOUGH = 20; const val DAYS = 5; const val KEEP = 365 * 86_400_000L; /** Farther than any known direct contact on this band: a wrong position. */ const val MAX = 3000.0 }
 }
 
 /** The one log of the process, on this phone only, never in backups. It follows the choice to keep the APRS history. */
 object AprsReach {
-    val log = AprsReachLog(); private val io = Executors.newSingleThreadExecutor(); private var file: File? = null; /** What is written next to the positions sent from now on. */ var rig = ""; private set; private var keep = true; private var dirty = false
+    val log = AprsReachLog(); private val io = Executors.newSingleThreadExecutor(); private var file: File? = null; private var app: Context? = null; /** What is written next to the positions sent from now on. */ var rig = ""; private set; private var keep = true; private var dirty = false
     private val main by lazy { Handler(Looper.getMainLooper()) }; private val later = Runnable { flush() }
     fun use(c: Context, label: String) { rig = label; c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).edit().putString("rigNow", label).apply() }
-    fun open(c: Context, on: Boolean) { if (file != null) return; rig = c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getString("rigNow", "").orEmpty(); keep = on; val f = File(c.filesDir, "aprs/reach.json"); file = f; if (!on || !f.exists()) return
+    fun open(c: Context, on: Boolean) { if (file != null) return; app = c.applicationContext; rig = c.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getString("rigNow", "").orEmpty(); keep = on; val f = File(c.filesDir, "aprs/reach.json"); file = f; if (!on || !f.exists()) return
         runCatching { log.read(f.readText()); log.prune(System.currentTimeMillis()) }.onFailure { log.clear(); f.renameTo(File(f.path + ".bad")); AppLog.event(c, "APRS", "Jurnalul recepțiilor este ilizibil, pus deoparte: ${it.message}") } }
-    private fun changed(yes: Boolean) { if (yes && !dirty) { dirty = true; if (file != null && keep) main.postDelayed(later, 20_000) } }
-    fun sent(s: AprsSent) { changed(log.put(s, rig)); val a = s.arrival; (listOfNotNull(a?.gate, s.repeated) + a?.digis.orEmpty()).forEach { c -> AprsStore.book.stations[c]?.let { changed(log.seen(it.packet, it.time)) } } }
+    private fun changed(yes: Boolean) { if (yes && !dirty) { dirty = true; if (file != null && keep) main.postDelayed(later, 60_000) } }
+    fun sent(s: AprsSent) { changed(log.put(s, rig)); val a = s.arrival; (listOfNotNull(a?.gate, s.repeated) + a?.digis.orEmpty()).forEach { c -> AprsStore.book.stations[c]?.let { changed(log.seen(it.packet, it.time)) } }; far(true) }
     /** Every packet of the application passes here; [me] is the own position, for those received by radio. */
-    fun packet(p: AprsPacket, rf: Boolean, me: Pair<Double, Double>?, at: Long, own: String?) { changed(log.seen(p, at)); if (rf && p.source != own) changed(log.heard(p, me, at)) }
+    fun packet(p: AprsPacket, rf: Boolean, me: Pair<Double, Double>?, at: Long, own: String?) { val place = log.seen(p, at); changed(place); if (rf && p.source != own) changed(log.heard(p, me, at)); far(place) }
+    private fun far(tx: Boolean) { if (tx) log.reached(System.currentTimeMillis()); val r = log.news() ?: return; changed(true); val c = app ?: return
+        val title = if (r.tx) "${r.call} te-a auzit de la ${Math.round(r.km)} km" else "Ai auzit ${r.call} de la ${Math.round(r.km)} km"; AppLog.event(c, "APRS", title)
+        AlertCenter.post(c, AlertKind.APRS_FAR, "aprsfar", if (r.tx) 1 else 0, title, "Aici este normal până la ${Math.round(r.usual)} km. Poate fi propagare deosebită sau o poziție greșită.") }
     fun flush() { val f = file ?: return; main.removeCallbacks(later); if (!dirty || !keep) return; dirty = false; log.prune(System.currentTimeMillis()); val text = log.write()
         io.execute { runCatching { f.parentFile?.mkdirs(); val t = File(f.path + ".new"); t.writeText(text); if (!t.renameTo(f)) t.delete() } } }
     fun keep(on: Boolean) { keep = on; if (on) { dirty = true; flush() } else { main.removeCallbacks(later); dirty = false; erase() } }

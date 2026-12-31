@@ -19,6 +19,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - APRS: aplicația arată dacă pachetele tale au ajuns la server. Pentru cele radio spune iGate-ul care le-a preluat, digipeaterele care le-au repetat și câte au ajuns din cele trimise. Folosește o a doua conexiune APRS-IS, numai pentru citire, care se poate opri. Neverificat încă pe o stație reală. [Detalii](docs/APRS-PROOF-076.md)
 - APRS: cu „Internet și radio, împreună”, poziția pleacă întâi prin radio, iar internetul o trimite numai dacă nu a ajuns în 35 de secunde. Înainte, copia de pe internet o putea ascunde pe cea radio.
 - APRS: pagină nouă „Cât de departe ajung”: cine te-a auzit prin radio, la ce distanță, câte poziții au ajuns la server și ce stații ai auzit direct, cu recorduri și export CSV. Se păstrează un an, numai pe telefon.
+- APRS: pagină nouă „Istoricul propagării”: cea mai mare distanță pe zi, distanța obișnuită după oră și legăturile neobișnuit de lungi, cu anunț opțional.
+- APRS: cu urmărirea pornită și pagina APRS deschisă, un pachet auzit direct era numărat de două ori în jurnalul recepțiilor. Stațiile auzite prin SDR intră acum în jurnal și cu pagina închisă.
 - APRS: profiluri de antenă și putere în „Cât de departe ajung”. Fiecare poziție păstrează profilul cu care a fost trimisă, iar două antene se compară numai pe emisii apropiate în timp și loc, cu un prag statistic strict.
 - APRS: un pachet repetat de un digipeater care nu își scrie indicativul apărea ca „auzit direct”. Acum scrie „digipeater necunoscut”.
 - Radio Manager: frecvența scrisă pentru CAT putea fi rotunjită greșit cu 1 Hz și refuzată.
