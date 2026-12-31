@@ -28,14 +28,16 @@ data class SdrConfig(
     /** HackRF input amplifier, only when the owner asked for it. */
     val hackAmp:Boolean=false,
     /** RTL-SDR gain follows the samples instead of the automatic mode of the tuner; only without a fixed [gain]. */
-    val rtlSmart:Boolean=false
+    val rtlSmart:Boolean=false,
+    /** Reads the names of a DAB multiplex centred in the band; used only by [DabRun]. */
+    val dab:Boolean=false
 ):Serializable{
     /** True when [o] needs the same open receiver: only values that can be changed on the way differ. */
-    fun sameStream(o:SdrConfig)=copy(hz=o.hz,center=o.center,mode=o.mode,gain=o.gain,lna=o.lna,vga=o.vga,hackAuto=o.hackAuto,hackAmp=o.hackAmp,rtlSmart=o.rtlSmart,aprs=o.aprs,adsb=o.adsb,ook=o.ook,dtmf=o.dtmf,rds=o.rds,volume=o.volume,squelch=o.squelch,ais=o.ais,live=o.live)==o
+    fun sameStream(o:SdrConfig)=copy(hz=o.hz,center=o.center,mode=o.mode,gain=o.gain,lna=o.lna,vga=o.vga,hackAuto=o.hackAuto,hackAmp=o.hackAmp,rtlSmart=o.rtlSmart,aprs=o.aprs,adsb=o.adsb,ook=o.ook,dtmf=o.dtmf,rds=o.rds,volume=o.volume,squelch=o.squelch,ais=o.ais,live=o.live,dab=o.dab)==o
     /** The gain is set by [RtlGain]. */
     internal val follows get()=rtlSmart&&gain==null&&source=="rtl-native"&&(direct?:0)==0
     /** What the decoders depend on; another value builds them again. */
-    internal val decoders get()=listOf(aprs,adsb,ook,dtmf,rds,ais,live)
+    internal val decoders get()=listOf(aprs,adsb,ook,dtmf,rds,ais,live,dab)
     val title:String get()=when(source){"hack"->"HackRF USB";"rtl"->"SDR Driver";"rtl-native"->"RTL-SDR USB";else->"RTL-TCP"}
 }
 data class SdrSnapshot(
@@ -439,9 +441,10 @@ class SdrPlaybackService:Service(){
                     val twin=if(c.ais&&m==RxMode.NFM)when(hz){161_975_000L->162_025_000L;162_025_000L->161_975_000L;else->null}?.takeIf{abs(it-center)<c.rate*.4} else null
                     val twinOffset=((twin?:0L)-center).toDouble()
                     if(c.adsb)Traffic.book.here=LabPanel.fixed?:Station.locator(this@SdrPlaybackService).takeIf{HamMath.validLocator(it)}?.let(HamMath::center)
-                    iqDecoders.use(if(!c.adsb&&!c.ook&&twin==null)null else{{buildList<(ByteArray)->Unit>{
+                    iqDecoders.use(if(!c.adsb&&!c.ook&&!c.dab&&twin==null)null else{{buildList<(ByteArray)->Unit>{
                         if(twin!=null){val other=AisDecoder({Traffic.book.add(it,twin,System.currentTimeMillis())}){message->System.currentTimeMillis().let{decoded.count("AIS",it);heardTexts.add(aisJournal(message,twin,c.source,it))}}
                             val radio=SdrDemodulator(c.rate,RxMode.NFM,twinOffset,null,other);add{radio.process(it,1f)}}
+                        if(c.dab&&hz==center&&c.rate>=PanoSearch.RATE)add(DabDecoder(c.rate){DabBook.put(hz,it)}::feed)
                         if(c.adsb)add(AdsbDecoder({Traffic.book.add(it,1_090_000_000L,System.currentTimeMillis())},texts("ADS-B","CRC valid"))::feed)
                         if(c.ook){
                             add(OokDecoder(c.rate,.01,texts("OOK").let{say->{code:String->say("telecomandă sau senzor cu protocol necunoscut • $code")}})::feed)

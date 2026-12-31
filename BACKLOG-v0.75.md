@@ -1285,8 +1285,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 ## Cereri din 31 decembrie 2026 (după proba 0.75.0)
 - [x] Buton „Șterge tot jurnalul” la începutul jurnalului.
 - [x] Spectru panoramic prin scanare succesivă, 8–300 MHz, cu preseturi TV și DAB. De probat pe RTL-SDR și HackRF.
-- [ ] **Parțial:** scanner DAB+ DX. Făcute: 38 de blocuri, mediere, nivel maxim, fundal, istoric, notificare. Lipsește identificarea prin decodare (FIC, numele multiplexului).
-- [ ] Decodare audio DAB+ după identificare.
+- [x] Scanner DAB+ DX: 38 de blocuri, mediere, nivel maxim, fundal, istoric, notificare și identificare prin decodarea FIC (codul și numele multiplexului, posturi, tip, debit). De probat pe un multiplex real.
+- [ ] Decodare audio DAB+ după identificare (MSC, dezîntrețesere în timp, Reed-Solomon, HE-AAC prin MediaCodec).
+- [ ] DAB: etichete lungi FIG 2, țara multiplexului și identificarea emițătorului (TII).
 - [ ] Televiziune digitală: DVB-T2 are 8 MHz lățime, deci nu încape în RTL-SDR. De evaluat numai identificarea semnalului și, separat, un receptor USB dedicat DVB-T2.
 - [x] APRS: vechime 3 ore; cod APRS completat singur pentru indicativul propriu; cheia aprs.fi din fișa indicativului.
 - [ ] Caută indicativ: cont QRZ.com cerut o singură dată, păstrat criptat, cu reconectare automată; la fel pentru alte site-uri. De verificat ce date dă QRZ XML fără abonament.

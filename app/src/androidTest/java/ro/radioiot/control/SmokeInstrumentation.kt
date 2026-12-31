@@ -451,7 +451,7 @@ class SmokeInstrumentation : Instrumentation() {
             val small=tall();click("map:size");waitFor("larger map"){tall()>small};click("map:size");waitFor("smaller map"){tall()==small}
             runOnMainSync{Traffic.book.clear(false);TrafficPanel.ships=false};click("nav:Acasă")
             // Panoramic scan without a receiver: the page opens, explains what is missing and shows a simulated DAB history.
-            click("module:Spectru panoramic");click("pano:band:1");click("pano:band:6");click("pano:band:0");click("pano:start")
+            click("module:Spectru panoramic");click("pano:band:1");click("pano:dab:all");waitFor("DAB answer"){(find(viewRoot()){it.tag=="pano:dab:says"} as? TextView)?.text?.isNotBlank()==true};runOnMainSync{check(DabSearch.status==null){"DAB search started without a receiver"}};click("pano:band:6");click("pano:band:0");click("pano:start")
             waitFor("panoramic status"){(find(viewRoot()){it.tag=="pano:status"} as? TextView)?.text?.isNotBlank()==true};runOnMainSync{check(PanoSearch.status==null){"Scan started without a receiver"}};click("nav:Acasă")
             // Receiver: visible fixed controls, channel steps and mode choice, without hardware.
             click("module:SDR")

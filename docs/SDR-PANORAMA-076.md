@@ -17,7 +17,7 @@ Durata reală a unei treceri apare în pagină. Pe telefon nu a fost măsurată 
 Un canal apare dacă are lățimea potrivită, este aproape uniform și nivelul scade pe ambele părți. Este recunoaștere după formă, nu decodare:
 - un semnal foarte puternic poate crea canale false prin suprasarcină;
 - un semnal slab sau cu ecouri puternice poate lipsi;
-- numele multiplexului și posturile cer decodare DAB+, care nu există încă.
+- numele multiplexului și posturile vin din decodarea DAB, descrisă în `docs/DAB-IDENT-076.md`; imaginea singură nu le poate da.
 
 ## Scannerul DAB
 - 38 de blocuri, 5A–13F. Cu „Semnale slabe” se strâng zece imagini pe pas și se face media între treceri.
