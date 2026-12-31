@@ -5,7 +5,7 @@ import android.content.Context
 data class PanoBand(val name: String, val low: Long, val high: Long, val channels: List<WideChannel> = emptyList())
 
 /** Repeats passes over a wide band with the receiver that is already on, also while another page is open or the screen is off. */
-object PanoSearch : BandRun("Scanare oprită.") {
+object PanoSearch : DabRun("Scanare oprită.") {
     val DAB = PanoBand("DAB, 174–240 MHz", 174_000_000, 240_160_000, PanoScan.dab)
     val TV = PanoBand("TV, 470–694 MHz", 469_800_000, 694_200_000, PanoScan.tv)
     const val RATE = 2_000_000
@@ -18,6 +18,8 @@ object PanoSearch : BandRun("Scanare oprită.") {
     var found: List<WideFound> = emptyList(); private set
     var wide: List<WideSignal> = emptyList(); private set
     private var watch: DabWatch? = null
+    /** When each block was last examined, so that a pass is not delayed by the same ones every time. */
+    private val asked = HashMap<String, Long>()
     private fun prefs(c: Context) = c.getSharedPreferences("radio_iot", Context.MODE_PRIVATE)
     fun history(c: Context) = watch ?: DabWatch(prefs(c).getString("dabWatch", "").orEmpty()).also { watch = it }
     fun forget(c: Context) { watch = DabWatch(); prefs(c).edit().remove("dabWatch").apply() }
@@ -25,7 +27,7 @@ object PanoSearch : BandRun("Scanare oprită.") {
 
     fun start(app: Context, b: PanoBand, careful: Boolean) {
         if (refusal() != null) return; val c = app.applicationContext; begin("Scanez ${b.name}…"); val mark = token; val base = before!!; val s = PanoScan(b.low, b.high)
-        band = b; scan = s; passes = 0; parts = 0; seconds = 0; found = emptyList(); wide = emptyList()
+        band = b; scan = s; passes = 0; parts = 0; seconds = 0; found = emptyList(); wide = emptyList(); asked.clear()
         // One DAB block fits in one picture of a small receiver; its own centre gives the best measurement.
         val centers = if (b === DAB && base.rate in 2_350_000..4_000_000) PanoScan.dab.map { it.center } else PanoScan.plan(b.low, b.high, base.rate)
         // A gain that follows the signal would make steps in the picture, so it stays fixed during the scan.
@@ -36,8 +38,16 @@ object PanoSearch : BandRun("Scanare oprită.") {
             if (n == centers.size) {
                 if (s.missed == centers.size) { end("Nu a venit nicio imagine de la receptor."); return }
                 passes++; seconds = (now() - began) / 1000; began = now(); found = s.channels(b.channels); wide = if (b.channels.isEmpty()) s.wide() else emptyList()
-                if (b === DAB) { val h = history(c); val fresh = h.pass(found, System.currentTimeMillis()); prefs(c).edit().putString("dabWatch", h.format()).apply(); fresh.forEach { tell(c, it) } }
-                s.pass(careful); step(0); return
+                fun again() { s.pass(careful); began = now(); step(0) }
+                if (b !== DAB) { again(); return }
+                val h = history(c); val fresh = h.pass(found, System.currentTimeMillis()); prefs(c).edit().putString("dabWatch", h.format()).apply()
+                val check = found.map { it.channel }.filter { x -> asked[x.name].let { it == null || now() - it > 600_000 } }
+                fun name(k: Int) {
+                    if (k == check.size) { fresh.forEach { tell(c, it) }; again(); return }
+                    if (!mine()) return; val ch = check[k]; asked[ch.name] = now(); status = "Citesc numele multiplexului pe blocul ${ch.name}…"
+                    identify(fixed, ch, mark, 12_000) { x -> x?.ensemble?.let { keep(c, ch, it) }; name(k + 1) }
+                }
+                name(0); return
             }
             if (parts > 0 && !mine()) return
             status = "Scanez ${b.name}: partea ${n + 1} din ${centers.size}" + if (passes > 0) ", trecerea ${passes + 1}" else ""; val at = centers[n]
@@ -47,5 +57,7 @@ object PanoSearch : BandRun("Scanare oprită.") {
         step(0)
     }
     private fun tell(c: Context, f: WideFound) { val at = PanoScan.mhz(f.channel.center); AppLog.note("DAB", "semnal nou în blocul ${f.channel.name}, ${f.db.toInt()} dB")
-        AlertCenter.post(c, AlertKind.DAB, "dab", f.channel.name.hashCode() and 0xffff, "Posibil multiplex DAB pe ${f.channel.name}", "$at MHz, cu ${f.db.toInt()} dB peste marginea canalului. Recunoscut după formă, nedecodat.") }
+        val known = DabSearch.saved(c).firstOrNull { it.block == f.channel.name && System.currentTimeMillis() - it.last < 900_000 }?.ensemble
+        AlertCenter.post(c, AlertKind.DAB, "dab", f.channel.name.hashCode() and 0xffff, if (known != null) "Multiplex DAB pe ${f.channel.name}: ${known.name.ifEmpty { known.code }}" else "Posibil multiplex DAB pe ${f.channel.name}",
+            if (known != null) "$at MHz • ${DabBook.count(known.services.size)}" else "$at MHz, cu ${f.db.toInt()} dB peste marginea canalului. Recunoscut după formă, nedecodat.") }
 }

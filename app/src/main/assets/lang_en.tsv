@@ -5102,7 +5102,7 @@ Nicio emisie mai lată de 300 kHz peste zgomot.	No emission wider than 300 kHz a
 {} MHz lățime	{} MHz wide
 {} dB peste zgomot	{} dB above the noise
 Niciun canal cu formă de semnal digital.	No channel shaped like a digital signal.
-Recunoscute după lățime și margini, nu decodate. Un semnal foarte puternic din apropiere poate crea canale false.	Recognised by width and edges, not decoded. A very strong nearby signal can create false channels.
+Recunoscute după lățime și margini. Un semnal foarte puternic din apropiere poate crea canale false.	Recognised by width and edges. A very strong nearby signal can create false channels.
 DAB, auzite până acum	DAB, heard so far
 cel mai bun +{} dB	best +{} dB
 prima dată {}	first {}
@@ -5118,3 +5118,29 @@ Posibil multiplex DAB pe {}	Possible DAB multiplex on {}
 {} MHz, cu {} dB peste marginea canalului. Recunoscut după formă, nedecodat.	{} MHz, {} dB above the channel edge. Recognised by its shape, not decoded.
 Scanare oprită. Ai schimbat frecvența sau reglajele.	Scan stopped. You changed the frequency or the settings.
 Căutare oprită. Ai schimbat frecvența sau reglajele.	Search stopped. You changed the frequency or the settings.
+DAB: multiplexuri și posturi	DAB: multiplexes and stations
+Caută multiplexuri în toată banda	Search the whole band for multiplexes
+Citește posturile de pe {}	Read the stations on {}
+Citește numele multiplexului și lista posturilor. Sunetul DAB nu se aude încă.	Reads the name of the multiplex and the list of stations. DAB sound is not available yet.
+Lista posturilor nu a putut fi citită.	The list of stations could not be read.
+Șterge lista multiplexurilor	Clear the list of multiplexes
+Semnal DAB găsit	DAB signal found
+date corecte {}%	correct data {}%
+cod {}	code {}
+auzit {}	heard {}
+1 post	1 station
+{} posturi	{} stations
+{} de posturi	{} stations
+Căutare DAB oprită.	DAB search stopped.
+Pentru DAB alege cel puțin 2,4 MHz la Receptor → Reglaje fine.	For DAB choose at least 2.4 MHz under Receiver → Fine settings.
+Ascult blocul {}…	Listening to block {}…
+Caut multiplexuri DAB…	Searching for DAB multiplexes…
+Caut DAB: blocul {}, {} din {}	Searching DAB: block {}, {} of {}
+Caut DAB: blocul {}, {} din {}, găsite {}	Searching DAB: block {}, {} of {}, found {}
+Citesc numele multiplexului pe blocul {}…	Reading the name of the multiplex on block {}…
+Multiplex identificat: blocul {}.	Multiplex identified: block {}.
+Multiplexuri identificate: {}.	Multiplexes identified: {}.
+Am găsit semnal DAB, dar prea slab ca să citesc numele.	DAB signal found, but too weak to read the name.
+Niciun semnal DAB pe blocul {}.	No DAB signal on block {}.
+Niciun multiplex DAB în cele {} de blocuri.	No DAB multiplex in the {} blocks.
+Multiplex DAB pe {}: {}	DAB multiplex on {}: {}
