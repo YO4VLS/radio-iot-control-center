@@ -10,7 +10,7 @@ object SdrBands {
         SdrBand(name, Math.round(low * 1e6), Math.round(high * 1e6), mode, step, Math.round(start * 1e6))
     /** Ordered by frequency, without overlaps; the narrow entries describe the SSB parts of the VHF and UHF bands. */
     val all = listOf(
-        b("Unde medii", .5265, 1.6065, RxMode.AM, 1_000, .855),
+        b("Unde medii", .5265, 1.6065, RxMode.AM, 9_000, .855),
         b("160 m", 1.81, 2.0, RxMode.LSB, 100, 1.85),
         b("80 m", 3.5, 3.8, RxMode.LSB, 100, 3.7),
         b("60 m", 5.3515, 5.3665, RxMode.USB, 100, 5.354),

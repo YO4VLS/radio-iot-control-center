@@ -6,7 +6,7 @@ import java.util.Locale
 object SdrTuning {
     const val MIN_HZ = 1_000L
     const val MAX_HZ = 6_000_000_000L
-    val steps = listOf(100, 1_000, 5_000, 6_250, 10_000, 12_500, 25_000, 100_000, 1_000_000)
+    val steps = listOf(10, 100, 500, 1_000, 5_000, 6_250, 9_000, 10_000, 12_500, 25_000, 50_000, 100_000, 1_000_000)
 
     /** 439075000 -> "439.075 000": MHz, kHz and Hz groups. */
     fun display(hz: Long) = String.format(Locale.ROOT, "%d.%03d %03d", hz / 1_000_000, hz / 1000 % 1000, hz % 1000)
@@ -36,6 +36,11 @@ object SdrTuning {
         step < 1000 -> "$step Hz"
         else -> (step / 1000.0).toString().replace('.', ',') + " kHz"
     }
+    /** A step chosen by hand is kept for one band, or for one mode outside the known bands and in a mode that the band does not use. */
+    fun stepKey(hz: Long, mode: RxMode) = SdrBands.at(hz)?.takeIf { it.mode == mode }?.name ?: "mod ${mode.name}"
+    fun autoStep(hz: Long, mode: RxMode) = SdrBands.at(hz)?.takeIf { it.mode == mode }?.step ?: defaultStep(mode)
+    /** [saved] answers with the step chosen for a key, or 0. */
+    fun step(hz: Long, mode: RxMode, saved: (String) -> Int) = saved(stepKey(hz, mode)).takeIf { it in steps } ?: autoStep(hz, mode)
     /** Channel step normally used with a mode. */
     fun defaultStep(mode: RxMode) = when (mode) { RxMode.WFM -> 100_000; RxMode.USB, RxMode.LSB -> 100; RxMode.AM -> 5_000; RxMode.SPECTRUM -> 100_000; else -> 12_500 }
 }

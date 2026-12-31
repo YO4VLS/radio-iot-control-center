@@ -23,7 +23,7 @@ object SdrAprsScreensV24Test {
         check(SdrTuning.move(439075000, 12500, true) == 439087500L && SdrTuning.move(439075000, 12500, false) == 439062500L)
         check(SdrTuning.move(439076000, 12500, true) == 439087500L && SdrTuning.move(439076000, 12500, false) == 439075000L)
         check(SdrTuning.move(1000, 100000, false) == SdrTuning.MIN_HZ && SdrTuning.move(SdrTuning.MAX_HZ, 100, true) == SdrTuning.MAX_HZ)
-        check(SdrTuning.steps.map(SdrTuning::stepLabel) == listOf("100 Hz", "1 kHz", "5 kHz", "6,25 kHz", "10 kHz", "12,5 kHz", "25 kHz", "100 kHz", "1 MHz"))
+        check(SdrTuning.steps.map(SdrTuning::stepLabel) == listOf("10 Hz", "100 Hz", "500 Hz", "1 kHz", "5 kHz", "6,25 kHz", "9 kHz", "10 kHz", "12,5 kHz", "25 kHz", "50 kHz", "100 kHz", "1 MHz"))
         check(RxMode.values().all { SdrTuning.defaultStep(it) in SdrTuning.steps })
     }
 

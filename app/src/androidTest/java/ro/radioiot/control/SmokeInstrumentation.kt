@@ -435,6 +435,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("module:SDR")
             runOnMainSync{
                 fun shown()=(find(viewRoot()){it.tag=="sdr:frequency"} as ViewGroup).let{(it.getChildAt(0) as TextView).text.toString()}
+                check((find(viewRoot()){it.tag=="sdr:step"} as TextView).text.startsWith("Pas")){"SDR step button"}
                 val before=shown();find(viewRoot()){it.tag=="sdr:up"}!!.performClick();check(shown()!=before){"SDR step did not change $before"}
                 find(viewRoot()){it.tag=="sdr:down"}!!.performClick()
                 check((find(viewRoot()){it.tag=="sdr:tone"} as android.widget.Spinner).count==TxSignals.ctcss.size+1){"CTCSS filter list"}

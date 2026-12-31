@@ -79,6 +79,7 @@ class TrDialog(c: Context) : android.app.AlertDialog.Builder(c) {
     override fun setItems(l: Array<out CharSequence>?, f: android.content.DialogInterface.OnClickListener?) = super.setItems(all(l), f)!!
     override fun setSingleChoiceItems(l: Array<out CharSequence>?, n: Int, f: android.content.DialogInterface.OnClickListener?) = super.setSingleChoiceItems(all(l), n, f)!!
     override fun setMultiChoiceItems(l: Array<out CharSequence>?, on: BooleanArray?, f: android.content.DialogInterface.OnMultiChoiceClickListener?) = super.setMultiChoiceItems(all(l), on, f)!!
+    override fun create(): android.app.AlertDialog = super.create().also { d -> d.window?.decorView?.let(TypeRule::watch) }
     override fun setView(v: View?): android.app.AlertDialog.Builder { v?.let(Tr::dress); return super.setView(v)!! }
 }
 /** Text drawn on graphs. */

@@ -39,7 +39,7 @@ object Contrast {
 /** Accessibility, side of the menu and power use. [changed] redraws the page. */
 class ComfortPanel(private val a: Activity, private val root: LinearLayout, private val changed: () -> Unit) {
     private val ui = PanelUi(a); private val prefs = a.getSharedPreferences(AppTheme.PREFS, Context.MODE_PRIVATE)
-    private fun flag(p: LinearLayout, key: String, title: String, detail: String) { ui.put(p, TrCheck(a).apply { text = title; tag = "comfort:$key"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = prefs.getBoolean(key, false)
+    private fun flag(p: LinearLayout, key: String, title: String, detail: String, start: Boolean = false) { ui.put(p, TrCheck(a).apply { text = title; tag = "comfort:$key"; minHeight = ui.dp(48); setTextColor(ui.fg); isChecked = prefs.getBoolean(key, start)
         setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean(key, v).apply(); changed() } }, 0); ui.put(p, ui.text(detail, 13f), 8) }
     fun access() {
         val c = ui.card(root, "Văz")
@@ -51,6 +51,8 @@ class ComfortPanel(private val a: Activity, private val root: LinearLayout, priv
         flag(h, "menuRight", "Meniul lateral în dreapta", "Pe monitor, DeX și tabletă.")
         ui.put(h, ui.text("Click dreapta pe un modul din meniul lateral îl mută sau schimbă partea meniului. Pe ecran tactil, ține apăsat. Click dreapta în pagină deschide comenzile generale.\n\nCu tastatura: Tab trece prin butoane, Enter apasă, iar Ctrl+F caută orice modul.", 13f), 4)
         ui.put(h, ui.button("Ordinea inițială a meniului", ButtonKind.NORMAL) { MenuOrder.write(a, "menuOrder", emptyList()); MenuOrder.write(a, "menuGroups", emptyList()); changed() }.apply { tag = "comfort:reset" }, 4)
+        val k = ui.card(root, "Tastatură")
+        flag(k, TypeRule.PREF, "Ascunde tastatura de pe ecran când este conectată una fizică", "Dacă nu mai poți scrie, debifează: unele huburi și mouse-uri se prezintă greșit ca tastaturi. Pe ecranul telefonului, cu DeX pornit, tastatura de pe ecran rămâne.", true)
         val t = ui.card(root, "Ecran citit cu voce, comandă prin voce sau comutator"); ui.put(t, ui.text("TalkBack, Voice Access și Switch Access se pornesc din Android. Hărțile, spectrul și cascada sunt desene: valorile importante apar și ca text lângă ele.", 13f), 4)
         ui.put(t, ui.button("Deschide accesibilitatea din Android", ButtonKind.NORMAL) { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }.apply { tag = "comfort:android" }, 4)
     }

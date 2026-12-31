@@ -4783,3 +4783,13 @@ Directă, prin radio, față de ce este normal în zona ta.	Direct, by radio, co
 {} te-a auzit de la {} km	{} heard you from {} km
 Ai auzit {} de la {} km	You heard {} from {} km
 Aici este normal până la {} km. Poate fi propagare deosebită sau o poziție greșită.	Up to {} km is normal here. It can be special propagation or a wrong position.
+Automat: {} kHz	Automatic: {} kHz
+Automat: {} Hz	Automatic: {} Hz
+Pas {} kHz	Step {} kHz
+Pas {} Hz	Step {} Hz
+Pas {} MHz	Step {} MHz
+ales	chosen
+automat	automatic
+Tastatură	Keyboard
+Ascunde tastatura de pe ecran când este conectată una fizică	Hide the on-screen keyboard when a physical one is connected
+Dacă nu mai poți scrie, debifează: unele huburi și mouse-uri se prezintă greșit ca tastaturi. Pe ecranul telefonului, cu DeX pornit, tastatura de pe ecran rămâne.	If you can no longer type, clear this box: some hubs and mice wrongly present themselves as keyboards. On the phone screen, while DeX is running, the on-screen keyboard stays.
