@@ -45,6 +45,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - APRS: vechime de 3 ore la filtre. Codul APRS se completează singur pentru indicativul tău salvat, dacă păstrarea lui este pornită; se salvează numai după ce îl confirmi. Cheia aprs.fi se poate pune direct din fișa indicativului.
 - Hărți: butonul de mărire ține minte singur starea și arată sensul următor. Defectul semnalat pe DeX nu a fost reprodus; dimensiunile se notează acum în jurnal.
 - Spectru panoramic: identificarea multiplexurilor DAB. Aplicația citește codul și numele multiplexului, posturile, tipul (DAB sau DAB+) și debitul, pe un bloc ales sau pe toate cele 38, și le păstrează. Scannerul DAB citește singur numele blocurilor găsite. Fără sunet deocamdată. Verificat numai cu semnal simulat.
+- SDR: „Ce semnal este?” măsoară semnalul acordat (lățime, modulație, ritm, deviație, salve) și propune ce ar putea fi, cu decodorul potrivit din aplicație. Nu decodează conținutul. Verificat numai cu semnale simulate.
 
 ## [0.75.0] — build 81
 - Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.

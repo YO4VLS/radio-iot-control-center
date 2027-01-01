@@ -67,6 +67,8 @@ object SdrPlayback {
     /** Satellite whose Doppler shift is applied inside the receiver; stays active when its screen is closed. */
     @Volatile var track:SatTrack?=null
     @Volatile var meter:FrequencyMeter?=null
+    /** The analysis of one signal, while it runs. */
+    @Volatile var probe:SignalProbe?=null
     @Volatile var volume=.45f
     @Volatile var squelch=-100f
     /** In NFM only a transmission with this CTCSS tone is heard; null lets everything through. */
@@ -472,13 +474,13 @@ class SdrPlaybackService:Service(){
                             if(other){live?.close();live=null};if(live==null)live=newLive()
                             rds=if(config.rds&&mode==RxMode.WFM)RdsDecoder{rdsText=it}else null;rdsText=""
                             ais=newAis();filter=chosen();wide=SdrPlayback.stereo;demod=newDemod();ctcss=newCtcss();newDecoders()
-                            live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity();SstvAuto.cut()
+                            live?.dial=tuned;live?.reset();nextShift=0L;SdrPlayback.meter?.reset();SdrPlayback.probe?.reset();SdrPlayback.capture?.stop();RadioAudioTap.discontinuity();SstvAuto.cut()
                         }
                         lastSeq=block.seq
                         val asks=chosen()
                         if(wide!=SdrPlayback.stereo&&mode==RxMode.WFM||asks!=filter&&(asks==null||filter==null)){filter=asks;wide=SdrPlayback.stereo;demod=newDemod();demod?.shift(shift)}
                         else if(asks!=filter&&asks!=null){filter=asks;demod?.width(asks)}
-                        SdrPlayback.capture?.iq(bytes);SdrPlayback.meter?.feed(bytes);guard.feed(bytes,config.rate)
+                        SdrPlayback.capture?.iq(bytes);SdrPlayback.meter?.feed(bytes);SdrPlayback.probe?.feed(bytes);guard.feed(bytes,config.rate)
                         if(!warned&&guard.overSeconds>=5){warned=true;AppLog.problem("SDR","suprasarcină RF: convertorul receptorului este plin")}
                         if(System.nanoTime()>=nextShift){nextShift=System.nanoTime()+100_000_000L;shift=SdrPlayback.track?.receive(System.currentTimeMillis(),tuned)?:0.0;demod?.shift(shift)}
                         if(demod!=null){

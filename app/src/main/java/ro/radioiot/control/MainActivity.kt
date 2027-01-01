@@ -1588,6 +1588,7 @@ class MainActivity : Activity() {
         got.addView(object:ScrollView(this){override fun onInterceptTouchEvent(e:android.view.MotionEvent):Boolean{if(e.actionMasked==android.view.MotionEvent.ACTION_DOWN&&(canScrollVertically(1)||canScrollVertically(-1)))parent.requestDisallowInterceptTouchEvent(true);return super.onInterceptTouchEvent(e)}}.apply{tag="sdr:results:box";addView(heardBox)},LinearLayout.LayoutParams(-1,dp(170)).apply{bottomMargin=dp(6)})
         ui.rows(got,listOf(ui.chip("Avioane\npe hartă"){TrafficPanel.ships=false;navigate("Nave și avioane")}.apply{tag="sdr:map:planes"},ui.chip("Nave\npe hartă"){TrafficPanel.ships=true;navigate("Nave și avioane")}.apply{tag="sdr:map:ships"},ui.chip("APRS\npe hartă"){navigate("APRS")}.apply{tag="sdr:map:aprs"}),3,2)
         ui.rows(got,listOf(ui.chip("Copiază tot"){val t=SdrPlayback.snapshot.journal.trim();if(t.isEmpty())Notice.makeText(this,"Încă nu este nimic de copiat.",Notice.LENGTH_SHORT).show() else{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Decodoare",t));Notice.makeText(this,"Copiat.",Notice.LENGTH_SHORT).show()}}.apply{tag="sdr:results:copy"},ui.chip("Golește lista"){SdrPlayback.clearJournal();heardSince=System.currentTimeMillis();sayTraffic();decoderLog?.text=NOTHING_YET}.apply{tag="sdr:results:clear"}),2,0)
+        probeCard(tabs[2])
         val dec=card(tabs[2],"Ce vrei să primești?")
         fun preset(hz:Long,mode:RxMode,rate:Int?=null,set:()->Unit){decodeAprs=false;decodeAdsb=false;decodeOok=false;decodeAis=false;liveMode=LiveMode.OFF;set();listen(hz,mode,rate)}
         ui.rows(dec,listOf(
@@ -1768,6 +1769,43 @@ class MainActivity : Activity() {
     private fun listenOn(hz:Long,mode:RxMode){
         if(hz !in 1_000_000L..6_000_000_000L){Notice.makeText(this,"Frecvență în afara receptorului. Pentru 10 GHz folosește un LNB.",Notice.LENGTH_LONG).show();return}
         navigate("SDR");liveMode=LiveMode.OFF;decodeOok=false;decodeAdsb=false;listen(hz,mode)
+    }
+    /** Measures the signal on the tuned frequency and says what it could be. */
+    private fun probeCard(tab:LinearLayout){
+        val c=card(tab,"Ce semnal este?");val says=text("Măsoară circa trei secunde semnalul pe care ești acordat: lățime, modulație, ritm. Nu decodează conținutul.",14f).apply{tag="sdr:probe:says";setTextIsSelectable(true)};val found=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        lateinit var go:Button;var mine:SignalProbe?=null
+        fun finish(){mine?.close();if(SdrPlayback.probe===mine)SdrPlayback.probe=null;mine=null;go.text="Analizează semnalul"}
+        fun use(r:SignalReport,g:SignalGuess){
+            if(g.live!=null){livePreset(r.center,g.live);return}
+            if(g.extra=="dab"){navigate("Spectru panoramic");return}
+            decodeAprs=g.extra=="aprs";decodeAis=g.extra=="ais";decodeOok=g.extra=="ook";decodeAdsb=g.extra=="adsb";liveMode=LiveMode.OFF
+            // Single sideband starts at the edge of the signal, not in its middle.
+            val hz=when(g.mode){RxMode.USB->if(r.kind==SignalKind.CARRIER)r.center-700 else r.center-r.width/2-300;RxMode.LSB->r.center+r.width/2+300;else->r.center}
+            listen(hz,g.mode!!,if(g.extra=="ook"||g.extra=="adsb")3 else null)
+        }
+        fun show(r:SignalReport){
+            says.text=SignalCatalog.lines(r).joinToString("\n");found.removeAllViews();val l=SignalCatalog.guesses(r)
+            l.forEachIndexed{i,g->put(found,text("${g.name} • ${SignalCatalog.sure(g.sure)}",15f).apply{typeface=android.graphics.Typeface.DEFAULT_BOLD;tag="sdr:probe:guess:$i"},0);put(found,text(g.why,13f,muted),2)
+                if(g.live!=null||g.mode!=null||g.extra=="dab")put(found,ui.button(if(g.extra=="dab")"Deschide scannerul DAB" else if(g.live!=null||g.extra.isNotEmpty())"Pornește decodorul" else "Ascultă în ${SdrBands.modeName(g.mode!!)}",ButtonKind.NORMAL){use(r,g)}.apply{tag="sdr:probe:use:$i"},6)}
+            if(l.isEmpty()&&r.kind!=SignalKind.NONE)put(found,text("Nu seamănă cu nimic din listă. Măsurătorile de mai sus rămân valabile.",13f,muted),4)
+            AppLog.note("SDR","analiză semnal ${PanoScan.mhz(r.center,4)} MHz: ${r.kind.name}, ${r.width} Hz, ${r.symbols} simb/s, ${r.snr.toInt()} dB"+(l.firstOrNull()?.let{" • ${it.name} (${SignalCatalog.sure(it.sure)})"}?:""))
+        }
+        fun look(until:Long){
+            val p=mine?:return;if(!go.isAttachedToWindow){finish();return}
+            val r=p.report
+            if(r!=null){finish();show(r);return}
+            val bad=p.error?:if(!SdrPlayback.snapshot.active)"Receptorul s-a oprit." else if(System.currentTimeMillis()>until)"Măsurarea nu s-a terminat. Telefonul nu ține pasul cu banda aleasă sau ai schimbat frecvența." else null
+            if(bad!=null){finish();says.text=bad;return}
+            says.text="Măsor… ${p.progress}%";go.postDelayed({look(until)},150)
+        }
+        go=ui.button("Analizează semnalul",ButtonKind.PRIMARY){
+            if(mine!=null){finish();says.text="Analiză oprită."}
+            else{val s=SdrPlayback.snapshot;val f=s.config
+                if(!s.active||f==null)says.text="Pornește întâi recepția și acordează receptorul pe semnal."
+                else if(SdrPlayback.searching)says.text="Oprește întâi căutarea sau scanarea."
+                else{found.removeAllViews();val p=SignalProbe(f.rate,f.center,SdrPlayback.tuned);mine=p;SdrPlayback.probe=p;go.text="■ Oprește analiza";look(System.currentTimeMillis()+15_000)}}
+        }.apply{tag="sdr:probe"}
+        put(c,says,4);put(c,go,4);put(c,found,0)
     }
     /** The receiver page with a live decoder already chosen. */
     private fun decodeOn(hz:Long,live:LiveMode){prefs.edit().putInt("sdrPage",2).apply();navigate("SDR");livePreset(hz,live)}
