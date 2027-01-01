@@ -1293,7 +1293,7 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] DAB: etichete lungi FIG 2, țara multiplexului și identificarea emițătorului (TII).
 - [ ] Televiziune digitală: DVB-T2 are 8 MHz lățime, deci nu încape în RTL-SDR. De evaluat numai identificarea semnalului și, separat, un receptor USB dedicat DVB-T2.
 - [x] APRS: vechime 3 ore; cod APRS completat singur pentru indicativul propriu; cheia aprs.fi din fișa indicativului.
-- [ ] Caută indicativ: cont QRZ.com cerut o singură dată, păstrat criptat, cu reconectare automată; la fel pentru alte site-uri. De verificat ce date dă QRZ XML fără abonament.
+- [x] Caută indicativ: cont QRZ.com cerut o singură dată, păstrat criptat, cu reconectare automată. HamQTH și aprs.fi folosesc cheile puse o singură dată. De probat cu un cont real; fără abonament XML, QRZ dă date reduse.
 - [ ] **Parțial:** butonul hartă mai mare / mai mică din Nave și avioane. Logica este refăcută, defectul nu a fost reprodus; de confirmat pe DeX.
 - [x] SDR: golirea listei primite, fereastră cu înălțime fixă.
 - [x] SDR: memorii și salvare rapidă deasupra graficului; atingerea numelui memoriei pe grafic.

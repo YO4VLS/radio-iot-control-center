@@ -51,7 +51,7 @@ object CallNet {
         return o.optJSONArray("entries").each { val y = it.number("lat"); val x = it.number("lng"); if (y == null || x == null || y !in -90.0..90.0 || x !in -180.0..180.0) null else Place(it.words("name"), y, x, it.words("lasttime").toLong() * 1000, it.number("speed"), it.number("altitude"), it.words("comment"), it.words("symbol"), it.words("path")) } }
     fun line(h: Heard, zone: TimeZone, now: Long): String { val f = SimpleDateFormat(if (now - h.at < 20 * 3_600_000L) "HH:mm" else "dd.MM HH:mm", Locale.ROOT).apply { timeZone = zone }; val hz = (h.khz * 1000).toLong(); val band = HamBands.of(hz)?.name
         return "${f.format(Date(h.at))} • ${HamBands.mhz(hz).replace('.', ',')} MHz" + (if (band == null) "" else " ($band)") + " • ${if (h.skimmer) "auzit automat de" else "raportat de"} ${h.by}" + if (h.note.isBlank()) "" else " • ${h.note.take(70)}" }
-    fun why(e: Throwable) = when { e is Refused && e.code == 401 -> "Cheia nu este acceptată. Verifică în contul tău dacă este bună."; e is Refused && e.code == 404 -> "Indicativul nu are fișă acolo."; e is Refused && e.code == 429 -> "Prea multe cereri. Încearcă mai târziu."; e is Refused -> "Serviciul a refuzat cererea (${e.code})."; else -> "Serviciul nu răspunde acum." }
+    fun why(e: Throwable) = when { e is Qrz.Trouble -> e.message.orEmpty(); e is Refused && e.code == 401 -> "Cheia nu este acceptată. Verifică în contul tău dacă este bună."; e is Refused && e.code == 404 -> "Indicativul nu are fișă acolo."; e is Refused && e.code == 429 -> "Prea multe cereri. Încearcă mai târziu."; e is Refused -> "Serviciul a refuzat cererea (${e.code})."; else -> "Serviciul nu răspunde acum." }
 }
 
 /** Keys the owner has from free accounts. Encrypted on this phone, never in logs or backups. */
@@ -72,18 +72,22 @@ class CallPage(private val a: Activity, private val root: LinearLayout, private 
         val c = ui.card(root, "Indicativul"); val f = EditText(a).apply { hint = "De exemplu YO4VLS sau YO4VLS-9"; setSingleLine(true); setTextColor(ui.fg); setHintTextColor(ui.muted); tag = "call:field"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         fun go(s: String) { val call = AprsProtocol.normalize(s); if (AprsProtocol.validCall(call)) { note(a, call); recents() }; find(call) }
         f.setOnEditorActionListener { _, _, _ -> go(f.text.toString()); true }; ui.put(c, f, 6); ui.put(c, ui.button("Caută", ButtonKind.PRIMARY) { go(f.text.toString()) }.apply { tag = "call:go" }, 6)
-        ui.put(c, ui.text("La căutare, indicativul se trimite la HamQTH, wspr.live și, dacă ai pus cheia, la aprs.fi.", 13f), 4); last = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, last, 0); tap = ::go; recents(); keys()
+        ui.put(c, ui.text("La căutare, indicativul se trimite la HamQTH, wspr.live și, dacă ai pus cheia sau contul, la aprs.fi și QRZ.com.", 13f), 4); last = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, last, 0); tap = ::go; recents(); keys()
     }
     private var tap: (String) -> Unit = {}
     private fun recents() { last.removeAllViews(); val l = recent(a); if (l.isEmpty()) return; ui.put(last, ui.text("Ultimele căutări", 13f), 2); ui.rows(last, l.map { ui.chip(it) { tap(it) }.apply { tag = "call:recent:$it" } }, 3, 4)
         ui.put(last, ui.button("Șterge căutările", ButtonKind.NORMAL) { prefs.edit().remove("recent").apply(); recents() }.apply { tag = "call:forget" }, 0) }
-    private fun keys() { val k = CallKeys(a); val c = ui.foldCard(root, "Mai multe date, cu conturile tale gratuite", "call-keys", "Fără cheie primești spoturile din DX cluster și RBN. Cheile rămân criptate în telefon și nu intră în copii.")
+    private fun keys() { val k = CallKeys(a); val c = ui.foldCard(root, "Mai multe date, cu conturile tale", "call-keys", "Fără cheie primești spoturile din DX cluster și RBN. Cheile rămân criptate în telefon și nu intră în copii.")
         fun one(id: String, name: String, gives: String, how: String, url: String, has: Boolean) { ui.put(c, ui.text(name + if (has) " • cheie pusă ✓" else "", 16f, true), 0); ui.put(c, ui.text("$gives\n$how", 13f), 4)
             val f = EditText(a).apply { hint = if (has) "Lasă gol și salvează ca să ștergi cheia" else "Lipește cheia aici"; setSingleLine(true); setTextColor(ui.fg); setHintTextColor(ui.muted); tag = "call:key:$id"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }; ui.put(c, f, 4)
             ui.rows(c, listOf(ui.button("Salvează cheia", ButtonKind.NORMAL) { val s = f.text.toString().trim(); if (!CallKeys.valid(id, s)) toast("Cheia nu are forma așteptată") else if (!k.keep(id, s)) toast("Cheia nu a putut fi păstrată criptat") else { toast(if (s.isEmpty()) "Cheie ștearsă" else "Cheie păstrată criptat"); root.removeAllViews(); render() } }.apply { tag = "call:save:$id" }, ui.button("Deschide contul", ButtonKind.NORMAL) { web(a, url) }), 2, 10) }
         one("hamqth", "HamQTH", "Dă numele, orașul, locatorul, cum confirmă QSL și ultimele legături din jurnalele încărcate acolo.", "În contul tău HamQTH: Modify profile → Account & privacy → Apps and API keys.", "https://www.hamqth.com/", k.hamqth != null)
         one("aprsfi", "aprs.fi", "Dă ultima poziție APRS din toată lumea. Traseul vechi se vede numai pe site.", "În contul tău aprs.fi: My account → API key.", "https://aprs.fi/account/", k.aprsfi != null)
-        ui.put(c, ui.text("QRZ.com dă datele complete unui program numai cu abonament plătit, de aceea se deschide în browser.", 13f), 4) }
+        val q = QrzAccount(a); val on = q.kept; val name = if (on) q.user else ""
+        ui.put(c, ui.text("QRZ.com" + if (!on) "" else if (q.refused) " • cont refuzat" else " • cont pus ✓", 16f, true).apply { tag = "call:qrz:state" }, 0)
+        ui.put(c, ui.text("Dă numele, localitatea și locatorul. Te conectezi o singură dată; aplicația se reconectează singură." + (if (!on) "" else "\nCont: $name • " + if (Qrz.free(q.until)) "fără abonament XML, deci cu date reduse" else "abonament XML până la ${q.until}"), 13f), 4)
+        val b = arrayListOf(ui.button(if (on) "Schimbă contul" else "Conectează contul", ButtonKind.NORMAL) { QrzAccount.ask(a) { root.removeAllViews(); render() } }.apply { tag = "call:qrz" })
+        if (on) b += ui.button("Șterge contul", ButtonKind.NORMAL) { q.forget(); toast("Cont șters din telefon"); root.removeAllViews(); render() }.apply { tag = "call:qrz:forget" }; ui.rows(c, b, 2, 4) }
     private fun toast(s: String) = Notice.makeText(a, s, Notice.LENGTH_LONG).show()
 }
 
@@ -110,6 +114,15 @@ class CallNetView(private val a: Activity, private val ui: PanelUi, private val 
         else { ask(logs, { CallNet.activity(CallNet.get(CallNet.HAMQTH + "callbook/$safe/activity", hq, v)) }) { x -> fun list(t: String, l: List<CallNet.Contact>) { if (l.isEmpty()) return; ui.put(logs, ui.text(t, 14f, true), 0); l.take(10).forEach { ui.put(logs, ui.text("${it.date} • ${it.with} • ${it.band} • ${it.mode}", 14f), 0) } }
                 if (x.inLogs.isEmpty() && x.own.isEmpty()) look.note(logs, "Nicio legătură în jurnalele încărcate la HamQTH."); list("În jurnalele altora", x.inLogs); list("În jurnalul lui", x.own) }
             val who = part("Cine este", "call:who"); ask(who, { CallNet.person(CallNet.get(CallNet.HAMQTH + "callbook/$safe?app=RadioIoT", hq, v)) }) { p -> look.fact(who, "Nume", p.name); look.fact(who, "Localitate", listOf(p.qth, p.country).filter { it.isNotBlank() }.joinToString(", ")); look.fact(who, "Locator", p.grid); look.fact(who, "Autorizat din", p.since); look.fact(who, "Confirmă prin", p.qsl) } }
+        val card = part("QRZ.com", "call:qrz:card"); val qrz = QrzAccount(a)
+        fun account(s: String) = ui.put(card, ui.button(s, ButtonKind.NORMAL) { QrzAccount.ask(a) { close(); box.removeAllViews(); load() } }.apply { tag = "call:qrz:add" }, 4)
+        if (!qrz.kept) { look.note(card, "Numele și locatorul apar aici după ce te conectezi o singură dată la contul tău QRZ.com."); account("Conectează contul QRZ.com") }
+        else ask(card, { runCatching { qrz.lookup(base) to Qrz.free(qrz.until) } }) { r -> r.onFailure { look.note(card, CallNet.why(it)); if (it is Qrz.Trouble && it.login) account("Pune din nou contul") }.onSuccess { (p, free) ->
+            if (p == null) look.note(card, "Indicativul nu are fișă la QRZ.com.") else { look.fact(card, "Nume", p.name); look.fact(card, "Localitate", listOf(p.place, p.country).filter { it.isNotBlank() }.joinToString(", ")); look.fact(card, "Locator", p.grid)
+                val me = HamMath.run { Station.locator(a).takeIf(::validLocator)?.let(::center) }; val to = if (p.lat != null && p.lon != null) p.lat to p.lon else HamMath.run { p.grid.takeIf(::validLocator)?.let(::center) }
+                if (me != null && to != null) look.fact(card, "Față de mine", "${Math.round(AprsProtocol.distance(me.first, me.second, to.first, to.second))} km spre ${AprsGeo.compass(AprsGeo.bearing(me.first, me.second, to.first, to.second))}")
+                look.fact(card, "Clasa", p.level); look.fact(card, "Manager QSL", p.manager); look.fact(card, "Confirmă prin", p.confirms); if (free) look.note(card, "Cont fără abonament XML: QRZ.com trimite doar o parte din date. Fișa întreagă se vede pe site.") } } }
+        ui.put(box, link("Fișa de pe QRZ.com", "https://www.qrz.com/db/${base.substringBefore('/')}"), 4)
         ui.put(box, link("Date oferite de HamQTH.com", "https://www.hamqth.com/$base"), 12)
     }
     private fun askKey() { val f = EditText(a).apply { hint = "Lipește cheia aici"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }

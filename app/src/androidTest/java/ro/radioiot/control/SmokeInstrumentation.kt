@@ -995,7 +995,11 @@ class SmokeInstrumentation : Instrumentation() {
                 val left=x();tick("comfort:menuRight");check(x()>left+300){"Menu did not move to the right"};tick("comfort:menuRight");check(x()==left)
             }
             // Callsign page: a wrong callsign asks nothing from the internet.
-            click("nav:Acasă");click("module:Caută indicativ");runOnMainSync{assertHealthy();check(find(viewRoot()){it.tag=="call:key:hamqth"}!=null&&find(viewRoot()){it.tag=="call:field"}!=null){"Callsign page"}};click("call:go");runOnMainSync(::assertHealthy);click("nav:Setări")
+            click("nav:Acasă");click("module:Caută indicativ");runOnMainSync{assertHealthy();check(find(viewRoot()){it.tag=="call:key:hamqth"}!=null&&find(viewRoot()){it.tag=="call:field"}!=null){"Callsign page"}};click("call:go");runOnMainSync(::assertHealthy)
+            // The QRZ account is kept encrypted, shown without the password and deleted completely.
+            run{val k=QrzAccount(targetContext);k.forget();k.user="n0call";k.password="secret-test";k.session="key-test";check(QrzAccount(targetContext).let{it.kept&&it.password=="secret-test"&&it.session=="key-test"}){"QRZ account was not kept"}
+                check(targetContext.getSharedPreferences("call-keys",0).all.values.none{"secret" in it.toString()||"n0call" in it.toString()}){"QRZ account in clear"};click("nav:Acasă");click("module:Caută indicativ");shows("call:qrz:state","cont pus");click("call:qrz:forget");check(!k.kept&&k.password.isEmpty()&&k.session.isEmpty()){"QRZ account was not deleted"};shows("call:qrz:state","QRZ.com")}
+            click("nav:Setări")
             homePrefs.edit().remove("powerMode").remove("themeMode").remove("themeAccent").remove("uiScale").remove("uiScaleDesktop").commit()
             click("nav:Acasă")
             if(a.resources.configuration.screenWidthDp>=760){

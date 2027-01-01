@@ -36,7 +36,7 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
 
         CallCountry.of(base).let { if (it.isNotEmpty()) ui.put(box, ui.text("$it • după prefixul indicativului", 14f).apply { tag = "call:country" }, 10) }
         val cloud = ui.col(); ui.put(box, cloud, 0); val online = CallNetView(a, ui, cloud, call, { f -> io.execute(f) }, ::later)
-        if (net) online.load() else { val b = ui.button("Caută și pe internet", ButtonKind.PRIMARY) {}; b.tag = "call:net"; b.setOnClickListener { cloud.removeAllViews(); online.load() }; ui.put(cloud, b, 2); ui.put(cloud, ui.text("Poziția, cine îl aude acum și legăturile. Indicativul se trimite la HamQTH și, cu cheia ta, la aprs.fi.", 13f), 12) }
+        if (net) online.load() else { val b = ui.button("Caută și pe internet", ButtonKind.PRIMARY) {}; b.tag = "call:net"; b.setOnClickListener { cloud.removeAllViews(); online.load() }; ui.put(cloud, b, 2); ui.put(cloud, ui.text("Poziția, cine îl aude acum și legăturile. Indicativul se trimite la HamQTH și, cu cheia sau contul tău, la aprs.fi și QRZ.com.", 13f), 12) }
         val aprs = part("APRS"); if (heard.isEmpty()) look.note(aprs, "Neauzit în ultimele 7 zile de acest telefon. Apar aici numai stațiile primite prin radio sau din zona cerută serverului.")
         heard.take(6).forEach { (key, s) -> look.fact(aprs, AprsMapPoint.label(s.packet), AprsBuddies.status(s, now)); s.position?.let { q -> look.note(aprs, AprsSymbols.name(q.table, q.symbol) + (if (q.comment.isBlank()) "" else " • " + AprsText.show(q.comment).take(80))); if (onMap != null) ui.put(aprs, ui.button("Arată pe hartă") { dialog.dismiss(); onMap.invoke(key) }, 4) } }
 

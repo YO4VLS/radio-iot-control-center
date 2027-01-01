@@ -5307,3 +5307,41 @@ buletine pentru navigație	bulletins for ships
 hărți meteo	weather charts
 NAVTEX: avize pentru navigație	NAVTEX: warnings for ships
 Cere o antenă pentru unde medii.	Needs a medium-wave antenna.
+Mai multe date, cu conturile tale	More data, with your accounts
+La căutare, indicativul se trimite la HamQTH, wspr.live și, dacă ai pus cheia sau contul, la aprs.fi și QRZ.com.	When you search, the callsign is sent to HamQTH, wspr.live and, if you added the key or the account, to aprs.fi and QRZ.com.
+Poziția, cine îl aude acum și legăturile. Indicativul se trimite la HamQTH și, cu cheia sau contul tău, la aprs.fi și QRZ.com.	The position, who hears it now and the contacts. The callsign is sent to HamQTH and, with your key or account, to aprs.fi and QRZ.com.
+cont refuzat	account refused
+cont pus ✓	account added ✓
+QRZ.com • cont refuzat	QRZ.com • account refused
+QRZ.com • cont pus ✓	QRZ.com • account added ✓
+Dă numele, localitatea și locatorul. Te conectezi o singură dată; aplicația se reconectează singură.	Gives the name, the town and the locator. You log in once; the app reconnects by itself.
+Cont: {}	Account: {}
+Cont: {} • fără abonament XML, deci cu date reduse	Account: {} • without an XML subscription, so with reduced data
+Cont: {} • abonament XML până la {}	Account: {} • XML subscription until {}
+Schimbă contul	Change the account
+Conectează contul	Connect the account
+Șterge contul	Delete the account
+Cont șters din telefon	Account deleted from the phone
+Conectează contul QRZ.com	Connect the QRZ.com account
+Pune din nou contul	Enter the account again
+Numele și locatorul apar aici după ce te conectezi o singură dată la contul tău QRZ.com.	The name and the locator appear here after you log in once to your QRZ.com account.
+Indicativul nu are fișă la QRZ.com.	The callsign has no page at QRZ.com.
+Clasa	Class
+Manager QSL	QSL manager
+Cont fără abonament XML: QRZ.com trimite doar o parte din date. Fișa întreagă se vede pe site.	Account without an XML subscription: QRZ.com sends only part of the data. The whole page is on the site.
+Fișa de pe QRZ.com	The QRZ.com page
+Contul QRZ.com	The QRZ.com account
+Numele contului, de obicei indicativul	Account name, usually the callsign
+Parola QRZ.com	QRZ.com password
+Merge și contul gratuit, dar fără abonament XML QRZ.com trimite doar o parte din date. Numele și parola se trimit numai la QRZ.com și rămân criptate în telefon.	A free account works too, but without an XML subscription QRZ.com sends only part of the data. The name and the password are sent only to QRZ.com and stay encrypted on the phone.
+Conectat la QRZ.com. Contul este păstrat criptat.	Connected to QRZ.com. The account is kept encrypted.
+Scrie numele și parola contului QRZ.com.	Write the name and the password of the QRZ.com account.
+QRZ.com nu acceptă numele sau parola.	QRZ.com does not accept the name or the password.
+QRZ.com a refuzat conectarea.	QRZ.com refused the login.
+QRZ.com a refuzat conectarea: {}	QRZ.com refused the login: {}
+QRZ.com a refuzat căutarea.	QRZ.com refused the search.
+QRZ.com a refuzat căutarea: {}	QRZ.com refused the search: {}
+QRZ.com nu a acceptat contul păstrat. Pune din nou parola.	QRZ.com did not accept the saved account. Enter the password again.
+Nu ai pus un cont QRZ.com.	You have not added a QRZ.com account.
+QRZ.com a trimis un răspuns neașteptat.	QRZ.com sent an unexpected answer.
+Contul nu a putut fi păstrat criptat	The account could not be kept encrypted
