@@ -50,10 +50,13 @@ object Qrz {
             val e = r.error.lowercase(Locale.ROOT); if ("password" in e || "username" in e) throw Trouble("QRZ.com nu acceptă numele sau parola.", true); throw Trouble("QRZ.com a refuzat conectarea" + if (r.error.isBlank()) "." else ": ${r.error}") }
         fun lookup(call: String): Person? { if (m.user.isBlank()) throw Trouble("Nu ai pus un cont QRZ.com.", true); if (m.refused) throw Trouble("QRZ.com nu a acceptat contul păstrat. Pune din nou parola.", true); val b = base(call)
             fun again() { try { keep(login(m.user, m.password)) } catch (e: Trouble) { if (e.login) { m.refused = true; m.session = "" }; throw e } }
-            var fresh = false; if (m.session.isEmpty()) { again(); fresh = true }; var r = ask(b); if (r.key.isEmpty() && !fresh) { again(); r = ask(b) }
+            var fresh = false; if (m.session.isEmpty()) { again(); fresh = true }; var r = ask(b); if (r.key.isEmpty() && !fresh && !unknown(r)) { again(); r = ask(b) }
+            // An unknown callsign is an answer, even when the key is not repeated with it.
+            if (unknown(r)) { if (r.key.isNotEmpty()) m.session = r.key; return null }
             if (r.key.isEmpty()) { m.session = ""; throw Trouble("QRZ.com a refuzat căutarea" + if (r.error.isBlank()) "." else ": ${r.error}") }
             m.session = r.key; if (r.until.isNotEmpty()) m.until = r.until
-            if (r.person == null && r.error.isNotBlank() && !r.error.startsWith("Not found", true)) throw Trouble("QRZ.com: ${r.error}"); return r.person }
+            if (r.person == null && r.error.isNotBlank()) throw Trouble("QRZ.com: ${r.error}"); return r.person }
+        private fun unknown(r: Reply) = r.person == null && r.error.startsWith("Not found", true)
         private fun ask(call: String) = parse(send(mapOf("s" to m.session, "callsign" to call))) }
 }
 

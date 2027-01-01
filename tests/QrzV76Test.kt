@@ -30,6 +30,8 @@ object QrzV76Test {
         s.down = true; check(!trouble { c.lookup("N0CALL") }.login); check(!m.refused && m.user == "n0call"); s.down = false; s.free = false; same(c.lookup("N0CALL")?.call, "N0CALL"); check(!Qrz.free(m.until))
         // The password was changed on the site: one try, then silence until the owner writes it again.
         m.password = "old"; s.valid = "x"; val before = s.logins; check(trouble { c.lookup("N0CALL") }.login); same(s.logins, before + 1); val all = s.asked.size; repeat(3) { check(trouble { c.lookup("N0CALL") }.login) }; same(s.asked.size, all); c.connect("n0call", "p&=ă c"); check(!m.refused && c.lookup("N0CALL") != null)
+        // An unknown callsign without a repeated key is not a lost session.
+        var sent = 0; val k = Kept().apply { user = "n0call"; password = "x"; session = "k" }; same(Qrz.Client(k) { sent++; xml("<Error>Not found: YO0XX</Error>") }.lookup("YO0XX"), null); same(listOf(sent, k.session), listOf(1, "k"))
         check(s.asked.none { "password" in it && "callsign" in it }) { "the password goes only with the login" } }
     private fun parser() { check(runCatching { Qrz.parse("<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><a>&x;</a>") }.isFailure); trouble { Qrz.parse("<html><body>x</body></html>") }; check(runCatching { Qrz.parse("not xml") }.isFailure)
         val r = Qrz.parse(xml("<Key>k</Key>", "<Callsign><call>N0CALL</call><lat>0</lat><lon>0</lon><geoloc>dxcc</geoloc></Callsign>")).person!!; same(listOf(r.lat, r.lon, r.name), listOf(null, null, "")); for (x in listOf("", "A&B", "N0 CALL")) check(runCatching { Qrz.base(x) }.isFailure) { x }; same(Qrz.base("yo4vls/p"), "YO4VLS"); same(CallNet.why(Qrz.Trouble("text")), "text") }
