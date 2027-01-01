@@ -19,7 +19,7 @@ object HomePlan {
     private val ro get() = Tr.locale
     private val sections = mapOf(
         "Radio" to listOf(
-            "Ascultă" to listOf("SDR", "Receptoare / Decodoare", "SDR Online", "RoLink Live", "FT8, WSPR și CW", "Spectru panoramic", "Radiosonde", "Nave și avioane"),
+            "Ascultă" to listOf("SDR", "Receptoare / Decodoare", "SDR Online", "RoLink Live", "FT8, WSPR și CW", "NAVTEX și hărți meteo", "Spectru panoramic", "Radiosonde", "Nave și avioane"),
             "Poziții și mesaje" to listOf("APRS", "Mesh", "MeshCore Companion", "Meshtastic", "EmComm și VARA"),
             "Emite și comandă stația" to listOf("Emisie HackRF", "Stații la distanță", "Radio Manager"),
             "Pregătește legătura" to listOf("Hartă radio", "Antenna & Propagation Lab", "Sateliți și QO-100", "HF și propagare", "Propagare live", "Caută indicativ", "Unelte radioamator"),

@@ -23,8 +23,8 @@ object SdrTuning {
     /** Frequency to hear after the band moves: the same one while it is still inside, otherwise the same place in the new band. */
     fun follow(tuned: Long, from: Long, to: Long, rate: Int, step: Long): Long =
         if (inBand(tuned, to, rate)) tuned else (tuned + to - from).let { x -> if ((to - from) % step == 0L) x else Math.round(x / step.toDouble()) * step }
-    /** Highest frequency of a source; the lowest is 1 MHz for HackRF. */
-    fun limits(source: String): LongRange = when (source) { "hack" -> 1_000_000L..MAX_HZ; "rtl-native" -> 500_000L..1_766_000_000L; else -> MIN_HZ..4_294_967_000L }
+    /** Frequencies of a source. HackRF starts at 1 MHz; RTL-SDR on short waves is specified from 500 kHz, and the local NAVTEX channel is just below. */
+    fun limits(source: String): LongRange = when (source) { "hack" -> 1_000_000L..MAX_HZ; "rtl-native" -> 400_000L..1_766_000_000L; else -> MIN_HZ..4_294_967_000L }
     /** Moves to the next multiple of the step, so that an off-channel frequency lands on the raster first. */
     fun move(hz: Long, step: Int, up: Boolean): Long {
         val next = if (up) Math.floorDiv(hz, step.toLong()) * step + step else -Math.floorDiv(-hz, step.toLong()) * step - step

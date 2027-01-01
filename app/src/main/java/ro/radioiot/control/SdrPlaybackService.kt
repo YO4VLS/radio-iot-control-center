@@ -397,7 +397,7 @@ class SdrPlaybackService:Service(){
             var audio:SdrAudio?=null;var lostBeforeAudio=0L
             // One consistent set of values for the whole processing of a block.
             var config=this.config;var center=config.center
-            fun newLive()=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz;if(config.live==LiveMode.RS41)SondeStore.load(this@SdrPlaybackService)} else null
+            fun newLive()=if(config.live!=LiveMode.OFF&&config.live.required==mode)LiveRadioDecoder(config.live,getSharedPreferences("radio_iot",MODE_PRIVATE).getString("hamLocator","").orEmpty()).also{it.dial=config.hz;if(config.live==LiveMode.RS41)SondeStore.load(this@SdrPlaybackService);if(config.live==LiveMode.NAVTEX)NavStore.load(java.io.File(filesDir,"navtex.tsv"));if(config.live==LiveMode.WEFAX)FaxStore.open(this@SdrPlaybackService)} else null
             var live=newLive()
             val spectrum = SpectrumWorker()
             // Texts from the decoder threads; only the DSP thread changes the journal.
@@ -423,7 +423,7 @@ class SdrPlaybackService:Service(){
                 // Decoders were tuned for the usual filter; a narrower one is only for the ear.
                 fun chosen()=if(config.ais||config.aprs||config.live!=LiveMode.OFF)null else SdrPlayback.filters[mode]
                 var filter=chosen();var wide=SdrPlayback.stereo
-                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(config.live==LiveMode.CW&&mode==RxMode.USB)LiveMode.CW_TONE else 0.0),rds,ais,wide,filter)
+                fun newDemod()=if(mode==RxMode.SPECTRUM)null else SdrDemodulator(config.rate,mode,(tuned-center).toDouble()-(if(mode==RxMode.USB)config.live.tone else 0.0),rds,ais,wide,filter)
                 var demod=newDemod()
                 fun newCtcss()=if(mode==RxMode.NFM)CtcssDetector{if(config.dtmf)emit(it)} else null
                 var ctcss=newCtcss()
@@ -484,7 +484,8 @@ class SdrPlaybackService:Service(){
                         if(!warned&&guard.overSeconds>=5){warned=true;AppLog.problem("SDR","suprasarcină RF: convertorul receptorului este plin")}
                         if(System.nanoTime()>=nextShift){nextShift=System.nanoTime()+100_000_000L;shift=SdrPlayback.track?.receive(System.currentTimeMillis(),tuned)?:0.0;demod?.shift(shift)}
                         if(demod!=null){
-                            val pcm=demod.process(bytes,1f,SdrPlayback.squelch);pcmDecoders.offer(pcm);ctcss?.feed(pcm)
+                            // A squelch would cut weak signals out of these decoders.
+                            val pcm=demod.process(bytes,1f,if(config.live.tone>0&&mode==RxMode.USB)-200f else SdrPlayback.squelch);pcmDecoders.offer(pcm);ctcss?.feed(pcm)
                             // Only the loudspeaker is silenced; decoders and recordings keep the whole signal.
                             val only=SdrPlayback.toneFilter;val hushed=only!=null&&ctcss!=null&&ctcss?.current!=only
                             RadioAudioTap.feed(pcm);AudioScope.feed(pcm);SdrPlayback.capture?.pcm(pcm);if(RxRecorder.active)RxRecorder.feed(pcm.copyOf());if(SstvAuto.on&&mode!=RxMode.WFM)SstvAuto.feed(pcm.copyOf());if(config.live.required==mode){live?.feed(pcm,block.endMs);live?.drain{emit(decoded.slot(config.live.name,it,tuned,System.currentTimeMillis()))}}

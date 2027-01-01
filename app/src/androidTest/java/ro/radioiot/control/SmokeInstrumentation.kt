@@ -316,7 +316,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","Mesh","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB Analyzer","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","Spectru panoramic","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","NAVTEX și hărți meteo","Spectru panoramic","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -736,6 +736,13 @@ class SmokeInstrumentation : Instrumentation() {
             click("digi:CW");runOnMainSync{check(find(viewRoot()){it.tag=="digi:cw"}!=null){"CW text"}};waitForIdleSync()
             runOnMainSync{check((find(viewRoot()){it.tag=="digi:band:28060000"}?.height?:0)>30*a.resources.displayMetrics.density){"The last, incomplete button row is hidden"}};click("digi:view:channel");click("digi:view:band");click("digi:band:14060000")
             runOnMainSync{assertHealthy();check(sdrShows("14.06")){"CW preset frequency"};check(!SdrPlayback.snapshot.active);DigiStore.clear()}
+            // Ships: a stored bulletin is listed, a finished chart is saved, moved and shown; the presets only prepare the receiver.
+            NavStore.clear();click("nav:Acasă");click("module:NAVTEX și hărți meteo");click("marine:mode:0");NavStore.add(NavMessage(System.currentTimeMillis(),518_000,"J","B","07","GALE WARNING",true))
+            waitFor("NAVTEX message"){find(viewRoot()){it.tag=="nav:msg:0"}!=null};shows("marine:status","Receptorul este oprit");click("nav:clear");runOnMainSync{check(find(viewRoot()){it.tag=="nav:empty"}!=null){"Bulletins were not deleted"}}
+            click("marine:mode:1");run{val before=Library.items(targetContext).map{it.file}.toSet();FaxStore.open(targetContext);val f=FaxImage(1810,120,576);repeat(80){y->f.line(ByteArray(1810){x->(if(x<450)0 else 255).toByte()})};f.whole=true;FaxStore.done(f,7_880_000)
+                var made:java.io.File?=null;waitFor("Chart file"){made=Library.items(targetContext).map{it.file}.firstOrNull{it !in before&&it.length()>0};made!=null};Thread.sleep(300);fun left()=android.graphics.BitmapFactory.decodeFile(made!!.path)?.let{b->b.width==1810&&b.getPixel(400,10) and 255==255}
+                check(left()==false){"Chart was not saved"};click("fax:left");click("fax:left");waitFor("Moved chart"){left()==true};made!!.delete()}
+            click("fax:tune:7880000");runOnMainSync{assertHealthy();check(sdrShows("7.88")){"Chart preset frequency"};check(!SdrPlayback.snapshot.active)}
             // Codes: a code made by the application is read back from its picture; the scanner opens and closes with or without a camera.
             click("nav:Acasă");click("module:Coduri QR");set("code:text","https://example.org/etichetă");click("code:make")
             waitFor("code picture"){windows().any{w->find(w){it.tag=="code:image"&&it.isShown}!=null}}

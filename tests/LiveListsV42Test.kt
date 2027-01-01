@@ -85,7 +85,7 @@ object LiveListsV42Test {
         DigiStore.clear(); DigiStore.add(p("CQ DL1ABC JO62")); val second = DigiStore.add(p("YO4VLS DL1ABC -07").copy(at = 90_000)); check(second.grid == "JO62"); DigiStore.add(p("CQ JA1ABC PM95").copy(snr = 3))
         val far = DigiStore.stations(DigiStore.all(), "KN34", 1, false); check(far.map { it.first.from } == listOf("JA1ABC", "DL1ABC") && far[1].second == 2); check(DigiStore.stations(DigiStore.all(), "KN34", 2, true).map { it.first.from } == listOf("JA1ABC", "DL1ABC"))
         val (km, deg) = DigiStore.path("KN34", "JO62")!!; check(km in 1200.0..1400.0 && deg in 300..325 && DigiStore.side(deg) == "nord-vest") { "$km $deg" }; check(DigiStore.where("", "JO62") == "" && DigiStore.side(0) == "nord" && DigiStore.side(359) == "nord" && DigiStore.side(90) == "est"); DigiStore.clear()
-        check(LiveMode.values().last() == LiveMode.RS41 && LiveMode.RS41.stream && LiveMode.CW.required == RxMode.USB && !LiveMode.FT8.stream)
+        check(LiveMode.RS41.ordinal == 9 && LiveMode.values().takeLast(2) == listOf(LiveMode.NAVTEX, LiveMode.WEFAX) && LiveMode.RS41.stream && LiveMode.WEFAX.stream && LiveMode.FT8.tone == 0.0 && LiveMode.CW.required == RxMode.USB && !LiveMode.FT8.stream)
         println("LiveListsV42Test PASSED")
     }
 }

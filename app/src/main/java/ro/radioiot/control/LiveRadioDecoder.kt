@@ -8,9 +8,12 @@ enum class LiveMode(val label:String,val required:RxMode?){
     ACARS("ACARS • AM",RxMode.AM),DMR("DMR • discriminator (metadate)",RxMode.NFM_DATA),C4FM("C4FM / System Fusion • discriminator (metadate)",RxMode.NFM_DATA),
     P25("P25 faza 1 • discriminator (rețea și tip)",RxMode.NFM_DATA),
     WSPR("WSPR • USB • interval de 2 minute",RxMode.USB),
-    CW("Telegrafie (CW) • ton și viteză automate",RxMode.USB),RS41("Radiosonde • RS41, M10, M20, DFM",RxMode.NFM_DATA);
+    CW("Telegrafie (CW) • ton și viteză automate",RxMode.USB),RS41("Radiosonde • RS41, M10, M20, DFM",RxMode.NFM_DATA),
+    NAVTEX("NAVTEX • buletine pentru navigație",RxMode.USB),WEFAX("WEFAX • hărți meteo",RxMode.USB);
     /** Continuous modes are read as a stream instead of separate slots. */
-    val stream get()=this==CW||this==RS41
+    val stream get()=this==CW||this==RS41||this==NAVTEX||this==WEFAX
+    /** The tuned frequency is the middle of these signals; the receiver sits this much lower, so that they are heard as a tone. */
+    val tone get()=when(this){CW->CW_TONE;NAVTEX->1000.0;WEFAX->1900.0;else->0.0}
     companion object{
         /** In CW the tuned frequency is the carrier; the receiver sits this much lower, so that it is heard as a tone. */
         const val CW_TONE=700.0
@@ -51,7 +54,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     private val drops=AtomicLong()
     @Volatile private var closed=false
     private fun windows():PcmWindows{
-        val span=when(mode){LiveMode.FT8->720000;LiveMode.FT4->360000;LiveMode.ACARS->480000;LiveMode.CW,LiveMode.RS41->24000;else->48000}
+        val span=when(mode){LiveMode.FT8->720000;LiveMode.FT4->360000;LiveMode.ACARS->480000;LiveMode.CW,LiveMode.RS41,LiveMode.NAVTEX,LiveMode.WEFAX->24000;else->48000}
         val overlap=when(mode){LiveMode.ACARS->48000;LiveMode.DMR->14400 /* a whole voice superframe with its CACH, 260 ms */;LiveMode.C4FM->6000 /* a whole frame of 100 ms */;LiveMode.P25->1200;else->0}
         val slot=when(mode){LiveMode.FT8->15000L;LiveMode.FT4->7500L;else->0L}
         return PcmWindows(span,overlap,slot){pcm,time->
@@ -63,11 +66,23 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
     private var wspr=slots()
     private var assembler=windows()
     private var cw:CwDecoder?=null;private var sonde:SondeDecoder?=null;private val sondes=ArrayList<SondeFrame>()
+    private var sitor:SitorB?=null;private var fax:FaxWatch?=null;private val sent=ArrayList<String>()
+    private val bulletin=NavReader({System.currentTimeMillis()}){NavStore.add(it);sent+=listOf(it.code,NavGuide.station(it.station,it.hz).orEmpty(),NavGuide.kind(it.kind)).filter{x->x.isNotEmpty()}.joinToString(" • ")}
+    /** What was received until now is kept when the receiver moves or stops. */
+    private fun endStreams(){bulletin.end();sitor=null;fax?.let{it.finish();if(FaxStore.watch===it)FaxStore.watch=null};fax=null;NavStore.text="";NavStore.heard=false}
     private val aliases=DmrAliases();private val fusion=YsfCalls()
     @Volatile private var detail=""
     private fun stream(job:Job):String{
         if(mode==LiveMode.CW){
             val d=cw?:CwDecoder{DigiStore.cw(it)}.also{cw=it};d.feed(job.pcm);detail=d.status()+DigiStore.cwText().takeLast(70).let{if(it.isBlank())"" else "\n…$it"};return ""
+        }
+        if(mode==LiveMode.NAVTEX){
+            val d=sitor?:SitorB(lost={bulletin.end()}){bulletin.put(it)}.also{sitor=it;bulletin.hz=dial};d.feed(job.pcm);NavStore.text=bulletin.now;NavStore.heard=d.locked
+            detail=if(d.locked)"primesc • …${bulletin.now.takeLast(40).replace('\n',' ')}" else "aștept un semnal";return sent.joinToString("\n").also{sent.clear()}
+        }
+        if(mode==LiveMode.WEFAX){
+            val d=fax?:run{val hz=dial;FaxWatch{FaxStore.done(it,hz)}}.also{fax=it;FaxStore.order=0;FaxStore.watch=it}
+            when(FaxStore.order){1->d.now();2->d.finish()};FaxStore.order=0;d.feed(job.pcm);detail=d.state.label+(d.image?.let{" • ${it.rows} linii"}?:"");return ""
         }
         val d=sonde?:SondeDecoder{sondes+=it}.also{sonde=it};d.feed(job.pcm)
         val l=sondes.toList();sondes.clear();for(f in l)SondeStore.record(f,job.time,dial);detail="cadre ${d.frames} • respinse ${d.failed}"
@@ -78,7 +93,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
         var lastEpoch=-1L;var recent=linkedMapOf<String,Long>()
         while(!closed){
             val job=try{queue.take()}catch(_:InterruptedException){break}
-            if(job.epoch!=lastEpoch){recent.clear();aliases.clear();fusion.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null}
+            if(job.epoch!=lastEpoch){recent.clear();aliases.clear();fusion.clear();lastEpoch=job.epoch;cw?.finish();cw=null;sonde=null;if(mode==LiveMode.NAVTEX||mode==LiveMode.WEFAX)endStreams()}
             try{
                 val result=when(mode){
                     LiveMode.FT8,LiveMode.FT4->NativeFt8.decode(job.pcm,mode==LiveMode.FT4,0.0){_,_->}.takeUnless{it.startsWith("Niciun mesaj")}.orEmpty()
@@ -90,7 +105,7 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
                     LiveMode.C4FM->fusion.feed(YsfDecoder.read(job.pcm),job.time).joinToString("\n")
                     LiveMode.P25->P25Decoder.lines(P25Decoder.read(job.pcm)).joinToString("\n")
                     LiveMode.WSPR->{val hz=dial;WsprRx.decode(job.re!!,job.im!!).joinToString("\n"){DigiStore.add(DigiSpot(job.time,"WSPR",hz,it.audioHz,it.snr,it.dt,it.message,it.message.substringBefore(' ').trim('<','>'),"",it.grid,it.message.substringAfterLast(' ').toIntOrNull()));WsprRx.line(it,hz,locator)}.ifBlank{"Nicio stație decodată"}}
-                    LiveMode.CW,LiveMode.RS41->stream(job)
+                    LiveMode.CW,LiveMode.RS41,LiveMode.NAVTEX,LiveMode.WEFAX->stream(job)
                     else->""
                 }
                 if(job.epoch!=generation.get()||closed)continue
@@ -103,11 +118,12 @@ class LiveRadioDecoder(private val mode:LiveMode,private val locator:String=""):
                 if(lines.isNotBlank())publish("${mode.name} • ${java.time.Instant.ofEpochMilli(job.time)} (estimat)\n$lines")
             }catch(e:Exception){if(!closed)publish("${mode.name}: ${e.message}")}
         }
+        if(mode==LiveMode.NAVTEX||mode==LiveMode.WEFAX)endStreams()
     },"RadioIoT-live-decode").apply{isDaemon=true;start()}
     private fun publish(s:String){if(!output.offer(s.take(8000))){output.poll();output.offer(s.take(8000))}}
     fun feed(pcm:ShortArray,endMs:Long){if(!closed)wspr?.feed(pcm,endMs)?:assembler.feed(pcm,endMs)}
     fun reset(){generation.incrementAndGet();queue.clear();output.clear();assembler=windows();wspr=slots()}
     fun drain(emit:(String)->Unit){while(true)emit(output.poll()?:break)}
-    fun status()=if(mode==LiveMode.WSPR)"WSPR live • rezultate după fiecare interval, la minut par • intervale pierdute ${drops.get()}" else if(mode.stream)"${if(mode==LiveMode.CW)"CW" else "Radiosonde"} live • $detail"+(if(drops.get()>0)" • pierdute ${drops.get()}" else "") else "${mode.name} live • ferestre pierdute ${drops.get()}"
+    fun status()=if(mode==LiveMode.WSPR)"WSPR live • rezultate după fiecare interval, la minut par • intervale pierdute ${drops.get()}" else if(mode.stream)"${when(mode){LiveMode.CW->"CW";LiveMode.NAVTEX->"NAVTEX";LiveMode.WEFAX->"WEFAX";else->"Radiosonde"}} live • $detail"+(if(drops.get()>0)" • pierdute ${drops.get()}" else "") else "${mode.name} live • ferestre pierdute ${drops.get()}"
     override fun close(){closed=true;generation.incrementAndGet();queue.clear();thread.interrupt()}
 }
