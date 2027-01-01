@@ -41,5 +41,6 @@ internal fun recalculateProject(project:Project,active:ro.radioiot.propagation.t
     val measurements=requireNotNull(plot.measurements)
     require(measurements.unit==s.measurements.unit)
     val note=if("roofSurfaceM" in s.params) "\nCote rooftop istorice păstrate în parametri; AGL original folosit cu hashurile de relief identice." else ""
-    return project.copy(scenario=s.copy(measurements=measurements,summary=plot.text+note),imported=false)
+    val examples=s.summary.lines().filter { it.startsWith(EXAMPLE) }.joinToString("") { "\n"+it }
+    return project.copy(scenario=s.copy(measurements=measurements,summary=plot.text+examples+note),imported=false)
 }

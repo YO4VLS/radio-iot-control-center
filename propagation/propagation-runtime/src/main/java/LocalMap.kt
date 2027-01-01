@@ -43,7 +43,7 @@ internal class LocalMap private constructor(
             val available = assets.list("atlas").orEmpty().toSet()
             val files = requested.filter { it in available }
             if (files.isEmpty()) return null to "Atlas România • fără repere disponibile în zonă"
-            require(files.size<=6)
+            require(files.size<=12) // 3 rows by 4 columns at 80 km, as in BundledRelief
             val layer = merge(files.size) { assets.open("atlas/"+files[it]) }
             val names = files.joinToString(", ") { it.removeSuffix(".geojson") }
             val note = if (files.size==requested.size) "" else " • lipsesc zone"

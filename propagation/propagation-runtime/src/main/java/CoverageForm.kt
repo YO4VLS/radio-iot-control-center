@@ -29,8 +29,9 @@ internal val rxExamples=listOf(
     Example("Fix","10 m • 3 dBd",mapOf("rxAglM" to "10","rxGainDbi" to "5.15","rxSensitivityDbm" to "-120")))
 internal val exampleNames=linkedMapOf("txPowerW" to "puterea","txAglM" to "înălțimea antenei","txGainDbi" to "câștigul",
     "rxAglM" to "înălțimea receptorului","rxGainDbi" to "câștigul receptorului","rxSensitivityDbm" to "sensibilitatea receptorului")
+internal const val EXAMPLE="Exemplu, nu datele repetorului: "
 internal fun exampleNote(keys:Set<String>):String? = exampleNames.filterKeys { it in keys }.values.toList().takeIf { it.isNotEmpty() }
-    ?.let { "Exemplu, nu datele repetorului: "+it.joinToString(", ")+"." }
+    ?.let { EXAMPLE+it.joinToString(", ")+"." }
 
 internal val bandChips=listOf("2 m" to "145","APRS" to "144.8","70 cm" to "438","23 cm" to "1297")
 internal val powerStops=listOf(.1,.5,1.0,2.0,5.0,10.0,15.0,20.0,25.0,30.0,40.0,50.0,75.0,100.0)

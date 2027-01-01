@@ -15,8 +15,8 @@ import ro.radioiot.propagation.ui.PlannerWorkspace
 private fun texts(v:View):List<String> = (if(v is TextView) listOf(v.text.toString()+"|"+v.hint) else emptyList())+
     ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty())
 
-private fun Instrumentation.until(what:String,ready:()->Boolean) {
-    for(i in 0 until 300) { var ok=false;runOnMainSync { ok=ready() };if(ok) return;Thread.sleep(100) }
+private fun Instrumentation.until(what:String,tries:Int=300,ready:()->Boolean) {
+    for(i in 0 until tries) { var ok=false;runOnMainSync { ok=ready() };if(ok) return;Thread.sleep(100) }
     error(what)
 }
 private fun root(d:android.app.Dialog)=d.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as PlannerWorkspace
@@ -111,7 +111,8 @@ internal fun Instrumentation.checkCoverage(shots:String?=null):String {
         }
         val start=android.os.SystemClock.elapsedRealtime()
         runOnMainSync { press("Calculează acoperirea") }
-        until("Coverage was not calculated") { shown("Suprafață acoperită") }
+        // A debug build on an emulator with two processors is slow; a failure must still be told apart from that.
+        until("Coverage was not calculated",1200) { check(!shown("Calcul indisponibil")) { "80 km failed" };shown("Suprafață acoperită") }
         val ms=android.os.SystemClock.elapsedRealtime()-start
         runOnMainSync {
             check(shown("Excelent   peste −100 dBm") && shown("Exemplu, nu datele repetorului: înălțimea antenei") && shown("Numai ieșirea repetorului"))
