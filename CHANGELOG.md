@@ -3,6 +3,9 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.76.0] — build 82
+- Lansare experimentală pentru memorii, acoperire APRS și semnale. Pachetul Android și preferințele se păstrează. Scrierea memoriilor în stații Yaesu și instalarea de firmware nu sunt incluse. [Probele pe aparate reale](docs/PROBE-076.md) rămân deschise.
 - Radio Manager: editor nou de memorii, cu listă, căutare, toate câmpurile CHIRP (CTCSS, DCS, tonuri diferite, pas, scanare, putere), ordonare, renumerotare, mutare, dublare și anularea ultimei schimbări. Planul rămâne în telefon; nicio scriere nouă în stație.
 - Radio Manager: verificarea planului pentru FT-857/897, FT-817/818 și UV-K5 original, cu scurtarea numelor. Limitele sunt cele din driverele CHIRP, neverificate în manuale.
 - CSV CHIRP: canalele create în aplicație aveau câmpuri goale pe care CHIRP le refuză; acum se scriu cu valorile lui implicite. Importul primește canalul 0, comentarii, toate modurile CHIRP și fișiere cu punct și virgulă, arată liniile greșite fără să le piardă pe celelalte și cere confirmare înainte să schimbe planul.

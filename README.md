@@ -1,11 +1,14 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.75.0 (build 81)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.76.0 (build 82)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.75.0 (build 81)
-This experimental preview adds control of Yaesu and Xiegu stations through rigctld or a USB cable: continuously updated state, frequency and mode with readback, received sound from the USB sound card, and a protected transmit button with its own agreement and a stop confirmed by the station. Two stations can be followed at once. If the link is lost while transmitting, the application cannot stop the station until it reconnects. Tested with JVM suites, simulated stations, rendered images and emulators only; [hardware checks](docs/PROBE-075.md) remain open. See the [current backlog](BACKLOG-v0.75.md).
+## Current source — v0.76.0 (build 82)
+This experimental preview adds a memory plan editor with CHIRP CSV, reading of memories from FT-857/897, FT-817 and FT-818, proof that APRS packets reached the server and through which iGate, an APRS coverage map and propagation history, a page for ships and aircraft, a wide spectrum panorama, names of DAB multiplexes without sound, stereo FM, a signal analyser, NAVTEX and weather fax, a QRZ.com account and read-only firmware identification. Nothing new writes to a radio. Tested with JVM suites, simulated signals and emulators only; [hardware checks](docs/PROBE-076.md) remain open. See the [current backlog](BACKLOG-v0.76.md).
+
+### Previous version — v0.75.0 (build 81)
+This experimental preview adds control of Yaesu and Xiegu stations through rigctld or a USB cable: continuously updated state, frequency and mode with readback, received sound from the USB sound card, and a protected transmit button with its own agreement and a stop confirmed by the station. Two stations can be followed at once. If the link is lost while transmitting, the application cannot stop the station until it reconnects. Tested with JVM suites, simulated stations, rendered images and emulators only; [hardware checks](docs/PROBE-075.md) remain open. See its [backlog](BACKLOG-v0.75.md).
 
 ### Previous version — v0.74.0 (build 80)
 This experimental preview adds a workspace for Samsung DeX and other wide windows: up to four modules in tabs beside the open page, five workspaces, full screen, files dragged in from another window and Ctrl shortcuts chosen by the owner. APRS, the radio map and mesh nodes can stand beside any page; APRS there only shows and never transmits. Tested with JVM suites, rendered images and emulators only; [hardware checks](docs/PROBE-074.md) remain open. See its [backlog](BACKLOG-v0.74.md).
