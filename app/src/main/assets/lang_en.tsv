@@ -5439,3 +5439,17 @@ Nu se potrivește. Fișierul este pentru {}, iar aparatul are {}.	It does not fi
 Modelul se potrivește: {}.	The model fits: {}.
 Procesorul se potrivește: {}. Placa poate fi alta; verifică numele ei pe site.	The processor fits: {}. The board may be another one; check its name on the site.
 Aparatul are deja această versiune.	The device already has this version.
+Simulare acoperire	Coverage simulation
+Până unde ajunge un repetor, pe relief	How far a repeater reaches, over the terrain
+Până unde ajunge un emițător	How far a transmitter reaches
+Alegi locul, frecvența și antena, iar aplicația calculează nivelul pe relief, cu modelul ITM (Longley-Rice), 20–2000 MHz. Totul se calculează pe telefon, fără internet. Nu se emite nimic.	You choose the place, the frequency and the antenna, and the application calculates the level over the terrain with the ITM model (Longley-Rice), 20–2000 MHz. Everything is calculated on the phone, without internet. Nothing is transmitted.
+Deschide harta	Open the map
+Locatorul tău nu este completat, deci harta se deschide în Dobrogea. Îl pui în Setări.	Your locator is not filled in, so the map opens in Dobrogea. You set it in Settings.
+Harta se deschide la locatorul tău, {}.	The map opens at your locator, {}.
+Repetoare apropiate	Nearby repeaters
+Completează locatorul ca să vezi repetoarele apropiate. Pe hartă le cauți oricum cu butonul „Repetoare”.	Fill in the locator to see the nearby repeaters. On the map you can search for them anyway with the “Repetoare” button.
+Atinge unul ca să îi calculezi acoperirea. Frecvențele se completează singure.	Touch one to calculate its coverage. The frequencies are filled in automatically.
+Simulează acoperirea	Simulate the coverage
+Ecranul simulatorului este deocamdată numai în română.	The simulator screen is for now only in Romanian.
+Surse: NTIA ITM; relief Copernicus GLO-90; © OpenStreetMap contributors (ODbL); Natural Earth.	Sources: NTIA ITM; Copernicus GLO-90 terrain; © OpenStreetMap contributors (ODbL); Natural Earth.
+Rezultatul este o estimare. Nu dovedește că o legătură merge.\nPuterea, înălțimea antenei și sensibilitatea nu sunt în lista ANCOM: le completezi tu, altfel calculul nu pornește.\nPozițiile din listă sunt rotunjite la circa 1 km. Mută emițătorul pe locul real.\nRelieful inclus acoperă România, la circa 90 m, și cuprinde parțial clădirile și pădurea. Sub 1 km de emițător nu se calculează.	The result is an estimate. It does not prove that a link works.\nThe power, the antenna height and the sensitivity are not in the ANCOM list: you fill them in, otherwise the calculation does not start.\nThe positions in the list are rounded to about 1 km. Move the transmitter to the real place.\nThe included terrain covers Romania, at about 90 m, and partly includes buildings and forest. Closer than 1 km to the transmitter nothing is calculated.

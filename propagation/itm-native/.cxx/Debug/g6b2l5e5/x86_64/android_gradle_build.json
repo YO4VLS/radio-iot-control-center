@@ -1,0 +1,38 @@
+{
+  "buildFiles": [
+    "/home/user/radio-iot-control-center/propagation/itm-native/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/opt/android/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/user/radio-iot-control-center/propagation/itm-native/.cxx/Debug/g6b2l5e5/x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/opt/android/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/user/radio-iot-control-center/propagation/itm-native/.cxx/Debug/g6b2l5e5/x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "rpl_itm::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "x86_64",
+      "artifactName": "rpl_itm",
+      "output": "/home/user/radio-iot-control-center/propagation/itm-native/build/intermediates/cxx/Debug/g6b2l5e5/obj/x86_64/librpl_itm.so",
+      "runtimeFiles": []
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/opt/android/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/opt/android/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

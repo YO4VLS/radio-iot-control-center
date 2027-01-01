@@ -316,7 +316,7 @@ class SmokeInstrumentation : Instrumentation() {
             val a=startActivitySync(intent);activity=a
             val modules=listOf("Unelte radioamator","APRS","SDR","RF Analyzer","Consolă TCP","Rețea","Home Assistant","MQTT","IoT utilitare","Meteo","Mesh","MeshCore Companion","Meshtastic","Receptoare / Decodoare","Baze de date",
                 "Echipamente","USB Analyzer","USB Serial","Firmware","Diagnostice","Plan dezvoltare","SDR Online","RoLink Live","Stații la distanță","Instrumente RF","Radio Manager",
-                "Emisie HackRF","Antenna & Propagation Lab","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","NAVTEX și hărți meteo","Spectru panoramic","Radiosonde","Coduri QR","Diagnostic SDR")
+                "Emisie HackRF","Antenna & Propagation Lab","Simulare acoperire","Hartă radio","Sateliți și QO-100","HF și propagare","Propagare live","EmComm și VARA","FT8, WSPR și CW","NAVTEX și hărți meteo","Spectru panoramic","Radiosonde","Coduri QR","Diagnostic SDR")
             fun viewRoot()=a.window.decorView
             fun windows()=if(android.os.Build.VERSION.SDK_INT>=29)android.view.inspector.WindowInspector.getGlobalWindowViews() else listOf(viewRoot())
             fun assertHealthy(){
@@ -450,6 +450,16 @@ class SmokeInstrumentation : Instrumentation() {
             fun tall()=find(viewRoot()){it.tag=="traffic:map"}!!.height
             val small=tall();click("map:size");waitFor("larger map"){tall()>small};click("map:size");waitFor("smaller map"){tall()==small}
             runOnMainSync{Traffic.book.clear(false);TrafficPanel.ships=false};click("nav:Acasă")
+            // The coverage simulator opens on its own screen with the colours of the application, and closes back into it.
+            click("module:Simulare acoperire")
+            run{val watch=addMonitor("ro.radioiot.propagationlab.LabActivity",null,false)
+                try{click("cover:open");val lab=watch.waitForActivityWithTimeout(20000)?:error("Coverage simulator did not open")
+                    check(ro.radioiot.propagation.runtime.PropagationRuntime.host?.palette()?.canvas==AppTheme.palette.bg){"Simulator colours"}
+                    // The engine is packed for this processor and gives a loss for a synthetic flat profile.
+                    val loss=ro.radioiot.propagation.itm.Itm.predict(ro.radioiot.propagation.itm.TlsOptions(30.0,2.0,15.0,0.008,301.0,439.0,1,5,50.0,50.0,50.0,12),100.0,DoubleArray(31)).basicLossDb
+                    check(loss!=null&&loss in 60.0..250.0){"ITM on the phone: $loss"}
+                    runOnMainSync{lab.finish()};waitForIdleSync()}finally{removeMonitor(watch)}}
+            waitFor("coverage page"){find(viewRoot()){it.tag=="cover:open"}?.isShown==true};click("nav:Acasă")
             // Panoramic scan without a receiver: the page opens, explains what is missing and shows a simulated DAB history.
             click("module:Spectru panoramic");click("pano:band:1");click("pano:dab:all");waitFor("DAB answer"){(find(viewRoot()){it.tag=="pano:dab:says"} as? TextView)?.text?.isNotBlank()==true};runOnMainSync{check(DabSearch.status==null){"DAB search started without a receiver"}};click("pano:band:6");click("pano:band:0");click("pano:start")
             waitFor("panoramic status"){(find(viewRoot()){it.tag=="pano:status"} as? TextView)?.text?.isNotBlank()==true};runOnMainSync{check(PanoSearch.status==null){"Scan started without a receiver"}};click("nav:Acasă")
@@ -1072,7 +1082,7 @@ class SmokeInstrumentation : Instrumentation() {
             click("nav:Acasă");click("nav:Setări");runOnMainSync{check(shows("Indicativul meu")){"Romanian does not come back"}};click("nav:Acasă")
             testSdrBackground(a)
             homePrefs.edit().remove("homeOrder").commit()
-            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 38 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
+            report.putString("stream","\nPASS: BLE and IoT device types, Wi-Fi palette and persistent home order\nPASS: mDNS TXT iteration (ArrayMap and actual NSD attributes)\nPASS: device identity classification and IoT discovery parsing\nPASS: APRS map projection and foreground RX tracker (local mock)\nPASS: dashboard status shortcuts\nPASS: APRS message patterns, address sweep and network pages on Android\nPASS: OAuth state, RF trace parser and HackRF byte order\nPASS: SDR foreground receiver across Activity stop (local mock)\nPASS: SDR controls, APRS pages and event log content\nPASS: amateur radio tools, QSO log and TX refusal\nPASS: themes, accents, interface sizes and side menu\nPASS: dashboard and all 39 modules; width ${a.resources.configuration.screenWidthDp}dp\n")
             finish(Activity.RESULT_OK,report)
         } catch(t:Throwable) {
             report.putString("stream","\nFAIL: ${t.stackTraceToString()}\n")

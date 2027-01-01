@@ -1308,3 +1308,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [x] SDR: analiza unui semnal necunoscut (lățime, modulație probabilă, ritm, ce ar putea fi). De probat pe semnale reale.
 - [ ] Analizor de semnale: fișiere I/Q înregistrate, salve rare (așteptare până apare semnalul), FSK cu mai mult de 4 tonuri.
 - [ ] SDR: voce DMR, C4FM, P25 și alte moduri digitale, inclusiv TETRA. Condițiile sunt în docs/DIGITAL-VOICE-072.md; numai emisii necriptate.
+
+## Simulator de acoperire (1 ianuarie 2027)
+- [ ] **Experimental:** integrarea Radio Propagation Lab 0.1.62-dev ca modul „Simulare acoperire”, cu repetoarele ANCOM, locatorul și tema aplicației. De probat pe telefon ARM64, pe unul pe 32 de biți și pe DeX.
+- [ ] Simulare acoperire: compararea estimării cu recepții reale (APRS, repetoare locale).
+- [ ] Simulare acoperire: interfața simulatorului în engleză.
+- [ ] Simulare acoperire: relieful ca descărcare separată, pentru un APK mai mic. Necesită o decizie a proprietarului.

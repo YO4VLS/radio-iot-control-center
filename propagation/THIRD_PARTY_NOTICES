@@ -1,0 +1,22 @@
+Gradle wrapper v8.9.0 (gradle/gradle), Apache 2.0 în licenses. Distribuție stabilă și checksum fixate. Kotlin stdlib 2.0.21 Apache 2.0. Audit tranzitiv în curs, fără redistribuire publică.
+NTIA ITM https://github.com/NTIA/itm commit 62168e686e8af4a234cf3f8067d80b543a5d52ef
+See itm-native/upstream/LICENSE.md for the full NTIA disclaimer and grant.
+2026-12-30 Linux build copies only: normalized include paths, removed Windows DLL attribute.
+Upstream source and example data preserved unchanged, checksums in itm-native/upstream.sha256.
+2026-12-30 Android CMake copies apply the same include-path and DLL attribute changes as Linux.
+Dobrogea v1 (separate data package) • Copernicus GLO-90. See offline/LICENCE-GLO90.txt and offline/NOTICE.txt. HGT tiles bundled from 0.1.27.
+assets/dobrogea-osm.geojson • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • derivative database under https://opendatacommons.org/licenses/odbl/1-0/ • Geofabrik 261229 • see docs/SOURCES-LICENSES.md
+maps/romania-urban.geojson • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ • Geofabrik 261229 • also bundled from 0.1.27.
+
+Muntenia centrală v1 • Copernicus GLO-90. See offline/muntenia/NOTICE.txt and LICENCE-GLO90.txt.
+maps/N44E025 through N45E026 • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ • Geofabrik 261229 • maps/muntenia.sha256.
+maps/romania-v1.zip and its GeoJSON files • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ • Geofabrik 261229 • see maps/NOTICE.txt.
+APK assets/atlas • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ • see assets/atlas/NOTICE.txt and maps/romania-v1.zip.
+Moldova v1 • Copernicus GLO-90. See offline/moldova/NOTICE.txt and LICENCE-GLO90.txt. Source archive separate, tiles bundled from 0.1.27.
+Ardeal v1 • Copernicus GLO-90. See offline/ardeal/NOTICE.txt and LICENCE-GLO90.txt. Source archive separate, tiles bundled from 0.1.27.
+Extensie România v1 • Copernicus GLO-90. See offline/extension/NOTICE.txt and LICENCE-GLO90.txt. Source archive separate, tiles bundled from 0.1.27.
+assets/constanta-buildings.geojson • © OpenStreetMap contributors https://www.openstreetmap.org/copyright • Geofabrik 261229 • editable derivative database under https://opendatacommons.org/licenses/odbl/1-0/
+
+
+APRS map compatibility (0.1.39-dev): BaseMap.kt adapted from YO4VLS/radio-iot-control-center commit df19a5bfae400a495b2cfbacc6ca39a9806286bc (Apache-2.0, complete license in licenses/APRS-map-Apache-2.0.txt and APK assets/aprs-map-LICENSE.txt). Changes: independent namespace, neutral dark colors, no host logs/theme. basemap.dat byte-identical to host Git blob f0f78188c6baa16d21efaa6976b5ee7aa4a21b06: Natural Earth public domain, source https://github.com/nvkelso/natural-earth-vector, host generator tools/build-basemap.py; APK assets/natural-earth-NOTICE.txt.
+Online standard tiles: © OpenStreetMap contributors, https://www.openstreetmap.org/copyright and https://operations.osmfoundation.org/policies/tiles/ — no packaged downloaded tiles or API keys. Only interactively visible tiles after consent.

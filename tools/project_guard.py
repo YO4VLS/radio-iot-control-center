@@ -139,7 +139,7 @@ def change_check(root, base, info, records):
         if item["path"] in changed:
             raise ValueError(f"historical artifact modified: {item['path']}")
     app_changed = any(
-        p.startswith(("app/src/main/", "app/src/preview/", "native/"))
+        p.startswith(("app/src/main/", "app/src/preview/", "native/", "propagation/"))
         or p in {"app/build.gradle.kts", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "build-apk-local.sh"}
         for p in changed
     )

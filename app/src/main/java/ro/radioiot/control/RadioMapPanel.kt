@@ -76,6 +76,7 @@ class RadioMapPanel(private val a: Activity, private val root: LinearLayout, pri
             hz?.let { ui.button("Ascultă", ButtonKind.PRIMARY) { if (digital) form.toast("Este digital: în SDR se vede semnalul, dar vocea nu se decodează."); listen(it, rx(p)) }.apply { tag = "rmap:listen" } },
             if (p.url.isNotBlank()) ui.button("Deschide receptorul", ButtonKind.PRIMARY) { OnlineRadioPanel.start = WebReceiver(p.name, p.url, p.mode, p.lat, p.lon); open("SDR Online") }.apply { tag = "rmap:web" } else null,
             ui.button("Îndreaptă antena", ButtonKind.NORMAL) { aim(PlaceStore.target(p), 0) }.apply { tag = "rmap:aim" }, ui.button("Ce este pe drum", ButtonKind.NORMAL) { aim(PlaceStore.target(p), 1) }.apply { tag = "rmap:path" },
+            hz?.takeIf { it in 20_000_000..2_000_000_000 && p.kind != RadioPlace.Kind.SDR }?.let { ui.button("Simulează acoperirea", ButtonKind.NORMAL) { CoveragePanel.open(a, CoverageSites.of(p)) }.apply { tag = "rmap:cover" } },
             hz?.let { ui.button("Salvează în SDR", ButtonKind.NORMAL) { remember(p, it) }.apply { tag = "rmap:memory" } },
             ui.button(if (p.mine) "Modifică" else "Corectează", ButtonKind.NORMAL) { edit(p, p.lat, p.lon) }.apply { tag = "rmap:edit" },
             if (p.mine) ui.button("Șterge", ButtonKind.NORMAL) { TrDialog(a).setTitle("Ștergi „${p.title}”?").setNegativeButton("Renunță", null).setPositiveButton("Șterge") { _, _ -> chosen = null; save(setOf(p.id), emptyList(), "", "Loc șters") }.show() }.apply { tag = "rmap:delete" } else null), 2, 2)

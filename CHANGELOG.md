@@ -3,6 +3,8 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+- Modul nou „Simulare acoperire”: harta acoperirii unui emițător pe relief, cu modelul ITM (Longley-Rice), calculată pe telefon. Repetoarele ANCOM se aleg din listă, cu frecvențele completate; puterea, înălțimea antenei și sensibilitatea le scrie utilizatorul, fiindcă lista nu le dă. Se deschide și din Hartă radio → „Simulează acoperirea”. Este o estimare, neverificată prin măsurători. [Detalii](docs/COVERAGE-076.md)
+- Aplicația crește cu relieful și hărțile României incluse. Nicio permisiune nouă și niciun ecran exportat în plus.
 
 ## [0.76.0] — build 82
 - Lansare experimentală pentru memorii, acoperire APRS și semnale. Pachetul Android și preferințele se păstrează. Scrierea memoriilor în stații Yaesu și instalarea de firmware nu sunt incluse. [Probele pe aparate reale](docs/PROBE-076.md) rămân deschise.

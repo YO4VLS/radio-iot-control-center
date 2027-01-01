@@ -56,7 +56,7 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -117,14 +117,14 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Run native RTL-SDR stream tests with simulated USB
         run: bash native/driver/test/run.sh
       - name: Run existing standalone test suites
-        run: gradle --no-daemon :app:testDebugUnitTest
+        run: gradle --no-daemon :app:testDebugUnitTest :propagation-core:test :terrain-engine:test
       - name: Upload JVM test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,6 +133,7 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/
             app/build/reports/tests/testDebugUnitTest/
+            propagation/*/build/test-results/test/
           if-no-files-found: warn
 
   smoke:
@@ -180,7 +181,7 @@ jobs:
             grep -q 'PASS: dashboard status shortcuts' phone-test.log
             grep -q 'PASS: OAuth state, RF trace parser and HackRF byte order' phone-test.log
             grep -q 'PASS: SDR foreground receiver across Activity stop' phone-test.log
-            grep -q 'PASS: dashboard and all 38 modules' phone-test.log
+            grep -q 'PASS: dashboard and all 39 modules' phone-test.log
             adb shell wm size 1280x800
             adb shell wm density 160
             adb shell am instrument -w ro.radioiot.control.test/ro.radioiot.control.SmokeInstrumentation | tee wide-test.log
@@ -194,7 +195,7 @@ jobs:
             grep -q 'PASS: dashboard status shortcuts' wide-test.log
             grep -q 'PASS: OAuth state, RF trace parser and HackRF byte order' wide-test.log
             grep -q 'PASS: SDR foreground receiver across Activity stop' wide-test.log
-            grep -q 'PASS: dashboard and all 38 modules' wide-test.log
+            grep -q 'PASS: dashboard and all 39 modules' wide-test.log
             adb shell wm size reset
             adb shell wm density reset
       - name: Upload emulator evidence even on failure

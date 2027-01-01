@@ -36,6 +36,8 @@ class RadioApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Tr.apply(this); runCatching { BetaWatch.start(this); registerComponentCallbacks(BetaMemory()) }
+        // Registered here, so that the simulator finds its host also after Android restarted the process.
+        runCatching { AppTheme.restore(this) }; ro.radioiot.propagation.runtime.PropagationRuntime.host = CoverageHost(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             CrashJournal.record(this, "Închidere neașteptată", error)

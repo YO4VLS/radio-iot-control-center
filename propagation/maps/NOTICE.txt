@@ -1,0 +1,9 @@
+România și zone de frontieră • repere și drumuri principale • v1
+© OpenStreetMap contributors https://www.openstreetmap.org/copyright
+Bază de date derivată sub ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/
+Sursă https://download.geofabrik.de/europe/romania/romania-261229.osm.pbf
+Decupare în pătrate de 1°, simplificare și rotunjire. Acoperire parțială.
+Nu include relief. Nu folosi pentru navigație.
+Dezarhivează și selectează fișierele GeoJSON prin importul de repere.
+N44E026 acoperă 44–45° N și 26–27° E. N44E028 include Constanța.
+Păstrează notificarea și licența la redistribuire.
