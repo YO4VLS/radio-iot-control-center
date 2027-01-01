@@ -19,3 +19,4 @@ dev-signing/
 dist/
 __pycache__/
 .kotlin/
+.cxx/

@@ -1,0 +1,6 @@
+Built-in basemap.dat, byte-identical to Radio & IoT Control Center APRS at df19a5bfae400a495b2cfbacc6ca39a9806286bc.
+Git blob f0f78188c6baa16d21efaa6976b5ee7aa4a21b06; SHA-256 b8d9a10142d98e51c9d511903241caa4a62e619f6a7f9c75d0d0afe35e6e0a3d.
+Made with Natural Earth. Free vector map data @ naturalearthdata.com.
+Public domain: https://www.naturalearthdata.com/about/terms-of-use/
+Source: https://github.com/nvkelso/natural-earth-vector
+Simplified and Romanian labels corrected by YO4VLS/radio-iot-control-center tools/build-basemap.py.

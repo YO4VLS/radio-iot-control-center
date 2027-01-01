@@ -154,8 +154,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     private fun keepSettings(){save();saveConnection();updateMap()}
     private fun chooseAge(){
         val ages=listOf(null,30,60,180,360)
-        TrDialog(a).setTitle("Ce stații arată harta").setItems((listOf("Toate, din ultimele 7 zile","Ultimele 30 de minute","Ultima oră","Ultimele 3 ore","Ultimele 6 ore")+"Alte filtre: sursă, tip, distanță…").toTypedArray()){_,i->
-            if(i<ages.size){filter=filter.copy(maxAgeMinutes=ages[i]);labelChips();refreshStations()} else showTab(HEARD)}.setNegativeButton("Închide",null).show()
+        TrDialog(a).setTitle("Ce stații arată harta").setItems((listOf("Toate, din ultimele 7 zile","Ultimele 30 de minute","Ultima oră","Ultimele 3 ore","Ultimele 6 ore")+"Alte filtre: sursă, tip, distanță…"+"Cât din traseu se vede…").toTypedArray()){_,i->
+            if(i<ages.size){filter=filter.copy(maxAgeMinutes=ages[i]);labelChips();refreshStations()} else if(i==ages.size)showTab(HEARD) else chooseWindow()}.setNegativeButton("Închide",null).show()
     }
     /** Under the map: how APRS is used now, one button that starts everything and one that sends the position. */
     private fun controlCard(){
@@ -300,7 +300,7 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         LinkBook.put(this,Link("aprsis","APRS prin internet","APRS",{isStatus.text.toString()},{isLink?.isClosed==false},{disconnectIs();updateStates()},null))
         LinkBook.put(this,Link("aprsrf","Stație APRS","APRS",{status.text.toString()},{link?.isClosed==false},{disconnectRf();updateStates()},null))
         connectInternet={
-            runCatching{sessionPass=pass.text.toString();savePass();val own=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val f=AprsBuddies.filter(zone(area.text.toString()),AprsBuddies.load(a))
+            runCatching{sessionPass=pass.text.toString();savePass();val own=own();val h=ih.text.toString().trim();val po=ip.text.toString().toInt();val pw=pass.text.toString();val around=zone(area.text.toString());val f=AprsBuddies.filter(around,AprsBuddies.load(a));pageZone=around
                 require(!AprsTrackerState.net||!AprsTrackerState.active&&!AprsTrackerState.starting){"Urmărirea este pornită și folosește deja această conexiune."};require(po in 1..65535&&h.isNotBlank())
                 save();saveConnection();route.setSelection(1);disconnectIs();val gen=isGen;val l=AprsIsLink({p->main.post{if(active&&gen==isGen)receive(p,false)}},{s->AppLog.event(a,"APRS-IS",s);main.post{if(active&&gen==isGen)isStatus.text=s}});isLink=l;l.connect(h,po,own,pw,f)
             }.onFailure{isStatus.text=it.message;Notice.makeText(a,it.message?:"Conectare nereușită",Notice.LENGTH_LONG).show()}
@@ -340,8 +340,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         }})
         ui.put(fixed,ui.button("Oprește trimiterea periodică"){periodic=false;main.removeCallbacks(ticker);say("Trimiterea periodică este oprită")})
         configure={publish,to,hops,fixed,minutes->
-            val net=to!=1;val rf=if(to>=1)TrackerRf(tnc?:error("Conectează întâi stația sau TNC-ul o dată."),hops,fixed) else null
-            TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString().trim().ifEmpty{"-1"},AprsBuddies.filter(zone(area.text.toString()),AprsBuddies.load(a)),minutes,symbol.text.toString(),comment.text.toString(),publish,smart.isChecked,rf,net,AprsCheck.on(a))
+            val net=to!=1;val rf=if(to>=1)TrackerRf(tnc?:error("Conectează întâi stația sau TNC-ul o dată."),hops,fixed) else null;val around=zone(area.text.toString())
+            TrackerConfig(own(),ih.text.toString().trim(),ip.text.toString().toIntOrNull()?:0,pass.text.toString().trim().ifEmpty{"-1"},AprsBuddies.filter(around,AprsBuddies.load(a)),minutes,symbol.text.toString(),comment.text.toString(),publish,smart.isChecked,rf,net,AprsCheck.on(a),around)
         }
 
         radioPage(radio)
@@ -814,11 +814,19 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
     /** Used by the callsign search, which can be opened from any page. */
     fun write(call:String){showTab(TALK);openTalk(call)}
     fun showOnMap(key:String){showTab(MAP);root.post{if(active)select(key,true)}}
-    private fun lookup(call:String){CallLookup(a,::showOnMap,::write){showBuddies()}.open(call,true)}
+    /** Area asked by the connection of this page; a newly followed callsign is added to it at once. */
+    private var pageZone=""
+    private fun followed(){showBuddies();showWindow();isLink?.takeIf{!it.isClosed}?.let{l->AprsBuddies.filter(pageZone,AprsBuddies.load(a)).let{if(it.isNotBlank())l.ask(it)}}}
+    private fun lookup(call:String){CallLookup(a,::showOnMap,::write){followed()}.open(call,true)}
+    private fun track(key:String,now:Long=System.currentTimeMillis())=AprsTrack.since(trails[key].orEmpty(),AprsTrack.hours(a),now)
+    /** Draws the tracks again after another length was chosen. */
+    private fun showWindow(){drawnSheet="";updateMap();showSheet()}
+    private fun chooseWindow(){val l=AprsTrack.windows
+        TrDialog(a).setTitle("Cât din traseu se vede").setSingleChoiceItems(l.map{AprsTrack.window(it).replaceFirstChar(Char::uppercase)}.toTypedArray(),l.indexOf(AprsTrack.hours(a))){d,i->AprsTrack.keepHours(a,l[i]);d.dismiss();showWindow()}.setNegativeButton("Închide",null).show()}
     /** Callsign book: who is on the air now, and what is known about any callsign. */
     private fun agenda(p:LinearLayout){
-        val f=field("Indicativ, de exemplu YO4VLS").apply{tag="aprs:find:call";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;setOnEditorActionListener{_,_,_->lookup(text.toString());true}}
-        ui.explained(p,"Caută orice indicativ","Arată când a fost auzit pe APRS, dacă este pe RoLink, legăturile din jurnalul tău QSO și lista ANCOM. De acolo îl poți adăuga în agendă, urmări sau îi poți scrie.\n\nCând urmărești un indicativ, serverul APRS trimite pachetele lui de oriunde, iar tu primești o alertă. „Online” înseamnă auzit în ultima oră.")
+        val f=field("Indicativ sau link aprs.fi").apply{tag="aprs:find:call";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;setOnEditorActionListener{_,_,_->lookup(text.toString());true}}
+        ui.explained(p,"Caută orice indicativ","Arată când a fost auzit pe APRS, dacă este pe RoLink, legăturile din jurnalul tău QSO și lista ANCOM. De acolo îl poți adăuga în agendă, urmări sau îi poți scrie. Poți lipi și un link aprs.fi: stația din el intră direct la urmărite, cu același interval de traseu.\n\nCând urmărești un indicativ, serverul APRS trimite pachetele lui de oriunde, iar tu primești o alertă. „Online” înseamnă auzit în ultima oră.")
         ui.put(p,f,4);ui.put(p,ui.button("Caută indicativul",ButtonKind.PRIMARY){lookup(f.text.toString())}.apply{tag="aprs:find:go"},8)
         buddyList=LinearLayout(a).apply{orientation=LinearLayout.VERTICAL;tag="aprs:buddies"};ui.put(p,buddyList!!,4);showBuddies()
     }
@@ -842,16 +850,17 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         controls.visibility=if(s==null)View.VISIBLE else View.GONE;sheetBox.visibility=if(s==null)View.GONE else View.VISIBLE
         if(key==null||s==null){drawnSheet="";return}
         val call=AprsProtocol.normalize(s.packet.source);val mine=AprsBuddies.load(a).firstOrNull{it.call==call};val me=ownMapPoint()?.pos;val now=System.currentTimeMillis()
-        val look="$key ${trails[key]?.size} ${s.time} ${AprsGeo.age(s.time,now)} $mine ${AprsTalk.facts(s,me)}";if(look==drawnSheet)return;drawnSheet=look
-        sheetBox.removeAllViews();ui.put(sheetBox,page.station(s,me,mine!=null,mine?.follow==true,trails[key].orEmpty()){what->
-            fun store(l:List<AprsBuddy>){AprsBuddies.save(a,l);showBuddies();showSheet()}
+        val shownTrack=track(key,now);val look="$key ${trails[key]?.size} ${shownTrack.size} ${AprsTrack.hours(a)} ${s.time} ${AprsGeo.age(s.time,now)} $mine ${AprsTalk.facts(s,me)}";if(look==drawnSheet)return;drawnSheet=look
+        sheetBox.removeAllViews();ui.put(sheetBox,page.station(s,me,mine!=null,mine?.follow==true,shownTrack,(trails[key]?.size?:0)>1){what->
+            fun store(l:List<AprsBuddy>){AprsBuddies.save(a,l);followed()}
             val all=AprsBuddies.load(a)
             when(what){
                 "call"->lookup(call)
                 "close"->closeSheet();"write"->write(call);"all"->stationDetails(key)
                 "star"->store(if(mine==null)AprsBuddies.put(all,AprsBuddy(call)) else all.filter{it.call!=call})
-                "follow"->{val b=mine?:AprsBuddy(call);store(AprsBuddies.put(all,b.copy(follow=!b.follow)));if(!b.follow)Notice.makeText(a,"Primești o alertă când este auzită din nou. Prin internet, după următoarea conectare la APRS.",Notice.LENGTH_LONG).show()}
-                "trail"->if(inlineMap?.fitTrail(key)!=true)Notice.makeText(a,"Până acum am auzit o singură poziție a acestei stații.",Notice.LENGTH_LONG).show()
+                "follow"->{val b=mine?:AprsBuddy(call);store(AprsBuddies.put(all,b.copy(follow=!b.follow)));if(!b.follow)Notice.makeText(a,AprsBuddies.told(),Notice.LENGTH_LONG).show()}
+                "window"->chooseWindow()
+                "trail"->if(inlineMap?.fitTrail(key)!=true)Notice.makeText(a,if((trails[key]?.size?:0)>1)"Nu s-a mișcat în intervalul ales. Alege unul mai lung, sub traseu." else "Până acum am auzit o singură poziție a acestei stații.",Notice.LENGTH_LONG).show()
             }
         },8)
     }
@@ -1050,8 +1059,8 @@ class AprsPanel(private val a:Activity,private val root:LinearLayout,private val
         return AprsMapPoint("own","Eu • poziție locală",AprsPosition(x,y,mySymbol(0,'/'),mySymbol(1,'>')),"Coordonate din modul",lastGps,true,book.own)
     }
     private fun mapPoints():List<AprsMapPoint>{
-        val own=ownMapPoint()
-        val values=visibleStations().asReversed().mapNotNull{(key,s)->s.position?.let{AprsMapPoint(key,AprsMapPoint.label(s.packet),it,s.source,s.positionAt,trail=trails[key].orEmpty())}}
+        val own=ownMapPoint();val now=System.currentTimeMillis()
+        val values=visibleStations().asReversed().mapNotNull{(key,s)->s.position?.let{AprsMapPoint(key,AprsMapPoint.label(s.packet),it,s.source,s.positionAt,trail=track(key,now))}}
         return if(own==null)values else values+own
     }
     private fun updateMap(){val points=mapPoints();inlineMap?.setPoints(points);mapView?.setPoints(points);if(::mapChip.isInitialized){val t=AprsTalk.chip(visibleStations().size,filter)+" ▾";if(mapChip.text.toString()!=t)mapChip.text=t}}

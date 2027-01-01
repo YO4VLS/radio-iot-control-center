@@ -46,6 +46,8 @@ object CallNet {
     fun person(json: String): Person { val o = JSONObject(json); val p = o.optJSONObject("location"); val q = o.optJSONObject("qsl"); fun yes(k: String) = q != null && !q.isNull(k) && q.optBoolean(k)
         return Person(o.words("name").ifBlank { o.words("nick") }, o.words("qth"), o.words("country"), p?.words("grid").orEmpty(), o.words("licensedSince"), listOf("lotw" to "LoTW", "eqsl" to "eQSL", "bureau" to "birou", "direct" to "direct").filter { yes(it.first) }.joinToString(", ") { it.second }, p?.number("lat"), p?.number("lon")) }
     fun entity(json: String): String { val o = JSONObject(json); return listOf(o.words("details"), "zona CQ ${o.optInt("waz")}, ITU ${o.optInt("itu")}").filter { it.isNotBlank() }.joinToString(" • ") }
+    /** Every APRS station name of a callsign, for one request: without a number and -1 to -15. */
+    fun family(call: String): List<String> = if ('-' in call || !AprsProtocol.validCall(call)) listOf(call) else listOf(call) + (1..15).map { "$call-$it" }
     /** The answer of aprs.fi; a refusal arrives with code 200. */
     fun places(json: String): List<Place> { val o = JSONObject(json); if (o.optString("result") != "ok") throw Refused(if (o.optString("code").startsWith("apikey")) 401 else 400, o.words("description"))
         return o.optJSONArray("entries").each { val y = it.number("lat"); val x = it.number("lng"); if (y == null || x == null || y !in -90.0..90.0 || x !in -180.0..180.0) null else Place(it.words("name"), y, x, it.words("lasttime").toLong() * 1000, it.number("speed"), it.number("altitude"), it.words("comment"), it.words("symbol"), it.words("path")) } }
@@ -69,10 +71,10 @@ class CallPage(private val a: Activity, private val root: LinearLayout, private 
         fun note(c: Context, call: String) = c.getSharedPreferences("call_lookup", Context.MODE_PRIVATE).edit().putString("recent", (listOf(call) + recent(c)).distinct().take(12).joinToString(" ")).apply() }
     fun render() {
         ui.put(root, ui.text("Caută indicativ", 24f, true), 0); ui.put(root, ui.text("Unde este, cine îl aude acum, ce legături are și ce știe aplicația despre el.", 14f), 10)
-        val c = ui.card(root, "Indicativul"); val f = EditText(a).apply { hint = "De exemplu YO4VLS sau YO4VLS-9"; setSingleLine(true); setTextColor(ui.fg); setHintTextColor(ui.muted); tag = "call:field"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
-        fun go(s: String) { val call = AprsProtocol.normalize(s); if (AprsProtocol.validCall(call)) { note(a, call); recents() }; find(call) }
+        val c = ui.card(root, "Indicativul"); val f = EditText(a).apply { hint = "YO4VLS, YO4VLS-9 sau un link aprs.fi"; setSingleLine(true); setTextColor(ui.fg); setHintTextColor(ui.muted); tag = "call:field"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        fun go(s: String) { val link = AprsLink.parse(s); val call = link?.calls?.firstOrNull() ?: AprsProtocol.normalize(s); if (AprsProtocol.validCall(call)) { note(a, call); recents() }; find(if (link != null) s else call) }
         f.setOnEditorActionListener { _, _, _ -> go(f.text.toString()); true }; ui.put(c, f, 6); ui.put(c, ui.button("Caută", ButtonKind.PRIMARY) { go(f.text.toString()) }.apply { tag = "call:go" }, 6)
-        ui.put(c, ui.text("La căutare, indicativul se trimite la HamQTH, wspr.live și, dacă ai pus cheia sau contul, la aprs.fi și QRZ.com.", 13f), 4); last = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, last, 0); tap = ::go; recents(); keys()
+        ui.put(c, ui.text("Fără număr (YO4VLS) apar toate stațiile APRS ale indicativului. Un link aprs.fi pune stația la urmărite.", 13f), 4); ui.put(c, ui.text("La căutare, indicativul se trimite la HamQTH, wspr.live și, dacă ai pus cheia sau contul, la aprs.fi și QRZ.com.", 13f), 4); last = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }; ui.put(c, last, 0); tap = ::go; recents(); keys()
     }
     private var tap: (String) -> Unit = {}
     private fun recents() { last.removeAllViews(); val l = recent(a); if (l.isEmpty()) return; ui.put(last, ui.text("Ultimele căutări", 13f), 2); ui.rows(last, l.map { ui.chip(it) { tap(it) }.apply { tag = "call:recent:$it" } }, 3, 4)
@@ -94,19 +96,16 @@ class CallPage(private val a: Activity, private val root: LinearLayout, private 
 private fun web(a: Activity, url: String) { runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { Notice.makeText(a, "Browser absent", Notice.LENGTH_SHORT).show() } }
 
 /** The part of the callsign sheet that comes from the internet. */
-class CallNetView(private val a: Activity, private val ui: PanelUi, private val box: LinearLayout, private val call: String, private val run: (() -> Unit) -> Unit, private val later: (() -> Unit) -> Unit) {
+class CallNetView(private val a: Activity, private val ui: PanelUi, private val box: LinearLayout, private val call: String, private val run: (() -> Unit) -> Unit, private val later: (() -> Unit) -> Unit, private val other: (String) -> Unit = {}) {
     private val look = ScanViews(a, ui); private val base = call.substringBefore('-'); private val zone = TimeZone.getDefault(); private var map: AprsMapView? = null
     fun close() { map?.close(); map = null }
     private fun part(title: String, key: String): LinearLayout { ui.put(box, ui.text(title, 16f, true), 2); return LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; tag = key }.also { ui.put(box, it, 12) } }
     private fun <T> ask(p: LinearLayout, from: () -> T, show: (T) -> Unit) { val wait = ui.text("Se caută…", 14f); ui.put(p, wait, 0); run { val r = runCatching(from); later { p.removeView(wait); r.onSuccess(show).onFailure { AppLog.note("INDICATIV", "${it.javaClass.simpleName} ${(it as? CallNet.Refused)?.code ?: ""}"); look.note(p, CallNet.why(it)) } } } }
     fun load() { val k = CallKeys(a); val v = appVersion(a); val safe = CallNet.safe(base); val now = System.currentTimeMillis()
         val where = part("Unde este acum", "call:where"); val fi = k.aprsfi
-        if (fi == null) { look.note(where, "Pentru ultima poziție din toată lumea este nevoie de cheia ta aprs.fi. O pui o singură dată; rămâne criptată în telefon. Fără ea, apasă aprs.fi, mai jos.")
-            ui.put(where, ui.button("Pune cheia aprs.fi", ButtonKind.NORMAL) { askKey() }.apply { tag = "call:addkey" }, 4) } else ask(where, { CallNet.places(CallNet.get("https://api.aprs.fi/api/get?name=" + CallNet.safe(call) + "&what=loc&format=json&apikey=" + URLEncoder.encode(fi, "UTF-8"), null, v)) }) { l ->
-            if (l.isEmpty()) look.note(where, "aprs.fi nu are o poziție pentru exact $call. Încearcă și cu numărul stației, de exemplu $base-9.") else { val p = l.first(); val me = HamMath.run { Station.locator(a).takeIf(::validLocator)?.let(::center) }
-                look.fact(where, "Ultima poziție", "acum ${AprsGeo.age(p.at, System.currentTimeMillis())}".replace("acum acum", "chiar acum")); me?.let { look.fact(where, "Față de mine", "${Math.round(AprsProtocol.distance(it.first, it.second, p.lat, p.lon))} km spre ${AprsGeo.compass(AprsGeo.bearing(it.first, it.second, p.lat, p.lon))}") }
-                p.kmh?.takeIf { it > 0 }?.let { look.fact(where, "Viteză", "${Math.round(it)} km/h") }; p.altitude?.let { look.fact(where, "Altitudine", "${Math.round(it)} m") }; look.fact(where, "Mesaj", p.note); look.fact(where, "Calea", p.path)
-                val m = AprsMapView(a, {}, a.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getBoolean("mapOnline", false)); map = m; where.addView(m, LinearLayout.LayoutParams(-1, ui.dp(220)).apply { bottomMargin = ui.dp(6) }); m.setPoints(listOf(AprsMapPoint(p.name, p.name, AprsPosition(p.lat, p.lon, p.symbol.getOrElse(0) { '/' }, p.symbol.getOrElse(1) { '.' }), "", p.at))) }
+        if (fi == null) { look.note(where, "Pentru ultima poziție din toată lumea este nevoie de cheia ta aprs.fi. O pui o singură dată; rămâne criptată în telefon. Fără ea, apasă „aprs.fi: date”, mai jos; pagina arată și celelalte stații ale indicativului.")
+            ui.put(where, ui.button("Pune cheia aprs.fi", ButtonKind.NORMAL) { askKey() }.apply { tag = "call:addkey" }, 4) } else ask(where, { CallNet.places(CallNet.get("https://api.aprs.fi/api/get?name=" + CallNet.family(call).joinToString(",") { CallNet.safe(it) } + "&what=loc&format=json&apikey=" + URLEncoder.encode(fi, "UTF-8"), null, v)).sortedByDescending { it.at } }) { l ->
+            places(where, l)
             ui.put(where, link("Date de la aprs.fi", "https://aprs.fi/info/a/$call"), 0) }
         val hear = part("Auzit în benzi", "call:heard"); ask(hear, { val s = CallNet.cluster(CallNet.get(CallNet.HAMQTH + "spots?limit=20&calls=$safe", null, v)); s + CallNet.skimmers(CallNet.get(CallNet.HAMQTH + "rbn?maxAge=3600&calls=$safe", null, v), System.currentTimeMillis()) }) { l -> heard(hear, l, now) }
         val hq = k.hamqth; val logs = part("Legături și concursuri", "call:logs")
@@ -124,6 +123,15 @@ class CallNetView(private val a: Activity, private val ui: PanelUi, private val 
                 look.fact(card, "Clasa", p.level); look.fact(card, "Manager QSL", p.manager); look.fact(card, "Confirmă prin", p.confirms); if (free) look.note(card, "Cont fără abonament XML: QRZ.com trimite doar o parte din date. Fișa întreagă se vede pe site.") } } }
         ui.put(box, link("Fișa de pe QRZ.com", "https://www.qrz.com/db/${base.substringBefore('/')}"), 4)
         ui.put(box, link("Date oferite de HamQTH.com", "https://www.hamqth.com/$base"), 12)
+    }
+    /** The newest position first; a callsign without a number shows every station it has. */
+    internal fun places(where: LinearLayout, l: List<CallNet.Place>) {
+        if (l.isEmpty()) look.note(where, if ('-' in call) "aprs.fi nu are o poziție pentru exact $call. Caută $base, fără număr, ca să vezi toate stațiile lui." else "aprs.fi nu are nicio poziție pentru $call, nici fără număr, nici de la -1 la -15.") else { val p = l.first(); if (l.size > 1) look.fact(where, "Cea mai recentă", p.name); val me = HamMath.run { Station.locator(a).takeIf(::validLocator)?.let(::center) }
+            look.fact(where, "Ultima poziție", "acum ${AprsGeo.age(p.at, System.currentTimeMillis())}".replace("acum acum", "chiar acum")); me?.let { look.fact(where, "Față de mine", "${Math.round(AprsProtocol.distance(it.first, it.second, p.lat, p.lon))} km spre ${AprsGeo.compass(AprsGeo.bearing(it.first, it.second, p.lat, p.lon))}") }
+            p.kmh?.takeIf { it > 0 }?.let { look.fact(where, "Viteză", "${Math.round(it)} km/h") }; p.altitude?.let { look.fact(where, "Altitudine", "${Math.round(it)} m") }; look.fact(where, "Mesaj", p.note); look.fact(where, "Calea", p.path)
+            val m = AprsMapView(a, {}, a.getSharedPreferences("aprs_settings", Context.MODE_PRIVATE).getBoolean("mapOnline", false)); map = m; where.addView(m, LinearLayout.LayoutParams(-1, ui.dp(220)).apply { bottomMargin = ui.dp(6) }); m.setPoints(l.asReversed().map { q -> AprsMapPoint(q.name, q.name, AprsPosition(q.lat, q.lon, q.symbol.getOrElse(0) { '/' }, q.symbol.getOrElse(1) { '.' }), "", q.at) })
+            if (l.size > 1) { ui.put(where, ui.text("${l.size} stații cu poziție. Atinge una pentru fișa ei.", 14f, true), 4); val t = System.currentTimeMillis()
+                l.forEach { q -> ui.put(where, ui.button(q.name + " • " + AprsSymbols.name(q.symbol.getOrElse(0) { '/' }, q.symbol.getOrElse(1) { '.' }) + " • " + AprsGeo.age(q.at, t).let { if (it == "acum") it else "acum $it" }, ButtonKind.NORMAL) { if (q.name != call) other(q.name) }.apply { tag = "call:station:${q.name}" }, 4) } } }
     }
     private fun askKey() { val f = EditText(a).apply { hint = "Lipește cheia aici"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
         TrDialog(a).setTitle("Cheia aprs.fi").setMessage("În contul tău aprs.fi: My account → API key.").setView(f).setNegativeButton("Renunță", null).setNeutralButton("Deschide contul") { _, _ -> web(a, "https://aprs.fi/account/") }

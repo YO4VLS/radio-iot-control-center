@@ -69,6 +69,7 @@ class MainActivity : Activity() {
             Module("Unelte radioamator","Jurnal QSO / ADIF, locator, calcule RF","list"),
             Module("Emisie HackRF","Voce, CW, APRS, SSTV, FT8, WSPR, RTTY, PSK31","mic"),
             Module("Antenna & Propagation Lab","Busolă, teren, diagrama antenei","globe"),
+            Module("Simulare acoperire","Până unde ajunge un repetor, pe relief","signal"),
             Module("Hartă radio","Repetoare, stații, SDR, locuri","map"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
     private var hfPanel:HfPanel?=null
     private var labPanel:LabPanel?=null
     private var mapPanel:RadioMapPanel?=null
+    private var coveragePanel:CoveragePanel?=null
     private var trafficPanel:TrafficPanel?=null
     private var trafficSays:TextView?=null
     private var propPanel:PropPanel?=null
@@ -443,7 +445,7 @@ class MainActivity : Activity() {
         safeClose("Emisie HackRF"){txPanel?.close()};txPanel=null
         safeClose("Trecere"){passPanel?.close()};passPanel=null;safeClose("Înregistrări"){libraryPanel?.close()};libraryPanel=null;safeClose("Sateliți"){satPanel?.close()};satPanel=null
         safeClose("HF"){hfPanel?.close()};hfPanel=null
-        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Nave și avioane"){trafficPanel?.close()};trafficPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
+        safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Simulare acoperire"){coveragePanel?.close()};coveragePanel=null;safeClose("Nave și avioane"){trafficPanel?.close()};trafficPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
         safeClose("NAVTEX"){marinePanel?.close()};marinePanel=null
         safeClose("Panoramic"){panoPanel?.close()};panoPanel=null
@@ -876,6 +878,7 @@ class MainActivity : Activity() {
                 "Unelte radioamator" -> {hamPanel=HamToolsPanel(this,body,::listenOn,::navigate);hamPanel?.render()}
                 "Emisie HackRF" -> {txPanel=TxPanel(this,body,footer,::requestHackRf,::stopLocalSdr);txPanel?.render()}
                 "Antenna & Propagation Lab" -> {labPanel=LabPanel(this,body,footer,::listenOn,::navigate);labPanel?.render()}
+                "Simulare acoperire" -> {coveragePanel=CoveragePanel(this,body);coveragePanel?.render()}
                 "Hartă radio" -> {mapPanel=RadioMapPanel(this,body,::listenOn,::navigate);mapPanel?.render()}
                 "Nave și avioane" -> {trafficPanel=TrafficPanel(this,body,::trafficReceiver);trafficPanel?.render()}
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}

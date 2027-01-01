@@ -1,0 +1,40 @@
+plugins { id 'com.android.library'; id 'org.jetbrains.kotlin.android' }
+android {
+    namespace 'ro.radioiot.propagation.runtime'
+    compileSdk 35
+    defaultConfig { minSdk 26; testInstrumentationRunner 'ro.radioiot.propagationlab.LinkRunner' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    api project(':propagation-api')
+    api project(':propagation-ui')
+    implementation project(':propagation-core')
+    implementation project(':terrain-engine')
+    implementation project(':itm-native')
+}
+
+// maps/ and offline/ are siblings of this module, both here and where a host vendors the sources.
+def dataRoot = file('..')
+android.sourceSets.androidTest.assets.srcDir new File(dataRoot,'offline')
+def atlasDir = layout.buildDirectory.dir('generated/atlasAssets')
+def stageAtlas = tasks.register('stageAtlas', Sync) {
+    from(new File(dataRoot,'maps')) {
+        include 'N*.geojson', 'NOTICE.txt', 'romania-v1.sha256'
+        into 'atlas'
+    }
+    from(new File(dataRoot,'maps/romania-urban.geojson'))
+    fileTree(new File(dataRoot,'offline')).matching { include '**/*.zip' }.files.each { archive ->
+        from(project.zipTree(archive)) {
+            include '*.HGT'
+            into 'dem'
+        }
+        from(project.zipTree(archive)) {
+            include 'NOTICE.txt', 'LICENCE-GLO90.txt', 'source.sha256', 'cells.txt'
+            into "dem-info/${archive.name - '.zip'}"
+        }
+    }
+    into atlasDir
+}
+android.sourceSets.main.assets.srcDir(atlasDir)
+tasks.named('preBuild').configure { dependsOn(stageAtlas) }

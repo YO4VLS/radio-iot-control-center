@@ -4,7 +4,10 @@ Aplicație Android experimentală (Android 8+, API 26), în română și parția
 
 **Dezvoltare Claude Code / ChatGPT:** [reguli comune](AGENTS.md) · [ghid compilare și semnare](docs/DEVELOPMENT.md) · [istoric](CHANGELOG.md) · [compilări APK](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Sursa curentă — v0.76.0 (build 82)
+## Sursa curentă — v0.77.0 (build 83)
+Versiunea experimentală aduce simularea acoperirii repetoarelor pe relief (ITM / Longley-Rice), calculată pe telefon cu relieful României inclus, și urmărirea mai bună a stațiilor APRS: linkuri aprs.fi, toate stațiile unui indicativ, lungimea traseului la alegere și trasee mai lungi. Acoperirea este o estimare, necomparată încă prin măsurători. Testată numai cu suite JVM, imagini randate și emulatoare; [probele fizice](docs/PROBE-077.md) rămân deschise. Vezi [lista versiunii](BACKLOG-v0.77.md).
+
+### Versiunea anterioară — v0.76.0 (build 82)
 Versiunea experimentală aduce un editor de memorii cu CSV CHIRP, citirea memoriilor din FT-857/897, FT-817 și FT-818, confirmarea că pachetele APRS au ajuns la server și prin ce iGate, harta de acoperire și istoricul propagării APRS, pagina „Nave și avioane”, spectrul panoramic, numele multiplexurilor DAB (fără sunet), FM stereo, analizorul de semnale, NAVTEX și hărți meteo, contul QRZ.com și identificarea firmware-ului, numai prin citire. Nicio funcție nouă nu scrie în stații. Testată numai cu suite JVM, semnale simulate și emulatoare; [probele fizice](docs/PROBE-076.md) rămân deschise. Vezi [lista actuală](BACKLOG-v0.76.md).
 
 ### Versiunea anterioară — v0.75.0 (build 81)

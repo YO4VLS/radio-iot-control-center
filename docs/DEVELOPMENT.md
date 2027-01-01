@@ -14,7 +14,7 @@
 - TEST-RESULTS-v*.txt: rapoarte istorice; nu pretinde că au fost reluate dacă nu au fost.
 
 ## Verificare locală
-Necesită Python 3, Git, JDK 17, SDK 35/build-tools 35.0.0, Gradle 8.9 (proiectul nu are Gradle wrapper).
+Necesită Python 3, Git, JDK 17, SDK 35/build-tools 35.0.0, NDK 28.2.13676358, CMake 3.22.1, Gradle 8.9 (proiectul nu are Gradle wrapper). NDK și CMake compilează motorul ITM din `propagation/`, surse preluate din radio-propagation-lab: nu se modifică aici, vezi `propagation/README.md`. Scriptul `build-apk-local.sh`, fără Gradle, nu include bibliotecile și nu mai poate construi aplicația curentă.
 ~~~sh
 python3 tools/project_guard.py
 python3 -m unittest discover -s tools -p 'test_*.py'

@@ -1,0 +1,1 @@
+-keep class ro.radioiot.propagation.itm.Itm { *; }

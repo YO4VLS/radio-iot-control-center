@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No launcher, permission or exported component: the owning application decides those. -->
+    <application>
+        <activity android:name="ro.radioiot.propagationlab.LabActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation"/>
+    </application>
+</manifest>

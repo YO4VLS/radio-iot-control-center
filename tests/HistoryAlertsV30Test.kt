@@ -15,7 +15,7 @@ object HistoryAlertsV30Test {
         b.add(a1, true, t0, me); b.add(a2, true, t0 + 60_000, me); b.add(a3, true, t0 + 120_000, me)
         val once = b.write(); listOf(a1 to 0L, a2 to 60_000L, a3 to 120_000L).forEach { (x, d) -> b.add(x, true, t0 + d, me) }
         check("Packets seen by both tracker and screen count once", b.write() == once && b.trails.getValue("N1CALL").size == 3)
-        b.add(p(at(46.0, 26.0)), true, t0 + 5 * h, me); check("A long silence starts a new track", b.trails.getValue("N1CALL").size == 1)
+        b.add(p(at(46.0, 26.0)), true, t0 + 5 * h, me); check("A long silence breaks the line and keeps the old track", b.trails.getValue("N1CALL").map { it.start } == listOf(false, false, false, true))
         b.add(p(">Status only"), false, t0 + 5 * h + 1000, me); val st = b.stations.getValue("N1CALL"); check("Status keeps the last position and its time", st.source == "IS" && abs(st.position!!.lat - 46.0) < 1e-3 && st.positionAt == t0 + 5 * h)
 
         val out = AprsPacket(me, "APZRIO", listOf("WIDE1-1"), AprsProtocol.message("N1CALL", "Salut", "77"))

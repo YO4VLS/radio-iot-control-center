@@ -1,0 +1,13 @@
+Muntenia centrală v1 • DSM Copernicus GLO-90 • WGS84 • EGM2008 • metri
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+Utilizarea implică acceptarea LICENCE-GLO90.txt. Orice redistribuire trebuie să respecte
+aceleași obligații din articolul 6 și să includă notificările. Produs independent,
+fără aprobare oficială din partea furnizorilor. Date fără garanție.
+Sursa COG https://copernicus-dem-90m.s3.amazonaws.com/{stem}/{stem}.tif
+Identificatorii și hashurile sunt în source.sha256. COG-uri verificate prin SHA-256.
+Conversie la HGT 1201×1201 int16 big endian, eșantionare 3 secunde de arc.
+Ultimul rând și ultima coloană provin din dalele vecine, unde există.
+Altitudinile au fost rotunjite la metru. Valori lipsă -32768.
+Model de suprafață, poate include clădiri și vegetație. Nu folosi pentru navigație.
