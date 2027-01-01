@@ -102,7 +102,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
             val p=points.minByOrNull{(screenX(it)-e.x).pow(2)+(screenY(it)-e.y).pow(2)}
             if(p!=null&&hypot(screenX(p)-e.x,screenY(p)-e.y)<=32*density){selected=p.key;touched=null;select(p);invalidate()}
             // Away from every symbol, the nearest track within a finger width answers.
-            else points.filter{it.trail.size>1}.mapNotNull{q->AprsTrack.nearest(lineOf(q),e.x,e.y)?.let{q to it}}.minByOrNull{it.second.first}?.takeIf{it.second.first<=20*density}.let{h->if(h!=null){val(q,hit)=h;selected=q.key;touched=q.key to hit.second;select(q);invalidate()} else tap?.let{f->give(e,f)}}
+            else points.filter{it.trail.size>1}.mapNotNull{q->AprsTrack.nearest(lineOf(q),e.x,e.y){i->q.trail[i].start}?.let{q to it}}.minByOrNull{it.second.first}?.takeIf{it.second.first<=20*density}.let{h->if(h!=null){val(q,hit)=h;selected=q.key;touched=q.key to hit.second;select(q);invalidate()} else tap?.let{f->give(e,f)}}
             performClick();return true
         }
     })
@@ -189,7 +189,7 @@ class AprsMapView(context:Context,private val select:(AprsMapPoint)->Unit={},onl
         for(p in points)if(p.trail.size>1){
             val path=Path();p.trail.forEachIndexed{i,t->
                 val x=(width/2.0+AprsMercator.diff(AprsMercator.x(t.lon),cx)*world).toFloat();val y=(height/2.0+(AprsMercator.y(t.lat)-cy)*world).toFloat()
-                if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
+                if(i==0||t.start)path.moveTo(x,y)else path.lineTo(x,y)}
             paint.style=Paint.Style.STROKE;paint.strokeJoin=Paint.Join.ROUND
             paint.color=Color.BLACK;paint.strokeWidth=(if(p.key==selected)6f else 4f)*density;c.drawPath(path,paint)
             paint.color=if(p.own)0xff64a9ff.toInt() else if(p.source=="RF")0xffffbd5b.toInt() else 0xff25b987.toInt();paint.strokeWidth=(if(p.key==selected)3.5f else 2f)*density;c.drawPath(path,paint)

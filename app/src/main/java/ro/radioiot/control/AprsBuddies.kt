@@ -16,10 +16,12 @@ object AprsBuddies {
     fun format(l: List<AprsBuddy>) = JSONArray().also { a -> l.forEach { a.put(JSONObject().put("c", it.call).put("n", it.name).put("f", it.follow)) } }.toString()
     fun put(l: List<AprsBuddy>, b: AprsBuddy) = (l.filter { it.call != b.call } + b).sortedBy { it.call }.take(MAX)
     fun load(c: Context) = parse(prefs(c).getString("buddies", "[]").orEmpty())
-    fun save(c: Context, l: List<AprsBuddy>) = prefs(c).edit().putString("buddies", format(l)).apply()
+    fun save(c: Context, l: List<AprsBuddy>) = prefs(c).edit().putString("buddies", format(l)).apply().also { AprsTrackerState.follow(l) }
     /** Server filters add up, so followed stations arrive from anywhere, besides the chosen area. The server line has a length limit. */
     fun filter(base: String, l: List<AprsBuddy>, limit: Int = 200): String { var out = ""; for (b in l.filter { it.follow }) { val next = out + "/" + b.call + if ('-' in b.call) "" else "/${b.call}-*"; if (base.trim().length + 3 + next.length > limit) break; out = next }
         return if (out.isEmpty()) base else (base.trim() + " b" + out).trim() }
+    /** What to tell after "Urmărește": whether the server already sends it. */
+    fun told(now: Boolean = AprsTrackerState.active && AprsTrackerState.net) = if (now) "Urmărit de acum, oriunde s-ar afla. Primești o alertă când este auzit." else "Primești o alertă când este auzit. Ca să vină prin internet, pornește urmărirea din APRS → Hartă."
     /** Latest packet of the callsign, whichever its SSID. */
     fun last(b: AprsBuddy, stations: Collection<AprsStation>) = stations.filter { b.matches(it.packet.source) }.maxByOrNull { it.time }
     fun status(s: AprsStation?, now: Long): String { if (s == null) return "încă neauzit"; val via = if (s.source == "RF") "prin radio" else "prin internet"; val age = AprsGeo.age(s.time, now)

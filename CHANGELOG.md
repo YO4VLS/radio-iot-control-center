@@ -3,6 +3,14 @@
 This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
+
+## [0.77.0] — build 83
+- Lansare experimentală pentru simularea acoperirii repetoarelor și urmărirea stațiilor APRS. Pachetul Android și preferințele se păstrează. [Probele pe aparate reale](docs/PROBE-077.md) rămân deschise.
+- APRS: un link aprs.fi lipit în „Caută indicativ” sau în Agendă pune stația la urmărite și preia intervalul de traseu din link.
+- Caută indicativ: fără număr apar toate stațiile APRS ale indicativului, pe hartă și în listă, cu vârsta poziției. Pentru stațiile neauzite de telefon este nevoie de cheia aprs.fi. Se caută forma fără număr și cele de la -1 la -15.
+- APRS: se alege cât din traseu se vede: 1, 3, 6 sau 24 de ore ori tot ce este păstrat (7 zile). La început: 24 de ore.
+- APRS: traseul unei stații ține 1000 de poziții, nu 60. După două ore de tăcere traseul vechi era șters; acum rămâne, cu linia întreruptă în acel loc.
+- APRS: un indicativ urmărit cât timp urmărirea rulează este cerut serverului imediat, fără reconectare.
 - Modul nou „Simulare acoperire”: harta acoperirii unui emițător pe relief, cu modelul ITM (Longley-Rice), calculată pe telefon. Repetoarele ANCOM se aleg din listă, cu frecvențele completate; puterea, înălțimea antenei și sensibilitatea le scrie utilizatorul, fiindcă lista nu le dă. Se deschide și din Hartă radio → „Simulează acoperirea”. Este o estimare, neverificată prin măsurători. [Detalii](docs/COVERAGE-076.md)
 - Simulare acoperire: ajung frecvența și înălțimea antenei; restul se deschide la „Avansat”, iar datele lipsă sunt enumerate lângă rezultat. Raza se alege singură, până la 150 km. Atinge harta și vezi nivelul, obstacolul și cum se schimbă semnalul pe acea direcție. Legendă în dBm și distanța pe opt direcții.
 - Aplicația crește cu relieful și hărțile României incluse. Nicio permisiune nouă și niciun ecran exportat în plus.

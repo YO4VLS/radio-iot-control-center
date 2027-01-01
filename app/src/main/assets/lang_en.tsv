@@ -2143,7 +2143,7 @@ Sursă: {}	Source: {}
 Distanță: {}	Distance: {}
 Indicativ, de exemplu YO4VLS	Callsign, for example YO4VLS
 Caută orice indicativ	Look up any callsign
-Arată când a fost auzit pe APRS, dacă este pe RoLink, legăturile din jurnalul tău QSO și lista ANCOM. De acolo îl poți adăuga în agendă, urmări sau îi poți scrie.\n\nCând urmărești un indicativ, serverul APRS trimite pachetele lui de oriunde, iar tu primești o alertă. „Online” înseamnă auzit în ultima oră.	Shows when it was heard on APRS, whether it is on RoLink, the contacts in your QSO log and the ANCOM list. From there you can add it to your contacts, follow it or write to it.\n\nWhen you follow a callsign, the APRS server sends its packets from anywhere and you get an alert. “Online” means heard in the last hour.
+Arată când a fost auzit pe APRS, dacă este pe RoLink, legăturile din jurnalul tău QSO și lista ANCOM. De acolo îl poți adăuga în agendă, urmări sau îi poți scrie. Poți lipi și un link aprs.fi: stația din el intră direct la urmărite, cu același interval de traseu.\n\nCând urmărești un indicativ, serverul APRS trimite pachetele lui de oriunde, iar tu primești o alertă. „Online” înseamnă auzit în ultima oră.	Shows when it was heard on APRS, whether it is on RoLink, the contacts in your QSO log and the ANCOM list. From there you can add it to your contacts, follow it or write to it. You can also paste an aprs.fi link: its station is followed at once, with the same length of track.\n\nWhen you follow a callsign, the APRS server sends its packets from anywhere and you get an alert. “Online” means heard in the last hour.
 Caută indicativul	Look up the callsign
 Agenda este goală. Caută un indicativ și apasă „Adaugă în agendă”.	There are no contacts yet. Look up a callsign and press “Add to contacts”.
  • urmărit	 • followed
@@ -5453,3 +5453,23 @@ Simulează acoperirea	Simulate the coverage
 Ecranul simulatorului este deocamdată numai în română.	The simulator screen is for now only in Romanian.
 Surse: NTIA ITM; relief Copernicus GLO-90; © OpenStreetMap contributors (ODbL); Natural Earth.	Sources: NTIA ITM; Copernicus GLO-90 terrain; © OpenStreetMap contributors (ODbL); Natural Earth.
 Rezultatul este o estimare. Nu dovedește că o legătură merge.\nPuterea, înălțimea antenei și sensibilitatea nu sunt în lista ANCOM: le completezi tu, altfel calculul nu pornește.\nPozițiile din listă sunt rotunjite la circa 1 km. Mută emițătorul pe locul real.\nRelieful inclus acoperă România, la circa 90 m, și cuprinde parțial clădirile și pădurea. Sub 1 km de emițător nu se calculează.	The result is an estimate. It does not prove that a link works.\nThe power, the antenna height and the sensitivity are not in the ANCOM list: you fill them in, otherwise the calculation does not start.\nThe positions in the list are rounded to about 1 km. Move the transmitter to the real place.\nThe included terrain covers Romania, at about 90 m, and partly includes buildings and forest. Closer than 1 km to the transmitter nothing is calculated.
+Cât din traseu se vede	How much of the track is shown
+Cât din traseu se vede…	How much of the track is shown…
+Tot, până la 7 zile	All of it, up to 7 days
+tot, până la 7 zile	all of it, up to 7 days
+Ultimele {} ore	The last {} hours
+ultimele 24 de ore	the last 24 hours
+Ultimele 24 de ore	The last 24 hours
+Traseu arătat: {} ▾	Track shown: {} ▾
+Nu s-a mișcat în intervalul ales. Alege unul mai lung, sub traseu.	It did not move in the chosen time. Choose a longer one, under the track.
+Indicativ sau link aprs.fi	Callsign or aprs.fi link
+YO4VLS, YO4VLS-9 sau un link aprs.fi	YO4VLS, YO4VLS-9 or an aprs.fi link
+Fără număr (YO4VLS) apar toate stațiile APRS ale indicativului. Un link aprs.fi pune stația la urmărite.	Without a number (YO4VLS) every APRS station of the callsign appears. An aprs.fi link adds its station to the followed ones.
+Linkul aprs.fi nu duce la o stație APRS cu indicativ.	The aprs.fi link does not lead to an APRS station with a callsign.
+Urmărit de acum, oriunde s-ar afla. Primești o alertă când este auzit.	Followed from now on, wherever it is. You get an alert when it is heard.
+Primești o alertă când este auzit. Ca să vină prin internet, pornește urmărirea din APRS → Hartă.	You get an alert when it is heard. To receive it over the internet, start tracking in APRS → Map.
+Cea mai recentă	The most recent
+{} stații cu poziție. Atinge una pentru fișa ei.	{} stations with a position. Tap one for its card.
+aprs.fi nu are o poziție pentru exact {}. Caută {}, fără număr, ca să vezi toate stațiile lui.	aprs.fi has no position for exactly {}. Search for {}, without a number, to see all its stations.
+aprs.fi nu are nicio poziție pentru {}, nici fără număr, nici de la -1 la -15.	aprs.fi has no position for {}, neither without a number nor from -1 to -15.
+Pentru ultima poziție din toată lumea este nevoie de cheia ta aprs.fi. O pui o singură dată; rămâne criptată în telefon. Fără ea, apasă „aprs.fi: date”, mai jos; pagina arată și celelalte stații ale indicativului.	The last position from the whole world needs your aprs.fi key. You enter it once; it stays encrypted on the phone. Without it, tap “aprs.fi: data” below; that page also shows the other stations of the callsign.

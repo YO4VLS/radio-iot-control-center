@@ -53,7 +53,7 @@ class AprsWatch(private val a: Activity, private val root: LinearLayout, private
         val key = mails.joinToString { "${it.from}${it.at}${AprsGeo.age(it.at, now)}" } + "|" + rows.joinToString { "${it.key}${it.facts}${AprsGeo.age(it.at, now)}" }
         if (key != drawn) { drawn = key; mail.removeAllViews(); mailCard.visibility = if (mails.isEmpty()) View.GONE else View.VISIBLE; mails.forEach { m -> row(mail, m.from, m.text, AprsGeo.age(m.at, now), "watch:mail:${m.from}") { host.write(m.from) } }
             heard.removeAllViews(); rows.forEach { r -> row(heard, r.name, r.facts, AprsGeo.age(r.at, now), "watch:heard:${r.key}") { host.station(r.key) } }; if (rows.isEmpty()) ui.put(heard, ui.text("Nicio stație în ultima oră."), 0) }
-        val places = b.stations.entries.toList().asReversed().filter { now - it.value.time in 0..24 * AprsGlance.HOUR }; val sign = "${places.size}|${places.firstOrNull()?.value?.time}|${own?.pos}|${now / 60_000}"
-        if (sign != marked) { marked = sign; map.setPoints(places.mapNotNull { (k, x) -> x.position?.let { AprsMapPoint(k, AprsMapPoint.label(x.packet), it, x.source, x.positionAt, trail = b.trails[k].orEmpty()) } } + listOfNotNull(own)); if (!fitted && places.any { it.value.position != null }) { fitted = true; map.post { if (!closed) map.fit() } } }
+        val places = b.stations.entries.toList().asReversed().filter { now - it.value.time in 0..24 * AprsGlance.HOUR }; val hours = AprsTrack.hours(a); val sign = "$hours|${places.size}|${places.firstOrNull()?.value?.time}|${own?.pos}|${now / 60_000}"
+        if (sign != marked) { marked = sign; map.setPoints(places.mapNotNull { (k, x) -> x.position?.let { AprsMapPoint(k, AprsMapPoint.label(x.packet), it, x.source, x.positionAt, trail = AprsTrack.since(b.trails[k].orEmpty(), hours, now)) } } + listOfNotNull(own)); if (!fitted && places.any { it.value.position != null }) { fitted = true; map.post { if (!closed) map.fit() } } }
     }
 }

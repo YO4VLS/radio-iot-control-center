@@ -15,7 +15,9 @@ data class TrackerConfig(val call:String,val host:String,val port:Int,val pass:S
     /** Internet side; together with [rf] both run at the same time, each with its own connection and schedule. */
     val net:Boolean=rf==null,
     /** Reads the server on a second connection to learn whether own packets arrived; see [AprsCheck]. */
-    val watch:Boolean=false){
+    val watch:Boolean=false,
+    /** The asked area, without the followed callsigns; [filter] holds both. */
+    val zone:String=""){
     fun validate(){
         require(AprsProtocol.validCall(call)&&call.any(Char::isDigit)&&call.any(Char::isLetter)){"Indicativ autorizat necesar"}
         require(minutes in 2..60&&symbol.length==2){"Interval/simbol invalid"}
@@ -88,6 +90,8 @@ object AprsTrackerState {
     }
     /** Moves the running session to the way in [c], without stopping it: position, stations and messages stay. */
     fun move(c:TrackerConfig){c.validate();val s=service;require(active&&s!=null){"Urmărirea nu rulează"};s.move(c)}
+    /** A callsign followed or released takes effect at once, without a new connection. */
+    fun follow(l:List<AprsBuddy>){if(active&&net)service?.follow(l)}
     internal fun moved(c:TrackerConfig,freshNet:Boolean,freshRadio:Boolean){
         rf=c.rf!=null;net=c.net;publish=c.publish;if(c.publish&&c.rf!=null)txFor=AprsRoute.allowed(c)
         if(freshNet){sides[0]="Conectare…";oks[0]=false};if(freshRadio){sides[1]="Conectare…";oks[1]=false};if(!rf){heardVia="";heardAt=0}
@@ -126,7 +130,7 @@ object AprsTrackerState {
                 action=AprsTrackerService.START
                 putExtra("call",c.call);putExtra("host",c.host);putExtra("port",c.port);putExtra("pass",c.pass)
                 putExtra("filter",c.filter);putExtra("minutes",c.minutes);putExtra("symbol",c.symbol)
-                putExtra("comment",c.comment);putExtra("publish",c.publish);putExtra("smart",c.smart);putExtra("net",c.net);putExtra("watch",c.watch)
+                putExtra("comment",c.comment);putExtra("publish",c.publish);putExtra("smart",c.smart);putExtra("net",c.net);putExtra("watch",c.watch);putExtra("zone",c.zone)
                 c.rf?.let{putExtra("tnc",it.tnc.store());putExtra("path",it.path.joinToString(","));putExtra("fixed",it.fixed)}
             }
             context.startForegroundService(i)
@@ -224,7 +228,7 @@ class AprsTrackerService:Service(){
             val c=TrackerConfig(intent.getStringExtra("call").orEmpty(),intent.getStringExtra("host").orEmpty(),
                 intent.getIntExtra("port",0),intent.getStringExtra("pass").orEmpty(),intent.getStringExtra("filter").orEmpty(),
                 intent.getIntExtra("minutes",0),intent.getStringExtra("symbol").orEmpty(),intent.getStringExtra("comment").orEmpty(),intent.getBooleanExtra("publish",false),intent.getBooleanExtra("smart",false),
-                intent.getStringExtra("tnc")?.let{TrackerRf(Tnc.parse(it)?:error("TNC invalid"),AprsPath.parse(intent.getStringExtra("path").orEmpty()),intent.getBooleanExtra("fixed",false))},intent.getBooleanExtra("net",false),intent.getBooleanExtra("watch",false))
+                intent.getStringExtra("tnc")?.let{TrackerRf(Tnc.parse(it)?:error("TNC invalid"),AprsPath.parse(intent.getStringExtra("path").orEmpty()),intent.getBooleanExtra("fixed",false))},intent.getBooleanExtra("net",false),intent.getBooleanExtra("watch",false),intent.getStringExtra("zone").orEmpty())
             c.validate()
             require(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Permisiune GPS precis necesară"}
             val lm=getSystemService(LocationManager::class.java)
@@ -264,6 +268,10 @@ class AprsTrackerService:Service(){
         if(!sameRadio){radio?.let{it.generation++};kiss?.close();kiss=null;radio=if(c.rf!=null)Side(c,SystemClock.elapsedRealtime()+1_500L) else null}
         net?.schedule=BeaconSchedule(c.minutes,c.smart).follow(netSent);radio?.schedule=BeaconSchedule(c.minutes,c.smart).follow(radioSent)
         config=c;stayAwake(c.rf!=null);AprsTrackerState.moved(c,!sameNet,!sameRadio);AppLog.event(this,"APRS","Cale schimbată: ${AprsRoute.title(AprsTrackerState.route)}");step()
+    }
+    internal fun follow(l:List<AprsBuddy>){val c=config?:return;val f=AprsBuddies.filter(c.zone,l);if(!c.net||f==c.filter)return
+        // Without an area the last callsign leaves nothing to ask for; the server then keeps the old filter until the next connection.
+        config=c.copy(filter=f);if(f.isNotBlank())link?.ask(f)
     }
     private fun connect(c:TrackerConfig,side:Side,now:Long){
         link?.close();val gen=++side.generation

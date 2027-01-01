@@ -130,7 +130,12 @@ internal fun Instrumentation.checkCoverage(shots:String?=null):String {
         capture("result")
         runOnMainSync { views().filterIsInstance<OsmMapView>().single().select!!(GeoPoint(44.54,28.25)) }
         until("Place was not described") { views().filterIsInstance<TextView>().any { "Pe această direcție:" in it.text && effective(it) } }
-        runOnMainSync { press("Rezultate") }
+        runOnMainSync {
+            // A wide screen has no tabs: the results are beside the map.
+            val workspace=root(dialog) as ro.radioiot.propagation.ui.PlannerWorkspace
+            if(workspace.isWide) check(views().filterIsInstance<android.widget.Button>().none { it.text.startsWith("Rezultate") && effective(it) }) else press("Rezultate")
+            check(shown("Bate bine până la"))
+        }
         capture("numbers")
         runOnMainSync {
             press("Avansat");check(effective(field("rxSensitivityDbm")))

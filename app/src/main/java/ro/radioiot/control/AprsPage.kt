@@ -48,7 +48,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
     private fun sign(s: String, name: String, tap: () -> Unit) = ui.text(s, 22f, true).apply { gravity = Gravity.CENTER; contentDescription = name; tooltipText = name; isClickable = true; isFocusable = true; background = ui.ripple(Color.TRANSPARENT, 12); minimumHeight = ui.dp(46); minHeight = ui.dp(46); setOnClickListener { ui.action("Hartă APRS", tap) } }
 
     /** Card of a touched station: who it is and what can be done, in plain words. */
-    fun station(s: AprsStation, me: AprsPosition?, kept: Boolean, followed: Boolean, track: List<AprsPosition>, act: (String) -> Unit): View {
+    fun station(s: AprsStation, me: AprsPosition?, kept: Boolean, followed: Boolean, track: List<AprsPosition>, older: Boolean, act: (String) -> Unit): View {
         val p = s.position; val key = AprsMapPoint.key(s.packet); val name = key.substringAfterLast('/'); val port = p?.let { Airports.match(name, it.lat, it.lon) }; val now = System.currentTimeMillis()
         val box = column().apply { tag = "aprs:sheet:card"; background = ui.shape(ui.surface, 20, ui.stroke); setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(12)) }
         val head = line(); if (p != null) head.addView(AprsGlyphView(a, p.table, p.symbol, if (s.source == "RF") 0xffffbd5b.toInt() else 0xff25b987.toInt()), LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)).apply { marginEnd = ui.dp(12) })
@@ -62,6 +62,7 @@ class AprsPage(private val a: Activity, private val ui: PanelUi) {
         ui.rows(box, listOf(ui.button("Scrie-i", ButtonKind.PRIMARY) { act("write") }.apply { tag = "aprs:sheet:write" }, ui.button(if (followed) "Nu mai urmări" else "Urmărește", ButtonKind.NORMAL) { act("follow") }.apply { tag = "aprs:sheet:follow" },
             ui.button("Traseu", ButtonKind.NORMAL) { act("trail") }.apply { tag = "aprs:sheet:trail"; alpha = if (track.size > 1) 1f else .55f }).onEach { it.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8)) }, 3, 2)
         if (track.size > 1) ui.put(box, ui.text("Traseu: " + AprsTrack.words(track, now) + ". Atinge linia pentru oră și viteză.", 13f).apply { tag = "aprs:sheet:track" }, 2)
+        if (older) ui.put(box, link("Traseu arătat: ${AprsTrack.window(AprsTrack.hours(a))} ▾", "aprs:sheet:window") { act("window") }, 0)
         ui.rows(box, listOf(link("Toate detaliile", "aprs:sheet:all") { act("all") }, link("Cine este?", "aprs:sheet:call") { act("call") }), 2, 0); return box
     }
     fun link(s: String, key: String, tap: () -> Unit) = ui.text(s, 14f, true).apply { setTextColor(ui.accent); gravity = Gravity.CENTER; minHeight = ui.dp(40); isClickable = true; isFocusable = true; tag = key; background = ui.ripple(Color.TRANSPARENT, 12); setPadding(ui.dp(10), 0, ui.dp(10), 0); setOnClickListener { ui.action("APRS", tap) } }

@@ -27,23 +27,26 @@ class CallLookup(private val a: Activity, private val onMap: ((String) -> Unit)?
     private val ui = PanelUi(a); private val look = ScanViews(a, ui); private val main = Handler(Looper.getMainLooper())
     /** [net] asks the public services at once; otherwise a button does. */
     fun open(text: String, net: Boolean = false): AlertDialog? {
+        AprsLink.parse(text)?.let { l -> if (l.calls.isEmpty()) { Notice.makeText(a, "Linkul aprs.fi nu duce la o stație APRS cu indicativ.", Notice.LENGTH_LONG).show(); return null }
+            var all = AprsBuddies.load(a); l.calls.forEach { c -> all = AprsBuddies.put(all, (all.firstOrNull { it.call == c } ?: AprsBuddy(c)).copy(follow = true)) }; l.hours?.let { AprsTrack.keepHours(a, it) }; AprsBuddies.save(a, all); changed()
+            Notice.makeText(a, l.calls.joinToString(", ") + ": " + AprsBuddies.told(), Notice.LENGTH_LONG).show(); return open(l.calls.first(), net) }
         val call = AprsProtocol.normalize(text); if (!AprsProtocol.validCall(call)) { Notice.makeText(a, "Scrie un indicativ, de exemplu YO4VLS", Notice.LENGTH_LONG).show(); return null }
-        val base = call.substringBefore('-'); AprsStore.open(a); val now = System.currentTimeMillis(); val box = ui.col().apply { setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(4)); tag = "call:sheet" }; var closed = false; val io = Executors.newSingleThreadExecutor(); var rolink: RoLinkLive? = null; lateinit var dialog: AlertDialog
+        val base = call.substringBefore('-'); val whole = '-' !in call; AprsStore.open(a); val now = System.currentTimeMillis(); val box = ui.col().apply { setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(4)); tag = "call:sheet" }; var closed = false; val io = Executors.newSingleThreadExecutor(); var rolink: RoLinkLive? = null; lateinit var dialog: AlertDialog
         fun part(title: String): LinearLayout { ui.put(box, ui.text(title, 16f, true), 2); return ui.col().also { ui.put(box, it, 10) } }
         fun later(f: () -> Unit) { main.post { if (!closed) f() } }
         var buddies = AprsBuddies.load(a); fun mine() = buddies.firstOrNull { it.call == call }
         val heard = AprsStore.book.stations.entries.filter { AprsBuddy(base).matches(it.value.packet.source) }.sortedByDescending { it.value.time }
 
         CallCountry.of(base).let { if (it.isNotEmpty()) ui.put(box, ui.text("$it • după prefixul indicativului", 14f).apply { tag = "call:country" }, 10) }
-        val cloud = ui.col(); ui.put(box, cloud, 0); val online = CallNetView(a, ui, cloud, call, { f -> io.execute(f) }, ::later)
+        val cloud = ui.col(); ui.put(box, cloud, 0); val online = CallNetView(a, ui, cloud, call, { f -> io.execute(f) }, ::later) { other -> if (!closed) { dialog.dismiss(); open(other, true) } }
         if (net) online.load() else { val b = ui.button("Caută și pe internet", ButtonKind.PRIMARY) {}; b.tag = "call:net"; b.setOnClickListener { cloud.removeAllViews(); online.load() }; ui.put(cloud, b, 2); ui.put(cloud, ui.text("Poziția, cine îl aude acum și legăturile. Indicativul se trimite la HamQTH și, cu cheia sau contul tău, la aprs.fi și QRZ.com.", 13f), 12) }
         val aprs = part("APRS"); if (heard.isEmpty()) look.note(aprs, "Neauzit în ultimele 7 zile de acest telefon. Apar aici numai stațiile primite prin radio sau din zona cerută serverului.")
-        heard.take(6).forEach { (key, s) -> look.fact(aprs, AprsMapPoint.label(s.packet), AprsBuddies.status(s, now)); s.position?.let { q -> look.note(aprs, AprsSymbols.name(q.table, q.symbol) + (if (q.comment.isBlank()) "" else " • " + AprsText.show(q.comment).take(80))); if (onMap != null) ui.put(aprs, ui.button("Arată pe hartă") { dialog.dismiss(); onMap.invoke(key) }, 4) } }
+        heard.take(if (whole) 20 else 6).forEach { (key, s) -> look.fact(aprs, AprsMapPoint.label(s.packet), AprsBuddies.status(s, now)); s.position?.let { q -> look.note(aprs, AprsSymbols.name(q.table, q.symbol) + (if (q.comment.isBlank()) "" else " • " + AprsText.show(q.comment).take(80))); if (onMap != null) ui.put(aprs, ui.button("Arată pe hartă") { dialog.dismiss(); onMap.invoke(key) }, 4) } }
 
         val follow = ui.button("") {}; val keep = ui.button("") {}
         fun buttons() { follow.text = if (mine()?.follow == true) "Nu mai urmări" else "Urmărește"; keep.text = if (mine() == null) "Adaugă în agendă" else "Scoate din agendă" }
         fun store(l: List<AprsBuddy>) { buddies = l; AprsBuddies.save(a, l); buttons(); changed() }
-        follow.tag = "call:follow"; follow.setOnClickListener { val b = mine() ?: AprsBuddy(call); store(AprsBuddies.put(buddies, b.copy(follow = !b.follow))); if (!b.follow) Notice.makeText(a, "Primești o alertă când este auzit. Prin internet, după următoarea conectare la APRS.", Notice.LENGTH_LONG).show() }
+        follow.tag = "call:follow"; follow.setOnClickListener { val b = mine() ?: AprsBuddy(call); store(AprsBuddies.put(buddies, b.copy(follow = !b.follow))); if (!b.follow) Notice.makeText(a, AprsBuddies.told(), Notice.LENGTH_LONG).show() }
         keep.tag = "call:keep"; keep.setOnClickListener { if (mine() != null) store(buddies.filter { it.call != call }) else { val f = EditText(a).apply { hint = "Nume (opțional)"; setSingleLine(true) }; TrDialog(a).setTitle("Adaugă $call în agendă").setView(LinearLayout(a).apply { setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
             .setNegativeButton("Renunță", null).setPositiveButton("Adaugă") { _, _ -> store(AprsBuddies.put(buddies, AprsBuddy(call, f.text.toString().trim().take(40)))) }.show() } }
         buttons(); ui.rows(box, listOf(follow, keep), 2, 12)

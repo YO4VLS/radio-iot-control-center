@@ -695,6 +695,13 @@ class SmokeInstrumentation : Instrumentation() {
             waitFor("built-in map"){BaseMap.data!=null}
             click("aprs:tab:Agendă");set("aprs:find:call","N0CALL");AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
             var sheet:android.app.AlertDialog?=null;runOnMainSync{sheet=CallLookup(a).open("N0CALL")};waitForIdleSync();runOnMainSync{val v=sheet!!.window!!.decorView;check((find(v){it.tag=="call:follow"} as TextView).text=="Nu mai urmări"){"Followed callsign"};sheet!!.dismiss()}
+            // A link from aprs.fi follows its station and takes the length of the track; a callsign without a number lists every station.
+            runOnMainSync{sheet=CallLookup(a).open("https://aprs.fi/#!call=a%2FN1CALL-7&timerange=3600&tail=3600")};waitForIdleSync()
+            runOnMainSync{val v=sheet!!.window!!.decorView;check((find(v){it.tag=="call:follow"} as TextView).text=="Nu mai urmări"&&AprsTrack.hours(a)==1&&AprsBuddies.load(a).single{it.call=="N1CALL-7"}.follow){"Link from aprs.fi"};sheet!!.dismiss()
+                check(CallLookup(a).open("https://aprs.fi/page/api")==null){"Link without a station"};AprsTrack.keepHours(a,AprsTrack.USUAL);AprsBuddies.save(a,listOf(AprsBuddy("N0CALL","Smoke",true)))
+                val box=android.widget.LinearLayout(a).apply{orientation=android.widget.LinearLayout.VERTICAL};var asked="";val net=CallNetView(a,PanelUi(a),box,"N0CALL",{},{}){asked=it};val t=System.currentTimeMillis()
+                net.places(box,listOf("N0CALL-7","N0CALL").mapIndexed{i,n->CallNet.Place(n,45.0+i,25.0,t-i*60_000L,null,null,"","/>","")});find(box){it.tag=="call:station:N0CALL-7"}!!.performClick()
+                check(asked=="N0CALL-7"&&find(box){it.tag=="call:station:N0CALL"}!=null){"Stations of a callsign: $asked"};net.close()}
             click("aprs:tab:Mesaje");set("aprs:to","N0CALL");shows("aprs:to:state","neauzit")
             // A received message: counted on the tab, read when its conversation opens; the counter follows the text; nothing is sent without a callsign.
             val talkAt=System.currentTimeMillis()+1000;runOnMainSync{AprsStore.book.add(AprsPacket("N0CALL","APRS",emptyList(),":N1CALL-9 :Salut{7"),false,talkAt,"N1CALL-9");AprsStore.book.add(AprsPacket("N0CALL","APRS",emptyList(),"!4427.00N/02833.00E>Test"),false,System.currentTimeMillis(),null)}

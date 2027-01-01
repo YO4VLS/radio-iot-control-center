@@ -1,10 +1,13 @@
 # Radio & IoT Control Center
 
-Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.76.0 (build 82)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
+Open-source Android toolkit for amateur radio, SDR and connected devices, designed for phones and large-screen Samsung DeX. **Experimental source version 0.77.0 (build 83)**; latest archived APK v0.22.0, Kotlin, Android 8+ (API 26). Interface language: Romanian, with a partial English translation.
 
 **Development with Claude Code / ChatGPT:** [shared agent rules](AGENTS.md) · [development and signing guide](docs/DEVELOPMENT.md) · [changelog](CHANGELOG.md) · [CI APK builds](https://github.com/YO4VLS/radio-iot-control-center/actions/workflows/build.yml).
 
-## Current source — v0.76.0 (build 82)
+## Current source — v0.77.0 (build 83)
+This experimental preview adds repeater coverage simulation over terrain (ITM / Longley-Rice), calculated on the phone with bundled relief of Romania, and better following of APRS stations: aprs.fi links, every station of a callsign, a chosen length of track and longer tracks. The coverage is an estimate, not compared with measurements yet. Tested with JVM suites, rendered images and emulators only; [hardware checks](docs/PROBE-077.md) remain open. See its [backlog](BACKLOG-v0.77.md).
+
+### Previous version — v0.76.0 (build 82)
 This experimental preview adds a memory plan editor with CHIRP CSV, reading of memories from FT-857/897, FT-817 and FT-818, proof that APRS packets reached the server and through which iGate, an APRS coverage map and propagation history, a page for ships and aircraft, a wide spectrum panorama, names of DAB multiplexes without sound, stereo FM, a signal analyser, NAVTEX and weather fax, a QRZ.com account and read-only firmware identification. Nothing new writes to a radio. Tested with JVM suites, simulated signals and emulators only; [hardware checks](docs/PROBE-076.md) remain open. See the [current backlog](BACKLOG-v0.76.md).
 
 ### Previous version — v0.75.0 (build 81)
