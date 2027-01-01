@@ -743,6 +743,11 @@ class SmokeInstrumentation : Instrumentation() {
                 var made:java.io.File?=null;waitFor("Chart file"){made=Library.items(targetContext).map{it.file}.firstOrNull{it !in before&&it.length()>0};made!=null};Thread.sleep(300);fun left()=android.graphics.BitmapFactory.decodeFile(made!!.path)?.let{b->b.width==1810&&b.getPixel(400,10) and 255==255}
                 check(left()==false){"Chart was not saved"};click("fax:left");click("fax:left");waitFor("Moved chart"){left()==true};made!!.delete()}
             click("fax:tune:7880000");runOnMainSync{assertHealthy();check(sdrShows("7.88")){"Chart preset frequency"};check(!SdrPlayback.snapshot.active)}
+            // Firmware: a file is recognised and compared with a device that answered; the card has nothing that writes.
+            run{val f=java.io.File(targetContext.cacheDir,"smoke.uf2");val b=java.nio.ByteBuffer.allocate(512).order(java.nio.ByteOrder.LITTLE_ENDIAN);for((at,v) in listOf(0 to 0x0a324655L,4 to 0x9e5d5157L,8 to 0x2000L,12 to 0x26000L,16 to 256L,24 to 1L,28 to 0xada52840L,508 to 0x0ab16f30L))b.putInt(at,v.toInt());f.writeBytes(b.array())
+                FirmwareKnown.clear();FirmwareKnown.keep("smoke",FirmwareSeen("Heltec V3","ESP32-S3","1.0","test"));click("nav:Acasă");click("module:Firmware")
+                runOnMainSync{val p=a.javaClass.getDeclaredField("firmwareIdent").let{x->x.isAccessible=true;x.get(a)} as FirmwareIdentPanel;p.fileResult(android.app.Activity.RESULT_OK,Intent().setData(android.net.Uri.fromFile(f)))}
+                waitFor("Firmware file"){find(viewRoot()){it.tag=="fw:title"}!=null};shows("fw:title","UF2");shows("fw:fit:0","Nu se potrivește");runOnMainSync(::assertHealthy);FirmwareKnown.clear();f.delete()}
             // Codes: a code made by the application is read back from its picture; the scanner opens and closes with or without a camera.
             click("nav:Acasă");click("module:Coduri QR");set("code:text","https://example.org/etichetă");click("code:make")
             waitFor("code picture"){windows().any{w->find(w){it.tag=="code:image"&&it.isShown}!=null}}

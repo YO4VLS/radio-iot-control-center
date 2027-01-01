@@ -81,7 +81,7 @@ class RadioManagerPanel(private val a:Activity,private val root:LinearLayout){
         cloneCard()
         val k5=ui.card(root,"Quansheng UV-K5 original • canale și backup")
         ui.put(k5,ui.text("Citește EEPROM completă 8192 octeți, exportă canale și salvează backup înainte de modificare. Scriere numai în zonele canalelor, nu setări, blocări sau calibrare. Doar firmware OEM 2.01.xx; alte variante rămân nevalidate.",13f))
-        ui.put(k5,ui.button("Citește EEPROM și extrage canale"){task("Citesc UV-K5…"){val s=frames("k5");val fw=K5Protocol.hello(s);require(stock(fw)){"Firmware nevalidat: $fw"}
+        ui.put(k5,ui.button("Citește EEPROM și extrage canale"){task("Citesc UV-K5…"){val s=frames("k5");val fw=K5Protocol.hello(s);FirmwareKnown.keep("k5",FirmwareSeen("Stație UV-K5",FirmwareFile.K5,fw,"citit prin cablu"));require(stock(fw)){"Firmware nevalidat: $fw"}
             val b=K5Protocol.backup(s,{active}){n->if(n%1024==0)msg("EEPROM ${n*100/8192}%")}
             val list=K5Protocol.channels(b);a.runOnUiThread{if(active){k5version=fw;backup=b;backupSaved=false;plan.replace(list,"$fw • ${list.size} canale • SHA-256 ${K5Protocol.sha(b)}\nPlanul dinainte se aduce înapoi cu „Anulează ultima schimbare”.")}}
         }})

@@ -21,6 +21,7 @@ object FileDrop {
         Goal("Radio Manager", RadioManagerPanel.CSV_IN, "Canale CHIRP; se compară cu planul de acum", setOf("csv")),
         Goal("Radio Manager", RadioManagerPanel.BACKUP_IN, "Backup de canale pentru UV-K5", setOf("bin")),
         Goal("Radio Manager", RadioManagerPanel.FLASH_IN, "Firmware RAW pentru UV-K5, numai verificare", setOf("bin", "raw")),
+        Goal("Firmware", FirmwareIdentPanel.PICK, "Ce firmware este; numai citire", setOf("bin", "uf2", "dfu", "hex", "zip", "btf", "img")),
         Goal("Firmware", FirmwarePanel.FILE_REQUEST, "Firmware ESP, numai verificare", setOf("bin", "btf")),
         Goal("Firmware", SdImagePanel.REQUEST, "Imagine pentru card, numai verificare", setOf("img")),
         Goal("Setări", BackupPanel.IN, "Copie de siguranță a aplicației", setOf("json")))

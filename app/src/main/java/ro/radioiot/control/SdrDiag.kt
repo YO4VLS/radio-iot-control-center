@@ -144,6 +144,7 @@ object SdrDiag {
         } }
 
     private val boards = mapOf(0 to "HackRF Jellybean", 1 to "HackRF Jawbreaker", 2 to "HackRF One", 3 to "rad1o", 4 to "HackRF One (r9)", 5 to "HackRF Pro")
+    fun hackRf(id: Int) = boards[id].orEmpty()
     private fun hack(usb: UsbManager, d: UsbDevice, start: SdrMeasure, save: (SdrMeasure) -> Unit) { var x = start; val family = d.vendorId == 0x1d50 && d.productId != 0x60a1
         fun keep(m: SdrMeasure) { x = m; save(m) }
         tell("Citesc placa și firmware-ul", 60)
@@ -152,7 +153,7 @@ object SdrDiag {
             fun text(b: ByteArray?) = b?.takeWhile { it.toInt() != 0 }?.map { (it.toInt() and 255).toChar() }?.filter { it.code in 32..126 }?.joinToString("").orEmpty().trim()
             if (!family) { keep(x.copy(firmware = text(ask(if (d.vendorId == 0x03eb) 9 else 10, 63)))); return }
             val api = c.rawDescriptors?.takeIf { it.size > 13 }?.let { (it[12].toInt() and 255) or ((it[13].toInt() and 255) shl 8) } ?: 0
-            keep(x.copy(usbApi = api, board = ask(14, 1)?.let { boards[it[0].toInt() and 255] }.orEmpty(), firmware = text(ask(15, 127))))
+            keep(x.copy(usbApi = api, board = ask(14, 1)?.let { boards[it[0].toInt() and 255] }.orEmpty(), firmware = text(ask(15, 127)))); FirmwareKnown.keep("hackrf", FirmwareSeen(x.board.ifEmpty { "HackRF" }, x.board, x.firmware, "citit prin USB"))
             // The board tests itself when it starts; this only reads the stored answer.
             if (api >= 0x0109) ask(56, 4096)?.takeIf { it.size > 1 }?.let { b -> keep(x.copy(selfTest = (b[0].toInt() != 0) to b.drop(1).takeWhile { it.toInt() != 0 }.map { (it.toInt() and 255).toChar() }.filter { it.code in 32..126 || it == '\n' }.joinToString(""))) }
         } finally { c.close(); held.close() }

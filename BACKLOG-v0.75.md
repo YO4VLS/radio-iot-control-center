@@ -1204,7 +1204,8 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] Scrierea memoriilor în stație, cu recitire și comparație, numai după ce proba de citire este confirmată.
 - [x] Repetoarele FM din aplicație (lista ANCOM, cu tonurile și corecțiile proprietarului) adăugate direct în plan.
 - [ ] Repetoarele digitale DMR, C4FM și D-STAR în plan: lista ANCOM nu spune rețeaua, codul de culoare sau slotul.
-- [ ] Firmware: identificare, verificare și instalare pe model, la urmă.
+- [x] Firmware: identificarea aparatului și a fișierului, fără scriere ([detalii](docs/FIRMWARE-IDENT-076.md)). De probat pe HackRF, UV-K5 și noduri reale.
+- [ ] Firmware: instalare pe model, numai cu acordul separat al proprietarului pentru fiecare model.
 
 ### Versiunea 0.75.0, build 81 — control radio la distanță
 - [ ] Instalare semnată peste 0.74.0 și toate [probele fizice](docs/PROBE-075.md).

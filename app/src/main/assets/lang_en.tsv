@@ -5345,3 +5345,97 @@ QRZ.com nu a acceptat contul păstrat. Pune din nou parola.	QRZ.com did not acce
 Nu ai pus un cont QRZ.com.	You have not added a QRZ.com account.
 QRZ.com a trimis un răspuns neașteptat.	QRZ.com sent an unexpected answer.
 Contul nu a putut fi păstrat criptat	The account could not be kept encrypted
+Ce firmware am și ce fișier este?	Which firmware do I have and what is this file?
+Numai citește. De aici nu se scrie nimic în aparate.	It only reads. Nothing is written to devices from here.
+Alege un fișier de firmware	Choose a firmware file
+Niciun aparat nu și-a spus încă versiunea. Nodurile mesh apar singure când sunt conectate.	No device has told its version yet. Mesh nodes appear by themselves when they are connected.
+versiune necunoscută	unknown version
+Citește versiunea: HackRF	Read the version: HackRF
+Întreabă stația UV-K5: {}	Ask the UV-K5 station: {}
+Placă ESP32: citește cipul	ESP32 board: read the chip
+MeshCore, conectat acum	MeshCore, connected now
+Meshtastic, conectat acum	Meshtastic, connected now
+citit prin USB	read through USB
+cip citit prin USB	chip read through USB
+citit prin cablu	read through the cable
+Stație UV-K5	UV-K5 station
+Placă ESP	ESP board
+Pentru	For
+Proiect	Project
+Versiune	Version
+Construit	Built
+Construit cu	Built with
+Integritate	Integrity
+Fișier	File
+suma din fișier este corectă	the checksum in the file is correct
+deteriorat sau incomplet	damaged or incomplete
+fișierul nu o poate dovedi; compară SHA-256	the file cannot prove it; compare the SHA-256
+Conectează sau întreabă aparatul ca să le pot compara.	Connect or ask the device so that they can be compared.
+Se potrivește?	Does it fit?
+Recunoașterea nu înseamnă că fișierul este sigur. Ia-l numai de pe site-ul proiectului.	Recognising a file does not mean that it is safe. Take it only from the site of the project.
+Citesc HackRF…	Reading the HackRF…
+HackRF a răspuns	The HackRF answered
+HackRF nu a răspuns	The HackRF did not answer
+Aparatul nu poate fi deschis	The device cannot be opened
+Acces USB refuzat	USB access refused
+Întreb stația…	Asking the station…
+Stația a răspuns	The station answered
+Este o stație UV-K5 pe acest cablu?	Is there a UV-K5 station on this cable?
+Aplicația trimite numai întrebarea de versiune. Un alt aparat ar putea înțelege greșit octeții, de aceea continuă numai dacă știi ce este pe cablu. Stația trebuie să fie pornită normal.	The app sends only the version question. Another device could misunderstand the bytes, so continue only if you know what is on the cable. The station must be turned on normally.
+Este UV-K5	It is a UV-K5
+Citesc fișierul…	Reading the file…
+Fișier citit	File read
+Citirea nu a reușit	The reading failed
+Ce firmware este; numai citire	Which firmware it is; reading only
+Fișier gol sau prea scurt	Empty file or too short
+Format necunoscut	Unknown format
+Fișierul nu spune pentru ce aparat este. Poate fi criptat sau poate avea un format al producătorului, ca fișierele BTF pentru Radtel.	The file does not say for which device it is. It may be encrypted or may have a format of the manufacturer, like the BTF files for Radtel.
+Pagină web, nu firmware	Web page, not firmware
+Descărcarea a salvat pagina site-ului. Descarcă din nou fișierul.	The download saved the page of the site. Download the file again.
+Firmware UF2	UF2 firmware
+Adrese	Addresses
+UF2 spune procesorul, nu și placa.	UF2 names the processor, not the board.
+Familie necunoscută aplicației: {}.	Family unknown to the app: {}.
+Fișierul nu spune pentru ce procesor este.	The file does not say for which processor it is.
+Imagine ESP completă: bootloader, partiții și aplicație	Complete ESP image: bootloader, partitions and application
+Scrierea ei înlocuiește tot, inclusiv setările plăcii.	Writing it replaces everything, including the settings of the board.
+Aplicația lipsește din imagine.	The application is missing from the image.
+Partiții de aplicație	Application partitions
+Aplicație ESP	ESP application
+Imagine ESP fără descriere: bootloader sau program vechi	ESP image without a description: bootloader or old program
+Fișierul spune procesorul, nu și placa.	The file names the processor, not the board.
+Are date adăugate după imagine, de exemplu o semnătură.	It has data added after the image, for example a signature.
+Firmware HackRF	HackRF firmware
+Descrierea din fișier are un format mai nou decât cel cunoscut.	The description in the file has a newer format than the known one.
+Varianta pentru pornire prin DFU; nu se scrie în memorie.	The variant for starting through DFU; it is not written to the memory.
+Firmware DFU pentru STM32 (DfuSe)	DFU firmware for STM32 (DfuSe)
+Firmware DFU	DFU firmware
+Cod USB cerut	Required USB code
+Codul USB este comun multor plăci cu STM32 și compatibile, ca NanoVNA și tinySA. Nu arată modelul.	The USB code is shared by many boards with STM32 and compatible chips, such as NanoVNA and tinySA. It does not show the model.
+Pachet DFU pentru nRF5x	DFU package for nRF5x
+Tip de aparat	Device type
+Pachetul se trimite prin Bluetooth sau USB unui nRF52. Nu spune placa; verifică numele de pe site.	The package is sent through Bluetooth or USB to an nRF52. It does not name the board; check the name on the site.
+Arhivă ZIP	ZIP archive
+Arhivă	Archive
+Dezarhivează și alege fișierul potrivit plăcii tale.	Unpack it and choose the file that fits your board.
+Conține	Contains
+Firmware UV-K5, neîmpachetat (RAW)	UV-K5 firmware, unpacked (RAW)
+Firmware UV-K5, împachetat	UV-K5 firmware, packed
+Pentru UV-K5 original, cu procesor DP32G030. Nu pentru UV-K5 V3, TK11 sau alte stații care arată la fel.	For the original UV-K5, with the DP32G030 processor. Not for the UV-K5 V3, TK11 or other stations that look the same.
+Firmware Intel HEX	Intel HEX firmware
+Fișierul are numai adrese; nu spune procesorul sau placa.	The file has only addresses; it does not name the processor or the board.
+Program ELF	ELF program
+Folosit la depanare. De obicei nu acest fișier se scrie în aparat.	Used for debugging. Usually this is not the file written to the device.
+Arhitectură	Architecture
+Imagine de card	Card image
+Se scrie pe un card microSD, nu în memoria plăcii.	It is written to a microSD card, not to the memory of the board.
+Program pentru un procesor ARM Cortex-M	Program for an ARM Cortex-M processor
+Fișierul nu spune modelul. Poate fi pentru multe stații și instrumente diferite.	The file does not name the model. It may be for many different stations and instruments.
+Adresă de pornire	Start address
+Fișierul este deteriorat sau incomplet. Nu îl folosi.	The file is damaged or incomplete. Do not use it.
+Nu pot compara: fișierul nu spune pentru ce aparat este.	Cannot compare: the file does not say for which device it is.
+Nu pot compara: aparatul nu și-a spus procesorul.	Cannot compare: the device did not name its processor.
+Nu se potrivește. Fișierul este pentru {}, iar aparatul are {}.	It does not fit. The file is for {}, and the device has {}.
+Modelul se potrivește: {}.	The model fits: {}.
+Procesorul se potrivește: {}. Placa poate fi alta; verifică numele ei pe site.	The processor fits: {}. The board may be another one; check its name on the site.
+Aparatul are deja această versiune.	The device already has this version.
