@@ -154,6 +154,7 @@ class MainActivity : Activity() {
     private var serialPanel:UsbSerialPanel?=null
     private var toolsPanel:LocalToolsPanel?=null
     private var aprsPanel:AprsPanel?=null
+    private var firmwareIdent:FirmwareIdentPanel?=null
     private var firmwarePanel:FirmwarePanel?=null
     private var sdImagePanel:SdImagePanel?=null
     private var firmwareCatalog:FirmwareCatalog?=null
@@ -435,7 +436,7 @@ class MainActivity : Activity() {
         safeClose("Diagnostic telefon"){diagnosticPhone?.close()};diagnosticPhone=null
         safeClose("Home Assistant"){haPanel?.close()};haPanel=null
         safeClose("APRS — închidere"){aprsPanel?.close()};aprsPanel=null
-        safeClose("Firmware — închidere"){firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
+        safeClose("Firmware — închidere"){firmwareIdent?.close();firmwareIdent=null;firmwarePanel?.close();firmwareCatalog?.close();sdImagePanel?.close();sdImagePanel=null};firmwarePanel=null;firmwareCatalog=null
         safeClose("SDR online"){onlinePanel?.close()};onlinePanel=null
         safeClose("Radio la distanță"){remotePanel?.close();remotePanel2?.close()};remotePanel=null;remotePanel2=null
         safeClose("Unelte radioamator"){hamPanel?.close()};hamPanel=null;txStatus=null
@@ -866,7 +867,7 @@ class MainActivity : Activity() {
                 "Meshtastic" -> {meshtasticPanel=MeshtasticPanel(this,body,footer);meshtasticPanel?.render()}
                 "MeshCore Companion" -> {meshPanel=MeshCorePanel(this,body,footer,ownInventory);meshPanel?.render()}
                 "APRS" -> {aprsPanel=AprsPanel(this,body,{navigate("Sateliți și QO-100")},::aprsReceiver,::prepareTx);aprsPanel?.render()}
-                "Firmware" -> {firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
+                "Firmware" -> {firmwareIdent=FirmwareIdentPanel(this,body,::navigate);firmwareIdent?.render();firmwareCatalog=FirmwareCatalog(this,body);firmwareCatalog?.render();firmwarePanel=FirmwarePanel(this,body);firmwarePanel?.render();sdImagePanel=SdImagePanel(this,body);sdImagePanel?.render()}
                 "SDR Online" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render()}
                 "RoLink Live" -> {onlinePanel=OnlineRadioPanel(this,body);onlinePanel?.render(true)}
                 "Stații la distanță" -> {remotePanel=RemoteRadioPanel(this,body,0);remotePanel?.render();remotePanel2=RemoteRadioPanel(this,body,1);remotePanel2?.render()}
@@ -1960,6 +1961,7 @@ class MainActivity : Activity() {
         if(requestCode in RadioManagerPanel.requests){ui.action("Fișier Radio Manager"){radioManagerPanel?.fileResult(requestCode,resultCode,data)};return}
         if(requestCode==NetworkPanel.IMPORT_REQUEST){ui.action("Import inventar rețea"){networkPanel?.fileResult(resultCode,data)};return}
         if(requestCode==SdImagePanel.REQUEST){ui.action("Selectare imagine SD"){sdImagePanel?.fileResult(resultCode,data)};return}
+        if(requestCode==FirmwareIdentPanel.PICK){ui.action("Identificare firmware"){firmwareIdent?.fileResult(resultCode,data)};return}
         if(requestCode==FirmwarePanel.FILE_REQUEST){ui.action("Selectare firmware"){firmwarePanel?.fileResult(resultCode,data)};return}
         if(requestCode!=usbRequest)return
         val pending=usbPending;usbPending=false

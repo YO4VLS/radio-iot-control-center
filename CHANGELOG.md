@@ -49,6 +49,7 @@ This is the live changelog; archived version notes and files are unchanged.
 - Modul nou „NAVTEX și hărți meteo”: buletinele NAVTEX (518, 490 și 4209,5 kHz) sunt corectate din cele două transmisii, împărțite în mesaje și păstrate. Hărțile WEFAX sunt găsite, aliniate și salvate singure. Verificat numai cu semnale simulate.
 - RTL-SDR: acordul coboară până la 400 kHz, pentru NAVTEX pe 490 kHz. La telegrafie, NAVTEX și WEFAX pe unde scurte, banda este așezată astfel încât semnalul să nu stea pe vârful din mijloc, iar squelch-ul nu mai oprește aceste decodoare.
 - Caută indicativ: cont QRZ.com cu o singură conectare. Numele și parola rămân criptate în telefon, sesiunea expirată se reînnoiește singură, iar o parolă refuzată nu este reîncercată automat. Verificat cu un server simulat.
+- Firmware: pagina arată versiunea aparatelor care au răspuns (noduri mesh, HackRF, UV-K5, plăci ESP), recunoaște un fișier după conținut și spune dacă se potrivește cu ele. Numai citește. Recunoașterea a fost verificată și pe fișiere publicate pentru UV-K5 și ESP32.
 
 ## [0.75.0] — build 81
 - Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.
