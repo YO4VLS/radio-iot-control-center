@@ -21,6 +21,7 @@ import ro.radioiot.propagation.terrain.OsmViewport
 import ro.radioiot.propagation.terrain.CoverageContours
 import ro.radioiot.propagation.terrain.CoverageEdge
 import ro.radioiot.propagation.terrain.CoverageLevels
+import ro.radioiot.propagation.terrain.usualReach
 import ro.radioiot.propagation.terrain.Grid
 import ro.radioiot.propagation.terrain.WebTileGrid
 import ro.radioiot.propagation.core.Radio
@@ -69,6 +70,13 @@ internal class Planner(private val host: Activity, private val imported: Region?
     private val examples=linkedSetOf<String>()
     private var calculatedExamples=emptySet<String>()
     private var calculatedThreshold:Double?=null
+    private var calculatedLeftOut=emptySet<String>()
+    private var calculatedHz=0L
+    private var reach:Reach?=null
+    private var again:((Int)->Unit)?=null
+    private var advanced=resume?.getBoolean("advanced") ?: false
+    private val advancedViews=mutableListOf<View>()
+    private val placeInfo=workspace.text("",14f).apply { visibility=View.GONE;accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
     private var calculateButton:Button?=null
     private val progress=ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal).apply {
         max=100;visibility=View.GONE;progressTintList=android.content.res.ColorStateList.valueOf(workspace.palette.accent)
@@ -175,7 +183,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
             putDouble("lat",center.latitudeDeg);putDouble("lon",center.longitudeDeg)
             putInt("radius",radius);putInt("step",step)
             putStringArrayList("examples",ArrayList(examples))
-            putBoolean("both",both);putInt("antenna",antenna)
+            putBoolean("advanced",advanced);putBoolean("both",both);putInt("antenna",antenna)
             putBoolean("source",source.isChecked);putBoolean("overlay",overlay.isChecked)
             putBoolean("roofWasConfirmed",roof!=null);putBoolean("dtmOverlay",drawDtm)
             putInt("panel",workspace.selectedPanel);putBoolean("expanded",workspace.mapExpanded)
@@ -221,13 +229,12 @@ internal class Planner(private val host: Activity, private val imported: Region?
         workspace.metric(siteMetrics,"Suport",m(real?.mastM))
         workspace.metric(siteMetrics,"Cotă TX totală",m(real?.amslM),real!=null)
         real?.let { workspace.metric(siteMetrics,"AGL pentru ITM",m(it.modelAglM)) }
-        if(b.isNotEmpty() && real==null) siteMetrics.addView(workspace.text("Confirmă cotele înainte de simulare.",12f,muted=true))
+        if(b.isNotEmpty() && real==null) siteMetrics.addView(workspace.text("Pentru o înălțime exactă, completează cotele clădirii.",12f,muted=true))
         if(b.isEmpty()) siteMetrics.addView(workspace.text("Lipsa conturului nu dovedește teren liber.",12f,muted=true))
     }
 
     private fun updateRf() {
-        rfInfo.text=(if(both) "Ambele sensuri, marja cea mai mică" else "Ieșirea repetorului, spre receptor")+
-            " • rază ${plain(radius/1000.0)} km • model ITM pe relief"
+        rfInfo.text="Scrie frecvența și înălțimea antenei. Puterea ajută. Aplicația caută singură până unde ajunge semnalul, după relief."
     }
     private fun showResults(next:MapFrame) {
         val m=next.plot?.measurements
@@ -238,24 +245,31 @@ internal class Planner(private val host: Activity, private val imported: Region?
             colorKey.addView(legendView(workspace,legendRows(m.unit,calculatedThreshold),
                 if(m.unit=="dB") "Sub pragul receptorului" else "Sub −120 dBm"),LinearLayout.LayoutParams(-1,-2))
         }
-        exampleNote(calculatedExamples).let { note ->
+        listOfNotNull(exampleNote(calculatedExamples),leftOut(calculatedLeftOut)).joinToString("\n").takeIf { it.isNotEmpty() }.let { note ->
             exampleInfo.text=note;exampleInfo.visibility=if(m!=null && note!=null) View.VISIBLE else View.GONE
         }
         resultMetrics.removeAllViews()
-        resultInfo.text=if(m==null) "Apasă „Calculează acoperirea”." else
+        resultInfo.text=if(m==null) "Scrie frecvența și înălțimea, apoi apasă „Calculează acoperirea”." else
             (if(both) "Ambele sensuri: ieșirea și intrarea repetorului." else "Numai ieșirea repetorului, spre receptor. Intrarea nu este calculată.")+
-            if(m.unit=="dBm") "\nSensibilitatea receptorului lipsește: limita de −120 dBm este doar un reper." else ""
+            if(m.unit=="dBm") "\nZona se oprește la −120 dBm, un reper pentru o stație FM obișnuită, nu o valoare măsurată." else ""
         if(m==null) return
         val cell=next.grid.stepM.toDouble()*next.grid.stepM/1e6
         val known=m.values.count { it!=null }
         val covered=m.values.indices.filter { i -> m.values[i]?.let { CoverageLevels.of(it,m.unit) }!=null }
         fun km2(n:Int)=String.format(Locale.ROOT,"%.0f km²",n*cell)
-        workspace.metric(resultMetrics,"Cel mai departe ajunge la",covered.maxOfOrNull { next.grid.range(it) }?.let {
-            if(it>next.grid.radiusM-1.5*next.grid.stepM) "${plain(next.grid.radiusM/1000.0)} km, limita razei" else String.format(Locale.ROOT,"%.1f km",it/1000) } ?: "nicăieri peste 1 km",true)
+        fun whole(v:Double)=if(v<=0) "—" else (if(v>=next.grid.radiusM) "peste " else "")+Math.round(v/1000)
+        workspace.metric(resultMetrics,"Bate bine până la",next.grid.usualReach(m.values,m.unit).let { if(it<=0) "sub 1 km sau deloc" else whole(it)+" km" },true)
+        workspace.metric(resultMetrics,"Pe direcții, km",sectors.indices.joinToString(" • ") { sectors[it]+" "+whole(next.grid.usualReach(m.values,m.unit,it)) })
+        val far=maxOf(reach?.farthestM ?: 0.0,covered.maxOfOrNull { next.grid.range(it) } ?: 0.0)
+        if(far>0) workspace.metric(resultMetrics,"Locuri izolate, pe înălțimi, până la",if(far>=Grid.MAX_RADIUS_M*.97) "peste ${(Grid.MAX_RADIUS_M*.97/1000).toInt()} km" else "${Math.round(far/1000)} km")
+        if(far>next.grid.radiusM) again?.let { run ->
+            val full=stopFor(far)
+            resultMetrics.addView(button("Arată toată zona, până la ${full/1000} km") { run(full) })
+        }
         workspace.metric(resultMetrics,"Suprafață acoperită",km2(covered.size)+if(known>0) " • ${covered.size*100/known}%" else "")
         CoverageLevels.names.forEachIndexed { i,name -> workspace.metric(resultMetrics,name,km2(covered.count { CoverageLevels.of(requireNotNull(m.values[it]),m.unit)==i })) }
-        workspace.metric(resultMetrics,"Celule cu avertismente ITM",m.flags.count { it!=0L }.toString())
-        resultMetrics.addView(workspace.text("Estimare pe celule de ${next.grid.stepM} m, nu o garanție. Procentul este din zona calculată, fără primul kilometru. "+
+        if(advanced) workspace.metric(resultMetrics,"Celule cu avertismente ITM",m.flags.count { it!=0L }.toString())
+        resultMetrics.addView(workspace.text("Estimare pe celule de ${next.grid.stepM} m, nu o garanție. „Bate bine” înseamnă că până acolo este acoperită cel puțin 70% din suprafață. Primul kilometru nu se calculează. "+
             "Margine albă: dincolo semnalul scade sub prag; petele mici nu au margine. Portocaliu întrerupt: acolo se termină raza sau relieful, nu semnalul.",12f,muted=true))
     }
 
@@ -266,13 +280,14 @@ internal class Planner(private val host: Activity, private val imported: Region?
             clipToOutline=true
         }
         val commands=workspace
-        commands.addAction("╱  Profil teren") { toggleProfile() }
-        reliefPacks?.let { open -> commands.addAction("Date relief") { val state=snapshot();dialog.dismiss();open(state) } }
-        urbanPacks?.let { open -> commands.addAction("DTM urban") { val state=snapshot();dialog.dismiss();open(state) } }
+        fun extra(label:String,run:()->Unit) { advancedViews.add(commands.addAction(label,run)) }
+        extra("╱  Profil teren") { toggleProfile() }
+        reliefPacks?.let { open -> extra("Date relief") { val state=snapshot();dialog.dismiss();open(state) } }
+        urbanPacks?.let { open -> extra("DTM urban") { val state=snapshot();dialog.dismiss();open(state) } }
         openHf?.let { launch -> commands.addAction("HF / MUF") { dialog.dismiss(); launch() } }
-        commands.addAction("Instrumente") { host.rfTools() }
+        extra("Instrumente") { host.rfTools() }
         projects?.let { open -> commands.addAction("Proiecte ITM") { dialog.dismiss();open(null) } }
-        commands.addAction("Formular avansat") { useTx(center); roof?.takeIf { roofPoint==center && source.isChecked && imported!=null }?.let { useHeight(it.modelAglM) }; dialog.dismiss() }
+        extra("Formular avansat") { useTx(center); roof?.takeIf { roofPoint==center && source.isChecked && imported!=null }?.let { useHeight(it.modelAglM) }; dialog.dismiss() }
         commands.addAction("Închide") { dialog.cancel() }
         status.setTextColor(workspace.palette.text)
         status.textSize=12f
@@ -336,7 +351,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
                 } else {
                     val (x,y)=current.grid.project(target)
                     if(x in 0.0..1.0 && y in 0.0..1.0) inspect(current,x.toFloat(),y.toFloat())
-                    else status.text="În afara grilei calculate. Mută TX sau mărește raza simulării."
+                    else status.text="În afara zonei calculate. Pentru locuri mai îndepărtate: „Arată toată zona”, la Rezultate."
                 }
             }
         }
@@ -389,13 +404,15 @@ internal class Planner(private val host: Activity, private val imported: Region?
         panel.addView(navigation,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL).apply {
             marginEnd=workspace.px(8)
         })
+        placeInfo.setPadding(workspace.px(6),workspace.px(8),workspace.px(6),workspace.px(4))
+        content.addView(placeInfo)
         content.addView(exampleInfo)
         content.addView(colorKey)
         content.addView(contourToggle)
         val actions=row(button("Mută repetorul") {
             reflected=null;reflectedDouble=null;map.invalidate();exitBalcony(); moving=true; pickingRx=false
             status.text="Atinge noua poziție TX; mărește până la acoperiș."
-        },button("Pe bloc") { configureRoof() },button("Vezi un loc") {
+        },button("Pe bloc") { configureRoof() }.also { advancedViews.add(it) },button("Vezi un loc") {
             if(frame?.plot?.inspect==null) status.text="Rulează mai întâi o simulare ITM."
             else { reflected=null;reflectedDouble=null;map.invalidate();exitBalcony(); moving=false; pickingRx=false; status.text="Atinge o celulă pentru nivel și profil." }
         })
@@ -469,7 +486,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
         tools.addView(button("Calculator RF") { host.rfTools() })
         tools.addView(button("Transferă TX în formularul avansat") { useTx(center); roof?.takeIf { roofPoint==center && source.isChecked && imported!=null }?.let { useHeight(it.modelAglM) }; dialog.dismiss() })
         workspace.card(workspace.results,"Rezultate").apply { addView(resultInfo); addView(resultMetrics);addView(savedProject) }
-        workspace.card(workspace.results,"Legendă și surse ITM").addView(legend.apply { setTextColor(workspace.palette.text); textSize=13f })
+        advancedViews.add(workspace.extras)
+        workspace.card(workspace.results,"Legendă și surse ITM").also { advancedViews.add(it) }.addView(legend.apply { setTextColor(workspace.palette.text); textSize=13f })
         mapProfile=workspace.card(content,"Profil teren / legătură / LOS")
         resultProfile=workspace.card(workspace.results,"Profil teren / legătură / LOS")
         dockProfile()
@@ -484,6 +502,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
         dialog.setOnDismissListener {
             revision++; worker.shutdownNow(); backdrop.close()
         }
+        showAdvanced(advanced)
         dialog.show()
         setOsm(mapPrefs.getBoolean("mapOnline",false))
         updateRf()
@@ -509,7 +528,14 @@ internal class Planner(private val host: Activity, private val imported: Region?
         exitBalcony(); pickingRx=!pickingRx
         status.text=if(pickingRx) "Atinge RX pentru profil local." else if(moving) "Atinge TX." else "Atinge pentru nivelul ITM."
     }
-    private fun clearForm() { workspace.requestFocus();rfEditor.removeAllViews();calculateButton=null }
+    private fun showAdvanced(open:Boolean) {
+        advanced=open
+        for(v in advancedViews) v.visibility=if(open) View.VISIBLE else View.GONE
+        advancedForm?.let { (toggle,more) -> more.visibility=if(open) View.VISIBLE else View.GONE
+            toggle.text=if(open) "Avansat ▴" else "Avansat ▾" }
+    }
+    private var advancedForm:Pair<Button,View>?=null
+    private fun clearForm() { workspace.requestFocus();rfEditor.removeAllViews();calculateButton=null;advancedForm=null }
     /** A height derived from a roof belongs to that roof. One typed above the ground stays when the place changes. */
     private fun resetRoof() {
         if(roof!=null) { discardTxHeight=true;saved.remove("txAglM") }
@@ -571,6 +597,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
         }
         if(drawContour) drawContours(canvas,edges,v,dp)
         if(drawDtm) drawUrbanFootprints(canvas,v,urbanTiles,urbanDtm?.datum,dp)
+        // No circle for the radius: it would look like coverage.
+        if(balcony!=null) {
         val ring=android.graphics.Path()
         for(i in 0..96) {
             val p=gridPoint(i*360.0/96,radius.toDouble())
@@ -579,6 +607,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
         ring.close()
         pen.style=Paint.Style.STROKE; pen.color=0x9868ddee.toInt(); pen.strokeWidth=1.5f*dp
         canvas.drawPath(ring,pen)
+        }
         balcony?.let { b ->
             val sector=android.graphics.Path().apply { moveTo(x(center),y(center)) }
             for(i in 0..48) {
@@ -663,6 +692,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
         val current=frame ?: run { status.text="Așteaptă încărcarea hărții."; return }
         val surface=current.height ?: run { status.text="Cota suprafeței lipsește. Importă relief."; return }
         val building=currentBuildings().singleOrNull()
+        showAdvanced(true)
         roofEditor.removeAllViews()
         val form=roofEditor
         fun note(s:String) { form.addView(workspace.text(s,12f,muted=true)) }
@@ -713,7 +743,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
                 require(r.usableByItm)
                 captureDraft?.invoke(); captureDraft=null
                 roof=r; roofPoint=center; discardTxHeight=false; saved["txAglM"]=r.modelAglM.toString()
-                roofEditor.removeAllViews(); rfEditor.removeAllViews()
+                roofEditor.removeAllViews(); clearForm()
                 updateRf(); updateSite()
                 render()
             } catch(_:IllegalArgumentException) {
@@ -726,12 +756,18 @@ internal class Planner(private val host: Activity, private val imported: Region?
         val token = ++revision
         job?.cancel(true)
         profile.removeAllViews()
-        status.text = current.plot?.inspect?.invoke(x,y)
+        status.text = "Se citește traseul…"
+        val hz=calculatedHz;val threshold=calculatedThreshold
         cellInfo.text=current.plot?.inspect?.invoke(x,y) ?: "Celulă indisponibilă"
         val point = current.plot?.cellPoint?.invoke(x,y) ?: return
         pickedRx=point; map.invalidate(); dockProfile()
         val calculate = current.profiles ?: return
         job = worker.submit {
+            val place=runCatching { placeText(current,point,hz,threshold) }.getOrNull()
+            host.runOnUiThread { if(revision==token && dialog.isShowing) {
+                placeInfo.text=place;placeInfo.visibility=if(place==null) View.GONE else View.VISIBLE
+                status.text=place?.lines()?.take(2)?.joinToString("\n") ?: current.plot?.inspect?.invoke(x,y)
+            } }
             val plots = runCatching { calculate(point) }.getOrNull()
             host.runOnUiThread {
                 if (revision!=token || !dialog.isShowing) return@runOnUiThread
@@ -761,7 +797,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
         status.text = "Atinge harta pentru amplasare TX"
     }
 
-    private fun render(link: Map<String,String>?=null, params: Map<String,String> = emptyMap(), openBalcony:Boolean=false) {
+    private fun render(link: Map<String,String>?=null, params: Map<String,String> = emptyMap(), openBalcony:Boolean=false,auto:Boolean=false) {
+        placeInfo.visibility=View.GONE
         pickingRx = false
         balcony = null
         localInputs.clear()
@@ -785,7 +822,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
         if(discardTxHeight) { saved.remove("txAglM");captureDraft=null;clearForm();discardTxHeight=false }
         roofEditor.removeAllViews()
         calculateButton?.isEnabled=false
-        if(link==null) { calculatedExamples=emptySet();calculatedThreshold=null }
+        if(link==null) { calculatedLeftOut=emptySet();reach=null;again=null;calculatedExamples=emptySet();calculatedThreshold=null }
         exampleInfo.visibility=View.GONE
         progress.progress=0;progress.visibility=if(link!=null) View.VISIBLE else View.GONE
         siteInfo.text="Se citește amplasamentul…"; siteMetrics.removeAllViews(); resultMetrics.removeAllViews()
@@ -799,21 +836,32 @@ internal class Planner(private val host: Activity, private val imported: Region?
         legend.text = ""
         resultInfo.text = if(link==null) "Nicio simulare rulată." else "Calcul ITM în curs…"
         if(link!=null) workspace.show(0)
-        val note=exampleNote(calculatedExamples)
+        val note=listOfNotNull(exampleNote(calculatedExamples),leftOut(calculatedLeftOut)).joinToString("\n").ifEmpty { null }
         job = worker.submit {
             try {
                 if (cities==null) cities = host.assets.open("romania-urban.geojson").use { LocalMap.read(it) }
-                val next = compute(link) { plannerMap(host.assets,point,r,spacing,relief,extra,link,params) { n,total ->
-                    host.runOnUiThread { if (revision==token && total>0) {
-                        val done=n*100/total
-                        progress.progress=done;status.text="Se calculează… $done%";calculateButton?.text="Se calculează… $done%"
-                    } }
-                } }
-                val scenario=if(link!=null && next.plot!=null) plannerProject(link,params,next.plot,confirmedRoof,note) else null
+                fun show(done:Int,what:String) { host.runOnUiThread { if (revision==token) {
+                    progress.progress=done;status.text="$what $done%";calculateButton?.text="$what $done%"
+                } } }
+                var found:Reach?=null
+                var used=params
+                val next = compute(link) {
+                    if(auto && link!=null) {
+                        val end=findReach(host.assets,point,relief,link,params) { n,total -> if(total>0) show(n*25/total,"Caut până unde ajunge…") }
+                        found=end
+                        used=params+mapOf("radius" to end.radiusM.toString(),"step" to stepFor(end.radiusM).toString())
+                    }
+                    val start=if(auto) 25 else 0
+                    plannerMap(host.assets,point,if(auto) used.getValue("radius").toInt() else r,if(auto) used.getValue("step").toInt() else spacing,relief,extra,link,used) { n,total ->
+                        if(total>0) show(start+n*(100-start)/total,"Se calculează…")
+                    }
+                }
+                val scenario=if(link!=null && next.plot!=null) plannerProject(link,used,next.plot,confirmedRoof,note) else null
                 host.runOnUiThread {
                     if (revision==token && dialog.isShowing) {
                         cancel.visibility = View.GONE;progress.visibility=View.GONE
-                        frame = next
+                        frame = next;reach=found
+                        if(auto) { radius=next.grid.radiusM;step=next.grid.stepM;map.setGrid(next.grid,true,1f) }
                         completed=scenario
                         savedProject.visibility=if(scenario!=null && projects!=null) View.VISIBLE else View.GONE
                         moving = next.plot?.image==null
@@ -828,11 +876,11 @@ internal class Planner(private val host: Activity, private val imported: Region?
                         }
                         resumePanel=null;resumeExpanded=false
                         if(currentBuildings().isNotEmpty() && roof==null && link==null)
-                            resultInfo.text="Clădire detectată. Confirmă înălțimea înainte de simulare."
+                            resultInfo.text="Repetorul este pe o clădire. Scrie înălțimea antenei peste suprafața reliefului (%.0f m), care poate cuprinde deja clădirea.".format(next.height ?: 0.0)
                         val h = next.height?.let { " • suprafață %.1f m".format(it) }.orEmpty()
                         status.text = String.format(Locale.ROOT,"%.5f°, %.5f°%s\n%s",point.latitudeDeg,point.longitudeDeg,h,
                             if (moving) "Atinge harta ca să muți repetorul" else "Atinge harta ca să vezi nivelul într-un loc")
-                        if(currentBuildings().isNotEmpty()) status.append("\nClădire identificată • "+ (roof?.let { "cotă antenă %.1f m".format(it.amslM) } ?: "completează cotele"))
+                        if(currentBuildings().isNotEmpty()) status.append("\nClădire identificată"+ (roof?.let { " • cotă antenă %.1f m".format(it.amslM) }.orEmpty()))
                         legend.text = next.info
                         credit.text = next.credit
                         if (openBalcony) balconyControl.performClick()
@@ -912,7 +960,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
             fields[key] = input(title,saved[key] ?: initial).also { box ->
                 parent.addView(box)
                 box.tag=key;box.contentDescription=title
-                if(label!=title) box.hint="completează"
+                if(label!=title) box.hint=when(key) { "txPowerW" -> "opțional";"txAglM","mhz" -> "completează";else -> "necunoscut" }
                 box.addTextChangedListener(object:android.text.TextWatcher {
                     override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
                     override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
@@ -934,7 +982,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
         }
         fun chips(vararg items:Pair<String,()->Unit>):View=workspace.row(*items.map { (name,run) ->
             workspace.button(name) { run() }.apply { workspace.style(this,false,true) } }.toTypedArray())
-        fun pair(a:LinearLayout,b:LinearLayout)=form.addView(workspace.row(a,b))
+        val more=workspace.column()
+        fun pair(a:LinearLayout,b:LinearLayout,parent:LinearLayout=more)=parent.addView(workspace.row(a,b))
         var radiusSlider:SeekBar?=null
         var radiusLabel:TextView?=null
         fun chooseRadius(km:Double) {
@@ -955,13 +1004,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
                 fields.getValue(key).setText(value);examples.add(key)
             }
             filling=false;tag()
-            e.radiusKm?.let { chooseRadius(it.toDouble()) }
         }
 
-        form.addView(workspace.sectionLabel("Exemple, nu datele repetorului"))
-        for(two in txExamples.chunked(2)) form.addView(chips(*two.map { e -> "${e.name}\n${e.note}" to { use(e) } }.toTypedArray()),
-            LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=workspace.px(6) })
-        form.addView(exampleTag);tag()
         field("mhz","Frecvență • MHz (20–2000)")
         form.addView(chips(*bandChips.map { (name,mhz) -> name to { fields.getValue("mhz").setText(mhz) } }.toTypedArray()),
             LinearLayout.LayoutParams(-1,-2).apply { topMargin=workspace.px(6) })
@@ -975,17 +1019,24 @@ internal class Planner(private val host: Activity, private val imported: Region?
             fields.getValue("txAglM").isEnabled=false
             height.addView(workspace.text("Calculată de pe acoperiș.",12f,muted=true))
         } else height.addView(slider("txAglM","Înălțime antenă",heightStops))
-        pair(power,height)
-        val manualHeight=CheckBox(host).apply {
-            text="Repetorul este pe o clădire. Confirm că înălțimea scrisă este față de suprafața reliefului, nu față de stradă."
-            visibility=if(currentBuildings().isNotEmpty() && verifiedRoof==null) View.VISIBLE else View.GONE
-        }
-        workspace.styleCheck(manualHeight)
-        form.addView(manualHeight)
-
+        pair(power,height,form)
+        form.addView(message)
+        fun complain(text:String) { message.text=text;message.visibility=View.VISIBLE }
+        val calculate=workspace.primary("Calculează acoperirea") {}
+        calculateButton=calculate
+        form.addView(calculate,LinearLayout.LayoutParams(-1,workspace.px(54)).apply { topMargin=workspace.px(8) })
+        val moreToggle=workspace.button("") { showAdvanced(!advanced) }
+        form.addView(moreToggle,LinearLayout.LayoutParams(-1,-2).apply { topMargin=workspace.px(8) })
+        form.addView(more)
+        advancedForm=moreToggle to more
+        more.addView(workspace.text("Completează doar ce știi. Câmpurile goale nu intră în calcul.",12f,muted=true))
+        more.addView(workspace.sectionLabel("Exemple, nu datele repetorului"))
+        for(two in txExamples.chunked(2)) more.addView(chips(*two.map { e -> "${e.name}\n${e.note}" to { use(e) } }.toTypedArray()),
+            LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=workspace.px(6) })
+        more.addView(exampleTag);tag()
         val gain=workspace.column();val loss=workspace.column()
         field("txGainDbi","Câștig TX manual • dBi",parent=gain,label="Câștig antenă • dBi")
-        field("txLossDb","Pierdere cablu TX • dB","0",loss,"Pierdere cablu • dB")
+        field("txLossDb","Pierdere cablu TX • dB","",loss,"Pierdere cablu • dB")
         pair(gain,loss)
         val cables=ro.radioiot.propagation.core.CableLoss.entries
         val cable=Spinner(host).apply {
@@ -1010,8 +1061,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
                 else -> "Date: ${c.source}. Conectorii se adaugă separat."
             }
         }
-        form.addView(workspace.row(cable,metres),LinearLayout.LayoutParams(-1,-2).apply { topMargin=workspace.px(6) })
-        form.addView(cableNote)
+        more.addView(workspace.row(cable,metres),LinearLayout.LayoutParams(-1,-2).apply { topMargin=workspace.px(6) })
+        more.addView(cableNote)
         val cableWatch=object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
             override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
@@ -1024,22 +1075,23 @@ internal class Planner(private val host: Activity, private val imported: Region?
         }
         updateCable()
 
-        form.addView(workspace.sectionLabel("Cine recepționează • exemple"))
-        form.addView(chips(*rxExamples.map { e -> "${e.name}\n${e.note}" to { use(e) } }.toTypedArray()))
+        more.addView(workspace.sectionLabel("Cine recepționează • exemple"))
+        more.addView(chips(*rxExamples.map { e -> "${e.name}\n${e.note}" to { use(e) } }.toTypedArray()))
         val rxHeight=workspace.column();val rxGain=workspace.column()
         field("rxAglM","Înălțime RX • m",parent=rxHeight,label="Înălțime receptor • m")
         field("rxGainDbi","Câștig RX • dBi",parent=rxGain,label="Câștig receptor • dBi")
         pair(rxHeight,rxGain)
-        field("rxSensitivityDbm","Sensibilitate RX • dBm (opțional pentru ieșire)",label="Sensibilitate receptor • dBm, dă pragul zonei")
+        field("rxSensitivityDbm","Sensibilitate RX • dBm (opțional pentru ieșire)",label="Sensibilitate receptor • dBm, dă pragul zonei",parent=more)
 
-        radiusLabel=workspace.sectionLabel("").also { form.addView(it) }
-        radiusSlider=stopSlider(workspace,"Raza calculului",radiusStops,(saved["radius"]?.toDoubleOrNull() ?: radius.toDouble())/1000) { chooseRadius(it) }
-        form.addView(radiusSlider)
+        radiusLabel=workspace.sectionLabel("").also { more.addView(it) }
+        radiusSlider=stopSlider(workspace,"Raza calculului",radiusStops,saved["radius"]?.toDoubleOrNull()?.div(1000)) { chooseRadius(it) }
+        more.addView(radiusSlider)
+        more.addView(button("Rază automată, până unde ajunge semnalul") { fields["radius"]?.setText("");fields["step"]?.setText("") })
 
         val twoWay = CheckBox(host).apply { text = "Calculează și intrarea repetorului (ambele sensuri)"; isChecked = both }
         workspace.styleCheck(twoWay)
-        form.addView(twoWay)
-        val back=workspace.column();form.addView(back)
+        more.addView(twoWay)
+        val back=workspace.column();more.addView(back)
         back.addView(workspace.text("Pentru fiecare loc rămâne marja cea mai mică dintre cele două sensuri. Completează și sensibilitatea receptorului.",12f,muted=true))
         field("returnMHz","Intrare repetor • MHz",parent=back)
         field("uptxPowerW","Putere utilizator • W",parent=back)
@@ -1054,15 +1106,6 @@ internal class Planner(private val host: Activity, private val imported: Region?
         twoWay.setOnCheckedChangeListener { _,_-> visibility() }
         visibility()
 
-        val more=workspace.column().apply { visibility=View.GONE }
-        val moreToggle=workspace.button("Opțiuni avansate ▾") {}
-        fun showMore(open:Boolean) {
-            more.visibility=if(open) View.VISIBLE else View.GONE
-            moreToggle.text=if(open) "Opțiuni avansate ▴" else "Opțiuni avansate ▾"
-        }
-        moreToggle.setOnClickListener { showMore(more.visibility!=View.VISIBLE) }
-        form.addView(moreToggle,LinearLayout.LayoutParams(-1,-2).apply { topMargin=workspace.px(6) })
-        form.addView(more)
         more.addView(workspace.sectionLabel("Model de antenă"))
         more.addView(type)
         type.onItemSelectedListener = object: AdapterView.OnItemSelectedListener {
@@ -1074,8 +1117,8 @@ internal class Planner(private val host: Activity, private val imported: Region?
         field("rxLossDb","Pierdere cablu RX • dB","0",more)
         field("additionalLossDb","Pierderi suplimentare • dB","0",more)
         field("fadeMarginDb","Rezervă • dB","0",more)
-        field("radius","Rază • m (1500–80000)",radius.toString(),more)
-        field("step","Pas • m (minimum 100 și raza/100)",step.toString(),more)
+        field("radius","Rază • m (1500–150000), gol = automată","",more)
+        field("step","Pas • m (minimum 100 și raza/100), gol = automat","",more)
         field("eps","Permitivitate relativă","15",more)
         field("sigma","Conductivitate • S/m","0.008",more)
         field("n","Refractivitate","301",more)
@@ -1084,7 +1127,7 @@ internal class Planner(private val host: Activity, private val imported: Region?
         more.addView(workspace.text("Variabilitate 12 • timp, locație și situație 50%. Primul kilometru nu se calculează. Pentru diagrame direcționale folosește formularul avansat.",12f,muted=true))
         fun radiusText() {
             val r=fields.getValue("radius").decimal();val s=fields.getValue("step").decimal()
-            radiusLabel.text="Raza calculului • "+if(r!=null && s!=null) "${plain(r/1000)} km, celule de ${plain(s)} m" else "—"
+            radiusLabel.text="Raza calculului • "+if(r!=null && s!=null) "${plain(r/1000)} km, celule de ${plain(s)} m" else if(r!=null) "${plain(r/1000)} km" else "automată"
         }
         val radiusWatch=object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
@@ -1103,31 +1146,30 @@ internal class Planner(private val host: Activity, private val imported: Region?
             antenna=type.selectedItemPosition
             both=twoWay.isChecked
         }
-        form.addView(message)
-        fun complain(text:String) { message.text=text;message.visibility=View.VISIBLE }
-        val calculate=workspace.primary("Calculează acoperirea") {}
-        calculateButton=calculate
-        form.addView(calculate,LinearLayout.LayoutParams(-1,workspace.px(54)).apply { topMargin=workspace.px(8) })
+        showAdvanced(advanced)
         if(reveal) workspace.reveal(rfCard)
         calculate.setOnClickListener {
             try {
-                val data = fields.mapValues { it.value.text.toString().trim().replace(',','.') }.toMutableMap()
+                val raw = fields.mapValues { it.value.text.toString().trim().replace(',','.') }
+                val data = raw.toMutableMap()
                 if(verifiedRoof!=null) data["txAglM"]=verifiedRoof.modelAglM.toString()
-                val needed=linkedMapOf("mhz" to "frecvența","txPowerW" to "puterea","txAglM" to "înălțimea antenei","txGainDbi" to "câștigul antenei",
-                    "txLossDb" to "pierderea cablului","rxAglM" to "înălțimea receptorului","rxGainDbi" to "câștigul receptorului")
-                if(type.selectedItemPosition>0) needed.remove("txGainDbi")
+                val needed=linkedMapOf("mhz" to "frecvența","txAglM" to "înălțimea antenei")
                 if(twoWay.isChecked) needed.putAll(mapOf("rxSensitivityDbm" to "sensibilitatea receptorului","returnMHz" to "frecvența de intrare","uptxPowerW" to "puterea utilizatorului",
                     "uptxGainDbi" to "câștigul utilizatorului","uprxGainDbi" to "câștigul RX al repetorului","uprxSensitivityDbm" to "sensibilitatea repetorului"))
+                val absent=defaults.keys.filter { raw[it].isNullOrBlank() && !(it=="txGainDbi" && type.selectedItemPosition>0) }.toSet()
+                for(key in defaults.keys) if(raw[key].isNullOrBlank()) data[key]=defaults.getValue(key)
+                for(key in listOf("rxLossDb","additionalLossDb","fadeMarginDb","uptxLossDb","uprxLossDb","upadditionalLossDb","upfadeMarginDb"))
+                    if(raw[key].isNullOrBlank()) data[key]="0"
+                val auto=raw["radius"].isNullOrBlank()
+                if(auto) data["radius"]=Grid.MAX_RADIUS_M.toString()
+                if(auto || raw["step"].isNullOrBlank()) data["step"]=stepFor(data.getValue("radius").toInt()).toString()
                 val blank=needed.filterKeys { data[it].isNullOrBlank() }
                 if(blank.isNotEmpty()) {
                     blank.keys.forEach { fields.getValue(it).error="Completează" }
+                    if(blank.keys.any { it!="mhz" && it!="txAglM" }) showAdvanced(true)
                     complain("Completează: "+blank.values.joinToString(", ")+".")
                     return@setOnClickListener
                 }
-                if(manualHeight.visibility==View.VISIBLE && !manualHeight.isChecked) {
-                    complain("Confirmă înălțimea antenei față de clădire sau folosește „Pe bloc”.");return@setOnClickListener
-                }
-                require(manualHeight.visibility!=View.VISIBLE || manualHeight.isChecked)
                 val model = models.getOrNull(type.selectedItemPosition-1)
                 fun number(k: String) = data.getValue(k).toDouble().also { require(it.isFinite()) }
                 fun integer(k: String) = data.getValue(k).toInt()
@@ -1162,18 +1204,24 @@ internal class Planner(private val host: Activity, private val imported: Region?
                         "uprxAglM" to data.getValue("txAglM"),"uppol" to data.getValue("pol"),"direction" to "both"))
                 }
                 both = twoWay.isChecked
-                saved.putAll(data)
+                saved.putAll(raw)
+                calculatedLeftOut=absent;calculatedHz=hz
                 antenna = type.selectedItemPosition
                 message.visibility=View.GONE
                 refitMap=true
                 calculatedExamples=examples.filterTo(linkedSetOf()) { model==null || it!="txGainDbi" }
                 calculatedThreshold=if(twoWay.isChecked) null else data.getValue("rxSensitivityDbm").toDoubleOrNull()?.plus(number("fadeMarginDb"))
-                radius = r
-                step = s
+                if(!auto) { radius = r;step = s }
                 updateRf()
-                render(link,params)
+                val leftOut=absent;val fromExamples=calculatedExamples;val threshold=calculatedThreshold
+                again={ full ->
+                    calculatedLeftOut=leftOut;calculatedExamples=fromExamples;calculatedThreshold=threshold
+                    radius=full;step=stepFor(full);refitMap=true
+                    render(link,params+mapOf("radius" to "$full","step" to "$step"))
+                }
+                render(link,params,auto=auto)
             } catch (_: IllegalArgumentException) {
-                showMore(true)
+                showAdvanced(true)
                 complain("Verifică valorile: una este în afara limitelor.")
             } catch (_: ArithmeticException) {
                 complain("Introdu frecvența cu maximum șase zecimale.")

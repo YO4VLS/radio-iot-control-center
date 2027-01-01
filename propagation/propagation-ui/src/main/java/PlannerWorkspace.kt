@@ -84,10 +84,11 @@ class PlannerWorkspace(context: Context, val palette: Palette = Palette(), title
         setTextColor(palette.onAccent)
         background=RippleDrawable(ColorStateList.valueOf((palette.onAccent and 0xffffff) or 0x33000000),surface(palette.accent,palette.accent,10),null)
     }
-    fun addAction(label:String,action:()->Unit) {
+    fun addAction(label:String,action:()->Unit):Button {
         val b=button(label,false,action)
         style(b,false,true)
         commands.addView(b,LayoutParams(-2,-2).apply { marginEnd=px(6) })
+        return b
     }
     fun row(vararg views:View) = LinearLayout(context).apply {
         gravity=Gravity.CENTER_VERTICAL

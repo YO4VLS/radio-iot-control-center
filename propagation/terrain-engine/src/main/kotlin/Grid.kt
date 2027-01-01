@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 // Local azimuthal equidistant grid. Row zero faces geographic north.
 class Grid(val origin: GeoPoint, val radiusM: Int, val stepM: Int) {
-    companion object { const val MAX_RADIUS_M = 80000 }
+    companion object { const val MAX_RADIUS_M = 150000 }
     init {
         Radio.distance(origin,origin)
         require(abs(origin.latitudeDeg)<90 && radiusM in 1500..MAX_RADIUS_M &&

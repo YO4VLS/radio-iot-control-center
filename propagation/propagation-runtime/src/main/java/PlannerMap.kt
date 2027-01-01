@@ -13,7 +13,27 @@ import kotlin.math.*
 internal data class MapFrame(val grid: Grid, val reliefImage: Bitmap, val info: String, val credit: String,
                              val plot: Plot?, val height: Double?, val layer: LocalMap?,
                              val profiles: ((GeoPoint)->List<Plot>)?, val layers:List<LocalMap> = emptyList(),
-                             val contours:List<CoverageEdge> = emptyList())
+                             val contours:List<CoverageEdge> = emptyList(),
+                             val obstacle:(GeoPoint)->Obstruction? = { null })
+
+/** [farthestM] is the last covered cell of the quick pass, mostly isolated hilltops; null when nothing is covered. */
+internal data class Reach(val radiusM:Int,val farthestM:Double?)
+
+/** A quick pass over the whole allowed radius, in 3 km cells, to find where the signal ends. Only the coherent zone
+ * sets the radius: drawing every far hilltop would make the cells too coarse to show the nearby hills. */
+internal fun findReach(assets:AssetManager,origin:GeoPoint,imported:Region?,link:Map<String,String>,
+                       settings:Map<String,String>,progress:(Int,Int)->Unit):Reach {
+    val full=Grid.MAX_RADIUS_M;val step=full/50
+    val relief=imported ?: BundledRelief.load(AtlasIndex.cells(origin.latitudeDeg,origin.longitudeDeg,full,Radio.radius)
+        .map { it.substringBefore('.')+".HGT" }) { assets.open("dem/$it") }
+    if(relief==null) return Reach(10000,null)
+    val m=simulate(relief,link,settings+mapOf("radius" to "$full","step" to "$step"),true,null,progress).measurements ?: return Reach(10000,null)
+    val g=Grid(origin,full,step)
+    val far=m.values.indices.filter { i -> m.values[i]?.let { CoverageLevels.of(it,m.unit) }!=null }.maxOfOrNull { g.range(it) } ?: return Reach(5000,null)
+    return Reach(stopFor(g.mainZone(m.values,m.unit)),far)
+}
+internal fun stopFor(m:Double)=autoStops.firstOrNull { it>=m } ?: Grid.MAX_RADIUS_M
+internal val autoStops=listOf(5000,10000,15000,20000,25000,30000,40000,50000,60000,80000,100000,120000,150000)
 
 internal fun plannerMap(assets: AssetManager, origin: GeoPoint, radius: Int, step: Int,
                         imported: Region?, custom: LocalMap?, link: Map<String,String>?,
@@ -78,5 +98,9 @@ internal fun plannerMap(assets: AssetManager, origin: GeoPoint, radius: Int, ste
         }
     }
     val contours=result?.measurements?.let { CoverageContours.edges(g,it.values,CoverageLevels.floor(it.unit),40) }.orEmpty()
-    return MapFrame(g,bitmap,info,layers.map { it.credit }.distinct().joinToString("\n"),result,height,custom ?: blocks,profiles,layers,contours)
+    return MapFrame(g,bitmap,info,layers.map { it.credit }.distinct().joinToString("\n"),result,height,custom ?: blocks,profiles,layers,contours) { point ->
+        val d=Radio.distance(origin,point)
+        if(terrain==null || link==null || d<100) null else profileHeights(terrain,origin,point,maxOf(2,ceil(d/90).toInt())) { false }
+            ?.let { obstruction(it,d,link.getValue("txAglM").toDouble(),link.getValue("rxAglM").toDouble()) }
+    }
 }

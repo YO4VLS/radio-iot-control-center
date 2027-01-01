@@ -161,11 +161,11 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
 internal class ModelFailure(val code: Int): RuntimeException()
 
 private const val NO_RELIEF = 0xff788391.toInt()
-internal val coverageColors = intArrayOf(0xff39ddaf.toInt(),0xff58a6ff.toInt(),0xffffc456.toInt(),0xffd95681.toInt())
+internal val coverageColors = intArrayOf(0xff12a150.toInt(),0xff9bd83a.toInt(),0xffffd43b.toInt(),0xffff8a2b.toInt(),0xffd6336c.toInt())
 
 /** Transparent below the threshold: the map stays visible where no coverage is estimated. */
 internal fun coverageColor(v:Double,margin:Boolean):Int = CoverageLevels.of(v,if(margin) "dB" else "dBm")?.let { coverageColors[it] } ?: 0
 
-internal fun coverageKey(unit:String):String = listOf("Verde","Albastru","Galben","Roz").mapIndexed { i,name ->
+internal fun coverageKey(unit:String):String = listOf("Verde","Verde deschis","Galben","Portocaliu","Roz").mapIndexed { i,name ->
     "$name ≥${(CoverageLevels.floor(unit)+CoverageLevels.steps[i]).toInt()}"
 }.joinToString(" • ")+" $unit • necolorat sub prag"

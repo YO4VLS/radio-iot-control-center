@@ -424,7 +424,7 @@ class LabView(context: Context, private val canvas: Int = 0xff102134.toInt(),
             action("Calculează ITM pe profil HGT") { runTerrain() }
             label("Acoperire 360° • TX central, poziția RX din formular este ignorată. Pas ≥ raza/100. Fără sensibilitate se afișează dBm.")
             addView(atlasToggle)
-            field("radius","Rază (1500–80000 m)",options)
+            field("radius","Rază (1500–150000 m)",options)
             field("step","Pas (100 m până la rază)",options)
             action("Hartă ITM • TX spre RX") { runTerrain(true) }
             val reverse = LinearLayout(context).apply {

@@ -16,6 +16,22 @@ class Region internal constructor(val tiles: List<Hgt>, val hashes: Map<String,S
     val capacity get() = Regions.capacity(side)
     val bytes get() = tiles.size*side*side*2L
 
+    private class Cell(val tile: Hgt?, val eastSea: Boolean, val southSea: Boolean, val cornerSea: Boolean)
+    private val cells = arrayOfNulls<Cell>(180*360).also { all ->
+        for ((y,x) in byCell.keys+sea) all[(y+90)*360+x+180] =
+            Cell(byCell[y to x],(y to x+1) in sea,(y-1 to x) in sea,(y-1 to x+1) in sea)
+    }
+    override fun height(latitudeDeg: Double, longitudeDeg: Double): Double {
+        val lat = floor(latitudeDeg)
+        val lon = floor(longitudeDeg)
+        // Exactly on a border another tile may answer.
+        if (lat!=latitudeDeg && lon!=longitudeDeg && lat>=-90 && lat<90 && lon>=-180 && lon<180) {
+            val cell = cells[(lat.toInt()+90)*360+lon.toInt()+180] ?: return Double.NaN
+            return if (cell.tile==null) 0.0 else cell.tile.height(latitudeDeg,longitudeDeg,cell.eastSea,cell.southSea,cell.cornerSea)
+        }
+        return elevation(GeoPoint(latitudeDeg,longitudeDeg)).elevationM ?: Double.NaN
+    }
+
     override fun elevation(point: GeoPoint): ElevationSample {
         val lat = floor(point.latitudeDeg).toInt()
         val lon = floor(point.longitudeDeg).toInt()

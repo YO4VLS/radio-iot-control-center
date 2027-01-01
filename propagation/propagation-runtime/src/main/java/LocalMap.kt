@@ -39,11 +39,11 @@ internal class LocalMap private constructor(
         }
 
         fun atlas(assets: android.content.res.AssetManager, lat: Double, lon: Double, radius: Int): Pair<LocalMap?,String> {
-            val requested = AtlasIndex.cells(lat,lon,radius,ro.radioiot.propagation.core.Radio.radius)
+            val requested = AtlasIndex.cells(lat,lon,minOf(radius,80000),ro.radioiot.propagation.core.Radio.radius)
             val available = assets.list("atlas").orEmpty().toSet()
             val files = requested.filter { it in available }
             if (files.isEmpty()) return null to "Atlas România • fără repere disponibile în zonă"
-            require(files.size<=12) // 3 rows by 4 columns at 80 km, as in BundledRelief
+            require(files.size<=12) // 3 rows by 4 columns at 80 km, the limit for roads and places
             val layer = merge(files.size) { assets.open("atlas/"+files[it]) }
             val names = files.joinToString(", ") { it.removeSuffix(".geojson") }
             val note = if (files.size==requested.size) "" else " • lipsesc zone"

@@ -50,12 +50,12 @@ internal fun siteState(s:RepeaterSpec):Bundle=pointState(s.site).apply {
 
 internal fun siteNote(s:RepeaterSpec):String {
     val near=s.site.horizontalAccuracyM?.takeIf { it>0 }?.let {
-        "Poziția din listă este aproximativă (circa ${if(it>=1000) "%.0f km".format(Locale.ROOT,it/1000) else "%.0f m".format(Locale.ROOT,it)}). Mută TX pe amplasamentul real: relieful de sub antenă schimbă rezultatul."
+        "Poziția din listă este aproximativă (circa ${if(it>=1000) "%.0f km".format(Locale.ROOT,it/1000) else "%.0f m".format(Locale.ROOT,it)}). Mută repetorul pe locul real: relieful de sub antenă schimbă rezultatul."
     }
     val missing=listOfNotNull("puterea".takeIf { s.txPowerW==null },"înălțimea antenei".takeIf { s.antennaAglM==null },
         "sensibilitatea".takeIf { s.rxSensitivityDbm==null })
     return listOfNotNull(s.id,s.source?.let { "Sursă: $it" },near,
-        if(missing.isEmpty()) null else "Lista nu dă "+missing.joinToString(", ")+". Le completezi tu.").joinToString("\n")
+        if(missing.isEmpty()) null else "Lista nu dă "+missing.joinToString(", ")+". Scrie ce știi.").joinToString("\n")
 }
 
 internal fun calculationFailure(e:Throwable)=when(e) {

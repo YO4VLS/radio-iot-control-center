@@ -79,7 +79,7 @@ private fun checkPlannerLayout(activity:Activity) {
         size(390)
         // One page on a phone: parameters, map, results, then the rest.
         check(!root.isWide && attached(root.controls) && attached(root.mapContent) && attached(root.results) && attached(root.extras))
-        check(root.controls.top<root.mapContent.top && root.mapContent.top<root.results.top && root.results.top<root.extras.top)
+        check(root.controls.top<root.mapContent.top && root.mapContent.top<root.results.top && root.extras.visibility==android.view.View.GONE)
         root.show(0)
         size(1100)
         check(root.isWide && attached(root.controls) && attached(root.mapContent) && attached(root.results))

@@ -9,7 +9,7 @@ final class AtlasIndex {
     static List<String> cells(double latitude, double longitude, int radius, double earthRadius) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) ||
                 Math.abs(latitude)>90 || Math.abs(longitude)>180 ||
-                radius<1500 || radius>80000 || !(earthRadius>6000000))
+                radius<1500 || radius>150000 || !(earthRadius>6000000))
             throw new IllegalArgumentException();
         List<String> names = new ArrayList<>();
         if (latitude<42 || latitude>50 || longitude<19 || longitude>31) return names;

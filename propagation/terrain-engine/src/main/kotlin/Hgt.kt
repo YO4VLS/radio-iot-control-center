@@ -10,6 +10,8 @@ import kotlin.math.*
 interface Relief : TerrainProvider {
     val name: String
     val side: Int
+    /** Same value as [elevation], without allocating; NaN when unknown. */
+    fun height(latitudeDeg: Double, longitudeDeg: Double): Double = elevation(GeoPoint(latitudeDeg,longitudeDeg)).elevationM ?: Double.NaN
 }
 
 class Hgt private constructor(val south: Int, val west: Int, override val side: Int,
@@ -47,13 +49,16 @@ class Hgt private constructor(val south: Int, val west: Int, override val side: 
     }
 
     override fun elevation(point: GeoPoint) = elevation(point,false,false,false)
+    override fun height(latitudeDeg: Double, longitudeDeg: Double) = height(latitudeDeg,longitudeDeg,false,false,false)
 
     /** The last column and row belong to the next tile. Where that one is open sea, their void samples are at sea level. */
-    internal fun elevation(point: GeoPoint, eastSea: Boolean, southSea: Boolean, cornerSea: Boolean): ElevationSample {
-        val x = Math.IEEEremainder(point.longitudeDeg-west,360.0)*(side-1)
-        val y = (south+1-point.latitudeDeg)*(side-1)
-        fun sample(m: Double?) = ElevationSample(m,"unknown",name)
-        if (x !in 0.0..side-1.0 || y !in 0.0..side-1.0) return sample(null)
+    internal fun elevation(point: GeoPoint, eastSea: Boolean, southSea: Boolean, cornerSea: Boolean) =
+        ElevationSample(height(point.latitudeDeg,point.longitudeDeg,eastSea,southSea,cornerSea).takeIf { !it.isNaN() },"unknown",name)
+
+    internal fun height(latitudeDeg: Double, longitudeDeg: Double, eastSea: Boolean, southSea: Boolean, cornerSea: Boolean): Double {
+        val x = Math.IEEEremainder(longitudeDeg-west,360.0)*(side-1)
+        val y = (south+1-latitudeDeg)*(side-1)
+        if (!(x>=0 && x<=side-1 && y>=0 && y<=side-1)) return Double.NaN
         val i = min(side-2,x.toInt())
         val j = min(side-2,y.toInt())
         var sum = 0.0
@@ -65,11 +70,11 @@ class Hgt private constructor(val south: Int, val west: Int, override val side: 
                 val east = col==side-1
                 val south = row==side-1
                 if (east && eastSea || south && southSea || east && south && cornerSea) continue
-                return sample(null)
+                return Double.NaN
             }
             sum += weight*h
         }
-        return sample(sum)
+        return sum
     }
 }
 
@@ -86,8 +91,44 @@ fun profileHeights(provider: TerrainProvider, a: GeoPoint, b: GeoPoint, interval
                    cancel: CancelToken): DoubleArray? {
     require(intervals in 1..10000)
     val heights = DoubleArray(intervals+1)
-    visitProfile(provider,a,b,intervals,cancel) { i,sample ->
-        heights[i] = sample.elevationM ?: return null
+    if (provider !is Relief) {
+        visitProfile(provider,a,b,intervals,cancel) { i,sample ->
+            heights[i] = sample.elevationM ?: return null
+        }
+        return heights
+    }
+    // Exact great-circle points every 16 samples; between them latitude and longitude are linear. At 90 m spacing
+    // (1.4 km) the two differ by a few centimetres on the ground at these latitudes.
+    val angle = Radio.distance(a,b)/Radio.radius
+    require(angle > 0 && angle < PI-1e-8)
+    val start = xyz(a)
+    val end = xyz(b)
+    val block = if (abs(a.latitudeDeg)<80 && abs(b.latitudeDeg)<80 && angle*Radio.radius/intervals<=200) 16 else 1
+    fun exact(i: Int): GeoPoint = if (i==0) a else if (i==intervals) b else {
+        val t = angle*i/intervals
+        val u = sin(angle-t)
+        val v = sin(t)
+        val x = start[0]*u+end[0]*v
+        val y = start[1]*u+end[1]*v
+        GeoPoint(Math.toDegrees(atan2(start[2]*u+end[2]*v,hypot(x,y))),Math.toDegrees(atan2(y,x)))
+    }
+    var from = 0
+    var p = a
+    heights[0] = provider.height(a.latitudeDeg,a.longitudeDeg).also { if (it.isNaN()) return null }
+    while (from<intervals) {
+        if (cancel.cancelled()) throw java.util.concurrent.CancellationException()
+        var to = min(intervals,from+block)
+        var q = exact(to)
+        if (abs(q.longitudeDeg-p.longitudeDeg)>1 && to>from+1) { to = from+1; q = exact(to) }
+        for (i in from+1..to) {
+            val f = (i-from).toDouble()/(to-from)
+            val h = if (i==to) provider.height(q.latitudeDeg,q.longitudeDeg)
+                else provider.height(p.latitudeDeg+(q.latitudeDeg-p.latitudeDeg)*f,p.longitudeDeg+(q.longitudeDeg-p.longitudeDeg)*f)
+            if (h.isNaN()) return null
+            heights[i] = h
+        }
+        from = to
+        p = q
     }
     return heights
 }

@@ -165,15 +165,22 @@ object BundledRelief {
      * can assume height values equal to zero" (https://copernicus-dem-90m.s3.amazonaws.com/readme.html). */
     val SEA = setOf(43 to 29,43 to 30,44 to 30)
 
+    /** Four rows by six columns at 150 km in the north. */
+    const val MAX = 24
+    // Verified tiles are kept while memory allows, so that a second calculation does not read them again.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String,java.lang.ref.SoftReference<Hgt>>()
+
     fun load(requested: List<String>, open: (String)->InputStream): Region? {
-        require(requested.size<=12)
+        require(requested.size<=MAX)
         val selected = known.filterKeys { it in requested }
         if (selected.isEmpty()) return null
         val tiles = selected.map { (name,expected) ->
             if (Thread.currentThread().isInterrupted) throw CancellationException()
+            cache[expected]?.get()?.let { return@map it }
             val sha = MessageDigest.getInstance("SHA-256")
             val tile = java.security.DigestInputStream(open(name),sha).use { Hgt.read(name,it) }
             require(sha.digest().joinToString("") { "%02x".format(it) }==expected)
+            cache[expected] = java.lang.ref.SoftReference(tile)
             tile
         }
         return Region(tiles,selected,SEA)
