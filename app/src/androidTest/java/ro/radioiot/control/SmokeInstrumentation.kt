@@ -555,7 +555,11 @@ class SmokeInstrumentation : Instrumentation() {
                 finger(0);Thread.sleep(500);finger(1);check(asked.none{it.startsWith("T ")}){"Transmission without agreement"}
                 runOnMainSync{find(viewRoot()){it.tag=="rig:allowair:0"}!!.performClick()};waitFor("transmit question"){windows().any{w->find(w){(it as? TextView)?.text?.toString()=="Permit emisia"&&it.id==android.R.id.button1}!=null}};check(!RigWatch.slots[0].airAllowed)
                 // The focus moves later than the window appears; answering before that would leave a late loss of focus, which rightly releases the key.
-                waitFor("focus on the transmit question"){!viewRoot().hasWindowFocus()&&windows().any{w->w.hasWindowFocus()&&find(w){it.id==android.R.id.button1}!=null}};runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
+                try{waitFor("focus on the transmit question"){!viewRoot().hasWindowFocus()&&windows().any{w->w.hasWindowFocus()&&find(w){it.id==android.R.id.button1}!=null}}}catch(e:IllegalStateException){
+                    // Another window, such as a system message about a slow application, may hold the focus; the report names it.
+                    val held=runCatching{android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand("dumpsys window")).bufferedReader().readLines().filter{"mCurrentFocus" in it||"mFocusedApp" in it||"Not Responding" in it}.map{it.trim()}.distinct().take(8)}.getOrElse{listOf("unknown: $it")}
+                    var own="";runOnMainSync{own="page ${viewRoot().hasWindowFocus()}, windows ${windows().map{it.hasWindowFocus()}}"};error("${e.message}: $own, system $held")}
+                runOnMainSync{windows().firstNotNullOf{w->find(w){it.id==android.R.id.button1}}.performClick()}
                 waitFor("button after the question"){find(viewRoot()){it.tag=="rig:ptt:0"}!!.let{it.isEnabled&&it.hasWindowFocus()}};finger(0);air("on the air"){keyed.get()&&RigWatch.slots[0].onAir};finger(1);air("released"){!keyed.get()&&!RigWatch.slots[0].onAir}
                 finger(0);air("on the air again"){RigWatch.slots[0].onAir};click("nav:Acasă");air("released with the page"){!keyed.get()};click("module:Stații la distanță");runOnMainSync{RigWatch.slots[0].stop()};click("nav:Acasă")
                 runCatching{server.close()};homePrefs.edit().apply{old.forEach{(k,v)->if(v==null)remove(k) else putString(k,v)}}.commit()}
