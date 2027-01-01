@@ -46,6 +46,8 @@ This is the live changelog; archived version notes and files are unchanged.
 - Hărți: butonul de mărire ține minte singur starea și arată sensul următor. Defectul semnalat pe DeX nu a fost reprodus; dimensiunile se notează acum în jurnal.
 - Spectru panoramic: identificarea multiplexurilor DAB. Aplicația citește codul și numele multiplexului, posturile, tipul (DAB sau DAB+) și debitul, pe un bloc ales sau pe toate cele 38, și le păstrează. Scannerul DAB citește singur numele blocurilor găsite. Fără sunet deocamdată. Verificat numai cu semnal simulat.
 - SDR: „Ce semnal este?” măsoară semnalul acordat (lățime, modulație, ritm, deviație, salve) și propune ce ar putea fi, cu decodorul potrivit din aplicație. Nu decodează conținutul. Verificat numai cu semnale simulate.
+- Modul nou „NAVTEX și hărți meteo”: buletinele NAVTEX (518, 490 și 4209,5 kHz) sunt corectate din cele două transmisii, împărțite în mesaje și păstrate. Hărțile WEFAX sunt găsite, aliniate și salvate singure. Verificat numai cu semnale simulate.
+- RTL-SDR: acordul coboară până la 400 kHz, pentru NAVTEX pe 490 kHz. La telegrafie, NAVTEX și WEFAX pe unde scurte, banda este așezată astfel încât semnalul să nu stea pe vârful din mijloc, iar squelch-ul nu mai oprește aceste decodoare.
 
 ## [0.75.0] — build 81
 - Lansare experimentală pentru controlul stațiilor Yaesu și Xiegu. Pachetul Android și preferințele se păstrează. Vocea prin telefon și serverul propriu pe PC sau Raspberry Pi nu sunt incluse. [Probele pe aparate reale](docs/PROBE-075.md) rămân deschise.

@@ -72,6 +72,7 @@ class MainActivity : Activity() {
             Module("Hartă radio","Repetoare, stații, SDR, locuri","map"),
             Module("Sateliți și QO-100","Treceri, Doppler, uplink și downlink","satellite"),
             Module("FT8, WSPR și CW","Cine se aude, distanță și direcție","chat"),
+            Module("NAVTEX și hărți meteo","Avize pentru navigație și hărți WEFAX","layers"),
             Module("Spectru panoramic","Benzi întregi pe un grafic: TV, DAB, 8–300 MHz","radio"),
             Module("Radiosonde","Baloane meteo: poziție, altitudine, aterizare","balloon"),
             Module("Nave și avioane","AIS și ADS-B prin receptorul tău: hartă și detalii","map"),
@@ -134,6 +135,7 @@ class MainActivity : Activity() {
     private var trafficSays:TextView?=null
     private var propPanel:PropPanel?=null
     private var digiPanel:DigiPanel?=null
+    private var marinePanel:MarinePanel?=null
     private var panoPanel:PanoPanel?=null
     private var sondePanel:SondePanel?=null
     private var emPanel:EmPanel?=null
@@ -442,6 +444,7 @@ class MainActivity : Activity() {
         safeClose("HF"){hfPanel?.close()};hfPanel=null
         safeClose("Laborator"){labPanel?.close()};labPanel=null;safeClose("Hartă radio"){mapPanel?.close()};mapPanel=null;safeClose("Nave și avioane"){trafficPanel?.close()};trafficPanel=null;safeClose("Propagare live"){propPanel?.close()};propPanel=null
         safeClose("FT8"){digiPanel?.close()};digiPanel=null
+        safeClose("NAVTEX"){marinePanel?.close()};marinePanel=null
         safeClose("Panoramic"){panoPanel?.close()};panoPanel=null
         safeClose("Radiosonde"){sondePanel?.close()};sondePanel=null
         safeClose("EmComm"){emPanel?.close()};emPanel=null;backupPanel=null;settingsPanel?.close();settingsPanel=null
@@ -877,6 +880,7 @@ class MainActivity : Activity() {
                 "Sateliți și QO-100" -> {satPanel=SatPanel(this,body,footer,::listenOn,::prepareTx,::navigate);satPanel?.render()}
                 "Ascultă trecerea" -> {passPanel=PassPanel(this,body,footer,::passReceiver,::navigate);passPanel?.render()}
                 "Înregistrări și spațiu" -> {libraryPanel=LibraryPanel(this,body);libraryPanel?.render()}
+                "NAVTEX și hărți meteo" -> {marinePanel=MarinePanel(this,body,::livePreset,::navigate);marinePanel?.render()}
                 "FT8, WSPR și CW" -> {digiPanel=DigiPanel(this,body,::livePreset);digiPanel?.render()}
                 "Spectru panoramic" -> {panoPanel=PanoPanel(this,body,::panoReceiver,::listenOn);panoPanel?.render()}
                 "Radiosonde" -> {sondePanel=SondePanel(this,body,{livePreset(it,LiveMode.RS41)},{navigate("SDR")});sondePanel?.render()}
@@ -1317,9 +1321,10 @@ class MainActivity : Activity() {
     /** Receiver values for another frequency or mode. The band stays where it is while the frequency is inside it. */
     private fun shape(c:SdrConfig,hz:Long,mode:RxMode,center:Long?=null):SdrConfig{
         val adsb=decodeAdsb&&c.rate==2_400_000&&kotlin.math.abs(hz-1_090_000_000L)<1000;val limits=SdrTuning.limits(c.source)
-        val offset=(mode!=RxMode.SPECTRUM||decodeOok&&c.rate>=1_000_000)&&!adsb&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L)
-        val keep=SdrTuning.inBand(hz,c.center,c.rate)&&!(adsb&&hz!=c.center)&&!SdrTuning.recentres(c.source,hz,c.center,c.mode,mode)
-        val at=center?:if(keep)c.center else SdrTuning.center(hz,c.rate,offset).coerceIn(limits.first,limits.last)
+        val offset=(mode!=RxMode.SPECTRUM||decodeOok&&c.rate>=1_000_000)&&!adsb&&(c.source=="hack"||c.source=="rtl-native"&&hz>=25_000_000L);val low=c.source=="rtl-native"&&hz<25_000_000L&&mode==RxMode.USB&&liveMode.tone>0
+        val keep=SdrTuning.inBand(hz,c.center,c.rate)&&!(adsb&&hz!=c.center)&&!SdrTuning.recentres(c.source,hz,c.center,c.mode,mode)&&!(low&&kotlin.math.abs(hz-c.center)<20_000)
+        // The middle of the band has a spike of its own; a narrow data signal must not sit on it.
+        val at=center?:if(keep)c.center else if(low)hz+c.rate/8 else SdrTuning.center(hz,c.rate,offset).coerceIn(limits.first,limits.last)
         return c.copy(hz=hz.coerceIn(at-(c.rate*.36).toLong(),at+(c.rate*.36).toLong()),center=at,mode=mode,dab=false,adsb=adsb,ook=decodeOok,aprs=decodeAprs&&mode==RxMode.NFM,ais=decodeAis&&mode==RxMode.NFM,dtmf=decodeDtmf,rds=decodeRds,
             live=if(liveMode.required==mode)liveMode else LiveMode.OFF,lna=hackLna,vga=hackVga,hackAuto=hackAuto,hackAmp=hackAmp,rtlSmart=rtlSmart,gain=if(sdrGain.isBlank())null else sdrGain.replace(',','.').toDoubleOrNull()?.let{(it*10).toInt()}?:c.gain,
             direct=if(sdrDirectQ&&hz<24_000_000)2 else null,volume=rxVolume,squelch=rxSquelch)
@@ -1596,7 +1601,7 @@ class MainActivity : Activity() {
             ui.chip("Avioane\nADS-B 1090"){preset(1_090_000_000L,RxMode.SPECTRUM,3){decodeAdsb=true}}.apply{tag="sdr:preset:adsb"},
             ui.chip("Nave\nAIS 161,975"){preset(161_975_000L,RxMode.NFM){decodeAis=true}},ui.chip("Nave\nAIS 162,025"){preset(162_025_000L,RxMode.NFM){decodeAis=true}},
             ui.chip("Senzori\n433,92"){preset(433_920_000L,RxMode.SPECTRUM,3){decodeOok=true}},ui.chip("Senzori\n868,3"){preset(868_300_000L,RxMode.SPECTRUM,3){decodeOok=true}},
-            ui.chip("FT8, WSPR\nși CW"){navigate("FT8, WSPR și CW")},ui.chip("Radiosonde\npe hartă"){navigate("Radiosonde")},ui.chip("Imagini\nSSTV, fax"){navigate("Receptoare / Decodoare")}),3,2)
+            ui.chip("FT8, WSPR\nși CW"){navigate("FT8, WSPR și CW")},ui.chip("Radiosonde\npe hartă"){navigate("Radiosonde")},ui.chip("Imagini\nSSTV"){navigate("Receptoare / Decodoare")},ui.chip("NAVTEX\nși WEFAX"){navigate("NAVTEX și hărți meteo")}),3,2)
         put(dec,text("O atingere alege frecvența și decodorul și pornește receptorul legat.",12f,muted),4)
         val now=ui.foldCard(tabs[2],"Decodoare pe frecvența curentă","sdr:dec","Alege ce să recunoască aplicația pe frecvența pe care ești. Se aplică imediat.")
         val livePicker=Spinner(this).apply{
@@ -1979,7 +1984,7 @@ class MainActivity : Activity() {
         if(!demo&&isHack&&hackPpm==null){sdrMessage("Corecția HackRF trebuie să fie între -100 și 100 PPM");return}
         val dtmf=decodeDtmf;val ook=decodeOok;val aprs=decodeAprs&&rxMode==RxMode.NFM;val adsb=decodeAdsb&&sampleRate==2400000&&kotlin.math.abs(mhz-1090.0)<0.001;val mode=rxMode;if(!demo&&liveMode.required!=null&&liveMode.required!=mode){Notice.makeText(this,"Decodorul „${liveMode.label}” s-a oprit: cere modul ${liveMode.required}.",Notice.LENGTH_LONG).show();liveMode=LiveMode.OFF};val direct=if(sdrDirectQ&&hz<24000000L)2 else null
         stopLocalSdr();if(demo)SdrPlayback.stop(this);decoderLog?.text=NOTHING_YET;val current=sdrGeneration
-        val center=SdrTuning.center(hz,sampleRate,(mode!=RxMode.SPECTRUM||ook&&sampleRate>=1000000)&&!adsb&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
+        val center=if(isRtl&&!isHack&&hz<25000000L&&mode==RxMode.USB&&liveMode.tone>0)hz+sampleRate/8 else SdrTuning.center(hz,sampleRate,(mode!=RxMode.SPECTRUM||ook&&sampleRate>=1000000)&&!adsb&&(isHack||isRtl&&hz>=25000000L)).let{if(isHack)it.coerceIn(1000000L,6000000000L) else it}
         prefs.edit().putString("sdrHost",sdrHost).putString("sdrPort",sdrPort).putString("sdrFrequency",sdrFrequency).putInt("sdrRate",sdrRate).putString("rxMode",mode.name).putString("sdrGain",sdrGain).putString("sdrPpm",sdrPpm).apply()
         sdrView?.reset(center,sampleRate,if(demo)"DEMO · SEMNAL SIMULAT" else if(isHack)"HackRF USB" else if(isRtl)"RTL-SDR USB" else if(local)"SDR Driver" else "RTL-TCP")
         sdrView?.tune(hz)

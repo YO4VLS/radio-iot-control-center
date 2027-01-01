@@ -151,6 +151,7 @@ data class SdrMeasure(
 
 object SdrAdvice {
     private val uses = listOf(
+        SdrUse("NAVTEX: avize pentru navigație", Span(0.48, 0.53), "NAVTEX și hărți meteo", "Cere o antenă pentru unde medii."),
         SdrUse("Unde scurte: FT8, CW, radiodifuziune", Span(3.0, 30.0), "FT8, WSPR și CW", "Antena contează cel mai mult."),
         SdrUse("Radio FM și RDS", Span(88.0, 108.0), "SDR", "Cea mai simplă probă că stickul merge."),
         SdrUse("Aviație (AM) și ACARS", Span(118.0, 137.0), "SDR", ""), SdrUse("APRS", Span(144.8, 144.8), "APRS", ""),

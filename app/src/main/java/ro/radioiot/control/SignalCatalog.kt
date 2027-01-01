@@ -27,7 +27,7 @@ object SignalCatalog {
             if (near(r.symbols, 270_833) || w in 180.0..300.0 && r.mhz(925.0, 960.0)) g("GSM", "GMSK la 270 833 biți/s", 3)
             if (near(r.symbols, 1600)) g("FLEX (pager)", "FSK la 1600 biți/s", 2)
             if (near(r.symbols, 9600) && l.isEmpty()) g("Pachete de date la 9600 (G3RUH, sateliți, telemetrie)", "FSK la 9600 biți/s", 1)
-            if (r.center < 30_000_000 && near(r.symbols, 100) && d in 60..110) g("NAVTEX sau SITOR-B", "FSK la 100 biți/s, 170 Hz între tonuri", if (r.mhz(.48, .53) || r.mhz(4.2, 4.22)) 3 else 2)
+            if (r.center < 30_000_000 && near(r.symbols, 100) && d in 60..110) g("NAVTEX sau SITOR-B", "FSK la 100 biți/s, 170 Hz între tonuri", if (r.mhz(.48, .53) || r.mhz(4.2, 4.22)) 3 else 2, live = LiveMode.NAVTEX)
             if (r.center < 30_000_000 && (r.symbols in 44..51 || near(r.symbols, 75))) g("RTTY", "FSK la ${r.symbols} biți/s", 2) }
         if (k == SignalKind.PSK4 && near(r.symbols, 18_000)) g("TETRA", "18 000 simboluri/s în canal de 25 kHz; rețele de regulă criptate, conținutul nu se ascultă", 3)
         if (k == SignalKind.PSK8 && near(r.symbols, 10_500)) g("VDL Mode 2 (aviație)", "8PSK la 10 500 simboluri/s", if (r.mhz(136.6, 137.0)) 3 else 1)

@@ -5241,3 +5241,69 @@ ocupă o singură bandă laterală	uses a single sideband
 AIS (nave), salvă slabă	AIS (ships), weak burst
 canal AIS	AIS channel
 Semnal slab: rezultatul este orientativ. Îmbunătățește recepția și repetă.	Weak signal: the result is only a hint. Improve reception and repeat.
+NAVTEX și hărți meteo	NAVTEX and weather charts
+Avize pentru navigație și hărți WEFAX	Warnings for ships and WEFAX charts
+și WEFAX	and WEFAX
+Buletine NAVTEX	NAVTEX bulletins
+Hărți meteo (WEFAX)	Weather charts (WEFAX)
+internațional, în engleză	international, in English
+local, în limba țării	local, in the national language
+unde scurte	short waves
+Pe 518 și 490 kHz ai nevoie de o antenă pentru unde medii: fir lung sau buclă. Pe o antenă scurtă, cel mai probabil nu se aude nimic. Ziua bătaia este mai mică decât noaptea.	On 518 and 490 kHz you need a medium-wave antenna: a long wire or a loop. On a short antenna you will most likely hear nothing. The range is smaller by day than at night.
+Se primește acum	Being received now
+Stații de la Marea Neagră	Black Sea stations
+Constanța, România	Constanta, Romania
+Istanbul, Turcia	Istanbul, Türkiye
+Samsun, Turcia	Samsun, Türkiye
+Odesa, Ucraina	Odesa, Ukraine
+Atenție: {}.	Attention: {}.
+un raport din 2024 o arăta oprită, cu avizele trimise prin Varna	a 2024 report showed it stopped, with the warnings sent through Varna
+listele nu se potrivesc asupra orei și nu am putut verifica dacă emite	the lists disagree about the hour and it could not be verified whether it transmits
+Orele sunt calculate din litera stației: zece minute, la fiecare patru ore. Listele publice nu se potrivesc toate, deci ia-le ca orientative.	The hours are calculated from the letter of the station: ten minutes every four hours. Public lists do not all agree, so take them as a guide.
+Încă niciunul.	None yet.
+Nu folosi aceste mesaje pentru navigație: pot avea greșeli de recepție.	Do not use these messages for navigation: they may contain reception errors.
+Stație necunoscută	Unknown station
+Stația {}	Station {}
+mesaj incomplet	incomplete message
+{}% caractere necitite, scrise „_”	{}% unread characters, written “_”
+Sunt afișate primele {}. „Copiază mesajele” le cuprinde pe toate.	The first {} are shown. “Copy the messages” includes all of them.
+Copiază mesajele	Copy the messages
+Șterge mesajele	Delete the messages
+Ziua încearcă 7880 sau 13882,5 kHz, noaptea 3855 sau 7880 kHz. Stația face pauze între hărți; programul exact este pe dwd.de. O hartă durează de regulă circa zece minute și se salvează singură.	By day try 7880 or 13882.5 kHz, at night 3855 or 7880 kHz. The station pauses between charts; the exact schedule is on dwd.de. A chart usually takes about ten minutes and is saved by itself.
+DWD, Germania	DWD, Germany
+Harta primită	The received chart
+Dacă marginea hărții este în mijloc, mut-o. Fișierul salvat se schimbă și el.	If the edge of the chart is in the middle, move it. The saved file changes too.
+◀ Mută	◀ Move
+Mută ▶	Move ▶
+Receptorul este oprit. Leagă-l prin USB și atinge o frecvență: pornește singur.	The receiver is off. Connect it by USB and touch a frequency: it starts by itself.
+Receptorul merge, dar fără acest decodor. Atinge o frecvență.	The receiver runs, but without this decoder. Touch a frequency.
+primesc un buletin	receiving a bulletin
+aștept un semnal	waiting for a signal
+Aștept o hartă	Waiting for a chart
+Hartă găsită, caut marginea	Chart found, looking for the edge
+Primesc harta	Receiving the chart
+{} linii	{} lines
+Ar trebui să emită acum.	It should be transmitting now.
+Următoarea emisie: {}	Next transmission: {}
+Oprește și salvează harta	Stop and save the chart
+Am pierdut începutul: desenează de acum	I missed the beginning: draw from now
+Hartă salvată: {} linii	Chart saved: {} lines
+Hartă salvată: {} linii, incompletă	Chart saved: {} lines, incomplete
+Harta nu a putut fi salvată: {}	The chart could not be saved: {}
+Aviz de navigație	Navigational warning
+Aviz meteo	Weather warning
+Gheață	Ice
+Căutare și salvare, piraterie	Search and rescue, piracy
+Serviciul de pilotaj	Pilot service
+Navigație prin satelit	Satellite navigation
+Alte sisteme de navigație	Other navigation systems
+Aviz de navigație, continuare	Navigational warning, continued
+Niciun mesaj	No messages
+Tip necunoscut	Unknown type
+Serviciu special {}	Special service {}
+NAVTEX • buletine pentru navigație	NAVTEX • bulletins for ships
+WEFAX • hărți meteo	WEFAX • weather charts
+buletine pentru navigație	bulletins for ships
+hărți meteo	weather charts
+NAVTEX: avize pentru navigație	NAVTEX: warnings for ships
+Cere o antenă pentru unde medii.	Needs a medium-wave antenna.
