@@ -9,7 +9,8 @@ enum class BoundaryKind { LOWER, LIMIT }
 data class CoverageEdge(val start:GeoPoint,val end:GeoPoint,val kind:BoundaryKind)
 
 object CoverageContours {
-    fun edges(grid:Grid,values:List<Double?>,threshold:Double):List<CoverageEdge> {
+    /** With [minCells] patches smaller than that, covered or not, get no outline; their cells keep their colour. */
+    fun edges(grid:Grid,values:List<Double?>,threshold:Double,minCells:Int=1):List<CoverageEdge> {
         val n=grid.side
         require(values.size==n*n && threshold.isFinite() && values.all { it==null || it.isFinite() })
         fun state(row:Int,col:Int):Int {
@@ -19,6 +20,21 @@ object CoverageContours {
             val v=values[i] ?: return -1
             return if(v>=threshold) 1 else 0
         }
+        val small=BooleanArray(n*n)
+        if(minCells>1) {
+            val seen=BooleanArray(n*n);val queue=IntArray(n*n)
+            for(first in 0 until n*n) if(!seen[first] && state(first/n,first%n)>=0) {
+                val kind=state(first/n,first%n)
+                var head=0;var tail=0
+                queue[tail++]=first;seen[first]=true
+                while(head<tail) {
+                    val i=queue[head++];val r=i/n;val c=i%n
+                    for((y,x) in arrayOf(r-1 to c,r+1 to c,r to c-1,r to c+1)) if(state(y,x)==kind && !seen[y*n+x]) { seen[y*n+x]=true;queue[tail++]=y*n+x }
+                }
+                if(tail<minCells) for(k in 0 until tail) small[queue[k]]=true
+            }
+        }
+        fun isSmall(row:Int,col:Int)=row in 0 until n && col in 0 until n && small[row*n+col]
         fun boundary(a:Int,b:Int):BoundaryKind? {
             if(a==1 && b!=1) return if(b==0) BoundaryKind.LOWER else BoundaryKind.LIMIT
             if(b==1 && a!=1) return if(a==0) BoundaryKind.LOWER else BoundaryKind.LIMIT
@@ -31,10 +47,10 @@ object CoverageContours {
                 grid.unproject(x2.toDouble()/n,y2.toDouble()/n),k))
         }
         for(r in 0..n) {
-            for(c in 0 until n) add(c,r,c+1,r,boundary(state(r-1,c),state(r,c)))
+            for(c in 0 until n) if(!isSmall(r-1,c) && !isSmall(r,c)) add(c,r,c+1,r,boundary(state(r-1,c),state(r,c)))
         }
         for(c in 0..n) {
-            for(r in 0 until n) add(c,r,c,r+1,boundary(state(r,c-1),state(r,c)))
+            for(r in 0 until n) if(!isSmall(r,c-1) && !isSmall(r,c)) add(c,r,c,r+1,boundary(state(r,c-1),state(r,c)))
         }
         return result
     }

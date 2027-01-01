@@ -14,7 +14,7 @@ import ro.radioiot.propagationlab.LabActivity
  * so that a screen restored after the process was stopped finds the same data and colours. Nothing is registered in the demo.
  */
 object PropagationRuntime {
-    const val VERSION = "0.1.62-dev"
+    const val VERSION = "0.1.63-dev"
     /** Lets the screen close back into the host instead of staying on the advanced form. */
     internal const val EMBEDDED = "ro.radioiot.propagation.EMBEDDED"
     internal const val SITE = "ro.radioiot.propagation.SITE"

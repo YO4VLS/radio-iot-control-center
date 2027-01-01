@@ -69,7 +69,7 @@ internal class FieldExchange(private val s:Scenario) {
 
     fun export(type:GridFile,out:OutputStream) {
         if (type==GridFile.CONTOURS) {
-            val threshold=if(unit=="dB") 0.0 else -100.0
+            val threshold=CoverageLevels.floor(unit)
             val edges=CoverageContours.edges(grid,m.values,threshold)
             val writer=out.bufferedWriter()
             writer.write("""{"type":"FeatureCollection","features":[""")
@@ -98,9 +98,8 @@ internal class FieldExchange(private val s:Scenario) {
             val raster = Bitmap.createBitmap(colors,grid.side,grid.side,Bitmap.Config.ARGB_8888)
             canvas.drawBitmap(raster,null,Rect(0,0,1024,1024),Paint().apply { isFilterBitmap=false })
             val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize=23f; color=-1 }
-            val k = if (unit=="dB") 0 else -100
             canvas.drawText("ITM • $direction • estimare $unit • nord sus • pas ${grid.stepM} m • gri fără estimare",16f,1057f,pen)
-            canvas.drawText("Verde ≥${k+10}   Albastru ≥$k   Galben ≥${k-10}   Roz <${k-10}",16f,1090f,pen)
+            canvas.drawText(coverageKey(unit),16f,1090f,pen)
             canvas.drawText("Centru ${grid.origin.latitudeDeg}, ${grid.origin.longitudeDeg} • rază ${grid.radiusM} m",16f,1123f,pen)
             check(image.compress(Bitmap.CompressFormat.PNG,100,out))
             return

@@ -69,7 +69,7 @@ class LabActivity : Activity() {
                 val site=ro.radioiot.propagation.api.GeoPoint(link.getValue("txLat").toDouble(),link.getValue("txLon").toDouble())
                 val g=ro.radioiot.propagation.terrain.Grid(site,params.getValue("radius").toInt(),params.getValue("step").toInt())
                 ResultMapPanel(this@LabActivity,g,requireNotNull(plot.image),plot.overlay,
-                    CoverageContours.edges(g,scenario.measurements.values,if(scenario.measurements.unit=="dB") 0.0 else -100.0),selectCell=select)
+                    CoverageContours.edges(g,scenario.measurements.values,CoverageLevels.floor(scenario.measurements.unit)),selectCell=select)
             }
             chooseArdeal = { choosePack("Ardeal",4,"ardeal-v1.zip",33) }
             chooseMoldova = { choosePack("Moldova",4,"moldova-v1.zip",32) }

@@ -40,7 +40,7 @@ internal data class CalibrationPreview(val grid:Grid,val hz:Long,val result:Fiel
                 val i=row*grid.side+col
                 detail.text="ITM: ${original[i]?.let { fmt(it)+ " dBm" } ?: "—"} • ITM+offset: ${fixed[i]?.let { fmt(it)+" dBm" } ?: "—"}"
             })
-            content.addView(TextView(activity).apply { text="ITM + offset (dBm): verde ≥−90; albastru ≥−100; galben ≥−110; roz sub −110; gri fără date sau avertisment ITM." })
+            content.addView(TextView(activity).apply { text="ITM + offset: "+coverageKey("dBm")+"; gri fără date sau avertisment ITM." })
             content.addView(detail)
         }
         AlertDialog.Builder(activity).setTitle("Calibrare RF experimentală")

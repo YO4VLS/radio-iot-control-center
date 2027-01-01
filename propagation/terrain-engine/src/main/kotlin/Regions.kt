@@ -8,7 +8,8 @@ import java.util.concurrent.CancellationException
 import kotlin.math.floor
 import ro.radioiot.propagation.api.*
 
-class Region internal constructor(val tiles: List<Hgt>, val hashes: Map<String,String>) : Relief {
+class Region internal constructor(val tiles: List<Hgt>, val hashes: Map<String,String>,
+                                  internal val sea: Set<Pair<Int,Int>> = emptySet()) : Relief {
     private val byCell = tiles.associateBy { it.south to it.west }
     override val side = tiles.map { it.side }.distinct().single()
     override val name = tiles.joinToString { it.name }
@@ -25,7 +26,8 @@ class Region internal constructor(val tiles: List<Hgt>, val hashes: Map<String,S
             ?: (if (onLon) at(lat,lon-1) else null)
             ?: (if (onLat) at(lat-1,lon) else null)
             ?: (if (onLat && onLon) at(lat-1,lon-1) else null)
-        return tile?.elevation(point) ?: ElevationSample(null,"unknown","NO_DATA")
+        return tile?.elevation(point,(tile.south to tile.west+1) in sea,(tile.south-1 to tile.west) in sea,
+            (tile.south-1 to tile.west+1) in sea) ?: if ((lat to lon) in sea) ElevationSample(0.0,"unknown","SEA") else ElevationSample(null,"unknown","NO_DATA")
     }
 }
 

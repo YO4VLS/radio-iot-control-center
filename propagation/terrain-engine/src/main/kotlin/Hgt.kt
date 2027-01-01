@@ -46,7 +46,10 @@ class Hgt private constructor(val south: Int, val west: Int, override val side: 
         }
     }
 
-    override fun elevation(point: GeoPoint): ElevationSample {
+    override fun elevation(point: GeoPoint) = elevation(point,false,false,false)
+
+    /** The last column and row belong to the next tile. Where that one is open sea, their void samples are at sea level. */
+    internal fun elevation(point: GeoPoint, eastSea: Boolean, southSea: Boolean, cornerSea: Boolean): ElevationSample {
         val x = Math.IEEEremainder(point.longitudeDeg-west,360.0)*(side-1)
         val y = (south+1-point.latitudeDeg)*(side-1)
         fun sample(m: Double?) = ElevationSample(m,"unknown",name)
@@ -58,7 +61,12 @@ class Hgt private constructor(val south: Int, val west: Int, override val side: 
             val weight = (1-abs(x-col))*(1-abs(y-row))
             if (weight <= 0) continue
             val h = data.getShort(2*(row*side+col)).toInt()
-            if (h == -32768) return sample(null)
+            if (h == -32768) {
+                val east = col==side-1
+                val south = row==side-1
+                if (east && eastSea || south && southSea || east && south && cornerSea) continue
+                return sample(null)
+            }
             sum += weight*h
         }
         return sample(sum)

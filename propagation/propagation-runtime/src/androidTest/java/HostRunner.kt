@@ -29,8 +29,7 @@ internal fun Instrumentation.checkHost() {
     check(PropagationRuntime.unpack(PropagationRuntime.pack(sample))==sample)
     val draft=requireNotNull(siteState(sample).getBundle("draft"))
     // What the list does not state must not appear as a number.
-    check(draft.keySet()==setOf("mhz","returnMHz") && siteState(sample).getBoolean("both"))
-    check(!siteState(sample.copy(uplinkHz=null)).getBoolean("both"))
+    check(draft.keySet()==setOf("mhz","returnMHz") && !siteState(sample).getBoolean("both"))
     check(siteNote(sample).let { "circa 1 km" in it && "puterea" in it && "înălțimea antenei" in it && "sensibilitatea" in it })
     val far=sample.copy(id="ALT • Brașov",site=GeoPoint(45.6,25.6))
     check(nearest(sample.site,listOf(far,sample),"").map { it.first }==listOf(sample,far))
@@ -60,7 +59,8 @@ internal fun Instrumentation.checkHost() {
         until("The site is not in the form") { texts(root(dialog()!!).controls).let { l -> l.any { it.startsWith("145.675|") } && l.any { it.startsWith("145.075|") } } }
         runOnMainSync {
             val view=root(dialog()!!);val all=texts(view.controls)
-            check(all.any { it=="|Putere TX • W" } && all.any { it=="|Înălțime TX deasupra suprafeței modelului • m" }) { "Unknown values were filled in" }
+            for(key in listOf("txPowerW","txAglM","txGainDbi","rxAglM","rxGainDbi","rxSensitivityDbm"))
+                check(view.findViewWithTag<TextView>(key).text.isEmpty()) { "Unknown value was filled in: $key" }
             check(all.any { "circa 1 km" in it } && view.palette.canvas==0xfff4f6f8.toInt())
             dialog()!!.cancel()
         }
@@ -77,4 +77,49 @@ internal fun Instrumentation.checkCalculationErrors() {
         runOnMainSync { dialog!!.dismiss() }
     }
     runOnMainSync { a.finish() }
+}
+
+/** The whole path of the coverage page on real relief: ask, fill from examples, calculate, read. [shots] saves captures. */
+internal fun Instrumentation.checkCoverage(shots:String?=null):String {
+    check(stepFor(80000)==800 && stepFor(30000)==300 && stepFor(5000)==100 && radiusStops.all { it*1000/stepFor((it*1000).toInt())<=100 })
+    check(legendRows("dB",-120.0)==listOf("Excelent   peste −100 dBm","Bun   −105 … −100 dBm","Mediu   −112 … −105 dBm","Slab   −120 … −112 dBm"))
+    check(legendRows("dB",null).first()=="Excelent   peste 20 dB peste prag")
+    check(coverageColor(-.1,true)==0 && (listOf(20.0,15.0,8.0,0.0).map { coverageColor(it,true) }.toSet()).size==4)
+    val a:Activity=startActivitySync(Intent(targetContext,LabActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    lateinit var dialog:android.app.Dialog
+    fun views(v:View=root(dialog)):List<View> = listOf(v)+((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
+    fun press(label:String)=views().filterIsInstance<android.widget.Button>().first { it.text.startsWith(label) && it.visibility==View.VISIBLE }.performClick()
+    fun shown(label:String)=views().filterIsInstance<TextView>().any { it.text.startsWith(label) && it.visibility==View.VISIBLE }
+    fun value(key:String)=root(dialog).findViewWithTag<TextView>(key).text.toString()
+    fun capture(name:String) { if(shots==null) return
+        waitForIdleSync();Thread.sleep(500)
+        val b=requireNotNull(uiAutomation.takeScreenshot())
+        java.io.File(targetContext.cacheDir,"planner-$shots-$name.png").outputStream().use { check(b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)) };b.recycle() }
+    try {
+        runOnMainSync { dialog=Planner(a,null,null,resume=siteState(sample),site=sample) {}.open() }
+        until("Form") { views().any { it.tag=="mhz" } }
+        capture("form")
+        runOnMainSync {
+            press("Calculează acoperirea")
+            check(shown("Completează: puterea") && !shown("Exemplu,")) { "A missing value must be asked for" }
+            press("Repetor de munte");press("Mobil")
+            check(value("txPowerW")=="100" && value("txGainDbi")=="11.15" && value("radius")=="80000" && value("step")=="800")
+            check(shown("Exemplu, nu datele repetorului: puterea") && !shown("Completează:"))
+            // A value written by the user is no longer an example.
+            root(dialog).findViewWithTag<TextView>("txPowerW").text="40"
+            check(shown("Exemplu, nu datele repetorului: înălțimea antenei"))
+        }
+        val start=android.os.SystemClock.elapsedRealtime()
+        runOnMainSync { press("Calculează acoperirea") }
+        until("Coverage was not calculated") { shown("Suprafață acoperită") }
+        val ms=android.os.SystemClock.elapsedRealtime()-start
+        runOnMainSync {
+            check(shown("Excelent   peste −100 dBm") && shown("Exemplu, nu datele repetorului: înălțimea antenei") && shown("Numai ieșirea repetorului"))
+            check(value("txPowerW")=="40" && value("returnMHz")=="145.075")
+        }
+        capture("result")
+        runOnMainSync { press("Rezultate") }
+        capture("numbers")
+        return "COVERAGE_PASS ${ms} ms, ${Runtime.getRuntime().availableProcessors()} procesoare"
+    } finally { runOnMainSync { runCatching { dialog.dismiss() };a.finish() } }
 }

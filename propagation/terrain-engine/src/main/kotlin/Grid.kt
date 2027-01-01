@@ -4,12 +4,18 @@ import kotlin.math.*
 import ro.radioiot.propagation.api.*
 import ro.radioiot.propagation.core.Radio
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 // Local azimuthal equidistant grid. Row zero faces geographic north.
 class Grid(val origin: GeoPoint, val radiusM: Int, val stepM: Int) {
+    companion object { const val MAX_RADIUS_M = 80000 }
     init {
         Radio.distance(origin,origin)
-        require(abs(origin.latitudeDeg)<90 && radiusM in 1500..50000 &&
+        require(abs(origin.latitudeDeg)<90 && radiusM in 1500..MAX_RADIUS_M &&
             stepM in 100..radiusM && radiusM/stepM <= 100)
     }
     val half = radiusM/stepM
@@ -31,8 +37,11 @@ class Grid(val origin: GeoPoint, val radiusM: Int, val stepM: Int) {
         val delta = atan2(sin(theta)*sin(d)*cos(a),cos(d)-sin(a)*sin(b))
         return GeoPoint(Math.toDegrees(b),Math.IEEEremainder(origin.longitudeDeg+Math.toDegrees(delta),360.0))
     }
-    fun visit(cancel: CancelToken, progress: (Int,Int)->Unit, evaluate: (Int,GeoPoint)->Unit) {
+    /** With several workers [evaluate] runs concurrently, once per cell; progress and failures stay on the calling thread. */
+    fun visit(cancel: CancelToken, progress: (Int,Int)->Unit, workers: Int = 1, evaluate: (Int,GeoPoint)->Unit) {
+        require(workers in 1..16)
         val total = (0 until side*side).count { range(it)>1000 && range(it)<=radiusM }
+        if (workers>1) { visitParallel(cancel,progress,workers,total,evaluate); return }
         var done = 0
         progress(0,total)
         for (i in 0 until side*side) {
@@ -42,6 +51,34 @@ class Grid(val origin: GeoPoint, val radiusM: Int, val stepM: Int) {
             done++
             if (done%64==0 || done==total) progress(done,total)
         }
+    }
+    private fun visitParallel(cancel: CancelToken, progress: (Int,Int)->Unit, workers: Int, total: Int, evaluate: (Int,GeoPoint)->Unit) {
+        val pool = Executors.newFixedThreadPool(workers)
+        val rows = AtomicInteger()
+        val done = AtomicInteger()
+        try {
+            progress(0,total)
+            val jobs = (1..workers).map { pool.submit {
+                while (true) {
+                    val row = rows.getAndIncrement()
+                    if (row>=side) break
+                    for (i in row*side until (row+1)*side) {
+                        if (Thread.currentThread().isInterrupted) throw CancellationException()
+                        if (range(i)<=1000 || range(i)>radiusM) continue
+                        evaluate(i,point(i))
+                        done.incrementAndGet()
+                    }
+                }
+            } }
+            for (job in jobs) while (true) {
+                if (cancel.cancelled()) throw CancellationException()
+                try { job.get(100,TimeUnit.MILLISECONDS); break }
+                catch (_: TimeoutException) { progress(done.get(),total) }
+                catch (e: ExecutionException) { throw e.cause ?: e }
+                catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw CancellationException() }
+            }
+            progress(done.get(),total)
+        } finally { pool.shutdownNow() }
     }
 }
 

@@ -161,8 +161,12 @@ fun Relief.sourceLabel(): String {
 object BundledRelief {
     private val known = Dobrogea.hashes + Muntenia.hashes + Moldova.hashes + Ardeal.hashes + RomaniaExtension.hashes
 
+    /** Black Sea cells absent from the Copernicus GLO-90 tile list. Its readme: "ocean areas do not have tiles, there one
+     * can assume height values equal to zero" (https://copernicus-dem-90m.s3.amazonaws.com/readme.html). */
+    val SEA = setOf(43 to 29,43 to 30,44 to 30)
+
     fun load(requested: List<String>, open: (String)->InputStream): Region? {
-        require(requested.size<=6)
+        require(requested.size<=12)
         val selected = known.filterKeys { it in requested }
         if (selected.isEmpty()) return null
         val tiles = selected.map { (name,expected) ->
@@ -172,6 +176,6 @@ object BundledRelief {
             require(sha.digest().joinToString("") { "%02x".format(it) }==expected)
             tile
         }
-        return Region(tiles,selected)
+        return Region(tiles,selected,SEA)
     }
 }

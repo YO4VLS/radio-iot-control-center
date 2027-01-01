@@ -77,15 +77,17 @@ private fun checkPlannerLayout(activity:Activity) {
             root.layout(0,0,w,h)
         }
         size(390)
-        check(!root.isWide && !attached(root.controls) && attached(root.mapContent) && !attached(root.results))
-        root.show(1); check(attached(root.controls) && !attached(root.mapContent))
+        // One page on a phone: parameters, map, results, then the rest.
+        check(!root.isWide && attached(root.controls) && attached(root.mapContent) && attached(root.results) && attached(root.extras))
+        check(root.controls.top<root.mapContent.top && root.mapContent.top<root.results.top && root.results.top<root.extras.top)
         root.show(0)
         size(1100)
         check(root.isWide && attached(root.controls) && attached(root.mapContent) && attached(root.results))
         check(root.toggleMapOnly()); check(!attached(root.controls) && attached(root.mapContent))
         check(!root.toggleMapOnly()); check(attached(root.results))
         size(390)
-        check(!root.isWide && !attached(root.controls) && attached(root.mapContent))
+        check(!root.isWide && attached(root.controls) && attached(root.mapContent))
+        root.show(0)
         val snapshot=planner.snapshot()
         check(snapshot.getDouble("lat")==44.17672 && snapshot.getInt("radius")==5000)
         check(snapshot.getInt("panel")==0)
@@ -102,7 +104,7 @@ internal fun Instrumentation.checkVisualCapture(wide:Boolean) {
     lateinit var root:ro.radioiot.propagation.ui.PlannerWorkspace
     fun descendants(v:android.view.View):List<android.view.View> =
         listOf(v)+if(v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else emptyList()
-    fun fields()=descendants(root.controls).filterIsInstance<android.widget.EditText>()
+    fun fields()=descendants(root).filterIsInstance<android.widget.EditText>()
     fun snapshot(name:String) {
         waitForIdleSync()
         Thread.sleep(300)
@@ -136,7 +138,7 @@ internal fun Instrumentation.checkVisualCapture(wide:Boolean) {
         snapshot(if(wide) "planner-wide.png" else "planner-phone.png")
         runOnMainSync {
             root.show(1)
-            val button=descendants(root.controls).filterIsInstance<android.widget.Button>()
+            val button=descendants(root).filterIsInstance<android.widget.Button>()
                 .single { it.text=="Înălțime pe bloc / suport" }
             button.performClick()
             check(fields().any { it.hint=="Cotă teren real (m)" })
@@ -150,7 +152,7 @@ internal fun Instrumentation.checkVisualCapture(wide:Boolean) {
             field("Cotă teren real (m)").setText("36")
             field("Înălțime clădire (m)").setText("32")
             field("Suport / antenă deasupra acoperișului (m)").setText("3")
-            check(descendants(root.controls).filterIsInstance<android.widget.TextView>()
+            check(descendants(root).filterIsInstance<android.widget.TextView>()
                 .any { it.text.startsWith("Cotă TX 71.0 m") })
         }
         val buildings=targetContext.assets.open("constanta-buildings.geojson").use { LocalMap.read(it) }.clutter
@@ -166,7 +168,7 @@ internal fun Instrumentation.checkVisualCapture(wide:Boolean) {
         var buildingReady=false
         for(attempt in 1..240) {
             runOnMainSync {
-                buildingReady=descendants(root.controls).filterIsInstance<android.widget.TextView>()
+                buildingReady=descendants(root).filterIsInstance<android.widget.TextView>()
                     .any { it.text.toString().startsWith("Clădire identificată") }
             }
             if(buildingReady) break
@@ -187,7 +189,7 @@ internal fun Instrumentation.checkVisualCapture(wide:Boolean) {
         var dtmReady=false
         for(attempt in 1..240) {
             runOnMainSync {
-                dtmReady=descendants(root.controls).filterIsInstance<android.widget.TextView>().any { it.text.toString().startsWith("Datum DTM:") }
+                dtmReady=descendants(root).filterIsInstance<android.widget.TextView>().any { it.text.toString().startsWith("Datum DTM:") }
             }
             if(dtmReady) break
             Thread.sleep(250)

@@ -6,7 +6,7 @@ import ro.radioiot.propagation.ui.Scenario
 
 /** Canonical project representation from a completed planner calculation, never from draft fields. */
 internal fun plannerProject(link:Map<String,String>,params:Map<String,String>,plot:Plot,
-                            roof:SiteHeight.Roof?):Scenario? {
+                            roof:SiteHeight.Roof?,examples:String?=null):Scenario? {
     val m=plot.measurements ?: return null
     if(plot.terrain.isEmpty()) return null
     val keys=listOf("frequencyHz","txPowerW","additionalLossDb","fadeMarginDb","rxSensitivityDbm",
@@ -18,7 +18,7 @@ internal fun plannerProject(link:Map<String,String>,params:Map<String,String>,pl
     for(key in listOf("upfrequencyHz","uptxPowerW","uptxAglM","uptxGainDbi","uptxLossDb",
         "uprxAglM","uprxGainDbi","uprxLossDb","upadditionalLossDb","upfadeMarginDb","uprxSensitivityDbm","uppol"))
         opts.putIfAbsent(key,"")
-    var summary=plot.text
+    var summary=plot.text+examples?.let { "\n"+it }.orEmpty()
     if(roof!=null) {
         require(roof.usableByItm && kotlin.math.abs(roof.modelAglM-canonical.getValue("txAglM").toDouble())<1e-8)
         opts.putAll(mapOf("roofGroundM" to roof.groundM.toString(),"roofBuildingM" to roof.buildingM.toString(),

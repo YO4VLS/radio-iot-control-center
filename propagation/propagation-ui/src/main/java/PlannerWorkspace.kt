@@ -23,14 +23,22 @@ class PlannerWorkspace(context: Context, val palette: Palette = Palette(), title
     val controls = column()
     val mapContent = column()
     val results = column()
+    /** Less used cards: last on a phone, under the controls on a wide screen. */
+    val extras = column()
     val commands = LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
     private val navigation = LinearLayout(context)
     private val body = LinearLayout(context)
-    private val leftScroll = pane(controls)
-    private val mapScroll = pane(mapContent)
-    private val rightScroll = pane(results)
+    private val leftColumn = column()
+    private val middleColumn = column()
+    private val rightColumn = column()
+    private val leftScroll = pane(leftColumn)
+    private val mapScroll = pane(middleColumn)
+    private val rightScroll = pane(rightColumn)
+    private val page = column()
+    private val pageScroll = pane(page)
+    private var arranged = -1
     private val tabs = mutableListOf<Button>()
-    private var mode = 0
+    private var mode = 1
     private var expanded = false
     private var widthDp = -1
     val isWide get() = widthDp >= 1000
@@ -141,15 +149,18 @@ class PlannerWorkspace(context: Context, val palette: Palette = Palette(), title
     }
     /** The selected inline card is shown without opening another Android window. */
     fun reveal(view:View) {
-        show(1)
-        leftScroll.post {
-            if(!leftScroll.isShown || !view.isShown) return@post
+        if(expanded) { expanded=false; updateLayout() }
+        scrollTo(if(isWide) leftScroll else pageScroll,view)
+    }
+    private fun scrollTo(scroll:ScrollView,view:View) {
+        scroll.post {
+            if(!scroll.isShown || !view.isShown) return@post
             val rect=android.graphics.Rect()
             view.getDrawingRect(rect)
-            leftScroll.offsetDescendantRectToMyCoords(view,rect)
-            leftScroll.smoothScrollTo(0,rect.top)
+            runCatching { scroll.offsetDescendantRectToMyCoords(view,rect) }.onSuccess { scroll.smoothScrollTo(0,rect.top) }
         }
     }
+    private fun section(index:Int) = listOf(mapContent,controls,results)[index]
     private fun antennaBadge() = object:View(context) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color=palette.accent; strokeWidth=1.8f; style=Paint.Style.STROKE
@@ -187,9 +198,15 @@ class PlannerWorkspace(context: Context, val palette: Palette = Palette(), title
             isHorizontalScrollBarEnabled=false
             addView(commands)
         },LayoutParams(-1,-2).apply { bottomMargin=px(6) })
-        listOf("Hartă","Parametri","Rezultate").forEachIndexed { index,name ->
-            val tab=button(name,index==0) { show(index) }
-            tabs.add(tab); navigation.addView(tab,LayoutParams(0,-2,1f).apply { if(index<2) marginEnd=px(6) })
+        listOf("Hartă","Parametri","Rezultate").forEachIndexed { index,name -> tabs.add(button(name,index==mode) { show(index) }) }
+        // In the order of the page; the numbers stay 0 map, 1 parameters, 2 results.
+        listOf(1,0,2).forEachIndexed { i,index -> navigation.addView(tabs[index],LayoutParams(0,-2,1f).apply { if(i<2) marginEnd=px(6) }) }
+        pageScroll.setOnScrollChangeListener { _,_,y,_,_ ->
+            if(!expanded && !isWide) {
+                val line=y+pageScroll.height/3
+                val at=if(line>=results.top) 2 else if(line>=mapContent.top) 0 else 1
+                if(at!=mode) { mode=at; markTabs() }
+            }
         }
         addView(body,LayoutParams(-1,0,1f))
         addView(navigation,LayoutParams(-1,-2).apply { topMargin=px(6) })
@@ -202,22 +219,32 @@ class PlannerWorkspace(context: Context, val palette: Palette = Palette(), title
     fun show(index:Int) {
         require(index in 0..2)
         mode=index; expanded=false; updateLayout()
-        if(isWide) when(index) { 0 -> mapScroll.smoothScrollTo(0,0); 1 -> leftScroll.smoothScrollTo(0,0); 2 -> rightScroll.smoothScrollTo(0,0) }
+        if(isWide) listOf(mapScroll,leftScroll,rightScroll)[index].smoothScrollTo(0,0) else scrollTo(pageScroll,section(index))
     }
     fun toggleMapOnly():Boolean {
         expanded=!expanded; mode=0; updateLayout(); return expanded
     }
+    private fun markTabs() = tabs.forEachIndexed { i,b -> style(b,i==mode,true) }
     private fun updateLayout() {
-        body.removeAllViews()
-        if(isWide && !expanded) {
-            val side=(widthDp*.24).toInt().coerceIn(250,320)
-            body.addView(leftScroll,LayoutParams(px(side),-1).apply { marginEnd=px(8) })
-            body.addView(mapScroll,LayoutParams(0,-1,1f))
-            body.addView(rightScroll,LayoutParams(px(side),-1).apply { marginStart=px(8) })
-        } else {
-            body.addView(listOf(mapScroll,leftScroll,rightScroll)[if(expanded) 0 else mode],LayoutParams(-1,-1))
+        val wanted=if(expanded) 2 else if(isWide) 1 else 0
+        if(wanted!=arranged) {
+            arranged=wanted
+            body.removeAllViews()
+            for(column in listOf(page,leftColumn,middleColumn,rightColumn)) column.removeAllViews()
+            fun fill(column:LinearLayout,vararg parts:View) = parts.forEach { column.addView(it,LayoutParams(-1,-2)) }
+            when(wanted) {
+                0 -> { fill(page,controls,mapContent,results,extras); body.addView(pageScroll,LayoutParams(-1,-1)) }
+                1 -> {
+                    fill(leftColumn,controls,extras); fill(middleColumn,mapContent); fill(rightColumn,results)
+                    val side=(widthDp*.26).toInt().coerceIn(270,360)
+                    body.addView(leftScroll,LayoutParams(px(side),-1).apply { marginEnd=px(8) })
+                    body.addView(mapScroll,LayoutParams(0,-1,1f))
+                    body.addView(rightScroll,LayoutParams(px((widthDp*.22).toInt().coerceIn(240,320)),-1).apply { marginStart=px(8) })
+                }
+                else -> { fill(middleColumn,mapContent); body.addView(mapScroll,LayoutParams(-1,-1)) }
+            }
         }
         navigation.visibility=if(isWide && !expanded) GONE else VISIBLE
-        tabs.forEachIndexed { i,b -> style(b,i==mode,true) }
+        markTabs()
     }
 }

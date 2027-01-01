@@ -1,6 +1,5 @@
 #include <jni.h>
 #include <cmath>
-#include <mutex>
 #include <array>
 #include <vector>
 #include "itm.h"
@@ -25,15 +24,11 @@ Java_ro_radioiot_propagation_itm_Itm_tls(JNIEnv* env, jobject, jdoubleArray sett
     if (p[0]!=size-3 || !std::isfinite(p[1]) || p[1]*p[0]<=1000 || p[1]*p[0]>2000000) return invalid();
     for (int i=2;i<size;i++)
         if (!std::isfinite(p[i]) || p[i]<-1000 || p[i]>10000) return invalid();
-    static std::mutex gate;
     long flags=0;
     double db=0;
-    int code;
-    {
-        std::lock_guard<std::mutex> lock(gate);
-        code=ITM_P2P_TLS(x[0],x[1],p.data(),x[7],x[4],x[5],x[6],x[2],x[3],x[11],
+    // No lock: the upstream model has no writable globals (itm-native/threads.cpp checks it under ThreadSanitizer).
+    int code=ITM_P2P_TLS(x[0],x[1],p.data(),x[7],x[4],x[5],x[6],x[2],x[3],x[11],
                          x[8],x[9],x[10],&db,&flags);
-    }
     if ((code==0 || code==1) && !std::isfinite(db)) code=-1;
     const double values[]={double(code),double(flags),db};
     auto out=env->NewDoubleArray(3);

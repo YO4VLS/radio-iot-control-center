@@ -75,16 +75,13 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
     val values = arrayOfNulls<Double>(colors.size)
     val flags = LongArray(colors.size)
     val cancel = CancelToken { Thread.currentThread().isInterrupted }
-    var missing = 0
-    var warned = 0
-    var valid = 0
-    g.visit(cancel,progress) { i,rx ->
+    val workers = (Runtime.getRuntime().availableProcessors()-1).coerceIn(1,6)
+    g.visit(cancel,progress,workers) { i,rx ->
         val distance = g.range(i)
         val count = ceil(distance/if (tile.side==3601) 30 else 90).toInt()
         val raw = profileHeights(tile,g.origin,rx,count,cancel)
         if (raw==null) {
-            colors[i] = 0xff788391.toInt()
-            missing++
+            colors[i] = NO_RELIEF
         } else {
             val a = down?.evaluate(distance/count,raw,g.origin,rx)
             if (up!=null) raw.reverse()
@@ -98,17 +95,17 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
             }
             values[i] = v
             flags[i] = (a?.flags ?: 0L) or (b?.flags ?: 0L)
-            if (flags[i]!=0L) warned++
-            valid++
             colors[i] = coverageColor(v,sensitivity!=null)
         }
     }
+    val missing = colors.count { it==NO_RELIEF }
+    val valid = values.count { it!=null }
+    val warned = flags.count { it!=0L }
     val center = colors.size/2
     colors[center] = Color.WHITE
     val side = g.side*(800/g.side)
     val bitmap = Bitmap.createScaledBitmap(Bitmap.createBitmap(colors,g.side,g.side,Bitmap.Config.ARGB_8888),side,side,false)
     val unit = if (sensitivity==null) "dBm" else "dB"
-    val level = if (sensitivity==null) -100 else 0
     val title = if (sensitivity==null) "RX" else "Marjă"
     val layer = when {
         both -> "Bidirecțional • minimul celor două marje"
@@ -120,8 +117,9 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
         ITM 360° • $title ($unit) • nord sus
         ${tile.name} • ${tile.sourceLabel()} • centru alb
         Rază ${g.radiusM} m • pas ${g.stepM} m
-        Verde ≥${level+10} • albastru ≥$level • galben ≥${level-10} • roz sub ${level-10}
+        ${coverageKey(unit)}
         Gri fără date ($missing) • gol ≤1 km sau exterior
+        ${if (tile is ro.radioiot.propagation.terrain.Region && g.unproject(1.0,.5).longitudeDeg>29 && g.unproject(.5,1.0).latitudeDeg<45) "Largul mării, fără dale Copernicus: cota 0" else "Cote numai din dale"}
         $valid estimări • $warned cu avertismente
         ${listOfNotNull(down?.let { "Ieșire • "+it.antenna.describe() },up?.let { "Intrare • "+it.antenna.describe() }).joinToString("\n")}
         Zoom cu două degete sau + și −. Cu harta focalizată, folosește săgețile, Enter pentru centru și 0 pentru resetare.
@@ -147,7 +145,12 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
                 String.format(Locale.ROOT,"Minim %.2f dB\nIeșire %.2f dB • 0x%x\nIntrare %.2f dB • 0x%x",
                     values[i],a.value,a.flags,b.value,b.flags)
             }
-            values[i]!=null -> String.format(Locale.ROOT,"%.2f %s • avertismente 0x%x",values[i],unit,flags[i])
+            values[i]!=null -> {
+                val v = requireNotNull(values[i])
+                val name = CoverageLevels.of(v,unit)?.let { CoverageLevels.names[it] } ?: "Sub prag"
+                if (sensitivity==null) String.format(Locale.ROOT,"%s • %.1f dBm • avertismente 0x%x",name,v,flags[i])
+                else String.format(Locale.ROOT,"%s • %.1f dBm • marjă %.2f dB • avertismente 0x%x",name,v+sensitivity+primary.fadeMarginDb,v,flags[i])
+            }
             colors[i]!=0 -> "Relief lipsă"
             else -> "În afara domeniului"
         }
@@ -157,12 +160,12 @@ internal fun coverage(tile: Relief,downlink: Pair<RadioLinkSpec,TlsOptions>?,
 
 internal class ModelFailure(val code: Int): RuntimeException()
 
-internal fun coverageColor(v:Double,margin:Boolean):Int {
-    val relative = if (margin) v else v+100
-    return when {
-        relative>=10 -> 0xff39ddaf
-        relative>=0 -> 0xff58a6ff
-        relative>=-10 -> 0xffffc456
-        else -> 0xffd95681
-    }.toInt()
-}
+private const val NO_RELIEF = 0xff788391.toInt()
+internal val coverageColors = intArrayOf(0xff39ddaf.toInt(),0xff58a6ff.toInt(),0xffffc456.toInt(),0xffd95681.toInt())
+
+/** Transparent below the threshold: the map stays visible where no coverage is estimated. */
+internal fun coverageColor(v:Double,margin:Boolean):Int = CoverageLevels.of(v,if(margin) "dB" else "dBm")?.let { coverageColors[it] } ?: 0
+
+internal fun coverageKey(unit:String):String = listOf("Verde","Albastru","Galben","Roz").mapIndexed { i,name ->
+    "$name ≥${(CoverageLevels.floor(unit)+CoverageLevels.steps[i]).toInt()}"
+}.joinToString(" • ")+" $unit • necolorat sub prag"

@@ -1310,7 +1310,9 @@ Rezultat pe telefonul proprietarului cu v0.68: stickul se deschide și capacitat
 - [ ] SDR: voce DMR, C4FM, P25 și alte moduri digitale, inclusiv TETRA. Condițiile sunt în docs/DIGITAL-VOICE-072.md; numai emisii necriptate.
 
 ## Simulator de acoperire (1 ianuarie 2027)
-- [ ] **Experimental:** integrarea Radio Propagation Lab 0.1.62-dev ca modul „Simulare acoperire”, cu repetoarele ANCOM, locatorul și tema aplicației. De probat pe telefon ARM64, pe unul pe 32 de biți și pe DeX.
+- [ ] **Experimental:** integrarea Radio Propagation Lab 0.1.63-dev ca modul „Simulare acoperire”, cu repetoarele ANCOM, locatorul și tema aplicației. De probat pe telefon ARM64, pe unul pe 32 de biți și pe DeX.
 - [ ] Simulare acoperire: compararea estimării cu recepții reale (APRS, repetoare locale).
+- [ ] **Experimental:** simulare acoperire pe o singură pagină, rază 80 km, legendă în dBm, exemple marcate, aprobate de proprietar la 1 ianuarie 2027. De măsurat durata pe telefon.
+- [ ] Simulare acoperire: straturi satelit și topografic, al doilea scenariu, export KML.
 - [ ] Simulare acoperire: interfața simulatorului în engleză.
 - [ ] Simulare acoperire: relieful ca descărcare separată, pentru un APK mai mic. Necesită o decizie a proprietarului.

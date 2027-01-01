@@ -29,6 +29,7 @@ class LinkRunner : Instrumentation() {
             visual?.let { mode ->
                 require(mode=="phone" || mode=="wide")
                 checkVisualCapture(mode=="wide")
+                out.putString("coverage",checkCoverage(mode))
                 out.putString("visual","VISUAL_PASS")
                 finish(-1,out)
                 return
@@ -612,8 +613,8 @@ class LinkRunner : Instrumentation() {
                 simulate(hill,link,data+("direction" to direction),true){ _,_-> }
             fun inspect(direction: String, data: Map<String,String> = reverse) =
                 requireNotNull(view(direction,data).inspect).invoke(0.5f,0.1f).lines()
-            val up = inspect("up")[1].substringBefore(" ").toDouble()
-            val down = inspect("down")[1].substringBefore(" ").toDouble()
+            val up = inspect("up")[1].substringAfter("marjă ").substringBefore(" dB").toDouble()
+            val down = inspect("down")[1].substringAfter("marjă ").substringBefore(" dB").toDouble()
             val both = inspect("both")
             check(
                 both[1].split(" ")[1].toDouble()==minOf(up,down))
@@ -742,6 +743,7 @@ class LinkRunner : Instrumentation() {
             checkRecreation()
             out.putString("state","RECREATE_PASS")
             checkHost();out.putString("host","HOST_PASS")
+            out.putString("coverage",checkCoverage())
             checkCalculationErrors();out.putString("failure","FAILURE_PASS")
             finish(-1,out)
         } catch (e: Throwable) {

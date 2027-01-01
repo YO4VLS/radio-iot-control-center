@@ -4,6 +4,7 @@ This is the live changelog; archived version notes and files are unchanged.
 
 ## [Unreleased]
 - Modul nou „Simulare acoperire”: harta acoperirii unui emițător pe relief, cu modelul ITM (Longley-Rice), calculată pe telefon. Repetoarele ANCOM se aleg din listă, cu frecvențele completate; puterea, înălțimea antenei și sensibilitatea le scrie utilizatorul, fiindcă lista nu le dă. Se deschide și din Hartă radio → „Simulează acoperirea”. Este o estimare, neverificată prin măsurători. [Detalii](docs/COVERAGE-076.md)
+- Simulare acoperire: totul pe o pagină, cu un singur buton. Cursoare pentru putere, înălțime și rază, pierderea cablului calculată din fișa producătorului, legendă în dBm, distanța maximă și suprafața acoperită. Raza ajunge la 80 km. Exemplele de repetor se aplică numai la atingere și rămân marcate „Exemplu, nu datele repetorului”.
 - Aplicația crește cu relieful și hărțile României incluse. Nicio permisiune nouă și niciun ecran exportat în plus.
 
 ## [0.76.0] — build 82

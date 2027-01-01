@@ -29,12 +29,16 @@ internal fun hostLabView(c:Context)=PropagationRuntime.host?.palette()?.let { La
 /** Exact decimal MHz, as the form reads it back to whole Hz. */
 internal fun megahertz(hz:Long):String=hz.toBigDecimal().movePointLeft(6).stripTrailingZeros().toPlainString()
 
-internal fun pointState(p:GeoPoint)=Bundle().apply { putDouble("lat",p.latitudeDeg);putDouble("lon",p.longitudeDeg) }
+internal fun pointState(p:GeoPoint)=Bundle().apply { putDouble("lat",p.latitudeDeg);putDouble("lon",p.longitudeDeg) }.repeaterRadius()
+
+/** Large enough for a repeater; the planner alone starts with a small map. */
+private fun Bundle.repeaterRadius()=apply { putInt("radius",30000);putInt("step",stepFor(30000)) }
 
 /** Only what the site states goes in the form. An unknown value is absent, so its field stays empty and the calculation asks for it. */
 internal fun siteState(s:RepeaterSpec):Bundle=pointState(s.site).apply {
     val out=s.downlinkHz;val back=s.uplinkHz
-    putBoolean("both",out!=null && back!=null && out!=back)
+    // Coverage of the output first; the input needs the data of the user station too, so it is asked for explicitly.
+    putBoolean("both",false)
     putBundle("draft",Bundle().apply {
         out?.let { putString("mhz",megahertz(it)) }
         back?.let { putString("returnMHz",megahertz(it)) }

@@ -77,6 +77,6 @@ internal fun plannerMap(assets: AssetManager, origin: GeoPoint, radius: Int, ste
             listOf(down,simulate(terrain,reverse+endpoints(point,origin),opts,false){ _,_-> })
         }
     }
-    val contours=result?.measurements?.let { CoverageContours.edges(g,it.values,if(it.unit=="dB") 0.0 else -100.0) }.orEmpty()
+    val contours=result?.measurements?.let { CoverageContours.edges(g,it.values,CoverageLevels.floor(it.unit),40) }.orEmpty()
     return MapFrame(g,bitmap,info,layers.map { it.credit }.distinct().joinToString("\n"),result,height,custom ?: blocks,profiles,layers,contours)
 }

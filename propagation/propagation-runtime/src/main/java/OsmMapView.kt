@@ -151,7 +151,10 @@ internal fun drawGridLayer(canvas:Canvas,image:Bitmap,grid:Grid,v:OsmViewport,pa
         val (x,y)=v.screen(grid.unproject(col.toDouble()/mesh,row.toDouble()/mesh))
         vertices[i++]=x.toFloat();vertices[i++]=y.toFloat()
     }
-    canvas.drawBitmapMesh(image,mesh,mesh,vertices,0,null,0,paint)
+    // The layer keeps the map readable under the result; a mesh does not apply the alpha of its paint everywhere.
+    val layer=canvas.saveLayerAlpha(0f,0f,v.width.toFloat(),v.height.toFloat(),paint.alpha)
+    canvas.drawBitmapMesh(image,mesh,mesh,vertices,0,null,0,Paint(paint).apply { alpha=255 })
+    canvas.restoreToCount(layer)
 }
 
 /** Both map consumers use the same cell-edge geometry; dashed = limit/no data. */
@@ -165,7 +168,7 @@ internal fun drawContours(canvas:Canvas,edges:List<ro.radioiot.propagation.terra
         val path=if(e.kind==ro.radioiot.propagation.terrain.BoundaryKind.LOWER) lower else limit
         path.moveTo(x1.toFloat(),y1.toFloat());path.lineTo(x2.toFloat(),y2.toFloat())
     }
-    val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.STROKE; strokeWidth=2f*dp; color=0xfff1fffa.toInt() }
+    val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.STROKE; strokeWidth=1.5f*dp; color=0xfff1fffa.toInt() }
     canvas.drawPath(lower,pen)
     pen.color=0xffffbd62.toInt();pen.pathEffect=android.graphics.DashPathEffect(floatArrayOf(3*dp,3*dp),0f)
     canvas.drawPath(limit,pen)
